@@ -81,8 +81,8 @@ export interface BuildRecord {
   notes: string[]; submit: string[];
   /** What earlier steps found (the net charge, the ions, the walkers' frames), for a build that continues (R6). */
   values?: Record<string, string>;
-  /** Folders moved aside, never deleted (R6): a walker's that failed, with the walker it was rebuilt from. */
-  moved?: { from: string; to: string; walker?: number; donor?: number }[];
+  /** Folders moved aside, never deleted (R6): a walker's or a window's that failed, with the one it was rebuilt from (T219, T248). */
+  moved?: { from: string; to: string; walker?: number; window?: number; donor?: number }[];
   /** GROMACS's WARNING and NOTE lines per stage (R9), as the notebook's summary counts them: { SB: 7, MIN: 4, … }. */
   warnings?: Record<string, number>;
   /**
@@ -91,7 +91,8 @@ export interface BuildRecord {
    */
   windows?: WindowRecord[];
 }
-export interface WindowRecord { window: number; centre: number; k: number; time: number; pullx: number; start?: number; reference?: number }
+/** `donor`: the window whose start it was rebuilt from (T248); its time and pullx stay its own frame's. */
+export interface WindowRecord { window: number; centre: number; k: number; time: number; pullx: number; start?: number; reference?: number; donor?: number }
 
 /** How a gmx or python step runs: the build's job list, or a test's stand-in. Its id is known at once, its end later. */
 export type Exec = (spec: { title: string; file: string; args: string[]; cwd: string; stdin?: string; env?: Record<string, string>; meta: Record<string, unknown> }) => { id: string; done: Promise<{ status: JobStatus; code: number | null; log: string; error?: string }> };
@@ -335,7 +336,8 @@ export class Builder extends EventEmitter {
       s.notes.push(basename(key) + ': its includes of files in this folder now read ./<file> (written from ff/ before, they led nowhere)');
     }
     let cluster = steps.slice(0, from).some(x => x.label === 'qq script' && CLUSTER.includes(x.stage));
-    const failedWalkers = new Set<number>();
+    // The walkers and the windows that failed to prepare, each with why: the others go on (T219, T248).
+    const failed: Record<Group, Map<number, string>> = { walkers: new Map(), us: new Map() };
     let frames = false, windowed = false, pulled: ReturnType<typeof pullx> | null = null;
     try {
       for (let i = from; i < steps.length; i++) {
@@ -364,11 +366,12 @@ export class Builder extends EventEmitter {
           record.windows = this.windowStarts(root, pulled, plan, record.windows ?? [], s.notes);
           for (const w of record.windows) values['u' + w.window] = String(w.time);
         }
-        // A walker that failed keeps the others going (the notebook's cell does); once they are all prepared, each failed
-        // one is rebuilt from the nearest working walker, once (T219).
-        const wk = /^walker (\d+): /.exec(step.label);
-        if (wk && failedWalkers.has(Number(wk[1]))) { s.step = i + 1; continue; }
-        if (step.stage === 'walkers' && step.label === 'qq script' && failedWalkers.size) await this.rebuildWalkers(run, plan, sys, steps, failedWalkers, values, record, s);
+        // A walker or a window that failed keeps the others going (the notebook's cell does); once they are all prepared,
+        // each failed one is rebuilt from the nearest working one, once (T219, T248): before the walkers' qq script, and
+        // after the last window.
+        const wk = member(step);
+        if (wk && failed[wk.group].has(wk.n)) { s.step = i + 1; continue; }
+        await this.rebuildFailed(run, plan, sys, steps, failed, step, values, record, s);
         // Ions for prosECCo75's charges, from grompp's net charge and the waters in the topology (neutralizing_counts).
         if (step.resolves?.includes('np')) {
           const ions = ionCounts(Number(values.net ?? 0), waters(readFileSync(join(root, sys.sequence + '.top'), 'utf8')), plan.science);
@@ -376,13 +379,19 @@ export class Builder extends EventEmitter {
           s.notes.push('net charge ' + Number(values.net ?? 0).toFixed(2) + ' e: ' + ions.positive + ' ' + plan.science.positive + ' and ' + ions.negative + ' ' + plan.science.negative);
         }
         if (step.resolves?.includes('tmp')) values.tmp = mkdtempSync(join(tmpdir(), 'gmx-cypher-charge-'));
+        // A window's start frame made anew: what its grompp said, and a donor it was rebuilt from, no longer hold.
+        if (wk?.group === 'us' && step.label.endsWith(': its start frame')) {
+          const w = record.windows?.find(x => x.window === wk.n);
+          if (w) { delete w.donor; delete w.start; delete w.reference; }
+        }
         s.step = i; s.label = step.label; s.stage = step.stage; this.save(run);
         let r: { net?: number };
         try { r = await this.step(run, plan, sys, step, i, values, record); }
         catch (e) {
           if (!wk || !(e instanceof Stop) || e.status !== 'failed') throw e;
-          failedWalkers.add(Number(wk[1]));
-          s.notes.push('walker ' + wk[1] + ' failed: ' + e.message.split('\n').slice(0, 2).join(' '));
+          const why = e.message.split('\n').slice(0, 2).join(' ');
+          failed[wk.group].set(wk.n, why);
+          s.notes.push(WORD[wk.group] + ' ' + wk.n + ' failed: ' + why);
           s.step = i + 1;
           continue;
         }
@@ -392,6 +401,7 @@ export class Builder extends EventEmitter {
         s.step = i + 1;
         writeJson(recordFile, record);
       }
+      await this.rebuildFailed(run, plan, sys, steps, failed, undefined, values, record, s);
       record.status = s.status = cluster ? 'cluster' : 'built';
     } catch (e) {
       const stop = e instanceof Stop ? e : new Stop('failed', (e as Error).message);
@@ -409,7 +419,7 @@ export class Builder extends EventEmitter {
     this.save(run);
   }
 
-  /** The windows' start frames, read from the pull as it is now; what grompp said of a window whose frame is the same is kept. */
+  /** The windows' start frames, read from the pull as it is now; what grompp said of a window whose frame is the same, and its donor, are kept. */
   private windowStarts(root: string, pulled: ReturnType<typeof pullx>, plan: BuildPlan, was: WindowRecord[], notes: string[]): WindowRecord[] {
     const mdout = NAMES.pull + '/' + NAMES.pull + '_mdout.mdp', why = (m: string) => new Stop('failed', TAG.us + ' · the windows\' start frames: ' + m);
     if (!existsSync(join(root, mdout))) throw why('no ' + mdout + ', which says how often the pull wrote its .xtc frames');
@@ -420,36 +430,56 @@ export class Builder extends EventEmitter {
       const said = 'window ' + w.window + ' starts at ' + w.distance.toFixed(3) + ' nm, ' + w.off.toFixed(2) + ' nm from its centre ' + w.centre + ' nm';
       if (w.far && !notes.includes(said)) notes.push(said);
       const old = was.find(o => o.window === w.window && o.centre === w.centre && o.time === w.time);
-      return { window: w.window, centre: w.centre, k: w.k, time: w.time, pullx: w.distance, ...(old?.start != null ? { start: old.start, reference: old.reference } : {}) };
+      return { window: w.window, centre: w.centre, k: w.k, time: w.time, pullx: w.distance, ...(old?.start != null ? { start: old.start, reference: old.reference } : {}), ...(old?.donor != null ? { donor: old.donor } : {}) };
     });
   }
 
-  /** Each failed walker's folder moved to 9.multiwalker/failed/<n>_<stamp>/, and the walker prepared again from the start of the nearest working one. */
-  private async rebuildWalkers(run: BuildRun, plan: BuildPlan, sys: System, steps: Step[], failed: Set<number>, values: Record<string, string>, record: BuildRecord, s: SystemRun) {
-    const base = run.base, root = join(base, sys.dir), rel = (abs: string) => relative(base, abs), targets = plan.science.walkers;
-    const folder = (n: number | string) => join(root, NAMES.walkers, String(n));
-    const working = targets.map((_, k) => k + 1).filter(n => !failed.has(n) && existsSync(join(folder(n), NAMES.walkers + '.tpr')));
-    for (const n of [...failed].sort((a, b) => a - b)) {
-      const donor = nearestWalker(n, working, targets);
-      if (donor == null) throw new Stop('failed', 'WALKERS · walker ' + n + ': no working walker to rebuild it from');
-      const dir = folder(n), to = join(root, NAMES.walkers, 'failed', quarantineName(String(n), new Date()));
+  /** The failed walkers or windows rebuilt once the steps of their group are behind (`next` is not one of them). */
+  private async rebuildFailed(run: BuildRun, plan: BuildPlan, sys: System, steps: Step[], failed: Record<Group, Map<number, string>>, next: Step | undefined, values: Record<string, string>, record: BuildRecord, s: SystemRun) {
+    for (const g of GROUPS) {
+      if (!failed[g].size || (next && member(next)?.group === g)) continue;
+      await this.rebuild(run, plan, sys, steps, g, failed[g], values, record, s);
+      failed[g].clear();
+    }
+  }
+
+  /**
+   * Each failed walker's or window's folder moved to <group>/failed/<n>_<stamp>/, and it is prepared again from the start
+   * of the nearest working one, by distance (its target, or its centre): its steps after the start frame run again.
+   */
+  private async rebuild(run: BuildRun, plan: BuildPlan, sys: System, steps: Step[], g: Group, failed: Map<number, string>, values: Record<string, string>, record: BuildRecord, s: SystemRun) {
+    const base = run.base, root = join(base, sys.dir), rel = (abs: string) => relative(base, abs), word = WORD[g];
+    const dirName = g === 'walkers' ? NAMES.walkers : NAMES.us, at = g === 'walkers' ? plan.science.walkers : windowsInOrder(plan.science.umbrella.windows).map(w => w.at);
+    const folder = (n: number | string) => join(root, dirName, String(n)), say = (n: number, m: string) => new Stop('failed', TAG[g] + ' · ' + word + ' ' + n + ': ' + m);
+    const working = at.map((_, k) => k + 1).filter(n => !failed.has(n) && existsSync(join(folder(n), dirName + '.tpr')));
+    for (const n of [...failed.keys()].sort((a, b) => a - b)) {
+      const donor = nearestWalker(n, working, at);
+      // Why it failed (its step's words, which name it), then that none can stand in.
+      if (donor == null) throw new Stop('failed', failed.get(n) + ' · no working ' + word + ' to rebuild it from');
+      const dir = folder(n), to = join(root, dirName, 'failed', quarantineName(String(n), new Date()));
       if (existsSync(dir)) {
-        if (!record.folders.includes(rel(dir))) throw new Stop('failed', 'WALKERS · walker ' + n + ': ' + rel(dir) + ' is not this build\'s folder: it is left as it is');
+        if (!record.folders.includes(rel(dir))) throw say(n, rel(dir) + ' is not this build\'s folder: it is left as it is');
         const link = linkIn(base, dir) ?? linkIn(base, dirname(to));
-        if (link) throw new Stop('failed', 'WALKERS · walker ' + n + ': ' + link + ' is a link: nothing is moved through it');
+        if (link) throw say(n, link + ' is a link: nothing is moved through it');
         if (!existsSync(dirname(to))) { mkdirSync(dirname(to)); record.folders.push(rel(dirname(to))); }
         renameSync(dir, to);
         // The record follows the files it moved; nothing is deleted.
         for (const k of Object.keys(record.files)) if (k.startsWith(rel(dir) + '/')) { record.files[rel(to) + k.slice(rel(dir).length)] = record.files[k]; delete record.files[k]; }
-        (record.moved ??= []).push({ from: rel(dir), to: rel(to), walker: n, donor });
+        (record.moved ??= []).push({ from: rel(dir), to: rel(to), [word]: n, donor });
       } else record.folders.push(rel(dir));
       mkdirSync(dir);
       copyFileSync(join(folder(donor), 'start.gro'), join(dir, 'start.gro'), constants.COPYFILE_EXCL);
       record.files[rel(join(dir, 'start.gro'))] = await fileRecord(join(dir, 'start.gro'), -1);
-      const grompp = steps.findIndex(x => x.label === 'walker ' + n + ': grompp');
-      try { await this.step(run, plan, sys, steps[grompp], grompp, values, record); }
-      catch (e) { if (e instanceof Stop && e.status === 'cancelled') throw e; throw new Stop('failed', 'walker ' + n + ', rebuilt from walker ' + donor + '\'s start: ' + (e as Error).message); }
-      s.notes.push('walker ' + n + ' (' + targets[n - 1] + ' nm) rebuilt once from walker ' + donor + '\'s start (' + targets[donor - 1] + ' nm); its failed folder is ' + rel(to));
+      const w = g === 'us' ? record.windows?.find(x => x.window === n) : undefined;
+      if (w) { w.donor = donor; delete w.start; delete w.reference; }
+      // A walker's grompp; a window's mdp, then its grompp.
+      for (let k = 0; k < steps.length; k++) {
+        const m = member(steps[k]);
+        if (m?.group !== g || m.n !== n || steps[k].label.endsWith(': its start frame')) continue;
+        try { await this.step(run, plan, sys, steps[k], k, values, record); }
+        catch (e) { if (e instanceof Stop && e.status === 'cancelled') throw e; throw new Stop('failed', word + ' ' + n + ', rebuilt from ' + word + ' ' + donor + '\'s start: ' + (e as Error).message); }
+      }
+      s.notes.push(word + ' ' + n + ' (' + at[n - 1] + ' nm) rebuilt once from ' + word + ' ' + donor + '\'s start (' + at[donor - 1] + ' nm); its failed folder is ' + rel(to));
     }
   }
 
@@ -623,9 +653,20 @@ function windowGrompp(log: string, record: BuildRecord, n: number, stop: (status
   w.start = p.start; w.reference = p.reference;
   if (Math.abs(p.reference - w.centre) > 0.0005 + 1e-9)
     throw stop('failed', 'grompp\'s reference at t=0 is ' + p.reference.toFixed(3) + ' nm, not the window\'s centre ' + w.centre + ' nm: with pull-coord1-start = yes grompp adds the distance at start to it; the template must set no');
-  // Its frame's distance in pullx.xvg was said already when far; grompp's is said when it alone is far (the two disagree).
+  // Its frame's distance in pullx.xvg was said already when far; grompp's is said when it alone is far (the two
+  // disagree). A rebuilt window starts from another's frame, which its rebuild says.
   const said = 'window ' + n + ': grompp\'s distance at start is ' + p.start.toFixed(3) + ' nm, ' + Math.abs(p.start - w.centre).toFixed(3) + ' nm from its centre ' + w.centre + ' nm, though its frame in pullx.xvg is at ' + w.pullx.toFixed(3) + ' nm';
-  if (Math.abs(p.start - w.centre) > 0.10 && Math.abs(w.pullx - w.centre) <= 0.10 && !record.notes.includes(said)) record.notes.push(said);
+  if (w.donor == null && Math.abs(p.start - w.centre) > 0.10 && Math.abs(w.pullx - w.centre) <= 0.10 && !record.notes.includes(said)) record.notes.push(said);
+}
+
+/** The groups prepared one per folder from the pull's frames: the walkers (9.multiwalker/<n>) and the windows (9.us/<n>). */
+type Group = 'walkers' | 'us';
+const GROUPS: Group[] = ['walkers', 'us'];
+const WORD: Record<Group, 'walker' | 'window'> = { walkers: 'walker', us: 'window' };
+/** The walker or window a step prepares, from its label ("walker 3: grompp", "window 2: its start frame"). */
+function member(step: Step): { group: Group; n: number } | null {
+  const m = /^(walker|window) (\d+): /.exec(step.label);
+  return m && (step.stage === 'walkers' || step.stage === 'us') ? { group: step.stage, n: Number(m[2]) } : null;
 }
 
 async function fileRecord(path: string, step: number): Promise<FileRecord> {

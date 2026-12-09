@@ -98,6 +98,9 @@ describe('the walkers', () => {
     expect(nearestWalker(8, [1, 2, 3, 4, 5, 6, 7], targets)).toBe(7);
     expect(nearestWalker(1, [2, 3], targets)).toBe(2);
     expect(nearestWalker(3, [], targets)).toBeNull();
+    // Of two as near, the first, though |1.0 − 0.8| < |0.6 − 0.8| in floating point.
+    expect(nearestWalker(3, [1, 2, 4, 5], targets)).toBe(2);
+    expect(nearestWalker(3, [4, 2], targets)).toBe(4);
   });
 });
 

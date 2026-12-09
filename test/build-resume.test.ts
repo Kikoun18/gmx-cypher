@@ -2,7 +2,7 @@
 // with its hint; resume continues it in its folder at the step that stopped, nothing before rewritten; rebuild moves
 // the folder to failed/<sequence>_<stamp>/ with FAILED.txt and builds anew; a folder that exists is continued (if a
 // gmx-cypher build made it), skipped, or built beside as a repeat; a walker whose grompp fails (walker 8's real
-// pbcatom error) is set aside and rebuilt once from the nearest working walker.
+// pbcatom error) is set aside and rebuilt once from the nearest working walker, and an umbrella window the same way.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -127,5 +127,36 @@ describe('the walkers', () => {
     const rec: BuildRecord = JSON.parse(readFileSync(join(base, S, 'build.json'), 'utf8'));
     expect(rec.moved).toEqual([{ from: S + '/9.multiwalker/8', to: S + '/9.multiwalker/failed/' + moved, walker: 8, donor: 7 }]);
     expect(rec.files[S + '/9.multiwalker/failed/' + moved + '/start.gro']).toBeDefined();
+  }, 60_000);
+});
+
+describe('the umbrella windows', () => {
+  // The pull as the cluster leaves it: a pullx.xvg row every 2 ps over the notebook's span; .xtc frames every 40 ps.
+  const pull = () => Array.from({ length: 15001 }, (_, i) => (2 * i).toFixed(1) + '\t' + (0.64 + (3.27 - 0.64) * i / 15000).toFixed(4)).join('\n') + '\n';
+  const UMBRELLA: BuildPlan = { ...DEFAULT_PLAN, stages: DEFAULT_PLAN.stages.map(s => ({ ...s, on: s.id !== 'walkers', tiles: s.tiles.map(t => ({ ...t, on: t.type !== 'glucose' })) })) };
+
+  it('a window whose grompp fails is set aside and rebuilt once from the nearest working window (T248)', async () => {
+    const base = baseFolder(), b = builder();
+    writeFileSync(join(base, 'inputs/10.us.1.mdp'), readFileSync(new URL('./fixtures/build/us/10.us.1.mdp', import.meta.url), 'utf8'));
+    writeFileSync(join(base, 'inputs/pull.mdp'), '; pull.mdp\ndt                      = 0.004\nnstxout-compressed      = 10000\n');
+    expect((await b.start(UMBRELLA, ONE, opts(base)).done).systems[0].status).toBe('cluster');
+    writeFileSync(join(base, S, '8.pull/pullx.xvg'), pull());
+    writeFileSync(join(base, S, '8.pull/8.pull.xtc'), 'placeholder: the pull\'s trajectory\n');
+    failOnce('3/9.us.tpr');
+    const s = (await b.start(UMBRELLA, ONE, opts(base)).done).systems[0];
+    expect(s.error).toBeUndefined();
+    expect(s.notes.find(n => n.startsWith('window 3 failed'))).toMatch(/^window 3 failed: US · window 3: grompp: ERROR 1 /);
+    // Windows 2 and 4 are as near (0.6 and 1.0 nm); the first is taken, as for the walkers.
+    expect(s.notes.find(n => n.startsWith('window 3 ('))).toMatch(/^window 3 \(0\.8 nm\) rebuilt once from window 2's start \(0\.6 nm\); its failed folder is solutions\/hmr\+fast\+6\/o111\/hhhhhhhh\/9\.us\/failed\/3_\d{8}_\d{6}$/);
+    for (let n = 1; n <= 8; n++) expect(existsSync(join(base, S, '9.us', String(n), '9.us.tpr'))).toBe(true);
+    const [moved] = readdirSync(join(base, S, '9.us/failed'));
+    expect(readdirSync(join(base, S, '9.us/failed', moved)).sort()).toEqual(['9.us.mdp', '9.us_mdout.mdp', 'start.gro']);
+    // Its own mdp written again, with its own centre; its start the donor's.
+    expect(readFileSync(join(base, S, '9.us/3/9.us.mdp'), 'utf8')).toContain('pull_coord1_init        = 0.8 ;');
+    expect(hash(join(base, S, '9.us/3/start.gro'))).toBe(hash(join(base, S, '9.us/2/start.gro')));
+    const rec: BuildRecord = JSON.parse(readFileSync(join(base, S, 'build.json'), 'utf8'));
+    expect(rec.moved).toEqual([{ from: S + '/9.us/3', to: S + '/9.us/failed/' + moved, window: 3, donor: 2 }]);
+    expect(rec.windows![2]).toMatchObject({ window: 3, centre: 0.8, donor: 2, reference: 0.8 });
+    expect(rec.windows!.filter(w => w.donor != null)).toHaveLength(1);
   }, 60_000);
 });

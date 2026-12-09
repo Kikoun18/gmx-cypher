@@ -126,7 +126,7 @@ describe('POST /api/build/start', () => {
     await s.close();
   }, 60_000);
 
-  it('a window whose grompp reference is not its centre fails in words (R3b)', async () => {
+  it('a window whose grompp reference is not its centre fails in words; with every window failed, none can stand in (R3b)', async () => {
     const { s, base, ready } = await server();
     await ready();
     // pull-coord1-start = yes: grompp adds the distance at start to each window's centre.
@@ -141,7 +141,7 @@ describe('POST /api/build/start', () => {
     await s.call('/api/build/start', { plan, systems: one, ifExists: 'continue', onFailure: 'next' });
     const again = await ended();
     expect(again.systems[0].status).toBe('failed');
-    expect(again.systems[0].error).toBe('US · window 1: grompp: grompp\'s reference at t=0 is 1.105 nm, not the window\'s centre 0.4 nm: with pull-coord1-start = yes grompp adds the distance at start to it; the template must set no');
+    expect(again.systems[0].error).toBe('US · window 1: grompp: grompp\'s reference at t=0 is 1.105 nm, not the window\'s centre 0.4 nm: with pull-coord1-start = yes grompp adds the distance at start to it; the template must set no · no working window to rebuild it from');
     await s.close();
   }, 60_000);
 
