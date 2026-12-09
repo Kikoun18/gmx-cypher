@@ -311,7 +311,7 @@ From [`batch-6.md`](batch-6.md): umbrella sampling in SymBuilder, from the pull 
 - [x] Questions answered; decisions recorded; order and cut confirmed (T234–T252: this batch is R1–R3, T249)
 
 ### Phase 1: qq (R1)
-- [ ] R1a qq's states: X failed, W waiting, T moving; a failed job never offered (T241; the `qq jobs -a` rows wait for sample 1)
+- [x] R1a qq's states: X failed, W waiting, T moving; a failed job never offered (T241; the `qq jobs -a` rows wait for sample 1)
 - [ ] R1b The scripts and the submit line: the queue from settings, no `loop-end` (T240); LUMI's account later (T242)
 - [ ] R1c qq's version (waits for your yes and the exact `qq --version` output, T240)
 

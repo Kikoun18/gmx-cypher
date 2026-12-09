@@ -28,7 +28,7 @@ const hms = (s: number | null) => (s === null ? '' : [Math.floor(s / 3600), Math
 const NOT_LISTED: JobState = { letter: '', word: 'not in qq jobs', tone: 'stone' }, UNREAD: JobState = { letter: '', word: 'unknown: qq unread', tone: 'stone' }
 type Row = ClusterRow & { state: JobState }
 const nameOf = (r: Row) => r.eta?.script ?? (r.qq ? r.qq.name + (r.qq.truncated ? '…' : '') : '')
-const ORDER = ['R', 'Q', 'H', 'S', 'E', 'F']
+const ORDER = ['R', 'Q', 'W', 'H', 'S', 'T', 'E', 'F', 'X']
 
 type SortKey = 'job' | 'name' | 'state' | 'eta'
 const SORTS: Record<SortKey, (a: Row, b: Row) => number> = {
@@ -89,6 +89,11 @@ function useNow() {
   return now
 }
 
+/** A state as a mark: its hue, or for a failed job the status component's error (T241, the contract's `destructive`). */
+const StateMark = ({ state, n }: { state: JobState; n?: number }) => (state.failed
+  ? <Status inline level="error" word={state.word}>{n != null ? '· ' + n : undefined}</Status>
+  : <Badge tone={state.tone}>{state.word}{n != null ? ' · ' + n : ''}</Badge>)
+
 /**
  * A job seen to end (R15): "run <recipe> on <its input folder>" opens batch set-up filled with them, nothing more;
  * the folder is the one qq jobs -e printed, offered only inside the allowed folders.
@@ -101,13 +106,13 @@ function EndedJob({ e, recipes, onOffer, system, onGoOn }: { e: ClusterRead['end
       <span className="font-bold">{e.name}</span>
       {system && <span className="text-caption text-muted-foreground">{system.dir.split('/').slice(1).join(' / ')} · {system.stage}</span>}
       {/* R7b: the pull's end, and the system waits for it: its walkers are prepared only on this press. */}
-      {system && system.stage === 'pull' && system.status === 'cluster' && onGoOn && !went && (
+      {system && system.stage === 'pull' && system.status === 'cluster' && e.word !== 'failed' && onGoOn && !went && (
         <Button size="sm" onClick={() => { setGoError(''); onGoOn(system.run, system.dir).then(() => setWent('the walkers are being prepared: see symbuilder · progress'), x => setGoError((x as Error).message)) }}>go on: prepare the walkers</Button>
       )}
       {went && <span className="text-caption text-muted-foreground">{went}</span>}
       {goError && <Status inline level="error">{goError}</Status>}
       <span className="tabular-nums text-muted-foreground">{e.key}</span>
-      <Badge tone={e.word === 'finished' ? 'mint' : 'stone'}>{e.word}</Badge>
+      {e.word === 'failed' ? <Status inline level="error" word="failed" /> : <Badge tone={e.word === 'finished' ? 'mint' : 'stone'}>{e.word}</Badge>}
       <span className="text-caption text-muted-foreground">seen at {new Date(e.at).toLocaleTimeString()}</span>
       {e.offer ? (
         <>
@@ -147,7 +152,7 @@ export function ClusterView({ onOffer, onRead, systemOf = () => null, onGoOn }: 
     return [...m.values()]
   }, [rows])
   // The last read, handed up for home (T215): home never reads qq itself.
-  React.useEffect(() => { if (read) onRead?.({ at: read.at, states: states.map(({ state, n }) => ({ word: state.word, tone: state.tone, n })) }) }, [read, states]) // eslint-disable-line react-hooks/exhaustive-deps -- onRead is the page's setter
+  React.useEffect(() => { if (read) onRead?.({ at: read.at, states: states.map(({ state, n }) => ({ word: state.word, tone: state.tone, n, ...(state.failed ? { failed: true as const } : {}) })) }) }, [read, states]) // eslint-disable-line react-hooks/exhaustive-deps -- onRead is the page's setter
   const shown = rows.filter(r => !hidden.has(r.state.word) && nameOf(r).toLowerCase().includes(name.trim().toLowerCase()))
   if (sort) shown.sort((a, b) => sort.dir * SORTS[sort.key](a, b))
   const at = read ? new Date(read.at) : null
@@ -178,7 +183,7 @@ export function ClusterView({ onOffer, onRead, systemOf = () => null, onGoOn }: 
             const on = !hidden.has(state.word)
             return (
               <button key={state.word} type="button" aria-pressed={on} onClick={() => setHidden(h => { const x = new Set(h); if (on) x.add(state.word); else x.delete(state.word); return x })} className="rounded-full" style={{ opacity: on ? 1 : 0.45 }}>
-                <Badge tone={state.tone}>{state.word} · {n}</Badge>
+                <StateMark state={state} n={n} />
               </button>
             )
           })}
@@ -214,7 +219,7 @@ export function ClusterView({ onOffer, onRead, systemOf = () => null, onGoOn }: 
                     <td className="py-1.5 pr-4 tabular-nums">{q?.id ?? r.eta?.id}</td>
                     <td className="pr-4">{nameOf(r)}{q?.inputDir && <div className="max-w-96 truncate text-caption text-muted-foreground" title={q.inputDir}>{q.inputDir}</div>}
                       {(() => { const sy = systemOf(q?.inputDir ?? null); return sy && <div className="text-caption">system {sy.dir.split('/').slice(1).join(' / ')} · {sy.stage}</div> })()}</td>
-                    <td className="pr-4"><Badge tone={s.tone}>{s.word}</Badge></td>
+                    <td className="pr-4"><StateMark state={s} /></td>
                     <td className="pr-4 tabular-nums">{q ? [q.cpus, q.gpus, q.nodes].map(x => x ?? '?').join(' · ') : ''}</td>
                     <td className="pr-4 tabular-nums">{q?.runtime != null ? hms(q.runtime) + ' / ' + hms(q.walltime) : q?.waiting != null ? 'waiting ' + hms(q.waiting) : ''}</td>
                     <td className="pr-4">

@@ -135,11 +135,12 @@ export function makeApi(ctx: Ctx): Api {
       const b = await readJson<{ finished?: boolean; refresh?: boolean }>(req);
       const r = await cluster.read(b.finished === true, b.refresh === true ? 0 : 50_000);
       // A job that ended (R15): a batch is offered on its input folder only when that folder is inside the allowed ones.
-      const offer = (dir: string | null) => {
+      const offer = (dir: string | null, failed: boolean) => {
+        if (failed) return { offer: null, refused: 'not offered: qq says the job failed' };
         if (!dir) return { offer: null, refused: 'not offered: qq jobs -e printed no input folder for it' };
         try { return { offer: { root: inside(dir, roots()) }, refused: null }; } catch (e) { return { offer: null, refused: 'not offered: ' + (e as Error).message }; }
       };
-      return { body: { ...r, ended: r.ended.map(e => ({ ...e, ...offer(e.inputDir) })) } };
+      return { body: { ...r, ended: r.ended.map(e => ({ ...e, ...offer(e.inputDir, e.word === 'failed') })) } };
     }
     if (is(req, 'GET', url, '/api/ls')) {
       const path = url.searchParams.get('path');

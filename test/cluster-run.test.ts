@@ -106,6 +106,17 @@ describe('a cluster job that ended (R15)', () => {
     expect(calls().map(x => x.args)).toEqual([['jobs', '-e'], ['jobs', '-e'], ['jobs', '-e'], ['jobs', '-a']]);
   });
 
+  it('a job that failed (X, T241): said failed, also once a list shows it so after it went', async () => {
+    const out = join(tmp('qq'), 'out.txt'), c = new Cluster(() => ({ qq: QQ, gmxEta: ETA }));
+    writeFileSync(out, E); env('FAKE_QQ_OUT', out);
+    await c.read(false);
+    // 1523728 goes from R to X; 1523727 leaves the list, then qq jobs -a shows it failed.
+    writeFileSync(out, without('1523727').replace(/│  R  1523728/, '│  X  1523728'));
+    expect((await c.read(false, 0)).ended.map(e => [e.key, e.word])).toEqual([['1523728', 'failed'], ['1523727', 'no longer running']]);
+    writeFileSync(out, E.replace(/│  R  1523727/, '│  X  1523727').replace(/│  R  1523728/, '│  X  1523728'));
+    expect((await c.read(true, 0)).ended.map(e => [e.key, e.word])).toEqual([['1523728', 'failed'], ['1523727', 'failed']]);
+  });
+
   it('the API offers a batch only on a folder inside the allowed ones; any other is refused in words', async () => {
     const s = await apiServer(), sims = tmp('sims'), md = join(sims, 'PEP2-POPC', '5_md'), out = join(tmp('qq'), 'out.txt');
     mkdirSync(md, { recursive: true });
@@ -119,6 +130,10 @@ describe('a cluster job that ended (R15)', () => {
     const by = Object.fromEntries(r.json.ended.map((e: { key: string }) => [e.key, e]));
     expect(by['1523728']).toMatchObject({ word: 'no longer running', inputDir: md, offer: { root: realpathSync(md) } });
     expect(by['1523727']).toMatchObject({ inputDir: PEP1, offer: null, refused: expect.stringContaining('not offered: ') });
+    // A job that failed (T241) is never offered, though its folder is allowed.
+    writeFileSync(out, here.replace(/│  R  1523729/, '│  X  1523729'));
+    const f = await s.call('/api/cluster', { finished: false, refresh: true });
+    expect(f.json.ended.find((e: { key: string }) => e.key === '1523729')).toMatchObject({ word: 'failed', offer: null, refused: 'not offered: qq says the job failed' });
     await s.close();
   });
 });

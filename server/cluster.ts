@@ -66,14 +66,14 @@ export class Cluster {
     return read;
   }
 
-  /** A read against the one before (R15): the jobs that ended between them are kept; "finished" once a list says so. */
+  /** A read against the one before (R15): the jobs that ended between them are kept; "finished" or "failed" once a list says so (T241). */
   private track(r: ClusterRead): ClusterRead {
     if (r.qq.ok) {
       const jobs = r.qq.table.jobs;
       for (const j of jobs) if (j.inputDir) this.dirs.set(j.key, j.inputDir);
       if (this.before) for (const e of endedBetween(this.before, jobs, this.dirs)) if (!this.ended.some(x => x.key === e.key)) this.ended.unshift({ ...e, at: r.at });
-      const done = new Set(jobs.filter(j => j.state.letter === 'F').map(j => j.key));
-      this.ended = this.ended.map(e => (done.has(e.key) ? { ...e, word: 'finished' } : e));
+      const said = new Map(jobs.map(j => [j.key, j.state.letter === 'F' ? 'finished' as const : j.state.failed ? 'failed' as const : null]));
+      this.ended = this.ended.map(e => { const word = said.get(e.key); return word ? { ...e, word } : e; });
       this.before = jobs;
     }
     return { ...r, ended: this.ended };

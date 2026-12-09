@@ -30,7 +30,12 @@ describe('qq jobs, the table you sent (R10b)', () => {
 
   it('your hues: queued purple, running blue, finished green; an unknown letter stays itself', () => {
     expect(['Q', 'R', 'F'].map(l => stateOf(l).tone)).toEqual(['lilac', 'sky', 'mint']);
-    expect(stateOf('X')).toEqual({ letter: 'X', word: 'X', tone: 'stone' });
+    expect(stateOf('Z')).toEqual({ letter: 'Z', word: 'Z', tone: 'stone' });
+  });
+
+  it("qq's other states (T241): X failed, drawn as an error; W waiting; T moving", () => {
+    expect(['X', 'W', 'T'].map(l => [stateOf(l).word, !!stateOf(l).failed])).toEqual([['failed', true], ['waiting', false], ['moving', false]]);
+    expect(['Q', 'R', 'F', 'E', 'H', 'S', 'W', 'T'].filter(l => stateOf(l).failed)).toEqual([]);
   });
 
   it('a running job without %CPU and %Mem (as Slurm prints it): its node, not a plan', () => {
@@ -143,6 +148,10 @@ describe('a job that ended between two reads (R15, T169)', () => {
   const without = (t: typeof E, key: string) => t.jobs.filter(j => j.key !== key);
   it('running, then gone from the list: "no longer running", with the input folder qq -e gave', () => {
     expect(endedBetween(E.jobs, without(E, '1523727'))).toEqual([{ key: '1523727', name: 'qq_loop_md+0001', word: 'no longer running', inputDir: '/storage/store1-shard/home/user2/project-a/systems/PEP1-POPC/5_md' }]);
+  });
+  it('running, then X: "failed", with its input folder (T241)', () => {
+    const after = E.jobs.map(j => (j.key === '1523728' ? { ...j, state: stateOf('X') } : j));
+    expect(endedBetween(E.jobs, after)).toEqual([{ key: '1523728', name: expect.any(String), word: 'failed', inputDir: expect.stringContaining('/5_md') }]);
   });
   it('"finished" only when the list says so (qq jobs -a)', () => {
     const after = E.jobs.map(j => (j.key === '1523728' ? { ...j, state: stateOf('F') } : j));
