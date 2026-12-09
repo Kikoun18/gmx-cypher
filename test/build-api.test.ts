@@ -3,7 +3,7 @@
 // it by events; here the runs are read until the build ends. The fake gmx and python answer (R5b).
 import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_PLAN } from '../src/lib/build/plan';
 import { apiServer, baseFolder, RUNNER } from './helpers';
 
@@ -19,6 +19,8 @@ async function server() {
 }
 
 describe('POST /api/build/start', () => {
+  // The fake grompp's distance at start for every window, when a test sets it.
+  afterEach(() => { delete process.env.FAKE_GMX_US_START; });
   it('refuses with no base folder, then builds every system, one at a time, and keeps the run', async () => {
     const { s, base, ready } = await server();
     const body = { plan: DEFAULT_PLAN, systems: SYSTEMS, ifExists: 'continue', onFailure: 'next' };
@@ -111,25 +113,43 @@ describe('POST /api/build/start', () => {
     // Rows at both 100 ps and the .xtc's 40 ps: every 200 ps. Window 3's centre is 0.8 nm.
     expect(rec.windows).toHaveLength(8);
     expect(rec.windows.every((w: { time: number }) => w.time % 200 === 0)).toBe(true);
-    expect(rec.windows[2]).toMatchObject({ window: 3, centre: 0.8, k: 1000, reference: 0.8, start: 0.705 });
+    expect(rec.windows[2]).toMatchObject({ window: 3, centre: 0.8, k: 1000, reference: 0.8, start: 0.8 });
     expect(Math.abs(rec.windows[2].pullx - 0.8)).toBeLessThan(0.01);
     const dump = rec.steps.find((x: { label: string }) => x.label === 'window 3: its start frame');
     expect(dump.argv[dump.argv.indexOf('-dump') + 1]).toBe(String(rec.windows[2].time));
     expect(readFileSync(join(base, S, '9.us/3/9.us.mdp'), 'utf8')).toContain('pull_coord1_init        = 0.8 ; THE EQUILIBRIUM DISTANCE');
-    // Window 1's centre, 0.4 nm, is below the pull's first distance: said. The fake grompp's distance at start is the
-    // walker's real 0.705 nm for every window, so the windows whose frame is near their centre say that it disagrees.
-    expect(again.systems[0].notes).toContain('window 1 starts at 0.640 nm, 0.24 nm from its centre 0.4 nm');
-    expect(again.systems[0].notes).toContain('window 2: grompp\'s distance at start is 0.705 nm, 0.105 nm from its centre 0.6 nm, though its frame in pullx.xvg is at 0.640 nm');
-    expect(again.systems[0].notes.filter((n: string) => n.startsWith('window 1:'))).toEqual([]);
+    // Window 1's centre, 0.4 nm, is below the pull's first distance: said, once. grompp's distance at start agrees.
+    expect(again.systems[0].notes.filter((n: string) => n.startsWith('window '))).toEqual(['window 1 starts at 0.640 nm, 0.24 nm from its centre 0.4 nm']);
     // Nothing written outside the system's folder (and scripts/, which the windows don't use).
     expect(Object.keys(rec.files).every((f: string) => f.startsWith(S + '/') || f.startsWith('scripts/'))).toBe(true);
+    await s.close();
+  }, 60_000);
+
+  it('a window whose grompp distance at start is far from its centre, though its pullx frame is near, says so (R3b)', async () => {
+    const { s, base, ready } = await server();
+    await ready();
+    copyFileSync(new URL('./fixtures/build/us/10.us.1.mdp', import.meta.url), join(base, 'inputs/10.us.1.mdp'));
+    writeFileSync(join(base, 'inputs/pull.mdp'), '; pull.mdp\ndt                      = 0.004\nnstxout-compressed      = 10000\n');
+    const plan = { ...DEFAULT_PLAN, stages: DEFAULT_PLAN.stages.map(st => (st.id === 'us' ? { ...st, on: true } : st)) }, S = 'solutions/hmr+fast+6/o111/hhhhhhhh';
+    const one = { ...SYSTEMS, sequences: ['hhhhhhhh'] }, ended = async () => until(async () => { const [r] = (await s.call('/api/build/runs')).json; return r.status !== 'running' ? r : undefined; });
+    await s.call('/api/build/start', { plan, systems: one, ifExists: 'continue', onFailure: 'next' });
+    await ended();
+    writeFileSync(join(base, S, '8.pull/pullx.xvg'), Array.from({ length: 301 }, (_, i) => (100 * i) + '\t' + (0.64 + (3.27 - 0.64) * i / 300).toFixed(4)).join('\n') + '\n');
+    writeFileSync(join(base, S, '8.pull/8.pull.xtc'), 'placeholder\n');
+    // grompp reads 0.705 nm (the walker's real distance) from every window's start.gro.
+    process.env.FAKE_GMX_US_START = '0.705';
+    await s.call('/api/build/start', { plan, systems: one, ifExists: 'continue', onFailure: 'next' });
+    const notes: string[] = (await ended()).systems[0].notes;
+    expect(notes).toContain('window 2: grompp\'s distance at start is 0.705 nm, 0.105 nm from its centre 0.6 nm, though its frame in pullx.xvg is at 0.640 nm');
+    // Window 1's frame was said far already; window 3's 0.705 nm is within 0.10 nm of 0.8.
+    expect(notes.filter(n => /^window [13]: grompp/.test(n))).toEqual([]);
     await s.close();
   }, 60_000);
 
   it('a window whose grompp reference is not its centre fails in words; with every window failed, none can stand in (R3b)', async () => {
     const { s, base, ready } = await server();
     await ready();
-    // pull-coord1-start = yes: grompp adds the distance at start to each window's centre.
+    // pull-coord1-start = yes: grompp adds the distance at start (here the walker's real 0.705 nm) to each window's centre.
     writeFileSync(join(base, 'inputs/10.us.1.mdp'), readFileSync(new URL('./fixtures/build/us/10.us.1.mdp', import.meta.url), 'utf8').replace(/^pull_coord1_start(\s*)= no/m, 'pull_coord1_start$1= yes'));
     writeFileSync(join(base, 'inputs/pull.mdp'), '; pull.mdp\ndt                      = 0.004\nnstxout-compressed      = 10000\n');
     const plan = { ...DEFAULT_PLAN, stages: DEFAULT_PLAN.stages.map(st => (st.id === 'us' ? { ...st, on: true } : st)) }, S = 'solutions/hmr+fast+6/o111/hhhhhhhh';
@@ -138,6 +158,7 @@ describe('POST /api/build/start', () => {
     await ended();
     writeFileSync(join(base, S, '8.pull/pullx.xvg'), Array.from({ length: 301 }, (_, i) => (100 * i) + '\t' + (0.64 + (3.27 - 0.64) * i / 300).toFixed(4)).join('\n') + '\n');
     writeFileSync(join(base, S, '8.pull/8.pull.xtc'), 'placeholder\n');
+    process.env.FAKE_GMX_US_START = '0.705';
     await s.call('/api/build/start', { plan, systems: one, ifExists: 'continue', onFailure: 'next' });
     const again = await ended();
     expect(again.systems[0].status).toBe('failed');

@@ -107,13 +107,13 @@ export async function build(tool, argv) {
         return 1;
       }
       let text = real(which).replaceAll('hhhhhhhh', seq);
-      // An umbrella window: the walker's real text, with the reference at t=0 its mdp's pull-coord1-init, as grompp
-      // prints it; with pull-coord1-start = yes, GROMACS adds the distance at start to it. The distance at start stays
-      // the walker's: the fake has no frame.
+      // An umbrella window: the walker's real text, with its pull table's numbers the window's (the fake has no frame).
+      // The distance at start is its centre, as from the frame the build chose, or FAKE_GMX_US_START (nm); the reference
+      // at t=0 is its mdp's pull-coord1-init, to which GROMACS adds the distance at start with pull-coord1-start = yes.
       if (name === '9.us.tpr') {
         const mdp = readFileSync(one('-f'), 'utf8'), init = /^\s*pull[-_]coord1[-_]init\s*=\s*([-\d.]+)/mi.exec(mdp)?.[1];
-        const start = /^\s*pull[-_]coord1[-_]start\s*=\s*yes\b/mi.test(mdp);
-        if (init != null) text = text.replace(/([-\d.]+) nm(\s+)0\.000 nm/, (_m, at, sp) => at + ' nm' + sp + (Number(init) + (start ? Number(at) : 0)).toFixed(3) + ' nm');
+        const yes = /^\s*pull[-_]coord1[-_]start\s*=\s*yes\b/mi.test(mdp), at = Number(process.env.FAKE_GMX_US_START || init);
+        if (init != null) text = text.replace(/[-\d.]+ nm(\s+)0\.000 nm/, (_m, sp) => at.toFixed(3) + ' nm' + sp + (Number(init) + (yes ? at : 0)).toFixed(3) + ' nm');
       }
       process.stderr.write(text);
       backUp(o); backUp(one('-po'));
