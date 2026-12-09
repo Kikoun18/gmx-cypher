@@ -87,7 +87,7 @@ export async function build(tool, argv) {
     }
     case 'grompp': {
       const o = one('-o'), name = basename(o);
-      // FAKE_GMX_FATAL=7.awh.tpr, or 8/9.multiwalker.tpr for one walker's folder; with FAKE_GMX_FATAL_ONCE=<file>, only
+      // FAKE_GMX_FATAL=7.awh.tpr, or 8/9.multiwalker.tpr for one walker's folder (3/9.us.tpr for a window's); with FAKE_GMX_FATAL_ONCE=<file>, only
       // until that file exists (it is made at the first failure), so a retry gets through.
       const want = process.env.FAKE_GMX_FATAL, here = basename(process.cwd()) + '/' + name, once = process.env.FAKE_GMX_FATAL_ONCE;
       if ((want === name || want === here) && !(once && existsSync(once))) {
@@ -95,10 +95,10 @@ export async function build(tool, argv) {
         // Like grompp: its -po file is written before the pull's check fails (an older one backed up first).
         backUp(one('-po'));
         writeFileSync(one('-po'), existsSync(one('-f')) ? readFileSync(one('-f'), 'utf8') : '');
-        process.stderr.write(fixture(name === '9.multiwalker.tpr' ? 'build/notebook/grompp-walker-fatal.txt' : 'build/notebook/grompp-awh-fatal.txt'));
+        process.stderr.write(fixture(name === '9.multiwalker.tpr' || name === '9.us.tpr' ? 'build/notebook/grompp-walker-fatal.txt' : 'build/notebook/grompp-awh-fatal.txt'));
         return 1;
       }
-      const which = { '3.pre_salted.tpr': 'grompp-pre-salted', '4.minim.tpr': 'grompp-minim', '5.eqnvt.tpr': 'grompp-eqnvt', '6.eqnpt.tpr': 'grompp-eqnpt', '7.awh.tpr': 'grompp-awh', '8.pull.tpr': 'grompp-pull', '9.multiwalker.tpr': 'grompp-walker', '_charge_check.tpr': 'grompp-pre-salted' }[name];
+      const which = { '3.pre_salted.tpr': 'grompp-pre-salted', '4.minim.tpr': 'grompp-minim', '5.eqnvt.tpr': 'grompp-eqnvt', '6.eqnpt.tpr': 'grompp-eqnpt', '7.awh.tpr': 'grompp-awh', '8.pull.tpr': 'grompp-pull', '9.multiwalker.tpr': 'grompp-walker', '9.us.tpr': 'grompp-walker', '_charge_check.tpr': 'grompp-pre-salted' }[name];
       if (!which) { process.stderr.write('fake gmx: no real grompp output for ' + name + '\n'); return 1; }
       const define = existsSync(one('-f')) ? /^\s*define\s*=\s*(.*)$/m.exec(readFileSync(one('-f'), 'utf8').replace(/;.*$/gm, ''))?.[1] ?? '' : '';
       const lost = missingInclude(resolve(one('-p')), new Set([...define.matchAll(/-D(\w+)/g)].map(m => m[1])));
@@ -106,7 +106,16 @@ export async function build(tool, argv) {
         process.stderr.write('fake gmx grompp: an include that leads nowhere (this text is the fake\'s, in GROMACS\'s shape)\n\n-------------------------------------------------------\nProgram:     gmx grompp, version 2025.4-PLUMED_spack\n\nFatal error:\nTopology include file "' + lost.include + '" not found (in ' + basename(lost.from) + ')\n-------------------------------------------------------\n');
         return 1;
       }
-      process.stderr.write(real(which).replaceAll('hhhhhhhh', seq));
+      let text = real(which).replaceAll('hhhhhhhh', seq);
+      // An umbrella window: the walker's real text, with the reference at t=0 its mdp's pull-coord1-init, as grompp
+      // prints it; with pull-coord1-start = yes, GROMACS adds the distance at start to it. The distance at start stays
+      // the walker's: the fake has no frame.
+      if (name === '9.us.tpr') {
+        const mdp = readFileSync(one('-f'), 'utf8'), init = /^\s*pull[-_]coord1[-_]init\s*=\s*([-\d.]+)/mi.exec(mdp)?.[1];
+        const start = /^\s*pull[-_]coord1[-_]start\s*=\s*yes\b/mi.test(mdp);
+        if (init != null) text = text.replace(/([-\d.]+) nm(\s+)0\.000 nm/, (_m, at, sp) => at + ' nm' + sp + (Number(init) + (start ? Number(at) : 0)).toFixed(3) + ' nm');
+      }
+      process.stderr.write(text);
       backUp(o); backUp(one('-po'));
       writeFileSync(o, 'fake: a run input, not a real .tpr\n');
       writeFileSync(one('-po'), existsSync(one('-f')) ? readFileSync(one('-f'), 'utf8') : '');

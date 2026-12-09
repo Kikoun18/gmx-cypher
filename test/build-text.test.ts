@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SCIENCE, systemsOf } from '../src/lib/build/plan';
 import { DEFAULT_PROFILES, PROFILES, profileProblem, qqScript, qqSubmit } from '../src/lib/build/qq';
-import { carbGroup, hmrTopology, ionCounts, mergeGro, moleculetype, nearestWalker, netCharge, pullx, renameWater, topologyText, walkerFrames, waters, windowMdp } from '../src/lib/build/text';
+import { carbGroup, hmrTopology, ionCounts, mergeGro, moleculetype, nearestWalker, netCharge, pullx, renameWater, topologyText, walkerFrames, waters, windowFrames, windowMdp, xtcFrames, gromppPull } from '../src/lib/build/text';
 
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const sys = (method: string, c: string, q: string) => systemsOf({ methods: [method], saccharides: [c], sequences: [q], repeats: 0 })[0];
@@ -211,5 +211,40 @@ describe('each umbrella window\'s mdp (R3a, T236): your template, its k and init
   it('a template without k or init: no mdp, said with the file', () => {
     expect(() => windowMdp('pull_coord1_init = 0.5\n', { at: 1, k: 1000 }, 'inputs/10.us.1.mdp')).toThrow('inputs/10.us.1.mdp sets no pull-coord1-k: each window\'s mdp sets its own force constant there');
     expect(() => windowMdp('pull_coord1_k = 5\n', { at: 1, k: 1000 }, 'inputs/10.us.1.mdp')).toThrow('inputs/10.us.1.mdp sets no pull-coord1-init: each window\'s mdp sets its own centre there');
+  });
+});
+
+describe('each window\'s start frame (R3b, T239): the pull\'s row nearest its centre, among the rows at the .xtc\'s frame times', () => {
+  it('the frame times from the pull\'s mdout: your pull.mdp\'s values give a frame every 40 ps from 0', () => {
+    expect(xtcFrames('tinit                    = 0\ndt                       = 0.004\nnstxout-compressed       = 10000\n', '8.pull/8.pull_mdout.mdp')).toEqual({ tinit: 0, every: 40 });
+    expect(xtcFrames('dt = 0.002\nnstxout_compressed = 500\ntinit = 100\n', 'f')).toEqual({ tinit: 100, every: 1 });
+    expect(xtcFrames('nstxout-compressed = 1000\n', 'f')).toEqual({ tinit: 0, every: 1 });
+    expect(() => xtcFrames('dt = 0.004\nnstxout-compressed = 0\n', '8.pull/8.pull_mdout.mdp')).toThrow('8.pull/8.pull_mdout.mdp sets nstxout-compressed = 0: the pull wrote no .xtc frames to start the windows from');
+    expect(() => xtcFrames('dt = 0.004\n', '8.pull/8.pull_mdout.mdp')).toThrow('8.pull/8.pull_mdout.mdp sets no nstxout-compressed: the pull wrote no .xtc frames to start the windows from');
+  });
+  // Your pull's rows: every 2 ps (pull_nstxout 500 × 0.004), a distance rising 0.0001 nm a row from 0.25 nm.
+  const rows = Array.from({ length: 15001 }, (_, i) => i), PULL = { times: rows.map(i => 2 * i), dists: rows.map(i => 0.25 + 0.0001 * i) };
+  it.each([
+    // [centre, the frame's time, its distance]: the nearest row overall may be between frames; the frame's row is taken.
+    [0.4, 3000, 0.4], [0.41, 3200, 0.41], [0.4105, 3200, 0.41], [0.4115, 3240, 0.412], [1.0, 15000, 1.0], [1.75, 30000, 1.75],
+  ])('centre %d nm → the frame at %d ps (%d nm)', (at, time, dist) => {
+    const [w] = windowFrames(PULL, { tinit: 0, every: 40 }, [{ at, k: 1000 }]);
+    expect([w.time, +w.distance.toFixed(4)]).toEqual([time, dist]);
+  });
+  it('numbered by centre; a frame more than 0.10 nm from its centre is said', () => {
+    expect(windowFrames(PULL, { tinit: 0, every: 40 }, [{ at: 3.0, k: 1000 }, { at: 0.4, k: 500 }]).map(w => [w.window, w.centre, w.k, w.time, +w.distance.toFixed(4), w.far]))
+      .toEqual([[1, 0.4, 500, 3000, 0.4, false], [2, 3.0, 1000, 30000, 1.75, true]]);
+  });
+  it('no row at a frame time: said, with the times', () => {
+    expect(() => windowFrames({ times: [1, 3, 5], dists: [0.4, 0.5, 0.6] }, { tinit: 0, every: 40 }, [{ at: 0.4, k: 1000 }])).toThrow('8.pull/pullx.xvg has no row at the .xtc\'s frame times (every 40 ps from 0 ps): no frame to start the windows from');
+  });
+});
+
+describe('grompp\'s pull table (R3b): where a window starts and its reference', () => {
+  it('a walker\'s grompp, real 2022.3 output: 0.705 nm at start, reference 0.000 nm', () => {
+    expect(gromppPull(read('./fixtures/build/notebook/tools/grompp-walker.txt'))).toEqual([{ start: 0.705, reference: 0 }]);
+  });
+  it('no pull table: nothing', () => {
+    expect(gromppPull(read('./fixtures/build/notebook/tools/grompp-walker.txt').replace('Pull group  natoms', 'Pulled group  natoms'))).toEqual([]);
   });
 });

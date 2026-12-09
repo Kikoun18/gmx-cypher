@@ -87,23 +87,61 @@ describe('POST /api/build/start', () => {
     await s.close();
   }, 60_000);
 
-  it('with the umbrella windows on, a system waits for its pull, as the walkers do; nothing is written in 9.us (R3a)', async () => {
+  it('with the umbrella windows on, a system waits for its pull, then prepares each window from the pull\'s frame nearest its centre (R3a, R3b)', async () => {
     const { s, base, ready } = await server();
     await ready();
     copyFileSync(new URL('./fixtures/build/us/10.us.1.mdp', import.meta.url), join(base, 'inputs/10.us.1.mdp'));
+    // The pull's frame times come from its processed mdp: an .xtc frame every 10000 × 0.004 ps = 40 ps, from 0.
+    writeFileSync(join(base, 'inputs/pull.mdp'), '; pull.mdp\ndt                      = 0.004\nnstxout-compressed      = 10000\n');
     const plan = { ...DEFAULT_PLAN, stages: DEFAULT_PLAN.stages.map(st => (st.id === 'us' ? { ...st, on: true } : st)) }, S = 'solutions/hmr+fast+6/o111/hhhhhhhh';
-    await s.call('/api/build/start', { plan, systems: { ...SYSTEMS, sequences: ['hhhhhhhh'] }, ifExists: 'continue', onFailure: 'next' });
-    const run = await until(async () => { const [r] = (await s.call('/api/build/runs')).json; return r.status !== 'running' ? r : undefined; });
+    const one = { ...SYSTEMS, sequences: ['hhhhhhhh'] }, ended = async () => until(async () => { const [r] = (await s.call('/api/build/runs')).json; return r.status !== 'running' ? r : undefined; });
+    await s.call('/api/build/start', { plan, systems: one, ifExists: 'continue', onFailure: 'next' });
+    const run = await ended();
     expect(run.systems[0]).toMatchObject({ status: 'cluster', notes: expect.arrayContaining(['waits for its pull: 8.pull/pullx.xvg']) });
     expect(run.systems[0].notes.filter((n: string) => n.startsWith('walker'))).toEqual([]);
     expect(existsSync(join(base, S, '9.us'))).toBe(false);
-    // The pull has ended: the windows' start frames come with R3b; until then the system stops before them, in words.
+    // The pull has ended (a pullx.xvg constructed with the notebook's span, a row every 100 ps; a placeholder trajectory).
     writeFileSync(join(base, S, '8.pull/pullx.xvg'), Array.from({ length: 301 }, (_, i) => (100 * i) + '\t' + (0.64 + (3.27 - 0.64) * i / 300).toFixed(4)).join('\n') + '\n');
     writeFileSync(join(base, S, '8.pull/8.pull.xtc'), 'placeholder\n');
-    await s.call('/api/build/start', { plan, systems: { ...SYSTEMS, sequences: ['hhhhhhhh'] }, ifExists: 'continue', onFailure: 'next' });
-    const again = await until(async () => { const [r] = (await s.call('/api/build/runs')).json; return r.status !== 'running' ? r : undefined; });
-    expect(again.systems[0]).toMatchObject({ status: 'failed', error: 'US · the windows\' start frames: this version does not choose them yet; leave the umbrella stage out to build the rest' });
-    expect(existsSync(join(base, S, '9.us'))).toBe(false);
+    await s.call('/api/build/start', { plan, systems: one, ifExists: 'continue', onFailure: 'next' });
+    const again = await ended();
+    const rec = JSON.parse(readFileSync(join(base, S, 'build.json'), 'utf8'));
+    expect(again.systems[0].error).toBeUndefined();
+    for (let n = 1; n <= 8; n++) for (const f of ['start.gro', '9.us.mdp', '9.us.tpr']) expect(existsSync(join(base, S, '9.us', String(n), f))).toBe(true);
+    // Rows at both 100 ps and the .xtc's 40 ps: every 200 ps. Window 3's centre is 0.8 nm.
+    expect(rec.windows).toHaveLength(8);
+    expect(rec.windows.every((w: { time: number }) => w.time % 200 === 0)).toBe(true);
+    expect(rec.windows[2]).toMatchObject({ window: 3, centre: 0.8, k: 1000, reference: 0.8, start: 0.705 });
+    expect(Math.abs(rec.windows[2].pullx - 0.8)).toBeLessThan(0.01);
+    const dump = rec.steps.find((x: { label: string }) => x.label === 'window 3: its start frame');
+    expect(dump.argv[dump.argv.indexOf('-dump') + 1]).toBe(String(rec.windows[2].time));
+    expect(readFileSync(join(base, S, '9.us/3/9.us.mdp'), 'utf8')).toContain('pull_coord1_init        = 0.8 ; THE EQUILIBRIUM DISTANCE');
+    // Window 1's centre, 0.4 nm, is below the pull's first distance: said. The fake grompp's distance at start is the
+    // walker's real 0.705 nm for every window, so the windows whose frame is near their centre say that it disagrees.
+    expect(again.systems[0].notes).toContain('window 1 starts at 0.640 nm, 0.24 nm from its centre 0.4 nm');
+    expect(again.systems[0].notes).toContain('window 2: grompp\'s distance at start is 0.705 nm, 0.105 nm from its centre 0.6 nm, though its frame in pullx.xvg is at 0.640 nm');
+    expect(again.systems[0].notes.filter((n: string) => n.startsWith('window 1:'))).toEqual([]);
+    // Nothing written outside the system's folder (and scripts/, which the windows don't use).
+    expect(Object.keys(rec.files).every((f: string) => f.startsWith(S + '/') || f.startsWith('scripts/'))).toBe(true);
+    await s.close();
+  }, 60_000);
+
+  it('a window whose grompp reference is not its centre fails in words (R3b)', async () => {
+    const { s, base, ready } = await server();
+    await ready();
+    // pull-coord1-start = yes: grompp adds the distance at start to each window's centre.
+    writeFileSync(join(base, 'inputs/10.us.1.mdp'), readFileSync(new URL('./fixtures/build/us/10.us.1.mdp', import.meta.url), 'utf8').replace(/^pull_coord1_start(\s*)= no/m, 'pull_coord1_start$1= yes'));
+    writeFileSync(join(base, 'inputs/pull.mdp'), '; pull.mdp\ndt                      = 0.004\nnstxout-compressed      = 10000\n');
+    const plan = { ...DEFAULT_PLAN, stages: DEFAULT_PLAN.stages.map(st => (st.id === 'us' ? { ...st, on: true } : st)) }, S = 'solutions/hmr+fast+6/o111/hhhhhhhh';
+    const one = { ...SYSTEMS, sequences: ['hhhhhhhh'] }, ended = async () => until(async () => { const [r] = (await s.call('/api/build/runs')).json; return r.status !== 'running' ? r : undefined; });
+    await s.call('/api/build/start', { plan, systems: one, ifExists: 'continue', onFailure: 'next' });
+    await ended();
+    writeFileSync(join(base, S, '8.pull/pullx.xvg'), Array.from({ length: 301 }, (_, i) => (100 * i) + '\t' + (0.64 + (3.27 - 0.64) * i / 300).toFixed(4)).join('\n') + '\n');
+    writeFileSync(join(base, S, '8.pull/8.pull.xtc'), 'placeholder\n');
+    await s.call('/api/build/start', { plan, systems: one, ifExists: 'continue', onFailure: 'next' });
+    const again = await ended();
+    expect(again.systems[0].status).toBe('failed');
+    expect(again.systems[0].error).toBe('US · window 1: grompp: grompp\'s reference at t=0 is 1.105 nm, not the window\'s centre 0.4 nm: with pull-coord1-start = yes grompp adds the distance at start to it; the template must set no');
     await s.close();
   }, 60_000);
 

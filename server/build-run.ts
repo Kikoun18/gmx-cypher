@@ -19,7 +19,7 @@ import { freeRepeat, hint, quarantineName, resumeAt } from '../src/lib/build/ret
 import { DEFAULT_QUEUE, PROFILES, qqScript, qqSubmit, type Profile } from '../src/lib/build/qq';
 import type { StageId } from '../src/lib/build/plan';
 import { planSystem, type Step } from '../src/lib/build/steps';
-import { carbGroup, hmrTopology, ionCounts, mergeGro, moleculetype, nearestWalker, netCharge, ownIncludes, pullx, renameWater, topologyText, walkerFrames, waters, windowMdp } from '../src/lib/build/text';
+import { carbGroup, gromppPull, hmrTopology, ionCounts, mergeGro, moleculetype, nearestWalker, netCharge, ownIncludes, pullx, renameWater, topologyText, walkerFrames, waters, windowFrames, windowMdp, xtcFrames } from '../src/lib/build/text';
 import { windowsInOrder } from '../src/lib/build/windows';
 import type { Job, JobStatus, Jobs } from './jobs';
 
@@ -85,7 +85,13 @@ export interface BuildRecord {
   moved?: { from: string; to: string; walker?: number; donor?: number }[];
   /** GROMACS's WARNING and NOTE lines per stage (R9), as the notebook's summary counts them: { SB: 7, MIN: 4, … }. */
   warnings?: Record<string, number>;
+  /**
+   * The umbrella windows (R3b), numbered by centre: the pull's time and distance (pullx.xvg) of each one's start frame,
+   * and grompp's distance at start and reference at t=0 once its grompp ran, nm.
+   */
+  windows?: WindowRecord[];
 }
+export interface WindowRecord { window: number; centre: number; k: number; time: number; pullx: number; start?: number; reference?: number }
 
 /** How a gmx or python step runs: the build's job list, or a test's stand-in. Its id is known at once, its end later. */
 export type Exec = (spec: { title: string; file: string; args: string[]; cwd: string; stdin?: string; env?: Record<string, string>; meta: Record<string, unknown> }) => { id: string; done: Promise<{ status: JobStatus; code: number | null; log: string; error?: string }> };
@@ -330,7 +336,7 @@ export class Builder extends EventEmitter {
     }
     let cluster = steps.slice(0, from).some(x => x.label === 'qq script' && CLUSTER.includes(x.stage));
     const failedWalkers = new Set<number>();
-    let frames = false, pulled: ReturnType<typeof pullx> | null = null;
+    let frames = false, windowed = false, pulled: ReturnType<typeof pullx> | null = null;
     try {
       for (let i = from; i < steps.length; i++) {
         const step = steps[i];
@@ -344,14 +350,19 @@ export class Builder extends EventEmitter {
           if (!read.dists.length) { cluster = true; throw new Stop('cluster', 'waits for its pull: ' + NAMES.pull + '/pullx.xvg has no distances yet'); }
           pulled = read;
         }
-        // Each window's start frame is the pull's frame at a time its .xtc holds (T239); until that is read, the windows stop here, in words.
-        if (step.stage === 'us' && step.resolves?.some(k => values[k] == null)) throw new Stop('failed', TAG.us + ' · the windows\' start frames: this version does not choose them yet; leave the umbrella stage out to build the rest');
         if (step.stage === 'walkers' && !frames && pulled) {
           frames = true;
           for (const w of walkerFrames(pulled, plan.science.walkers)) {
             values['t' + w.walker] = String(w.time);
             if (w.far) s.notes.push('walker ' + w.walker + ' starts at ' + w.distance.toFixed(3) + ' nm, ' + w.off.toFixed(2) + ' nm from its target ' + w.target + ' nm');
           }
+        }
+        // Each window starts from the pull's frame nearest its centre, of those its .xtc holds (T239): the frame times
+        // from the pull's processed mdp, the distances from pullx.xvg.
+        if (step.stage === 'us' && !windowed && pulled) {
+          windowed = true;
+          record.windows = this.windowStarts(root, pulled, plan, record.windows ?? [], s.notes);
+          for (const w of record.windows) values['u' + w.window] = String(w.time);
         }
         // A walker that failed keeps the others going (the notebook's cell does); once they are all prepared, each failed
         // one is rebuilt from the nearest working walker, once (T219).
@@ -396,6 +407,21 @@ export class Builder extends EventEmitter {
     record.ended = s.ended = now();
     writeJson(recordFile, record);
     this.save(run);
+  }
+
+  /** The windows' start frames, read from the pull as it is now; what grompp said of a window whose frame is the same is kept. */
+  private windowStarts(root: string, pulled: ReturnType<typeof pullx>, plan: BuildPlan, was: WindowRecord[], notes: string[]): WindowRecord[] {
+    const mdout = NAMES.pull + '/' + NAMES.pull + '_mdout.mdp', why = (m: string) => new Stop('failed', TAG.us + ' · the windows\' start frames: ' + m);
+    if (!existsSync(join(root, mdout))) throw why('no ' + mdout + ', which says how often the pull wrote its .xtc frames');
+    let starts: ReturnType<typeof windowFrames>;
+    try { starts = windowFrames(pulled, xtcFrames(readFileSync(join(root, mdout), 'utf8'), mdout), plan.science.umbrella.windows); }
+    catch (e) { throw why((e as Error).message); }
+    return starts.map(w => {
+      const said = 'window ' + w.window + ' starts at ' + w.distance.toFixed(3) + ' nm, ' + w.off.toFixed(2) + ' nm from its centre ' + w.centre + ' nm';
+      if (w.far && !notes.includes(said)) notes.push(said);
+      const old = was.find(o => o.window === w.window && o.centre === w.centre && o.time === w.time);
+      return { window: w.window, centre: w.centre, k: w.k, time: w.time, pullx: w.distance, ...(old?.start != null ? { start: old.start, reference: old.reference } : {}) };
+    });
   }
 
   /** Each failed walker's folder moved to 9.multiwalker/failed/<n>_<stamp>/, and the walker prepared again from the start of the nearest working one. */
@@ -497,6 +523,7 @@ export class Builder extends EventEmitter {
           throw stop('failed', (last ? last + ' (exit ' + r.code + ')' : r.error) ?? 'exit ' + r.code);
         }
         if (step.label === 'grompp before the salt') net = netCharge(r.log);
+        if (step.stage === 'us' && argv[0] === 'grompp') windowGrompp(r.log, record, Number(basename(cwd)), stop);
         // The summary's warnings per stage, as the notebook counts them; the charge check is not a stage's build.
         const warned = (r.log.match(/^(WARNING|NOTE)\b/gm) ?? []).length;
         if (warned && step.tile !== 'charge') { const w = (record.warnings ??= {}), tag = TAG[step.stage]; w[tag] = (w[tag] ?? 0) + warned; }
@@ -582,6 +609,23 @@ export class Builder extends EventEmitter {
       default: throw new Error('nothing to write for ' + step.label);
     }
   }
+}
+
+/**
+ * What grompp printed of an umbrella window's pull (R3b): its reference at t=0 must be the window's centre, to the 3
+ * decimals grompp prints (pull-coord1-start = yes adds the distance at start to it), or the window fails in words; its distance at start is
+ * recorded, and said when it is more than 0.10 nm from the centre while its frame's pullx distance is not.
+ */
+function windowGrompp(log: string, record: BuildRecord, n: number, stop: (status: 'failed', why: string) => Stop) {
+  const w = record.windows?.find(x => x.window === n), p = gromppPull(log)[0];
+  if (!w) return;
+  if (!p) { record.notes.push('window ' + n + ': grompp printed no pull table, so its reference was not checked against its centre'); return; }
+  w.start = p.start; w.reference = p.reference;
+  if (Math.abs(p.reference - w.centre) > 0.0005 + 1e-9)
+    throw stop('failed', 'grompp\'s reference at t=0 is ' + p.reference.toFixed(3) + ' nm, not the window\'s centre ' + w.centre + ' nm: with pull-coord1-start = yes grompp adds the distance at start to it; the template must set no');
+  // Its frame's distance in pullx.xvg was said already when far; grompp's is said when it alone is far (the two disagree).
+  const said = 'window ' + n + ': grompp\'s distance at start is ' + p.start.toFixed(3) + ' nm, ' + Math.abs(p.start - w.centre).toFixed(3) + ' nm from its centre ' + w.centre + ' nm, though its frame in pullx.xvg is at ' + w.pullx.toFixed(3) + ' nm';
+  if (Math.abs(p.start - w.centre) > 0.10 && Math.abs(w.pullx - w.centre) <= 0.10 && !record.notes.includes(said)) record.notes.push(said);
 }
 
 async function fileRecord(path: string, step: number): Promise<FileRecord> {
