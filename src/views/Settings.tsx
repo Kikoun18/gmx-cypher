@@ -230,7 +230,7 @@ export function Settings({ state, open, onOpenChange, onState, returnFocus }: { 
               <Input id="qq-queue" size="sm" value={qqb.queue} onChange={e => setQqb(x => ({ ...x, queue: e.target.value }))} />
             </Field>
           </div>
-          <div className="flex items-center gap-2 text-control"><Checkbox id="qq-submit" checked={qqb.submit} onCheckedChange={v => setQqb(x => ({ ...x, submit: v === true }))} /><Label htmlFor="qq-submit">submit them for me (qq submit -q {qqb.queue || 'gpu'} &lt;script&gt;, in the step's folder)</Label></div>
+          <div className="flex items-center gap-2 text-control"><Checkbox id="qq-submit" checked={qqb.submit} onCheckedChange={v => setQqb(x => ({ ...x, submit: v === true }))} /><Label htmlFor="qq-submit">submit them for me (qq submit -q {qqb.queue || DEFAULT_QUEUE} &lt;script&gt;, in the step's folder)</Label></div>
           <div className="flex items-center gap-2">
             <Button variant="outline" size="sm" onClick={saveQqb} disabled={!qqbChanged}>save</Button>
             {qqbError ? <Status level="error">{qqbError}</Status> : <FieldHint>Off, a build writes each script and prints its submit line, and you submit it; on, gmx-cypher runs that line itself, nothing else. The walkers run together with -multidir, which needs an MPI gmx.</FieldHint>}

@@ -115,7 +115,7 @@ describe('POST /api/build/start', () => {
     expect(rec.windows.every((w: { time: number }) => w.time % 200 === 0)).toBe(true);
     expect(rec.windows[2]).toMatchObject({ window: 3, centre: 0.8, k: 1000, reference: 0.8, start: 0.8 });
     expect(Math.abs(rec.windows[2].pullx - 0.8)).toBeLessThan(0.01);
-    const dump = rec.steps.find((x: { label: string }) => x.label === 'window 3: its start frame');
+    const dump = rec.steps.find((x: { label: string }) => x.label === 'window 3: its start frame, nearest 0.8 nm');
     expect(dump.argv[dump.argv.indexOf('-dump') + 1]).toBe(String(rec.windows[2].time));
     expect(readFileSync(join(base, S, '9.us/3/9.us.mdp'), 'utf8')).toContain('pull_coord1_init        = 0.8 ; THE EQUILIBRIUM DISTANCE');
     // Window 1's centre, 0.4 nm, is below the pull's first distance: said, once. grompp's distance at start agrees.

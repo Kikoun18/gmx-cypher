@@ -104,7 +104,7 @@ describe('the umbrella windows\' steps (R3a, T246, T250): window n in 9.us/<n>, 
   const us = planSystem(ALL, SYS, { base: BASE }).filter(s => s.stage === 'us'), W = S + '/9.us/';
   // [label, program, argv, stdin] for window n at centre `at`, k 1000, as the walkers' start frame and grompp (-quiet kept).
   const window = (n: number, at: number) => [
-    ['window ' + n + ': its start frame', 'gmx', shlex(`trjconv -f ../../8.pull/8.pull.xtc -s ../../8.pull/8.pull.tpr -o start.gro -dump {u${n}} -pbc whole -n ../../8.pull/index.ndx -quiet`), 'System\n'],
+    ['window ' + n + ': its start frame, nearest ' + at + ' nm', 'gmx', shlex(`trjconv -f ../../8.pull/8.pull.xtc -s ../../8.pull/8.pull.tpr -o start.gro -dump {u${n}} -pbc whole -n ../../8.pull/index.ndx -quiet`), 'System\n'],
     ['window ' + n + ': 9.us.mdp, centre ' + at + ' nm, k 1000', 'write', ['9.us.mdp'], undefined],
     ['window ' + n + ': grompp', 'gmx', shlex(`grompp -f 9.us.mdp -p ../../${P}.top -n ../../8.pull/index.ndx -c start.gro -r start.gro -o 9.us.tpr -po 9.us_mdout.mdp -maxwarn ${maxwarn} -quiet`), undefined],
   ];

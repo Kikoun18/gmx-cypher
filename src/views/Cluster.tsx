@@ -97,9 +97,10 @@ const StateMark = ({ state, n }: { state: JobState; n?: number }) => (state.fail
 
 /**
  * A job seen to end (R15): "run <recipe> on <its input folder>" opens batch set-up filled with them, nothing more;
- * the folder is the one qq jobs -e printed, offered only inside the allowed folders.
+ * the folder is the one qq jobs -e printed, offered only inside the allowed folders. A build system's pull that ended
+ * offers go on, which names what its plan has after the pull (R7b, T259).
  */
-function EndedJob({ e, recipes, onOffer, system, onGoOn }: { e: ClusterRead['ended'][number]; recipes: { id: string; name: string }[]; onOffer: (root: string, recipe: string) => void; system?: SystemOfJob | null; onGoOn?: GoOn }) {
+export function EndedJob({ e, recipes, onOffer, system, onGoOn }: { e: ClusterRead['ended'][number]; recipes: { id: string; name: string }[]; onOffer: (root: string, recipe: string) => void; system?: SystemOfJob | null; onGoOn?: GoOn }) {
   const [recipe, setRecipe] = React.useState(FORM), name = recipe === FORM ? 'the form' : recipes.find(r => r.id === recipe)?.name ?? recipe
   const [went, setWent] = React.useState(''), [goError, setGoError] = React.useState('')
   // What go on prepares, from the build's plan (T247); a run saved before batch 6 doesn't say, and the server decides.

@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { checkInputs } from '../server/build-check';
 import { DEFAULT_PLAN } from '../src/lib/build/plan';
-import { boxLimit, boxProblems, byLevel, erfc, LOW_OVERLAP, lowPairs, overlap, overlapHow, PRESETS, sigma, templateChecks, windowRows, windowsInOrder } from '../src/lib/build/windows';
+import { pills } from '../src/lib/build/tiles';
+import { boxLimit, boxProblems, byLevel, centreText, erfc, LOW_OVERLAP, lowPairs, overlap, overlapHow, PRESETS, sigma, templateChecks, windowRows, windowsInOrder } from '../src/lib/build/windows';
 import { baseFolder } from './helpers';
 
 const T = 310.15, MDP = readFileSync(new URL('./fixtures/build/us/10.us.1.mdp', import.meta.url), 'utf8');
@@ -42,6 +43,13 @@ describe('a window\'s width and the predicted overlap of two neighbours', () => 
 });
 
 describe('the windows table', () => {
+  it.each([[0.4, '0.40'], [1, '1.00'], [0.425, '0.425'], [1.4375, '1.4375'], [0.12345, '0.1235']] as const)('a centre of %s nm is written %s: two decimals, up to four when it has them (batch 6 review, finding 6)', (at, text) => {
+    expect(centreText(at)).toBe(text);
+  });
+  it('the umbrella tile\'s pills write the centres the same way, in order', () => {
+    const sc = { ...DEFAULT_PLAN.science, umbrella: { windows: [{ at: 0.425, k: 1000 }, { at: 0.4, k: 1000 }] } };
+    expect(pills('us', sc)).toEqual([sc.mdp.us, '2 windows', '0.40', '0.425', 'k 1000']);
+  });
   it('numbered by centre, whatever order the plan lists them in', () => {
     expect(windowsInOrder([{ at: 1.0, k: 500 }, { at: 0.4, k: 1000 }, { at: 0.7, k: 800 }])).toEqual([{ at: 0.4, k: 1000 }, { at: 0.7, k: 800 }, { at: 1.0, k: 500 }]);
   });

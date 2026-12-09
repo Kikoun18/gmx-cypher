@@ -4,7 +4,7 @@
 // gmx-cypher build made it), skipped, or built beside as a repeat; a walker whose grompp fails (walker 8's real
 // pbcatom error) is set aside and rebuilt once from the nearest working walker, and an umbrella window the same way.
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Builder, jobsExec, type BuildRecord } from '../server/build-run';
@@ -17,9 +17,9 @@ const S = 'solutions/hmr+fast+6/o111/hhhhhhhh';
 const hash = (p: string) => createHash('sha256').update(readFileSync(p)).digest('hex');
 const opts = (base: string, ifExists: 'continue' | 'skip' | 'repeat' = 'continue') => ({ base, ifExists, onFailure: 'next' as const });
 
-function builder() {
+function builder(more: Partial<ConstructorParameters<typeof Builder>[0]> = {}) {
   const home = tmp('home'), jobs = new Jobs(join(home, 'builds/jobs')), { exec, cancel } = jobsExec(jobs);
-  return new Builder({ home, version: '0', exec, cancel, tools: () => ({ gmx: FAKE_GMX, python: RUNNER + 'test/fake-python.mjs' }), wait: { every: 20, max: 2000 } });
+  return new Builder({ home, version: '0', exec, cancel, tools: () => ({ gmx: FAKE_GMX, python: RUNNER + 'test/fake-python.mjs' }), wait: { every: 20, max: 2000 }, ...more });
 }
 /** The fake grompp fails for this output until the marker file exists (it makes it at the first failure). */
 function failOnce(output: string) { process.env.FAKE_GMX_FATAL = output; process.env.FAKE_GMX_FATAL_ONCE = join(tmp('once'), 'failed'); }
@@ -130,6 +130,18 @@ describe('the walkers', () => {
   }, 60_000);
 });
 
+describe('the submit lines, on continue', () => {
+  it('a script written again with another queue: its line is replaced, not printed twice (batch 6 review, finding 5)', async () => {
+    const base = baseFolder(), line = (q: string) => [S + '/7.awh/hmr+fast+6_awh_hhhhhhhh.sh', S + '/8.pull/hmr+fast+6_pull_hhhhhhhh.sh'].map(f => 'qq submit -q ' + q + ' ' + f);
+    expect((await builder({ queue: () => 'cpu' }).start(DEFAULT_PLAN, ONE, opts(base)).done).systems[0].submit).toEqual(line('cpu'));
+    unlinkSync(join(base, S, '7.awh/7.awh.tpr'));
+    const s = (await builder({ queue: () => 'long' }).start(DEFAULT_PLAN, ONE, opts(base)).done).systems[0];
+    expect(s.notes.find(n => n.startsWith('continued'))).toMatch(/: grompp 7\.awh$/);
+    expect(s.submit).toEqual(line('long'));
+    expect((JSON.parse(readFileSync(join(base, S, 'build.json'), 'utf8')) as BuildRecord).submit).toEqual(line('long'));
+  }, 60_000);
+});
+
 describe('the umbrella windows', () => {
   // The pull as the cluster leaves it: a pullx.xvg row every 2 ps over the notebook's span; .xtc frames every 40 ps.
   const pull = () => Array.from({ length: 15001 }, (_, i) => (2 * i).toFixed(1) + '\t' + (0.64 + (3.27 - 0.64) * i / 15000).toFixed(4)).join('\n') + '\n';
@@ -158,5 +170,65 @@ describe('the umbrella windows', () => {
     expect(rec.moved).toEqual([{ from: S + '/9.us/3', to: S + '/9.us/failed/' + moved, window: 3, donor: 2 }]);
     expect(rec.windows![2]).toMatchObject({ window: 3, centre: 0.8, donor: 2, reference: 0.8 });
     expect(rec.windows!.filter(w => w.donor != null)).toHaveLength(1);
+  }, 60_000);
+
+  it('a failed window whose folder is a dangling link: the rebuild refuses it in words, and writes nothing through it (batch 6 review, finding 8)', async () => {
+    const base = baseFolder(), b = builder(), out = join(tmp('out'), 'nowhere');
+    writeFileSync(join(base, 'inputs/10.us.1.mdp'), readFileSync(new URL('./fixtures/build/us/10.us.1.mdp', import.meta.url), 'utf8'));
+    writeFileSync(join(base, 'inputs/pull.mdp'), '; pull.mdp\ndt                      = 0.004\nnstxout-compressed      = 10000\n');
+    expect((await b.start(UMBRELLA, ONE, opts(base)).done).systems[0].status).toBe('cluster');
+    writeFileSync(join(base, S, '8.pull/pullx.xvg'), pull());
+    writeFileSync(join(base, S, '8.pull/8.pull.xtc'), 'placeholder: the pull\'s trajectory\n');
+    mkdirSync(join(base, S, '9.us'));
+    symlinkSync(out, join(base, S, '9.us/3'));
+    const s = (await b.start(UMBRELLA, ONE, opts(base)).done).systems[0];
+    expect(s.notes.find(n => n.startsWith('window 3 failed'))).toBe('window 3 failed: US · window 3: its start frame, nearest 0.8 nm: ' + S + '/9.us/3 is a link: nothing is written through it');
+    expect(s).toMatchObject({ status: 'failed', error: 'US · window 3: ' + S + '/9.us/3 is a link: nothing is written through it' });
+    expect(existsSync(out)).toBe(false);
+  }, 60_000);
+
+  it('a window\'s centre changed: on continue its start frame is taken again, nearest its new centre; the windows before it keep what was recorded (batch 6 review, findings 2 and 4)', async () => {
+    const base = baseFolder(), b = builder();
+    writeFileSync(join(base, 'inputs/10.us.1.mdp'), readFileSync(new URL('./fixtures/build/us/10.us.1.mdp', import.meta.url), 'utf8'));
+    writeFileSync(join(base, 'inputs/pull.mdp'), '; pull.mdp\ndt                      = 0.004\nnstxout-compressed      = 10000\n');
+    expect((await b.start(UMBRELLA, ONE, opts(base)).done).systems[0].status).toBe('cluster');
+    writeFileSync(join(base, S, '8.pull/pullx.xvg'), pull());
+    writeFileSync(join(base, S, '8.pull/8.pull.xtc'), 'placeholder: the pull\'s trajectory\n');
+    failOnce('3/9.us.tpr');
+    expect((await b.start(UMBRELLA, ONE, opts(base)).done).systems[0].error).toBeUndefined();
+    const was: BuildRecord = JSON.parse(readFileSync(join(base, S, 'build.json'), 'utf8'));
+    const moved = { ...UMBRELLA, science: { ...UMBRELLA.science, umbrella: { windows: UMBRELLA.science.umbrella.windows.map(w => (w.at === 1.5 ? { ...w, at: 1.4 } : w)) } } };
+    const s = (await b.start(moved, ONE, opts(base)).done).systems[0];
+    expect(s.error).toBeUndefined();
+    expect(s.notes.find(n => n.startsWith('continued'))).toBe('continued at step ' + (was.steps.find(x => x.label === 'window 5: its start frame, nearest 1.5 nm')!.i + 1) + ' of 67: window 5: its start frame, nearest 1.4 nm');
+    const rec: BuildRecord = JSON.parse(readFileSync(join(base, S, 'build.json'), 'utf8')), w5 = rec.windows![4];
+    expect(w5).toMatchObject({ window: 5, centre: 1.4, reference: 1.4 });
+    expect(Math.abs(w5.pullx - 1.4)).toBeLessThan(0.01);
+    expect(w5.time).not.toBe(was.windows![4].time);
+    const dump = rec.steps.findLast(x => x.label === 'window 5: its start frame, nearest 1.4 nm')!;
+    expect(dump.argv[dump.argv.indexOf('-dump') + 1]).toBe(String(w5.time));
+    // Window 3, rebuilt from window 2 before, keeps its donor and grompp's reference; windows 1 to 4 are as they were.
+    expect(rec.windows!.slice(0, 4)).toEqual(was.windows!.slice(0, 4));
+    expect(rec.windows![2]).toMatchObject({ window: 3, donor: 2, reference: 0.8 });
+  }, 60_000);
+
+  it('resume after the template is put right writes the failed window\'s mdp again, from the template as it is now (batch 6 review, finding 1)', async () => {
+    const base = baseFolder(), b = builder(), tpl = readFileSync(new URL('./fixtures/build/us/10.us.1.mdp', import.meta.url), 'utf8');
+    writeFileSync(join(base, 'inputs/10.us.1.mdp'), tpl.replace(/^pull_coord1_start(\s*)= no/m, 'pull_coord1_start$1= yes'));
+    writeFileSync(join(base, 'inputs/pull.mdp'), '; pull.mdp\ndt                      = 0.004\nnstxout-compressed      = 10000\n');
+    expect((await b.start(UMBRELLA, ONE, opts(base)).done).systems[0].status).toBe('cluster');
+    writeFileSync(join(base, S, '8.pull/pullx.xvg'), pull());
+    writeFileSync(join(base, S, '8.pull/8.pull.xtc'), 'placeholder: the pull\'s trajectory\n');
+    const first = await b.start(UMBRELLA, ONE, opts(base)).done;
+    expect(first.systems[0]).toMatchObject({ status: 'failed', error: expect.stringMatching(/^US · window 1: grompp: grompp's reference at t=0 is [\d.]+ nm, not the window's centre 0\.4 nm: .* · no working window to rebuild it from$/) });
+    writeFileSync(join(base, 'inputs/10.us.1.mdp'), tpl);
+    const s = (await b.retry(first.id, S, 'resume').done).systems[0];
+    expect(s.error).toBeUndefined();
+    // It continues at window 1's mdp, not at its grompp with the mdp the old template made.
+    expect(s.notes.find(n => n.startsWith('continued'))).toMatch(/^continued at step \d+ of \d+: window 1: 9\.us\.mdp, centre 0\.4 nm, k [\d.]+$/);
+    expect(readFileSync(join(base, S, '9.us/1/9.us.mdp'), 'utf8')).toMatch(/^pull_coord1_start\s*= no/m);
+    const rec: BuildRecord = JSON.parse(readFileSync(join(base, S, 'build.json'), 'utf8'));
+    expect(rec.moved).toBeUndefined();
+    expect(rec.windows!.filter(w => w.donor != null || w.reference !== w.centre)).toEqual([]);
   }, 60_000);
 });

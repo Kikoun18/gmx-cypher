@@ -151,7 +151,10 @@ either or both may be on.
   `9.us_mdout.mdp` from grompp. A frame more than 0.10 nm from its centre is said. grompp's reference at t = 0 must be
   the centre, or the window fails in words (`pull-coord1-start = yes` would add the start distance to it). Each
   window's centre, k, frame time, its distance in `pullx.xvg`, and grompp's distance at start and reference are in the
-  system's `build.json`.
+  system's `build.json`. A window whose grompp fails is set aside in `9.us/failed/` and prepared once more from the
+  start of the nearest working window. Continued with a centre changed, that window takes its frame again, nearest the
+  new centre; the windows before it keep theirs. A resume after you put the template right writes the failed window's
+  mdp again from it.
 - **What it submits**: nothing yet; the windows' qq scripts and their submit lines come in a later version.
 
 Methods switch on what their name says: `hmr` hydrogen masses (gromologist), `fast` TIP3PF water. awh, the pull and the

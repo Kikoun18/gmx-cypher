@@ -63,6 +63,12 @@ export function windowRows(windows: Window[], temp: number): WindowRow[] {
   })
 }
 
+/** A centre as the page writes it: two decimals, up to four when it has them (0.40, 0.425), never rounded to two (batch 6 review, finding 6). */
+export function centreText(at: number): string {
+  const t = at.toFixed(4).replace(/0+$/, '')
+  return t.split('.')[1].length < 2 ? at.toFixed(2) : t
+}
+
 /** An overlap as the page writes it: three decimals, or two digits when it is smaller than that. */
 export const overlapText = (o: number) => (o >= 0.001 ? o.toFixed(3) : o.toPrecision(2))
 

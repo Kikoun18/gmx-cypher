@@ -6,7 +6,7 @@
 import * as React from 'react'
 import { X } from 'lucide-react'
 import type { Window } from '../lib/build/plan'
-import { lowPairs, overlapHow, overlapText, PRESETS, windowRows, windowsInOrder, type Check } from '../lib/build/windows'
+import { centreText, lowPairs, overlapHow, overlapText, PRESETS, windowRows, windowsInOrder, type Check } from '../lib/build/windows'
 import { cn } from '../lib/utils'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
@@ -74,7 +74,7 @@ export function WindowsTable({ windows, temp, tempFrom, onChange, compact }: { w
             {onChange ? <>
               <span role="cell"><Input size="sm" aria-label={'window ' + r.n + ': centre, nm'} inputMode="decimal" defaultValue={r.at} key={'at' + r.at} onBlur={e => set(i, 'at', e.target.value, e.target)} className="h-7 px-1.5" /></span>
               <span role="cell"><Input size="sm" aria-label={'window ' + r.n + ': force constant, kJ mol⁻¹ nm⁻²'} inputMode="decimal" defaultValue={r.k} key={'k' + r.k} onBlur={e => set(i, 'k', e.target.value, e.target)} className="h-7 px-1.5" /></span>
-            </> : <><span role="cell">{r.at.toFixed(2)}</span><span role="cell">{r.k}</span></>}
+            </> : <><span role="cell">{centreText(r.at)}</span><span role="cell">{r.k}</span></>}
             {!compact && <span role="cell">{r.sigma.toFixed(3)}</span>}
             {!compact && <span role="cell">{r.next ? r.next.d.toFixed(2) + ' nm · ' + r.next.inSigma.toFixed(1) + ' σ' : '–'}</span>}
             <span role="cell" title={r.next ? 'windows ' + r.n + ' and ' + (r.n + 1) : undefined}>{r.next

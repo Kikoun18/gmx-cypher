@@ -128,10 +128,11 @@ export function planSystem(plan: BuildPlan, sys: System, o: { base: string; prof
       case 'us': {
         // Window n in 9.us/<n>, numbered by centre (T250): the walkers' start frame with its own value {uN}, its mdp
         // from the template (T236), grompp with the walkers' arguments. Its qq script comes with the windows on the cluster.
+        // The start frame's label names the centre, as the mdp's does: a centre changed takes the frame again (T260).
         const pullDir = '../../' + NAMES.pull + '/', tpl = join(BASE.inputs, sc.mdp.us), n = NAMES.us
         windowsInOrder(sc.umbrella.windows).forEach((w, i) => {
           const cwd = join(d, n, String(i + 1)), at = (f: string) => join(cwd, f)
-          add({ stage, tile: 'us', label: 'window ' + (i + 1) + ': its start frame', program: 'gmx', cwd, argv: ['trjconv', '-f', pullDir + NAMES.pull + '.xtc', '-s', pullDir + NAMES.pull + '.tpr', '-o', 'start.gro', '-dump', '{u' + (i + 1) + '}', '-pbc', 'whole', '-n', pullDir + 'index.ndx', '-quiet'], stdin: 'System\n',
+          add({ stage, tile: 'us', label: 'window ' + (i + 1) + ': its start frame, nearest ' + w.at + ' nm', program: 'gmx', cwd, argv: ['trjconv', '-f', pullDir + NAMES.pull + '.xtc', '-s', pullDir + NAMES.pull + '.tpr', '-o', 'start.gro', '-dump', '{u' + (i + 1) + '}', '-pbc', 'whole', '-n', pullDir + 'index.ndx', '-quiet'], stdin: 'System\n',
             reads: [join(d, NAMES.pull, NAMES.pull + '.xtc'), join(d, NAMES.pull, 'pullx.xvg')], writes: [at('start.gro')], resolves: ['u' + (i + 1)] })
           add({ stage, tile: 'us', label: 'window ' + (i + 1) + ': ' + n + '.mdp, centre ' + w.at + ' nm, k ' + w.k, program: 'write', make: 'us-mdp', cwd, argv: [n + '.mdp'], reads: [tpl], writes: [at(n + '.mdp')] })
           add({ stage, tile: 'us', label: 'window ' + (i + 1) + ': grompp', program: 'gmx', cwd, argv: ['grompp', '-f', n + '.mdp', '-p', '../../' + q + '.top', '-n', pullDir + 'index.ndx', '-c', 'start.gro', '-r', 'start.gro', '-o', n + '.tpr', '-po', n + '_mdout.mdp', '-maxwarn', String(sc.maxwarn), '-quiet'],

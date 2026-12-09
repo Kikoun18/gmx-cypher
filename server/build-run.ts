@@ -383,7 +383,7 @@ export class Builder extends EventEmitter {
         }
         if (step.resolves?.includes('tmp')) values.tmp = mkdtempSync(join(tmpdir(), 'gmx-cypher-charge-'));
         // A window's start frame made anew: what its grompp said, and a donor it was rebuilt from, no longer hold.
-        if (wk?.group === 'us' && step.label.endsWith(': its start frame')) {
+        if (wk?.group === 'us' && isStartFrame(step)) {
           const w = record.windows?.find(x => x.window === wk.n);
           if (w) { delete w.donor; delete w.start; delete w.reference; }
         }
@@ -469,7 +469,12 @@ export class Builder extends EventEmitter {
         // The record follows the files it moved; nothing is deleted.
         for (const k of Object.keys(record.files)) if (k.startsWith(rel(dir) + '/')) { record.files[rel(to) + k.slice(rel(dir).length)] = record.files[k]; delete record.files[k]; }
         (record.moved ??= []).push({ from: rel(dir), to: rel(to), [word]: n, donor });
-      } else record.folders.push(rel(dir));
+      } else {
+        // A link there (a dangling one is not seen by existsSync): nothing is made through it (batch 6 review, finding 8).
+        const link = linkIn(base, dir);
+        if (link) throw say(n, link + ' is a link: nothing is written through it');
+        record.folders.push(rel(dir));
+      }
       mkdirSync(dir);
       copyFileSync(join(folder(donor), 'start.gro'), join(dir, 'start.gro'), constants.COPYFILE_EXCL);
       record.files[rel(join(dir, 'start.gro'))] = await fileRecord(join(dir, 'start.gro'), -1);
@@ -478,7 +483,7 @@ export class Builder extends EventEmitter {
       // A walker's grompp; a window's mdp, then its grompp.
       for (let k = 0; k < steps.length; k++) {
         const m = member(steps[k]);
-        if (m?.group !== g || m.n !== n || steps[k].label.endsWith(': its start frame')) continue;
+        if (m?.group !== g || m.n !== n || isStartFrame(steps[k])) continue;
         try { await this.step(run, plan, sys, steps[k], k, values, record); }
         catch (e) { if (e instanceof Stop && e.status === 'cancelled') throw e; throw new Stop('failed', word + ' ' + n + ', rebuilt from ' + word + ' ' + donor + '\'s start: ' + (e as Error).message); }
       }
@@ -573,7 +578,11 @@ export class Builder extends EventEmitter {
           mkdirSync(dirname(from), { recursive: true });
           try { writeFileSync(from, s.text, { flag: 'wx', mode: 0o755 }); record.files[argv[0]] = await fileRecord(from, i); }
           catch { record.notes.push(argv[0] + ' exists: kept, and used'); }
-          if (CLUSTER.includes(step.stage) && !record.submit.includes(s.submit)) record.submit.push(s.submit);
+          // One line a script: a script written again, maybe with another queue since, replaces its line (batch 6 review, finding 5).
+          if (CLUSTER.includes(step.stage)) {
+            const k = record.submit.findIndex(l => l.split(' ').pop() === s.submit.split(' ').pop());
+            if (k < 0) record.submit.push(s.submit); else record.submit[k] = s.submit;
+          }
         }
         if (!existsSync(from)) throw stop('failed', 'no ' + argv[0]);
         // A copy this build made before is written over (a resume); any other file there was refused above.
@@ -666,11 +675,13 @@ function windowGrompp(log: string, record: BuildRecord, n: number, stop: (status
 type Group = 'walkers' | 'us';
 const GROUPS: Group[] = ['walkers', 'us'];
 const WORD: Record<Group, 'walker' | 'window'> = { walkers: 'walker', us: 'window' };
-/** The walker or window a step prepares, from its label ("walker 3: grompp", "window 2: its start frame"). */
+/** The walker or window a step prepares, from its label ("walker 3: grompp", "window 2: its start frame, nearest 0.6 nm"). */
 function member(step: Step): { group: Group; n: number } | null {
   const m = /^(walker|window) (\d+): /.exec(step.label);
   return m && (step.stage === 'walkers' || step.stage === 'us') ? { group: step.stage, n: Number(m[2]) } : null;
 }
+/** A walker's or a window's step that takes its start frame from the pull's .xtc. */
+const isStartFrame = (step: Step) => member(step) != null && /: its start frame(, |$)/.test(step.label);
 
 async function fileRecord(path: string, step: number): Promise<FileRecord> {
   return { size: statSync(path).size, sha256: await sha256File(path), step };

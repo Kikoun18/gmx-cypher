@@ -6,6 +6,7 @@ import type { BuildDraft } from '../../buildDraft'
 import type { Tone } from '../tones'
 import { systemsOf, type BuildPlan, type Science, type StageId, type System, type Tile, type TileType } from './plan'
 import { planSystem, type Step } from './steps'
+import { centreText } from './windows'
 
 /** The palette's categories (the mock-up's), each a tone (T218). */
 export const CATS: { id: string; name: string; tone: Tone }[] = [
@@ -54,7 +55,7 @@ export function pills(key: string, sc: Science): string[] {
     glucose: [sc.glucose.file, '-conc ' + sc.glucose.conc.toFixed(2), '-try ' + sc.glucose.tries],
     'md:min': [sc.mdp.min, 'potential → xvg'], 'md:nvt': [sc.mdp.nvt], 'md:npt': [sc.mdp.npt], charge: ['grompp on 6.eqnpt.gro'],
     awh: [sc.mdp.awh + ' · ' + sc.mdp.awhHmr + ' for hmr'], pull: [sc.mdp.pull, 'pullx.xvg'], walkers: [sc.walkers.length + ' walkers', ...sc.walkers.map(d => d.toFixed(1))],
-    us: [sc.mdp.us, sc.umbrella.windows.length + ' windows', ...[...sc.umbrella.windows].sort((a, b) => a.at - b.at).map(w => w.at.toFixed(2)), 'k ' + [...new Set(sc.umbrella.windows.map(w => w.k))].join(' · ')],
+    us: [sc.mdp.us, sc.umbrella.windows.length + ' windows', ...[...sc.umbrella.windows].sort((a, b) => a.at - b.at).map(w => centreText(w.at)), 'k ' + [...new Set(sc.umbrella.windows.map(w => w.k))].join(' · ')],
   }
   return p[key] ?? []
 }

@@ -45,4 +45,13 @@ describe('where a build resumes', () => {
   ] as const)('%s', (_w, d, gone, at) => {
     expect(resumeAt(steps, d as never, gone)).toBe(at);
   });
+  it('a window whose grompp failed: from its mdp, which the template, maybe put right since, writes (batch 6 review, finding 1)', () => {
+    const plan = { ...DEFAULT_PLAN, stages: DEFAULT_PLAN.stages.map(s => (s.id === 'us' ? { ...s, on: true } : s)) };
+    const us = planSystem(plan, sys, { base: '' }), grompp = us.findIndex(s => s.label === 'window 2: grompp');
+    const d = us.slice(0, grompp + 1).map((s, i) => ({ i, label: s.label, status: i === grompp ? 'failed' : 'done' }));
+    expect(us[grompp - 1].label).toMatch(/^window 2: 9\.us\.mdp, centre /);
+    expect(resumeAt(us, d, none)).toBe(grompp - 1);
+    // Any other step that failed is where it resumes.
+    expect(resumeAt(steps, done(awh - 1).concat({ i: awh - 1, label: steps[awh - 1].label, status: 'failed' }), none)).toBe(awh - 1);
+  });
 });
