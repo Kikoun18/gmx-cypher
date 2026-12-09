@@ -341,4 +341,4 @@ From [`batch-6.md`](batch-6.md): umbrella sampling in SymBuilder, from the pull 
 - LUMI's account (T242), with Q18 (b): the script without the line, the preview warns, submitting refused.
 - R1c qq's version (`qq --version`): skipped in batch 6 by your answer (T253).
 - Several PMFs of one system, compared (T243).
-- Seen once (R1b's full Playwright run): compare's "two RDFs of the vault, whose runs are unknown" failed under a full parallel run, then passed alone twice and in the next full run; its failure was not captured.
+- Seen twice (R1b's and R3a's full Playwright runs): compare's "two RDFs of the vault, whose runs are unknown" failed under a full parallel run (R3a: a `toBeVisible` that timed out), then passed alone twice and in the next full run each time. It touches no code of this batch; it needs its own look.
