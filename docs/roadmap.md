@@ -308,34 +308,36 @@ From [`batch-6.md`](batch-6.md): umbrella sampling in SymBuilder, from the pull 
 - [x] Baseline recorded; sections 3 and 4 confirmed or corrected
 - [x] The inputs table (tutorial, `setupUmbrella.py`, notebook → requests); design pass with screenshots
 - [x] Phase 0 report for R1–R6; samples asked for
-- [ ] Questions answered; decisions recorded; order and cut confirmed
+- [x] Questions answered; decisions recorded; order and cut confirmed (T234–T252: this batch is R1–R3, T249)
 
 ### Phase 1: qq (R1)
-- [ ] R1a qq's states, finished and failed jobs (the `qq jobs -a` sample first)
-- [ ] R1b The scripts and the submit line: the queue, `loop-end`, LUMI's account
-- [ ] R1c qq's version (if question 7 says yes)
+- [ ] R1a qq's states: X failed, W waiting, T moving; a failed job never offered (T241; the `qq jobs -a` rows wait for sample 1)
+- [ ] R1b The scripts and the submit line: the queue from settings, no `loop-end` (T240); LUMI's account later (T242)
+- [ ] R1c qq's version (waits for your yes and the exact `qq --version` output, T240)
 
 ### Phase 2: The plan, with nothing run (R2, R3a)
 - [ ] R2a Plan format 2, version 1 read everywhere (frozen fixtures first)
-- [ ] R2b The umbrella stage, its windows, its tile, the preview's checks
-- [ ] R3a Each window's steps planned: frame, its mdp's text, grompp (golden)
+- [ ] R2b The umbrella stage, its windows (T234), its tile, the preview's checks
+- [ ] R3a Each window's steps planned: frame, its mdp's text (T236), grompp (golden)
 
-### Phase 3: Building the windows (R3b, R4)
-- [ ] R3b The steps run, with fakes from real output: frames, mdp, grompp's start distance and reference
-- [ ] R4a The windows' qq scripts, submitting, waiting for the cluster
-- [ ] R4b The cluster tab: windows among the jobs, go on after the pull, failed windows
+### Phase 3: Building the windows (R3b)
+- [ ] R3b The steps run, with fakes from real output: frames at the `.xtc`'s times (T239), each window's mdp, grompp's start distance and reference; a failed window rebuilt (T248); go on prepares the stages that are on (T247)
 
-### Phase 4: The PMF (R5)
-- [ ] R5a From a built system to WHAM in set-up
-- [ ] R5b The result and the summary: centres and force constants from the run inputs, WHAM's empty bins, the PMF numbers
-- [ ] R5c The Matrix, as question 10 decides
-
-### Phase 5: Smoothing and finish (R6)
-- [ ] R6 The small fixes, each its own commit
+### Phase 4: Finish
 - [ ] README, contract, fresh-context review, report
+
+### Next batch (T249)
+- R4a The windows' qq scripts, one job per window (T237), submitting, waiting for the cluster
+- R4b The cluster tab and progress: windows among the jobs, failed windows
+- R5a From a built system to WHAM in set-up (the notebook's WHAM reads `pullf`: T252)
+- R5b The result and the summary: centres and force constants, WHAM's empty and poorly sampled bins, the PMF numbers (T244, T245)
+- R5c The Matrix (T243)
+- R6 Smoothing: files reads every stage's mdp; the Playwright walk; the walkers' frames by T239's rule if you say so
 
 ### Backlog (Batch 6: add to it, don't do it)
 - Extra windows where overlap is low; replica exchange; WHAM over many systems at once.
 - `qq clear` and `qq respawn` from the page.
 - Requests for the Matrix (section 18).
 - Found in Phase 0 (batch 6): the fake qq answers `qq jobs -a` with the plain `qq jobs` sample, so nothing tests finished or failed rows until sample 1 comes (R1a).
+- LUMI's account (T242), with Q18 (b): the script without the line, the preview warns, submitting refused.
+- Several PMFs of one system, compared (T243).

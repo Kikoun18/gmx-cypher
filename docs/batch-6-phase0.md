@@ -325,3 +325,33 @@ Section 6's sixteen first, each with my recommendation where it differs from you
 19. **Window numbers after a build.** Windows are numbered in order of centre, and their folders by number. If a plan's windows change after a system's windows are built (a window added between two), go on and resume would put different centres into existing folders. *I recommend:* a system's `build.json` keeps its windows; go on and resume use those, and a plan whose windows differ from a built system's is refused for that system, in words (build it as a repeat instead).
 20. **Pushing.** This session's container was replaced before the batch began, and whatever was not pushed was lost with it. Section 17 says not to push unasked. *I recommend* pushing `cypher-batch-6` to gmx-cypher's origin at the end of each phase, starting with this report, so a replaced container loses nothing. Say yes or no; until then I keep it local.
 21. **The sources of section 4.** Your mdp, notebook and script folder are not in this container, and the tutorial page is outside this environment's network. Can you upload the three again (section 7, sample 7)? The tutorial can stay as section 4.2 summarises it.
+
+## 10. Your answers (2026-12-09)
+
+Asked as a quiz of the questions above; recorded as T234–T252 in [`decisions.md`](decisions.md).
+
+| # | Answer | Decision |
+|---|---|---|
+| 1 | a, with the walkers' distances as the default and my set as a second preset | T234 |
+| 2 | d: the template as it is (no velocities) | T235 |
+| 3 | a: rewrite each window's mdp, `#` switched to `;` | T236 |
+| 4 | a: one job per window | T237 |
+| 5 | a | T238 |
+| 6 | a: windows only | T239 |
+| 7 | "I have 0.10.1" | T240 (R1c asked again) |
+| 8 | a | T241 |
+| 9 | b: skip LUMI's account for now | T242 |
+| 10 | a, and be ready to compare several PMFs later | T243 |
+| 11 | a | T244 |
+| 12 | a | T245 |
+| 13 | a, with the folder `9.us` | T246 |
+| 14 | a | T247 |
+| 15 | a | T248 |
+| 16 | b: R1–R3 now, R4–R6 next | T249 |
+| 17 | b: nothing, with a note ("I still can run just basic AWH") | T247 |
+| 18 | b (when LUMI's account comes) | T242 |
+| 19 | the walkers' naming: numbered folders, `9.us` files inside | T250 |
+| 20 | a | T251 |
+| 21 | a: the three files uploaded | T252 |
+
+**Names:** with T246, every `10.us` in this report reads `9.us` (`9.us/<n>/9.us.tpr`, `9.us_pullx.xvg`, …); the template's default name stays `10.us.1.mdp`.
