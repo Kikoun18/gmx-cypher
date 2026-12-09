@@ -1,7 +1,7 @@
 // SymBuilder's tiles (R3c): the palette's categories and kinds, each with its tone and icon (the mock-up's, T218),
 // the values a tile shows, and a step as the line the inspector prints.
 
-import { ArrowLeftRight, Box, Columns3, Droplet, Equal, File, Frame, Layers, Link, List, Merge, Plus, Scale, ShieldCheck, SlidersHorizontal, Tag, TrendingDown, Zap, type LucideIcon } from 'lucide-react'
+import { ArrowLeftRight, Box, Columns3, Droplet, Equal, File, Frame, Layers, Link, List, Merge, Plus, Scale, ShieldCheck, SlidersHorizontal, Tag, TrendingDown, Umbrella, Zap, type LucideIcon } from 'lucide-react'
 import type { BuildDraft } from '../../buildDraft'
 import type { Tone } from '../tones'
 import { systemsOf, type BuildPlan, type Science, type StageId, type System, type Tile, type TileType } from './plan'
@@ -10,7 +10,7 @@ import { planSystem, type Step } from './steps'
 /** The palette's categories (the mock-up's), each a tone (T218). */
 export const CATS: { id: string; name: string; tone: Tone }[] = [
   { id: 'structure', name: 'structure', tone: 'stone' }, { id: 'topology', name: 'topology', tone: 'sky' }, { id: 'box', name: 'place · box', tone: 'lilac' },
-  { id: 'solvent', name: 'water, salt, solutes', tone: 'aqua' }, { id: 'md', name: 'min · eq', tone: 'coral' }, { id: 'sampling', name: 'pull · awh · walkers', tone: 'butter' }, { id: 'check', name: 'checks', tone: 'mint' },
+  { id: 'solvent', name: 'water, salt, solutes', tone: 'aqua' }, { id: 'md', name: 'min · eq', tone: 'coral' }, { id: 'sampling', name: 'pull · awh · walkers · umbrella', tone: 'butter' }, { id: 'check', name: 'checks', tone: 'mint' },
 ]
 interface Kind { cat: string; label: string; what: string; icon: LucideIcon; tile: Tile; stage: StageId }
 const k = (cat: string, label: string, what: string, icon: LucideIcon, stage: StageId, type: TileType, mol?: Tile['mol']): Kind => ({ cat, label, what, icon, stage, tile: mol ? { type, on: true, mol } : { type, on: true } })
@@ -37,6 +37,7 @@ export const KINDS: Record<string, Kind> = {
   awh: k('sampling', 'awh input', 'index with [ CARB ], grompp', SlidersHorizontal, 'awh', 'awh'),
   pull: k('sampling', 'pull input', 'index with [ CARB ], grompp', ArrowLeftRight, 'pull', 'pull'),
   walkers: k('sampling', 'walker windows', 'a start frame and grompp per walker', Columns3, 'walkers', 'walkers'),
+  us: k('sampling', 'umbrella windows', 'a start frame, its own mdp and grompp per window', Umbrella, 'us', 'us'),
 }
 export const keyOf = (stage: StageId, t: Tile) => (t.type === 'md' ? 'md:' + stage : t.mol ? t.type + ':' + t.mol : t.type)
 export const toneOf = (key: string) => CATS.find(c => c.id === KINDS[key]?.cat)?.tone ?? 'stone'
@@ -53,10 +54,11 @@ export function pills(key: string, sc: Science): string[] {
     glucose: [sc.glucose.file, '-conc ' + sc.glucose.conc.toFixed(2), '-try ' + sc.glucose.tries],
     'md:min': [sc.mdp.min, 'potential → xvg'], 'md:nvt': [sc.mdp.nvt], 'md:npt': [sc.mdp.npt], charge: ['grompp on 6.eqnpt.gro'],
     awh: [sc.mdp.awh + ' · ' + sc.mdp.awhHmr + ' for hmr'], pull: [sc.mdp.pull, 'pullx.xvg'], walkers: [sc.walkers.length + ' walkers', ...sc.walkers.map(d => d.toFixed(1))],
+    us: [sc.mdp.us, sc.umbrella.windows.length + ' windows', ...[...sc.umbrella.windows].sort((a, b) => a.at - b.at).map(w => w.at.toFixed(2)), 'k ' + [...new Set(sc.umbrella.windows.map(w => w.k))].join(' · ')],
   }
   return p[key] ?? []
 }
-export const where = (stage: StageId) => (stage === 'awh' || stage === 'pull' || stage === 'walkers' ? 'cluster · qq script' : stage === 'sb' ? 'here' : 'here · waits')
+export const where = (stage: StageId) => (stage === 'awh' || stage === 'pull' || stage === 'walkers' ? 'cluster · qq script' : stage === 'us' ? 'here, after the pull' : stage === 'sb' ? 'here' : 'here · waits')
 
 /** The first system of the build, or the tokens where none is set yet. */
 export function firstSystem(d: BuildDraft): System {

@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fatalText } from '../src/lib/build/fatal';
 import { writeSummary } from './build-report';
-import { BASE, NAMES, nameProblem, planProblems, systemsOf, type BuildPlan, type Systems, type System } from '../src/lib/build/plan';
+import { BASE, NAMES, nameProblem, planProblems, systemsOf, upgradePlan, type BuildPlan, type Systems, type System } from '../src/lib/build/plan';
 import { freeRepeat, hint, quarantineName, resumeAt } from '../src/lib/build/retry';
 import { DEFAULT_QUEUE, PROFILES, qqScript, qqSubmit, type Profile } from '../src/lib/build/qq';
 import type { StageId } from '../src/lib/build/plan';
@@ -137,7 +137,7 @@ export function sha256File(path: string): Promise<string> {
 
 const CLUSTER = ['awh', 'pull', 'walkers'];
 /** The notebook's stage tags in its summary. */
-export const TAG: Record<string, string> = { sb: 'SB', min: 'MIN', nvt: 'NVT', npt: 'NPT', awh: 'AWH', pull: 'PULL', walkers: 'WALKERS' };
+export const TAG: Record<string, string> = { sb: 'SB', min: 'MIN', nvt: 'NVT', npt: 'NPT', awh: 'AWH', pull: 'PULL', walkers: 'WALKERS', us: 'US' };
 
 class Stop extends Error {
   readonly status: 'failed' | 'cancelled' | 'cluster';
@@ -618,6 +618,8 @@ export function readRecord(root: string): BuildRecord | null {
     const r = JSON.parse(readFileSync(join(root, 'build.json'), 'utf8')) as BuildRecord;
     if (r.format !== BUILD_FORMAT || !(r.version >= 1 && r.version <= BUILD_VERSION)) return null;
     if (![r.steps, r.folders, r.backups, r.notes, r.submit].every(Array.isArray) || !r.files || typeof r.files !== 'object' || Array.isArray(r.files)) return null;
+    // A build.json written before format 2 holds a version 1 plan: read as version 2 (R2a); the file is left as it is.
+    r.plan = upgradePlan(r.plan) as BuildPlan;
     if (planProblems(r.plan).length || !r.system) return null;
     const { method, saccharide, sequence, dir } = r.system;
     if (nameProblem('method', method) || nameProblem('saccharide', saccharide) || nameProblem('sequence', sequence)) return null;

@@ -1,17 +1,17 @@
 // SymBuilder's model (R3a): the build plan's frozen format first, then repeats, method switches, systems and names.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PLAN, nameProblem, planProblems, repeatClashes, repeatName, switches, systemsOf, systemsProblems } from '../src/lib/build/plan';
+import { DEFAULT_PLAN, nameProblem, planProblems, repeatClashes, repeatName, switches, systemsOf, systemsProblems, upgradePlan } from '../src/lib/build/plan';
 
 const V1 = JSON.parse(readFileSync(new URL('./fixtures/build/build-plan-v1.json', import.meta.url), 'utf8'));
 
 describe('build plan format', () => {
-  it('reads the frozen version 1, which is the default plan', () => {
+  it('reads the frozen version 1, which is the default plan once read as version 2 (R2a)', () => {
     expect(planProblems(V1)).toEqual([]);
-    expect(V1).toEqual(DEFAULT_PLAN);
+    expect(upgradePlan(V1)).toEqual(DEFAULT_PLAN);
   });
   it('refuses a newer version in words, and anything that is not a build plan', () => {
-    expect(planProblems({ ...V1, version: 2 })).toEqual(['this build plan was made by a newer gmx-cypher (version 2); this one reads version 1']);
+    expect(planProblems({ ...V1, version: 3 })).toEqual(['this build plan was made by a newer gmx-cypher (version 3); this one reads version 2']);
     expect(planProblems({ ...V1, format: 'gmx-cypher run' })[0]).toMatch(/^not a build plan/);
     expect(planProblems(null)).toEqual(['not a build plan: no JSON object']);
     expect(planProblems({ ...V1, stages: V1.stages.slice(1) })[0]).toMatch(/^its stages are not solution builder/);

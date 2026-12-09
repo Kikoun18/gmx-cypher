@@ -177,7 +177,7 @@ export function SystemsView({ draft, setDraft, missing = null, answers = null, t
           return <button key={st.id} aria-pressed={on} onClick={() => setDraft(d => ({ ...d, plan: { ...d.plan, stages: d.plan.stages.map(x => (x.id === st.id ? { ...x, on: !on } : x)) } }))}
             className={cn('rounded-full border px-3 py-0.5 text-caption', on ? cn('border-mint-strong/60', toneSoft.mint) : 'border-border text-muted-foreground line-through')}>{st.name}</button>
         })}</div>
-        <span className="text-caption text-muted-foreground">{plan.stages.filter(x => x.on).length} of 7 stages in this build · like processes = [...] in the notebook · a stage left out reads what an earlier build left on disk</span>
+        <span className="text-caption text-muted-foreground">{plan.stages.filter(x => x.on).length} of {STAGES.length} stages in this build · like processes = [...] in the notebook · a stage left out reads what an earlier build left on disk</span>
         <Head label="when a system fails" />
         <ToggleGroup type="single" size="sm" value={draft.onFailure} onValueChange={v => v && setDraft(d => ({ ...d, onFailure: v as 'next' | 'stop' }))} aria-label="when a system fails">
           <ToggleGroupItem value="next">go on with the next system</ToggleGroupItem><ToggleGroupItem value="stop">stop the build</ToggleGroupItem>

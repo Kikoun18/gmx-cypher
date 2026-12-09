@@ -2,7 +2,7 @@ import * as React from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, GripVertical, Plus, X } from 'lucide-react'
 import { getJson, postJson } from '../api'
 import type { BuildDraft } from '../buildDraft'
-import { planProblems, STAGES, systemsOf, type BuildPlan, type Science, type StageId, type System } from '../lib/build/plan'
+import { planProblems, STAGES, systemsOf, upgradePlan, type BuildPlan, type Science, type StageId, type System } from '../lib/build/plan'
 import { orderProblems, planSystem } from '../lib/build/steps'
 import { CATS, firstSystem, keyOf, KINDS, pills, stepLine, tileSteps, toneOf, where } from '../lib/build/tiles'
 import { toneSoft, toneSolid, toneText } from '../lib/tones'
@@ -147,7 +147,7 @@ function PlanBar({ draft, setPlan }: { draft: BuildDraft; setPlan: (p: BuildPlan
   const exportJson = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(draft.plan, null, 2) + '\n'], { type: 'application/json' })); a.download = draft.plan.name + '.build.json'; a.click(); URL.revokeObjectURL(a.href) }
   const importJson = async (f: File | undefined) => {
     if (!f) return
-    try { const p = JSON.parse(await f.text()), problems = planProblems(p); if (problems.length) setSaid(problems.join('; ')); else { setPlan(p); setSaid('opened ' + f.name) } } catch { setSaid(f.name + ' is not JSON') }
+    try { const p = upgradePlan(JSON.parse(await f.text())) as BuildPlan, problems = planProblems(p); if (problems.length) setSaid(problems.join('; ')); else { setPlan(p); setSaid('opened ' + f.name) } } catch { setSaid(f.name + ' is not JSON') }
   }
   return (
     <div className="flex flex-wrap items-center gap-2">

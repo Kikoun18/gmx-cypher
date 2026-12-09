@@ -4,22 +4,24 @@
 // builds what the notebook builds.
 
 export const PLAN_FORMAT = 'gmx-cypher build plan'
-export const PLAN_VERSION = 1
+export const PLAN_VERSION = 2
 
-/** The notebook's processes (T202: stages), in order. */
-export type StageId = 'sb' | 'min' | 'nvt' | 'npt' | 'awh' | 'pull' | 'walkers'
+/** The notebook's processes (T202: stages), in order, and since format 2 the umbrella windows (T246). */
+export type StageId = 'sb' | 'min' | 'nvt' | 'npt' | 'awh' | 'pull' | 'walkers' | 'us'
 export const STAGES: { id: StageId; name: string }[] = [
   { id: 'sb', name: 'solution builder' }, { id: 'min', name: 'minimisation' }, { id: 'nvt', name: 'nvt' }, { id: 'npt', name: 'npt' },
-  { id: 'awh', name: 'awh' }, { id: 'pull', name: 'pull' }, { id: 'walkers', name: 'multiwalker' },
+  { id: 'awh', name: 'awh' }, { id: 'pull', name: 'pull' }, { id: 'walkers', name: 'multiwalker' }, { id: 'us', name: 'umbrella' },
 ]
 
 /** One tile's kind of work (T202: a step). */
 export type TileType =
   | 'sequence' | 'saccharide' | 'trjconv' | 'editconf' | 'pdb2gmx' | 'termini' | 'merge' | 'topology' | 'solvate' | 'genion' | 'hmr' | 'glucose'
-  | 'md' | 'charge' | 'awh' | 'pull' | 'walkers'
+  | 'md' | 'charge' | 'awh' | 'pull' | 'walkers' | 'us'
 export type Molecule = 'peptide' | 'saccharide'
 export interface Tile { type: TileType; on: boolean; mol?: Molecule }
 export interface Stage { id: StageId; on: boolean; tiles: Tile[] }
+/** An umbrella window (T234): its centre, nm, and its force constant, kJ mol⁻¹ nm⁻². */
+export interface Window { at: number; k: number }
 
 /** Everything that changes a number or a command, kept with the plan (T203). */
 export interface Science {
@@ -44,21 +46,26 @@ export interface Science {
   strict: boolean
   /** gromologist's defines for the hydrogen-mass topology. */
   restraints: Record<string, number>
-  /** inputs/ mdp file per stage; awh's for methods with hmr apart (T212). */
-  mdp: { min: string; nvt: string; npt: string; awh: string; awhHmr: string; pull: string; walkers: string }
+  /** inputs/ mdp file per stage; awh's for methods with hmr apart (T212); the umbrella windows' template (T246). */
+  mdp: { min: string; nvt: string; npt: string; awh: string; awhHmr: string; pull: string; walkers: string; us: string }
   glucose: { file: string; conc: number; tries: number }
+  /** The umbrella windows (T234), each with its own centre and force constant. */
+  umbrella: { windows: Window[] }
 }
 
 export interface BuildPlan { format: typeof PLAN_FORMAT; version: number; name: string; science: Science; stages: Stage[] }
 
 const t = (type: TileType, mol?: Molecule, on = true): Tile => (mol ? { type, on, mol } : { type, on })
+const WALKERS = [0.4, 0.6, 0.8, 1.0, 1.5, 2.0, 2.5, 3.0]
 export const SCIENCE: Science = {
   forcefield: 'charmm36s-jul2022-prosECCo75', answers: '1 8 0 0', answersBySequence: {},
   ionCharge: 0.75, salt: 0.15, waterMolarity: 55.5, positive: 'NA_s', negative: 'CL_2s',
-  shift: [0, 1.5, 0], box: 7.0, walkers: [0.4, 0.6, 0.8, 1.0, 1.5, 2.0, 2.5, 3.0], maxwarn: 6, strict: false,
+  shift: [0, 1.5, 0], box: 7.0, walkers: WALKERS, maxwarn: 6, strict: false,
   restraints: { POSRES_FC_BB: 400, POSRES_FC_SC: 40, DIHRES_FC: 4.0 },
-  mdp: { min: 'minim.mdp', nvt: 'eq_nvt.mdp', npt: 'eq_npt.mdp', awh: 'awh.mdp', awhHmr: 'awh_hmr.mdp', pull: 'pull.mdp', walkers: 'hmr_multi.mdp' },
+  mdp: { min: 'minim.mdp', nvt: 'eq_nvt.mdp', npt: 'eq_npt.mdp', awh: 'awh.mdp', awhHmr: 'awh_hmr.mdp', pull: 'pull.mdp', walkers: 'hmr_multi.mdp', us: '10.us.1.mdp' },
   glucose: { file: 'aglc.gro', conc: 1.0, tries: 1000 },
+  // The walkers' distances, each at your template's k (T234).
+  umbrella: { windows: WALKERS.map(at => ({ at, k: 1000 })) },
 }
 /** The notebook's stack, tile for tile (sol_creation, then one tile per process). */
 export const DEFAULT_PLAN: BuildPlan = {
@@ -72,6 +79,8 @@ export const DEFAULT_PLAN: BuildPlan = {
     { id: 'pull', on: true, tiles: [t('pull')] },
     // The notebook runs the walkers by hand, once the pull's pullx.xvg exists.
     { id: 'walkers', on: false, tiles: [t('walkers')] },
+    // Umbrella sampling from the pull, a second way to a PMF (batch 6): off until you turn it on.
+    { id: 'us', on: false, tiles: [t('us')] },
   ],
 }
 
@@ -84,7 +93,7 @@ export const repeatName = (method: string, n: number) => (n <= 0 ? method : meth
 /** The folders and files every system has, by the notebook's names, so folders built by it are recognised. */
 export const NAMES = {
   conf: '01.conf.gro', solvated: '2.solvated.gro', preSalted: '3.pre_salted.tpr', salted: '3.salted.gro', pre: 'pre.gro',
-  min: '4.minim', nvt: '5.eqnvt', npt: '6.eqnpt', awh: '7.awh', pull: '8.pull', walkers: '9.multiwalker', visualization: 'visualization',
+  min: '4.minim', nvt: '5.eqnvt', npt: '6.eqnpt', awh: '7.awh', pull: '8.pull', walkers: '9.multiwalker', us: '9.us', visualization: 'visualization',
 } as const
 /** The base folder's layout, as the notebook's (its BASE_DIR). */
 export const BASE = { solutions: 'solutions', ff: 'ff', inputs: 'inputs', saccharides: 'molecules/saccharides', molecules: 'molecules', scripts: 'scripts', logs: 'logs' } as const
@@ -132,8 +141,24 @@ export function repeatClashes(s: Pick<Systems, 'methods' | 'repeats'>): string[]
   return out
 }
 
-/** Why an object is not a build plan this gmx-cypher can read, in words; empty when it is one. */
-export function planProblems(p: unknown): string[] {
+/**
+ * A version 1 plan as version 2 (R2a): the umbrella stage, off, after the walkers, the template's default name and the
+ * default windows; anything else is returned as it is. A new object: the one read is never changed, nor its file.
+ */
+export function upgradePlan(p: unknown): unknown {
+  const o = p as Partial<BuildPlan> | null
+  if (!o || typeof o !== 'object' || o.format !== PLAN_FORMAT || o.version !== 1) return p
+  const sc = o.science as Partial<Science> | undefined
+  return {
+    ...o, version: PLAN_VERSION,
+    stages: Array.isArray(o.stages) && !o.stages.some(s => s?.id === 'us') ? [...o.stages, { id: 'us', on: false, tiles: [t('us')] }] : o.stages,
+    science: isObject(sc) ? { ...sc, ...(isObject(sc.mdp) ? { mdp: { ...sc.mdp, us: sc.mdp.us ?? SCIENCE.mdp.us } } : {}), umbrella: sc.umbrella ?? SCIENCE.umbrella } : sc,
+  }
+}
+
+/** Why an object is not a build plan this gmx-cypher can read, in words; empty when it is one (a version 1 plan is read as version 2). */
+export function planProblems(raw: unknown): string[] {
+  const p = upgradePlan(raw)
   if (!p || typeof p !== 'object') return ['not a build plan: no JSON object']
   const o = p as Partial<BuildPlan>
   if (o.format !== PLAN_FORMAT) return ['not a build plan: its format is ' + JSON.stringify(o.format ?? null)]
@@ -184,6 +209,15 @@ function scienceProblems(sc: Partial<Science>): string[] {
   else {
     if (typeof s.glucose.file !== 'string' || !FILE_NAME.test(s.glucose.file)) out.push('science value glucose.file is not a file name in molecules/: ' + q(s.glucose.file ?? null))
     if (!finite(s.glucose.conc) || !Number.isInteger(s.glucose.tries) || s.glucose.tries < 0) out.push('science value glucose has a concentration or tries that is not a number')
+  }
+  // Each window as what it becomes (T234): a centre and a force constant that grompp reads as numbers above 0.
+  const w = s.umbrella.windows
+  if (!Array.isArray(w)) out.push('science value umbrella.windows is not a list of windows')
+  else if (!w.length || w.length > 64) out.push('science value umbrella.windows holds 1 to 64 windows')
+  else {
+    w.forEach((x, i) => { if (!isObject(x) || !finite(x.at) || !finite(x.k) || x.at <= 0 || x.k <= 0) out.push('science value umbrella.windows: window ' + (i + 1) + ' needs a centre above 0 nm and a force constant above 0') })
+    const at = w.map(x => x?.at), twice = at.find((a, i) => finite(a) && at.indexOf(a) !== i)
+    if (twice !== undefined) out.push('science value umbrella.windows: two windows at ' + twice + ' nm')
   }
   return out
 }

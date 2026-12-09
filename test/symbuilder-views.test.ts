@@ -24,10 +24,10 @@ describe('symbuilder · build', () => {
     const esc = (t: string) => t.replace(/'/g, '&#x27;');
     for (const k of Object.values(KINDS)) expect(html.includes('<span class="sr-only">add </span>' + esc(k.label) + '</span>')).toBe(true);
   });
-  it('shows the stack stage by stage, the walkers left out by default', () => {
-    for (const name of ['solution builder', 'minimisation', 'nvt', 'npt', 'awh', 'pull', 'multiwalker']) expect(html).toContain('aria-label="' + name + '"');
+  it('shows the stack stage by stage, the walkers and the umbrella windows left out by default', () => {
+    for (const name of ['solution builder', 'minimisation', 'nvt', 'npt', 'awh', 'pull', 'multiwalker', 'umbrella']) expect(html).toContain('aria-label="' + name + '"');
     expect(html.match(/>in this build</g)).toHaveLength(6);
-    expect(html.match(/>left out</g)).toHaveLength(1);
+    expect(html.match(/>left out</g)).toHaveLength(2);
   });
   it('the selected tile (pdb2gmx) with its command for the first system, its answers and its files', () => {
     expect(html).toContain('the selected tile: pdb2gmx');
@@ -48,9 +48,9 @@ describe('symbuilder · systems', () => {
     expect(html).toContain('hmr+fast+6r / ');
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>build 8 systems<\/button>/);
   });
-  it('the stages, checkable, the walkers left out', () => {
+  it('the stages, checkable, the walkers and the umbrella windows left out', () => {
     expect(html).toContain('aria-pressed="true" class="rounded-full border px-3 py-0.5 text-caption');
-    expect(html.match(/aria-pressed="false"/g)).toHaveLength(1);
+    expect(html.match(/aria-pressed="false"/g)).toHaveLength(2);
   });
   it('invites a first system when none is set', () => {
     expect(renderToStaticMarkup(createElement(SystemsView, { draft: EMPTY_BUILD, setDraft: noop }))).toContain('every combination is a system');

@@ -11,7 +11,7 @@ import { inputsOf, type Input } from '../src/lib/build/inputs';
 import { systemLanding, type PmfLanding } from '../src/lib/build/landing';
 import { mdpValue, timestepProblems } from '../src/lib/build/mdp';
 import { checkAnswers, tdbNames, waterModels, type AnswersCheck, type ForceFieldMenus } from '../src/lib/build/pdb2gmx';
-import { planProblems, systemsOf, systemsProblems, type BuildPlan, type Systems } from '../src/lib/build/plan';
+import { planProblems, systemsOf, systemsProblems, upgradePlan, type BuildPlan, type Systems } from '../src/lib/build/plan';
 import { within } from './files';
 import { HttpError } from './http';
 
@@ -29,8 +29,8 @@ const exists = (p: string) => { try { return statSync(p).isFile(); } catch { ret
 
 /** A plan and systems from the page, checked: a build plan, and every name one that can be a folder. */
 export function checkBuild(plan: unknown, systems: Systems): BuildPlan { return checked(plan, systems); }
-function checked(plan: unknown, systems: Systems): BuildPlan {
-  const problems = planProblems(plan);
+function checked(raw: unknown, systems: Systems): BuildPlan {
+  const plan = upgradePlan(raw), problems = planProblems(plan);
   if (problems.length) throw new HttpError(400, problems.join('; '));
   const bad = systemsProblems(systems);
   if (bad.length) throw new HttpError(400, bad.join('; '));
