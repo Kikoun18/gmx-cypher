@@ -316,7 +316,7 @@ From [`batch-6.md`](batch-6.md): umbrella sampling in SymBuilder, from the pull 
 
 ### Phase 2: The plan, with nothing run (R2, R3a)
 - [x] R2a Plan format 2, version 1 read everywhere (frozen fixtures first; the stage's tile with it, T254)
-- [ ] R2b The umbrella stage, its windows (T234), its tile, the preview's checks
+- [x] R2b The umbrella stage, its windows (T234), its tile, the preview's checks; the predicted overlap and how it is calculated, in the build tool and in systems (T253, T255)
 - [ ] R3a Each window's steps planned: frame, its mdp's text (T236), grompp (golden)
 
 ### Phase 3: Building the windows (R3b)

@@ -15,13 +15,15 @@ import { Stat } from '../ui/card'
 import { Input } from '../ui/input'
 import { pressed } from '../lib/shortcuts'
 import { Status } from '../ui/status'
+import { NO_UMBRELLA_CHECK, type UmbrellaCheck } from '../lib/build/windows'
+import { WindowChecks, WindowsTable } from './Windows'
 import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group'
 
 const Head = ({ label, n }: { label: string; n?: number }) => (
   <div className="flex items-center gap-2"><span className="text-label uppercase text-muted-foreground">{label}</span><span className="h-px flex-1 bg-border" />{n != null && <span className="text-control">{String(n).padStart(2, '0')}</span>}</div>
 )
 const Panel = ({ className, ...p }: React.ComponentProps<'section'>) => <section className={cn('flex flex-col gap-3 rounded-2xl border border-border bg-card p-4', className)} {...p} />
-const HEAVY = [['min', 'minimise'], ['nvt', 'equilibrate nvt'], ['npt', 'equilibrate npt'], ['awh', 'awh'], ['pull', 'pull'], ['walkers', 'walker windows']] as const
+const HEAVY = [['min', 'minimise'], ['nvt', 'equilibrate nvt'], ['npt', 'equilibrate npt'], ['awh', 'awh'], ['pull', 'pull'], ['walkers', 'walker windows'], ['us', 'umbrella windows']] as const
 
 /** One list of names, as chips: each removable, a new one typed and checked (it lands in folders and arguments). */
 function Chips({ label, kind, items, tones, onChange }: { label: string; kind: 'method' | 'saccharide' | 'sequence'; items: string[]; tones: (i: number) => Tone; onChange: (v: string[]) => void }) {
@@ -70,12 +72,14 @@ export function InProject({ pmf }: { pmf: PmfLanding | null | undefined }) {
 }
 
 /** symbuilder · systems (R3c): methods × saccharides × sequences, repeats, and a preview of every system before anything runs. */
-export function SystemsView({ draft, setDraft, missing = null, answers = null, timestep = [], project = null, landing = null, build }: {
+export function SystemsView({ draft, setDraft, missing = null, answers = null, timestep = [], umbrella = null, project = null, landing = null, build }: {
   draft: BuildDraft; setDraft: React.Dispatch<React.SetStateAction<BuildDraft>>; missing?: Record<string, string[]> | null; project?: ProjectLike | null; landing?: BuildLanding | null
   /** pdb2gmx's answers against the force field's menus (T230). */
   answers?: AnswersCheck | null
   /** Methods without hmr whose mdp has a time step over 2 fs (T231): said, not a reason to stop. */
   timestep?: string[]
+  /** The umbrella windows' checks (R2b): the template's and the boxes', at the template's temperature; null before the build check answers. */
+  umbrella?: UmbrellaCheck | null
   /** Starting a build (R5c): why it can't start now, or null. */
   build?: { blocked: string | null; start: () => Promise<void> }
 }) {
@@ -95,8 +99,10 @@ export function SystemsView({ draft, setDraft, missing = null, answers = null, t
   const short = missing ? Object.keys(missing).length : 0, ordered = rows.filter(r => r.problems.length).length
   const answerOf = (q: string) => answers?.sequences.find(x => x.sequence === q)?.problems[0]
   const picks = s.sequences.filter(q => answerOf(q)), general = answers?.general[0]
+  const us = plan.stages.some(x => x.id === 'us' && x.on), usCheck = umbrella ?? NO_UMBRELLA_CHECK, usErrors = us ? usCheck.checks.filter(c => c.level === 'error').length : 0
   const why = !build ? 'building is not available here' : build.blocked ?? (!all.length ? 'no system yet' : short ? (short === 1 ? 'one system misses' : short + ' systems miss') + ' a file: see files'
-    : general ? 'pdb2gmx\'s answers: ' + general + ': see files' : picks.length ? (picks.length === 1 ? picks[0] + '\'s' : picks.length + ' sequences\'') + ' pdb2gmx answers pick another terminus: see files' : ordered ? 'a stack order can\'t work: see the check column' : null)
+    : general ? 'pdb2gmx\'s answers: ' + general + ': see files' : picks.length ? (picks.length === 1 ? picks[0] + '\'s' : picks.length + ' sequences\'') + ' pdb2gmx answers pick another terminus: see files' : ordered ? 'a stack order can\'t work: see the check column'
+    : usErrors ? (usErrors === 1 ? 'an umbrella window\'s check' : usErrors + ' umbrella windows\' checks') + ' would stop grompp: see umbrella windows' : null)
   return (
     <div className="grid grid-cols-[300px_minmax(0,1fr)_minmax(0,1.15fr)] items-start gap-5 max-[1180px]:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <Panel aria-label="where heavy steps run">
@@ -114,7 +120,7 @@ export function SystemsView({ draft, setDraft, missing = null, answers = null, t
         <Head label="heavy tiles" n={HEAVY.length} />
         {HEAVY.map(([id, name]) => {
           const cluster = id === 'awh' || id === 'pull' || id === 'walkers', on = plan.stages.find(x => x.id === id)?.on
-          return <div key={id} className={cn('flex justify-between border-t border-border pt-1.5 text-caption', !on && 'text-muted-foreground')}><b>{name}</b><span className={cluster ? toneText.butter : 'text-muted-foreground'}>{on ? (cluster ? 'cluster' : 'here') : 'left out'}</span></div>
+          return <div key={id} className={cn('flex justify-between border-t border-border pt-1.5 text-caption', !on && 'text-muted-foreground')}><b>{name}</b><span className={cluster ? toneText.butter : 'text-muted-foreground'}>{on ? (cluster ? 'cluster' : id === 'us' ? 'inputs here, after the pull' : 'here') : 'left out'}</span></div>
         })}
       </Panel>
       <Panel aria-label="systems">
@@ -183,6 +189,14 @@ export function SystemsView({ draft, setDraft, missing = null, answers = null, t
           <ToggleGroupItem value="next">go on with the next system</ToggleGroupItem><ToggleGroupItem value="stop">stop the build</ToggleGroupItem>
         </ToggleGroup>
       </Panel>
+      {us && (
+        <Panel aria-label="umbrella windows" className="col-span-full">
+          <Head label="umbrella windows" n={plan.science.umbrella.windows.length} />
+          <span className="text-caption text-muted-foreground">each window's centre and force constant are the build plan's: change them on the umbrella windows tile in build · numbered by centre · each window starts from the pull's frame nearest its centre</span>
+          <WindowsTable windows={plan.science.umbrella.windows} temp={usCheck.temp} tempFrom={usCheck.tempFrom} />
+          <WindowChecks windows={plan.science.umbrella.windows} temp={usCheck.temp} checks={usCheck.checks} />
+        </Panel>
+      )}
     </div>
   )
 }

@@ -17,7 +17,7 @@ describe('the files a system reads', () => {
     expect(inputsOf(ALL, sys('hmr+fast+6')).map(i => i.path)).toEqual([
       'molecules/saccharides/o111.gro', 'ff/o111-ADD.itp', FF + 'forcefield.itp', 'ff/ADDff.itp', 'ff/ions/iontypes.itp', 'ff/ions/ions.itp',
       'ff/TIP3PF/TIP3PF_orig.itp', 'ff/TIP3PF/TIP3PF_HMR.itp', FF + 'aminoacids.rtp',
-      'inputs/minim.mdp', 'inputs/eq_nvt.mdp', 'inputs/eq_npt.mdp', 'inputs/awh_hmr.mdp', 'inputs/pull.mdp', 'inputs/hmr_multi.mdp']);
+      'inputs/minim.mdp', 'inputs/eq_nvt.mdp', 'inputs/eq_npt.mdp', 'inputs/awh_hmr.mdp', 'inputs/pull.mdp', 'inputs/hmr_multi.mdp', 'inputs/10.us.1.mdp']);
   });
   it('a method without hmr or fast: TIP3P from the force field, awh.mdp', () => {
     const paths = inputsOf(ALL, sys('original')).map(i => i.path);
@@ -33,6 +33,7 @@ describe('the files a system reads', () => {
   });
   it('a stage left out needs no mdp', () => {
     expect(inputsOf(DEFAULT_PLAN, sys('hmr+fast+6')).map(i => i.path)).not.toContain('inputs/hmr_multi.mdp');
+    expect(inputsOf(DEFAULT_PLAN, sys('hmr+fast+6')).map(i => i.path)).not.toContain('inputs/10.us.1.mdp');
   });
 });
 

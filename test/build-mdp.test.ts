@@ -23,7 +23,7 @@ describe('an mdp value, as grompp reads it', () => {
     expect(refT(mdp)).toBe(310.15);
   });
   it('each stage\'s file for a method: awh\'s apart for hmr, the rest one for every method', () => {
-    expect(['nvt', 'npt', 'awh', 'pull', 'walkers', 'min', 'sb'].map(s => stageMdp(DEFAULT_PLAN, s as never, 'hmr+fast+6'))).toEqual(['eq_nvt.mdp', 'eq_npt.mdp', 'awh_hmr.mdp', 'pull.mdp', 'hmr_multi.mdp', null, null]);
+    expect(['nvt', 'npt', 'awh', 'pull', 'walkers', 'us', 'min', 'sb'].map(s => stageMdp(DEFAULT_PLAN, s as never, 'hmr+fast+6'))).toEqual(['eq_nvt.mdp', 'eq_npt.mdp', 'awh_hmr.mdp', 'pull.mdp', 'hmr_multi.mdp', '10.us.1.mdp', null, null]);
     expect(stageMdp(DEFAULT_PLAN, 'awh', 'fast+6')).toBe('awh.mdp');
   });
 });
@@ -38,6 +38,10 @@ describe('the time step of a method without hmr', () => {
     expect(timestepProblems(DEFAULT_PLAN, ['fast+6'], p => DT[p] ?? null)).toHaveLength(1);
     expect(timestepProblems(DEFAULT_PLAN, ['fast+6'], p => ({ ...DT, 'inputs/awh.mdp': 0.004 })[p] ?? null)[0]).toBe('fast+6\'s awh grompps inputs/awh.mdp with dt = 0.004 ps: without hmr, 0.002 ps at most · awh\'s mdp for methods without hmr is set apart in the build plan');
     expect(timestepProblems(WALKERS, ['hmr+fast+6'], p => DT[p] ?? null)).toEqual([]);
+  });
+  it('the umbrella windows\' template too, when the stage is on (R2b): your 10.us.1.mdp sets 4 fs', () => {
+    const US: BuildPlan = { ...DEFAULT_PLAN, stages: DEFAULT_PLAN.stages.map(s => (s.id === 'us' ? { ...s, on: true } : s)) };
+    expect(timestepProblems(US, ['fast+6'], p => ({ ...DT, 'inputs/10.us.1.mdp': 0.004 })[p] ?? null).at(-1)).toBe('fast+6\'s umbrella grompps inputs/10.us.1.mdp with dt = 0.004 ps: without hmr, 0.002 ps at most · the plan has one umbrella mdp for every method');
   });
   it('POST /api/build/check reads each mdp\'s dt from the base folder', () => {
     const base = baseFolder(), systems = (methods: string[]) => ({ methods, saccharides: ['o111'], sequences: ['hhhhhhhh'], repeats: 0 });

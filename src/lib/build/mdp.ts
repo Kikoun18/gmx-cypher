@@ -17,7 +17,7 @@ export function mdpValue(text: string, key: string): string | null {
 /** The mdp file a stage of a method grompps (as the planner picks it: awh's apart for methods with hmr, T212). */
 export function stageMdp(plan: BuildPlan, stage: StageId, method: string): string | null {
   const m = plan.science.mdp, hmr = switches(method).hmr
-  return ({ nvt: m.nvt, npt: m.npt, awh: hmr ? m.awhHmr : m.awh, pull: m.pull, walkers: m.walkers } as Partial<Record<StageId, string>>)[stage] ?? null
+  return ({ nvt: m.nvt, npt: m.npt, awh: hmr ? m.awhHmr : m.awh, pull: m.pull, walkers: m.walkers, us: m.us } as Partial<Record<StageId, string>>)[stage] ?? null
 }
 
 /** The longest time step without hydrogen masses repartitioned, ps: 2 fs with h-bonds constrained. */

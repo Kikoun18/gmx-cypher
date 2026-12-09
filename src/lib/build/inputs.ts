@@ -32,6 +32,7 @@ export function inputsOf(plan: BuildPlan, sys: System): Input[] {
   if (on('awh')) mdp(hmr ? sc.mdp.awhHmr : sc.mdp.awh, 'awh' + (hmr ? ', for methods with hmr' : ''))
   if (on('pull')) mdp(sc.mdp.pull, 'the pull')
   if (on('walkers')) mdp(sc.mdp.walkers, 'the walkers')
+  if (on('us')) mdp(sc.mdp.us, 'the umbrella windows')
   if (tile('glucose')) add(BASE.molecules + '/' + sc.glucose.file, 'molecule', 'glucose')
   return out
 }

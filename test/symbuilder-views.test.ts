@@ -14,6 +14,8 @@ import { ProgressView } from '../src/views/Progress';
 import { ClusterScriptsView } from '../src/views/ClusterScripts';
 import { PmfReport, SummaryReport, SummaryView, type OnPmf, type PmfRow } from '../src/views/Summary';
 import type { Step } from '../src/lib/build/steps';
+import { PRESETS } from '../src/lib/build/windows';
+import { WindowsTable } from '../src/views/Windows';
 
 const draft: BuildDraft = { ...EMPTY_BUILD, systems: { methods: ['hmr+fast+6'], saccharides: ['o111', 'pg'], sequences: ['aaaaaaaa', 'pppppppp'], repeats: 1 } };
 const noop = () => {};
@@ -57,6 +59,46 @@ describe('symbuilder · systems', () => {
   });
 });
 
+describe('symbuilder · the umbrella windows (R2b): the predicted overlap, and how it is calculated, in the tool and in systems', () => {
+  const US: BuildDraft = { ...draft, plan: { ...draft.plan, stages: draft.plan.stages.map(s => (s.id === 'us' ? { ...s, on: true } : s)) } };
+  const unq = (h: string) => h.replace(/&#x27;/g, "'");
+  it('the inspector\'s table: each centre and k an input, σ and the overlap with the next, low pairs marked, a preset, how it is calculated', () => {
+    const h = unq(renderToStaticMarkup(createElement(WindowsTable, { compact: true, windows: PRESETS[1].windows.slice(0, 7).concat({ at: 1.3, k: 1000 }), temp: 310.15, tempFrom: 'ref_t of inputs/10.us.1.mdp', onChange: noop })));
+    expect(h.match(/aria-label="window \d: centre, nm"/g)).toHaveLength(8);
+    expect(h).toContain('aria-label="window 8: force constant, kJ mol⁻¹ nm⁻²"');
+    expect(h).toContain('σ = √(kT/k) at 310.15 K, on a flat profile: 0.051 nm at k 1000 · the overlap');
+    expect(h.match(/>0\.325</g)).toHaveLength(6);
+    expect(h).toMatch(/<b class="font-bold">low<\/b><span class="min-w-0">0\.003<\/span>/);
+    expect(h).toContain('>+ window</button>');
+    expect(h).toContain("<option value=\"1\">0.40 to 1.10 nm, 0.10 apart, k 1000</option>");
+    expect(h).toContain('1 pair is below 0.05');
+    expect(h).toContain('<summary class="cursor-pointer select-none text-muted-foreground hover:text-foreground">how the predicted overlap is calculated</summary>');
+    expect(h).toContain('kT = 0.008314463 kJ mol⁻¹ K⁻¹ × 310.15 K = 2.579 kJ/mol (ref_t of inputs/10.us.1.mdp)');
+    expect(h).toContain('windows 1 and 2, one k: erfc(d / (2√2 σ)) = erfc(0.100 / (2√2 × 0.0508)) = erfc(0.696) = 0.325');
+  });
+  it('systems, with the stage on: the windows read, with the spacing in nm and σ; the checks, errors first; the build waits for an error', () => {
+    const umbrella = { temp: 310.15, tempFrom: 'ref_t of inputs/10.us.1.mdp', checks: [
+      { level: 'error' as const, text: 'hmr+fast+6 / o111 / aaaaaaaa: window 8 at 3 nm is past 0.49 × the smallest box edge of 6.eqnpt.gro (2.450 nm): grompp refuses a longer distance' },
+      { level: 'info' as const, text: '500 ns per window' }, { level: 'ok' as const, text: 'pull-coord1-k and pull-coord1-init set once each' }] };
+    const h = unq(renderToStaticMarkup(createElement(SystemsView, { draft: US, setDraft: noop, umbrella, build: { blocked: null, start: async () => {} } })));
+    expect(h).toContain('aria-label="umbrella windows"');
+    expect(h).toContain('>0.20 nm · 3.9 σ<');
+    expect(h).toContain('7 pairs are below 0.05');
+    expect(h).not.toContain('centre, nm"');
+    const at = (s: string) => h.indexOf(s);
+    expect(h.match(/>0\.051</g)).toHaveLength(8);
+    expect(at('window 8 at 3 nm is past')).toBeLessThan(at('7 of 7 pairs predicted below 0.05, marked in the table'));
+    expect(at('marked in the table')).toBeLessThan(at('500 ns per window'));
+    expect(at('500 ns per window')).toBeLessThan(at('set once each'));
+    expect(h).toMatch(/<button[^>]*disabled=""[^>]*>build 8 systems<\/button><span id="build-why"[^>]*>an umbrella window's check would stop grompp: see umbrella windows</);
+    expect(h).toContain('<b>umbrella windows</b><span class="text-muted-foreground">inputs here, after the pull</span>');
+  });
+  it('before the build check answers: 310.15 K, said; with the stage off, no table', () => {
+    expect(unq(renderToStaticMarkup(createElement(SystemsView, { draft: US, setDraft: noop })))).toContain('(310.15 K until the build check reads the template)');
+    expect(renderToStaticMarkup(createElement(SystemsView, { draft, setDraft: noop }))).not.toContain('aria-label="umbrella windows"');
+  });
+});
+
 describe('symbuilder · systems from the project (R8a)', () => {
   const project = {
     name: 'innit', columns: [{ k: 'c1', label: 'O111' }, { k: 'c2', label: 'PG' }],
@@ -94,7 +136,7 @@ describe('symbuilder · files (R4)', () => {
   const check = { base: '/data/innit_tests', missing: { 'solutions/hmr+fast+6/pg/aaaaaaaa': ['ff/pg-ADD.itp'] }, files: [
     { path: 'molecules/saccharides/o111.gro', kind: 'saccharide' as const, what: '', found: true }, { path: 'ff/o111-ADD.itp', kind: 'saccharide' as const, what: '', found: true },
     { path: 'molecules/saccharides/pg.gro', kind: 'saccharide' as const, what: '', found: true }, { path: 'ff/pg-ADD.itp', kind: 'saccharide' as const, what: '', found: false },
-    { path: 'ff/ADDff.itp', kind: 'force field' as const, what: '', found: true }, { path: 'inputs/minim.mdp', kind: 'mdp' as const, what: '', found: true }], pdb2gmx: null, timestep: [] };
+    { path: 'ff/ADDff.itp', kind: 'force field' as const, what: '', found: true }, { path: 'inputs/minim.mdp', kind: 'mdp' as const, what: '', found: true }], pdb2gmx: null, timestep: [], umbrella: null };
   it('each saccharide ready or missing, the force field\'s files, the mdp per stage and method, and the systems missing a file', () => {
     const html = renderToStaticMarkup(createElement(BuildFilesView, { draft, check, error: '', base: '/data/innit_tests' }));
     expect(html).toContain('>o111</b>');
