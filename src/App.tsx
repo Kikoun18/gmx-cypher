@@ -89,7 +89,7 @@ export function App() {
   const builds = useBuilds()
   // A qq job as a build's system (R7b), by its input folder; the newest build that has the system says where it stands.
   const systemOfJob = React.useCallback((inputDir: string | null) => {
-    for (const r of builds.runs) { const m = jobSystem(inputDir, r.systems); if (m) return { ...m, run: r.id, status: r.systems.find(x => x.dir === m.dir)!.status } }
+    for (const r of builds.runs) { const m = jobSystem(inputDir, r.systems); if (m) return { ...m, run: r.id, status: r.systems.find(x => x.dir === m.dir)!.status, afterPull: r.afterPull } }
     return null
   }, [builds.runs])
   const [draft, setDraft] = useDraft()

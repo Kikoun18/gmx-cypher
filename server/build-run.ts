@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fatalText } from '../src/lib/build/fatal';
 import { writeSummary } from './build-report';
-import { BASE, NAMES, nameProblem, planProblems, systemsOf, upgradePlan, type BuildPlan, type Systems, type System } from '../src/lib/build/plan';
+import { afterPull, BASE, NAMES, nameProblem, planProblems, systemsOf, upgradePlan, type BuildPlan, type Systems, type System } from '../src/lib/build/plan';
 import { freeRepeat, hint, quarantineName, resumeAt } from '../src/lib/build/retry';
 import { DEFAULT_QUEUE, PROFILES, qqScript, qqSubmit, type Profile } from '../src/lib/build/qq';
 import type { StageId } from '../src/lib/build/plan';
@@ -58,6 +58,8 @@ export interface BuildRun {
   status: 'running' | 'done' | 'failed' | 'cancelled' | 'interrupted';
   plan: string; base: string; ifExists: IfExists; onFailure: 'next' | 'stop';
   systems: SystemRun[];
+  /** The stages after the pull its plan has on (T247), which go on prepares; a run saved before batch 6 has none recorded. */
+  afterPull?: ('walkers' | 'us')[];
 }
 
 export interface FileRecord { size: number; sha256: string; step: number }
@@ -189,7 +191,7 @@ export class Builder extends EventEmitter {
     const id = 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     const list = systemsOf(systems);
     const run: BuildRun = {
-      id, created: now(), status: 'running', plan: plan.name, base: o.base, ifExists: o.ifExists, onFailure: o.onFailure,
+      id, created: now(), status: 'running', plan: plan.name, base: o.base, ifExists: o.ifExists, onFailure: o.onFailure, afterPull: afterPull(plan),
       systems: list.map(s => ({ dir: s.dir, method: s.method, saccharide: s.saccharide, sequence: s.sequence, status: 'waiting', step: 0, steps: 0, notes: [], submit: [] })),
     };
     this.runs.set(id, run);
@@ -257,8 +259,9 @@ export class Builder extends EventEmitter {
   }
 
   /**
-   * Takes a system on from what the cluster left (R7b), on a press: its folder continued with its build plan and the
-   * walkers' stage on, so once the pull's pullx.xvg is there the walkers are prepared.
+   * Takes a system on from what the cluster left (R7b), on a press: its folder continued with its build plan as it is,
+   * so once the pull's pullx.xvg is there the stages after the pull that the plan has on are prepared: the walkers, the
+   * umbrella windows, or both (T247). With neither on, nothing is started and it says so.
    */
   goOn(runId: string, dir: string): { run: BuildRun; done: Promise<BuildRun> } {
     const old = this.runs.get(runId), s = old?.systems.find(x => x.dir === dir);
@@ -269,8 +272,8 @@ export class Builder extends EventEmitter {
     const rec = readRecord(join(old.base, dir));
     if (!rec) throw new Error(dir + ' has no build.json of gmx-cypher\'s');
     if (rec.build !== runId) throw new Error(dir + ' was taken on already by build ' + rec.build + ': go on from that one');
-    const plan: BuildPlan = { ...rec.plan, stages: rec.plan.stages.map(st => (st.id === 'walkers' ? { ...st, on: true, tiles: st.tiles.map(t => ({ ...t, on: true })) } : st)) };
-    const started = this.start(plan, { methods: [rec.system.method], saccharides: [rec.system.saccharide], sequences: [rec.system.sequence], repeats: 0 }, { base: old.base, ifExists: 'continue', onFailure: 'next' });
+    if (!afterPull(rec.plan).length) throw new Error(dir + ': its build plan has neither the walkers nor the umbrella windows on, so there is no stage after the pull to prepare');
+    const started = this.start(rec.plan, { methods: [rec.system.method], saccharides: [rec.system.saccharide], sequences: [rec.system.sequence], repeats: 0 }, { base: old.base, ifExists: 'continue', onFailure: 'next' });
     s.wentOn = started.run.id;
     this.save(old);
     return started;

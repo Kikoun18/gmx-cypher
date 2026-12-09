@@ -71,7 +71,7 @@ describe('resume, after what real tools leave', () => {
 
   it('a trajectory gone from an earlier stage is not a reason to run it again; a needed output is, and re-runs over the build\'s own files (finding 4)', async () => {
     const base = baseFolder(), b = builder();
-    const first = await b.start(DEFAULT_PLAN, ONE, opts(base)).done;
+    const first = await b.start(WALKERS, ONE, opts(base)).done;
     unlinkSync(join(base, S, '5.eqnvt/5.eqnvt.trr'));
     const second = await b.goOn(first.id, S).done;
     expect(second.systems[0]).toMatchObject({ status: 'cluster' });

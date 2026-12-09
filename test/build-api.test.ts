@@ -1,7 +1,7 @@
 // Building from the page (R5c): the server starts a build of the systems it is sent, in the base folder, one at a
 // time, refuses what can't be built, and cancels a build's running step and every system after it. The page follows
 // it by events; here the runs are read until the build ends. The fake gmx and python answer (R5b).
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PLAN } from '../src/lib/build/plan';
@@ -145,12 +145,14 @@ describe('POST /api/build/start', () => {
     await s.close();
   }, 60_000);
 
-  it('go on, on a press: a system that waits for the cluster takes its walkers on once its pull has ended (R7b)', async () => {
+  it('go on, on a press: a system that waits for the cluster takes on what its plan has after the pull once its pull has ended (R7b, T247)', async () => {
     const { s, base, ready } = await server();
     await ready();
     const one = { ...SYSTEMS, sequences: ['hhhhhhhh'] }, S = 'solutions/hmr+fast+6/o111/hhhhhhhh';
+    const walkers = { ...DEFAULT_PLAN, stages: DEFAULT_PLAN.stages.map(st => (st.id === 'walkers' ? { ...st, on: true } : st)) };
     const ended = async () => until(async () => { const [r] = (await s.call('/api/build/runs')).json; return r.status !== 'running' ? r : undefined; });
-    const first = (await s.call('/api/build/start', { plan: DEFAULT_PLAN, systems: one, ifExists: 'continue', onFailure: 'next' })).json;
+    const first = (await s.call('/api/build/start', { plan: walkers, systems: one, ifExists: 'continue', onFailure: 'next' })).json;
+    expect(first.afterPull).toEqual(['walkers']);
     await ended();
     // The pull's outputs are not there yet: it goes on to wait for them.
     const waiting = (await s.call('/api/build/go-on', { run: first.id, dir: S })).json;
@@ -163,9 +165,40 @@ describe('POST /api/build/start', () => {
     const done = await ended();
     expect(done.systems[0].submit.at(-1)).toBe('qq submit -q gpu ' + S + '/9.multiwalker/hmr+fast+6_awh_multi_hhhhhhhh.sh');
     expect(existsSync(join(base, S, '9.multiwalker/8/9.multiwalker.tpr'))).toBe(true);
+    expect(existsSync(join(base, S, '9.us'))).toBe(false);
     expect((await s.call('/api/build/runs')).json.find((r: { id: string }) => r.id === first.id).systems[0].wentOn).toBe(waiting.id);
     await s.close();
   }, 60_000);
+
+  it('go on with neither the walkers nor the windows on starts nothing and says so; with only the windows on, it prepares the windows (T247)', async () => {
+    const { s, base, ready } = await server();
+    await ready();
+    copyFileSync(new URL('./fixtures/build/us/10.us.1.mdp', import.meta.url), join(base, 'inputs/10.us.1.mdp'));
+    writeFileSync(join(base, 'inputs/pull.mdp'), '; pull.mdp\ndt                      = 0.004\nnstxout-compressed      = 10000\n');
+    const one = { ...SYSTEMS, sequences: ['hhhhhhhh'] }, S = 'solutions/hmr+fast+6/o111/hhhhhhhh';
+    const ended = async () => until(async () => { const [r] = (await s.call('/api/build/runs')).json; return r.status !== 'running' ? r : undefined; });
+    // The default plan, as the notebook: the walkers and the windows off.
+    const first = (await s.call('/api/build/start', { plan: DEFAULT_PLAN, systems: one, ifExists: 'continue', onFailure: 'next' })).json;
+    expect(first.afterPull).toEqual([]);
+    expect((await ended()).systems[0].status).toBe('cluster');
+    writeFileSync(join(base, S, '8.pull/pullx.xvg'), Array.from({ length: 301 }, (_, i) => (100 * i) + '\t' + (0.64 + (3.27 - 0.64) * i / 300).toFixed(4)).join('\n') + '\n');
+    writeFileSync(join(base, S, '8.pull/8.pull.xtc'), 'placeholder\n');
+    expect(await s.call('/api/build/go-on', { run: first.id, dir: S })).toMatchObject({ status: 409, json: { error: S + ': its build plan has neither the walkers nor the umbrella windows on, so there is no stage after the pull to prepare' } });
+    expect((await s.call('/api/build/runs')).json).toHaveLength(1);
+    // Built again with the windows on (continued), then the pull ends: go on prepares the windows, not the walkers.
+    const us = { ...DEFAULT_PLAN, stages: DEFAULT_PLAN.stages.map(st => (st.id === 'us' ? { ...st, on: true } : st)) };
+    rmSync(join(base, S, '8.pull/pullx.xvg'));
+    const second = (await s.call('/api/build/start', { plan: us, systems: one, ifExists: 'continue', onFailure: 'next' })).json;
+    expect((await ended()).systems[0]).toMatchObject({ status: 'cluster', notes: expect.arrayContaining(['waits for its pull: 8.pull/pullx.xvg']) });
+    writeFileSync(join(base, S, '8.pull/pullx.xvg'), Array.from({ length: 301 }, (_, i) => (100 * i) + '\t' + (0.64 + (3.27 - 0.64) * i / 300).toFixed(4)).join('\n') + '\n');
+    const third = (await s.call('/api/build/go-on', { run: second.id, dir: S })).json;
+    expect(third.afterPull).toEqual(['us']);
+    const done = await ended();
+    expect(done.systems[0].error).toBeUndefined();
+    for (let n = 1; n <= 8; n++) expect(existsSync(join(base, S, '9.us', String(n), '9.us.tpr'))).toBe(true);
+    expect(existsSync(join(base, S, '9.multiwalker'))).toBe(false);
+    await s.close();
+  }, 90_000);
 
   it('the wait for mdrun\'s .gro is a setting, checked', async () => {
     const { s } = await server();

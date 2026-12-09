@@ -11,6 +11,7 @@ import { getJson, postJson } from '../api'
 import { ageText, etaOf, mergeJobs, nextPoll, type ClusterRow, type Ended, type EtaLine, type JobState, type QqTable } from '../lib/cluster'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
 import { FORM } from './Batch'
+import { afterPullWords } from '../lib/build/plan'
 import { cn } from '../lib/utils'
 import { Status } from '../ui/status'
 import type { ClusterSummary } from './Home'
@@ -101,14 +102,16 @@ const StateMark = ({ state, n }: { state: JobState; n?: number }) => (state.fail
 function EndedJob({ e, recipes, onOffer, system, onGoOn }: { e: ClusterRead['ended'][number]; recipes: { id: string; name: string }[]; onOffer: (root: string, recipe: string) => void; system?: SystemOfJob | null; onGoOn?: GoOn }) {
   const [recipe, setRecipe] = React.useState(FORM), name = recipe === FORM ? 'the form' : recipes.find(r => r.id === recipe)?.name ?? recipe
   const [went, setWent] = React.useState(''), [goError, setGoError] = React.useState('')
+  // What go on prepares, from the build's plan (T247); a run saved before batch 6 doesn't say, and the server decides.
+  const after = system?.afterPull, what = after ? afterPullWords(after) : 'what its plan has after the pull'
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 text-control">
       <span className="font-bold">{e.name}</span>
       {system && <span className="text-caption text-muted-foreground">{system.dir.split('/').slice(1).join(' / ')} · {system.stage}</span>}
-      {/* R7b: the pull's end, and the system waits for it: its walkers are prepared only on this press. */}
-      {system && system.stage === 'pull' && system.status === 'cluster' && e.word !== 'failed' && onGoOn && !went && (
-        <Button size="sm" onClick={() => { setGoError(''); onGoOn(system.run, system.dir).then(() => setWent('the walkers are being prepared: see symbuilder · progress'), x => setGoError((x as Error).message)) }}>go on: prepare the walkers</Button>
-      )}
+      {/* R7b: the pull's end, and the system waits for it: what its plan has after the pull is prepared only on this press. */}
+      {system && system.stage === 'pull' && system.status === 'cluster' && e.word !== 'failed' && onGoOn && !went && (what
+        ? <Button size="sm" onClick={() => { setGoError(''); onGoOn(system.run, system.dir).then(() => setWent(what + (after ? ' are' : ' is') + ' being prepared: see symbuilder · progress'), x => setGoError((x as Error).message)) }}>go on: prepare {what}</Button>
+        : <span className="text-caption text-muted-foreground">its build plan has no stage after the pull</span>)}
       {went && <span className="text-caption text-muted-foreground">{went}</span>}
       {goError && <Status inline level="error">{goError}</Status>}
       <span className="tabular-nums text-muted-foreground">{e.key}</span>
@@ -128,7 +131,7 @@ function EndedJob({ e, recipes, onOffer, system, onGoOn }: { e: ClusterRead['end
 }
 
 /** A qq job as a system's (R7b): the build that made it, its folder, the stage, and where the system stands. */
-export interface SystemOfJob { run: string; dir: string; stage: string; status: string }
+export interface SystemOfJob { run: string; dir: string; stage: string; status: string; afterPull?: string[] }
 type GoOn = (run: string, dir: string) => Promise<unknown>
 
 /** The cluster tab (R10c): your jobs from qq jobs, each with gmx-eta's time left; watch only. */

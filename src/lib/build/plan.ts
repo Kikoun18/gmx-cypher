@@ -84,6 +84,16 @@ export const DEFAULT_PLAN: BuildPlan = {
   ],
 }
 
+/** The stages after the pull that a plan has on, each with a tile on: the walkers, the umbrella windows, both or neither (T247). */
+export function afterPull(plan: Pick<BuildPlan, 'stages'>): ('walkers' | 'us')[] {
+  return (['walkers', 'us'] as const).filter(id => plan.stages.some(st => st.id === id && st.on && st.tiles.some(t => t.on)))
+}
+/** What go on prepares, in words: "the walkers", "the umbrella windows", or both; null for neither (T247). */
+export function afterPullWords(after: readonly string[]): string | null {
+  const w = after.map(id => (id === 'walkers' ? 'the walkers' : 'the umbrella windows'))
+  return w.length ? w.join(' and ') : null
+}
+
 /** What a method's name switches on (as the notebook reads it): gromologist's hydrogen masses, TIP3PF water. */
 export const switches = (method: string) => ({ hmr: method.includes('hmr'), fast: method.includes('fast') })
 

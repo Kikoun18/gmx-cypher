@@ -1,7 +1,7 @@
 // SymBuilder's model (R3a): the build plan's frozen format first, then repeats, method switches, systems and names.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PLAN, nameProblem, planProblems, repeatClashes, repeatName, switches, systemsOf, systemsProblems, upgradePlan } from '../src/lib/build/plan';
+import { afterPull, afterPullWords, DEFAULT_PLAN, nameProblem, planProblems, repeatClashes, repeatName, switches, systemsOf, systemsProblems, upgradePlan } from '../src/lib/build/plan';
 
 const V1 = JSON.parse(readFileSync(new URL('./fixtures/build/build-plan-v1.json', import.meta.url), 'utf8'));
 
@@ -45,6 +45,18 @@ describe('build plan format', () => {
     expect(DEFAULT_PLAN.stages[0].tiles.map(t => t.type + (t.mol ? ':' + t.mol : ''))).toEqual(['sequence', 'trjconv:peptide', 'saccharide', 'trjconv:saccharide', 'editconf:saccharide', 'pdb2gmx', 'termini', 'editconf:peptide', 'merge', 'topology', 'solvate', 'genion', 'hmr', 'glucose']);
     expect(DEFAULT_PLAN.stages[0].tiles.find(t => t.type === 'glucose')!.on).toBe(false);
     expect(DEFAULT_PLAN.stages.find(s => s.id === 'walkers')!.on).toBe(false);
+  });
+});
+
+describe('the stages after the pull (T247)', () => {
+  const on = (ids: string[], tilesOff: string[] = []) => ({ stages: DEFAULT_PLAN.stages.map(st => ({ ...st, on: ids.includes(st.id) || !['walkers', 'us'].includes(st.id), tiles: st.tiles.map(t => ({ ...t, on: !tilesOff.includes(st.id) })) })) });
+  it('the walkers, the windows, both or neither, each with a tile on; in words', () => {
+    expect(afterPull(DEFAULT_PLAN)).toEqual([]);
+    expect(afterPull(on(['walkers']))).toEqual(['walkers']);
+    expect(afterPull(on(['us']))).toEqual(['us']);
+    expect(afterPull(on(['walkers', 'us']))).toEqual(['walkers', 'us']);
+    expect(afterPull(on(['walkers', 'us'], ['us']))).toEqual(['walkers']);
+    expect([[], ['walkers'], ['us'], ['walkers', 'us']].map(afterPullWords)).toEqual([null, 'the walkers', 'the umbrella windows', 'the walkers and the umbrella windows']);
   });
 });
 

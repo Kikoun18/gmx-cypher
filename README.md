@@ -312,8 +312,10 @@ words when it needs more than its walltime left.
 - **How often:** once when the tab opens, then every minute while it is open and the page is visible, one read at a
   time, less often after a failure. *refresh* reads now.
 - **A build's jobs** (SymBuilder): a job whose input folder is a system's step folder (`…/<method>/<saccharide>/<sequence>/8.pull`)
-  is shown as that system's, at that stage. When a system's pull has ended, *go on: prepare the walkers* continues
-  that system with its walkers' stage on, only when you press it.
+  is shown as that system's, at that stage. When a system's pull has ended, *go on* continues that system with its
+  build plan as it is, only when you press it: it prepares what the plan has on after the pull (*go on: prepare the
+  walkers*, *the umbrella windows*, or both). With neither on, there is no button: the job says its build plan has no
+  stage after the pull.
 - **scripts** (`#cluster/scripts`): the three profiles, each stage's (as set in settings), and the qq script a build
   writes for the first system planned, with its submit line.
 - **What it never does:** kill a job, or run anything but those three commands; it submits only a build's scripts, and
