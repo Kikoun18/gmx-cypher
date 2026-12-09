@@ -44,7 +44,8 @@ const NOTEBOOK: [string, string | undefined, string][] = [
 ];
 
 describe('every gmx command of a system, as the notebook runs it', () => {
-  const steps = planSystem(ALL, SYS, { base: BASE }).filter(s => s.program === 'gmx');
+  // The umbrella windows are not in the notebook: their own golden is below (R3a).
+  const steps = planSystem(ALL, SYS, { base: BASE }).filter(s => s.program === 'gmx' && s.stage !== 'us');
   it('the same commands, in the same order', () => {
     expect(steps.map(s => s.argv.join(' '))).toEqual(NOTEBOOK.map(([cmd]) => shlex(cmd).join(' ')));
   });
@@ -96,6 +97,36 @@ describe('what each step reads, writes and replaces', () => {
       'scripts/minim/hmr+fast+6_minim_aaaaaaaa.sh', 'scripts/nvt/hmr+fast+6_nvt_aaaaaaaa.sh', 'scripts/npt/hmr+fast+6_npt_aaaaaaaa.sh',
       'scripts/awh/hmr+fast+6_awh_aaaaaaaa.sh', 'scripts/pull/hmr+fast+6_pull_aaaaaaaa.sh', 'scripts/awh_multi/hmr+fast+6_awh_multi_aaaaaaaa.sh']);
     expect(steps.find(s => s.argv[0] === 'scripts/awh_multi/hmr+fast+6_awh_multi_aaaaaaaa.sh')!.cwd).toBe(S + '/9.multiwalker');
+  });
+});
+
+describe('the umbrella windows\' steps (R3a, T246, T250): window n in 9.us/<n>, numbered by centre', () => {
+  const us = planSystem(ALL, SYS, { base: BASE }).filter(s => s.stage === 'us'), W = S + '/9.us/';
+  // [label, program, argv, stdin] for window n at centre `at`, k 1000, as the walkers' start frame and grompp (-quiet kept).
+  const window = (n: number, at: number) => [
+    ['window ' + n + ': its start frame', 'gmx', shlex(`trjconv -f ../../8.pull/8.pull.xtc -s ../../8.pull/8.pull.tpr -o start.gro -dump {u${n}} -pbc whole -n ../../8.pull/index.ndx -quiet`), 'System\n'],
+    ['window ' + n + ': 9.us.mdp, centre ' + at + ' nm, k 1000', 'write', ['9.us.mdp'], undefined],
+    ['window ' + n + ': grompp', 'gmx', shlex(`grompp -f 9.us.mdp -p ../../${P}.top -n ../../8.pull/index.ndx -c start.gro -r start.gro -o 9.us.tpr -po 9.us_mdout.mdp -maxwarn ${maxwarn} -quiet`), undefined],
+  ];
+  it('the walkers\' distances at k 1000: three steps a window, in 9.us/1 … 9.us/8; no qq script yet', () => {
+    expect(us.map(s => [s.label, s.program, s.argv, s.stdin])).toEqual([0.4, 0.6, 0.8, 1.0, 1.5, 2.0, 2.5, 3.0].flatMap((at, i) => window(i + 1, at)));
+    expect(us.map(s => s.cwd)).toEqual([1, 2, 3, 4, 5, 6, 7, 8].flatMap(n => [W + n, W + n, W + n]));
+    expect(us.every(s => s.where === 'here')).toBe(true);
+  });
+  it('what each reads and writes: the pull\'s frames, the template, the window\'s own files', () => {
+    expect(us.slice(0, 3).map(s => [s.reads, s.writes, s.replaces, s.resolves, s.make])).toEqual([
+      [[S + '/8.pull/8.pull.xtc', S + '/8.pull/pullx.xvg'], [W + '1/start.gro'], [], ['u1'], undefined],
+      [['inputs/10.us.1.mdp'], [W + '1/9.us.mdp'], [], undefined, 'us-mdp'],
+      [[S + '/' + P + '.top', W + '1/start.gro', W + '1/9.us.mdp'], [W + '1/9.us.tpr', W + '1/9.us_mdout.mdp'], [], undefined, undefined],
+    ]);
+  });
+  it('numbered by centre, whatever order the plan lists them in', () => {
+    const plan = { ...ALL, science: { ...ALL.science, umbrella: { windows: [{ at: 1.2, k: 500 }, { at: 0.45, k: 2000 }] } } };
+    expect(planSystem(plan, SYS, { base: BASE }).filter(s => s.stage === 'us' && s.program === 'write').map(s => [s.label, s.cwd]))
+      .toEqual([['window 1: 9.us.mdp, centre 0.45 nm, k 2000', W + '1'], ['window 2: 9.us.mdp, centre 1.2 nm, k 500', W + '2']]);
+  });
+  it('the default plan leaves the umbrella windows out', () => {
+    expect(planSystem(DEFAULT_PLAN, SYS, { base: BASE }).some(s => s.stage === 'us')).toBe(false);
   });
 });
 

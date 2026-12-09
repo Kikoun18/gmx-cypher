@@ -317,7 +317,7 @@ From [`batch-6.md`](batch-6.md): umbrella sampling in SymBuilder, from the pull 
 ### Phase 2: The plan, with nothing run (R2, R3a)
 - [x] R2a Plan format 2, version 1 read everywhere (frozen fixtures first; the stage's tile with it, T254)
 - [x] R2b The umbrella stage, its windows (T234), its tile, the preview's checks; the predicted overlap and how it is calculated, in the build tool and in systems (T253, T255)
-- [ ] R3a Each window's steps planned: frame, its mdp's text (T236), grompp (golden)
+- [x] R3a Each window's steps planned: frame, its mdp's text (T236), grompp (golden); the windows wait for the pull as the walkers do, and stop before their frames in words until R3b (T256)
 
 ### Phase 3: Building the windows (R3b)
 - [ ] R3b The steps run, with fakes from real output: frames at the `.xtc`'s times (T239), each window's mdp, grompp's start distance and reference; a failed window rebuilt (T248); go on prepares the stages that are on (T247)

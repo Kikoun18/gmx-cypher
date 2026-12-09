@@ -103,7 +103,7 @@ describe('the walkers', () => {
   // The pull's pullx.xvg as the cluster leaves it: constructed here, the notebook's span (0.64 to 3.27 nm over 15001
   // samples, 2 ps apart), rising evenly; its trajectory as a placeholder the fake trjconv does not read.
   const pull = () => '# constructed: the notebook\'s pull span\n@    title "Pull COM"\n' + Array.from({ length: 15001 }, (_, i) => (2 * i).toFixed(1) + '\t' + (0.64 + (3.27 - 0.64) * i / 15000).toFixed(4)).join('\n') + '\n';
-  const WALKERS: BuildPlan = { ...DEFAULT_PLAN, stages: DEFAULT_PLAN.stages.map(s => ({ ...s, on: true, tiles: s.tiles.map(t => ({ ...t, on: t.type !== 'glucose' })) })) };
+  const WALKERS: BuildPlan = { ...DEFAULT_PLAN, stages: DEFAULT_PLAN.stages.map(s => ({ ...s, on: s.id !== 'us', tiles: s.tiles.map(t => ({ ...t, on: t.type !== 'glucose' })) })) };
 
   it('wait for the pull; then each is prepared, and one that fails is rebuilt once from the nearest working walker', async () => {
     const base = baseFolder(), b = builder();

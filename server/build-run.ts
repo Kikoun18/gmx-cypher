@@ -19,7 +19,8 @@ import { freeRepeat, hint, quarantineName, resumeAt } from '../src/lib/build/ret
 import { DEFAULT_QUEUE, PROFILES, qqScript, qqSubmit, type Profile } from '../src/lib/build/qq';
 import type { StageId } from '../src/lib/build/plan';
 import { planSystem, type Step } from '../src/lib/build/steps';
-import { carbGroup, hmrTopology, ionCounts, mergeGro, moleculetype, nearestWalker, netCharge, ownIncludes, pullx, renameWater, topologyText, walkerFrames, waters } from '../src/lib/build/text';
+import { carbGroup, hmrTopology, ionCounts, mergeGro, moleculetype, nearestWalker, netCharge, ownIncludes, pullx, renameWater, topologyText, walkerFrames, waters, windowMdp } from '../src/lib/build/text';
+import { windowsInOrder } from '../src/lib/build/windows';
 import type { Job, JobStatus, Jobs } from './jobs';
 
 export const BUILD_FORMAT = 'gmx-cypher build', BUILD_VERSION = 1;
@@ -329,18 +330,23 @@ export class Builder extends EventEmitter {
     }
     let cluster = steps.slice(0, from).some(x => x.label === 'qq script' && CLUSTER.includes(x.stage));
     const failedWalkers = new Set<number>();
-    let frames = false;
+    let frames = false, pulled: ReturnType<typeof pullx> | null = null;
     try {
       for (let i = from; i < steps.length; i++) {
         const step = steps[i];
         if (this.current?.cancelled) throw new Stop('cancelled', 'cancelled');
-        // The walkers start from the pull's frames, which the cluster makes: without them the system waits (R7b).
-        // Read each time the walkers' stage is reached, from the pull as it is now (the review's finding 10).
-        if (step.stage === 'walkers' && !frames) {
+        // The walkers and the umbrella windows start from the pull's frames, which the cluster makes: without them the
+        // system waits (R7b, R3a). Read each time such a stage is reached, from the pull as it is now (the review's finding 10).
+        if ((step.stage === 'walkers' || step.stage === 'us') && !pulled) {
           const px = join(root, NAMES.pull, 'pullx.xvg'), xtc = join(root, NAMES.pull, NAMES.pull + '.xtc');
           if (!existsSync(px) || !existsSync(xtc)) { cluster = true; throw new Stop('cluster', 'waits for its pull: ' + NAMES.pull + '/' + (existsSync(px) ? NAMES.pull + '.xtc' : 'pullx.xvg')); }
-          const pulled = pullx(readFileSync(px, 'utf8'));
-          if (!pulled.dists.length) { cluster = true; throw new Stop('cluster', 'waits for its pull: ' + NAMES.pull + '/pullx.xvg has no distances yet'); }
+          const read = pullx(readFileSync(px, 'utf8'));
+          if (!read.dists.length) { cluster = true; throw new Stop('cluster', 'waits for its pull: ' + NAMES.pull + '/pullx.xvg has no distances yet'); }
+          pulled = read;
+        }
+        // Each window's start frame is the pull's frame at a time its .xtc holds (T239); until that is read, the windows stop here, in words.
+        if (step.stage === 'us' && step.resolves?.some(k => values[k] == null)) throw new Stop('failed', TAG.us + ' · the windows\' start frames: this version does not choose them yet; leave the umbrella stage out to build the rest');
+        if (step.stage === 'walkers' && !frames && pulled) {
           frames = true;
           for (const w of walkerFrames(pulled, plan.science.walkers)) {
             values['t' + w.walker] = String(w.time);
@@ -566,6 +572,12 @@ export class Builder extends EventEmitter {
       case 'carb': {
         const carb = readFileSync(resolve(base, step.reads[0]), 'utf8');
         return read(step.argv[0]) + carbGroup(Number(carb.split('\n')[1].trim()));
+      }
+      case 'us-mdp': {
+        // Window n is the plan's n-th by centre (9.us/<n>, T250); its template is the one the step reads.
+        const w = windowsInOrder(plan.science.umbrella.windows)[Number(basename(cwd)) - 1];
+        if (!w) throw new Error('no window ' + basename(cwd) + ' in the build plan');
+        return windowMdp(readFileSync(resolve(base, step.reads[0]), 'utf8'), w, step.reads[0]);
       }
       default: throw new Error('nothing to write for ' + step.label);
     }

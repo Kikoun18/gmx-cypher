@@ -13,7 +13,7 @@ import { apiServer, baseFolder, FAKE_GMX, RUNNER, tmp } from './helpers';
 const ONE = { methods: ['hmr+fast+6'], saccharides: ['o111'], sequences: ['hhhhhhhh'], repeats: 0 };
 const S = 'solutions/hmr+fast+6/o111/hhhhhhhh';
 const opts = (base: string) => ({ base, ifExists: 'continue' as const, onFailure: 'next' as const });
-const WALKERS: BuildPlan = { ...DEFAULT_PLAN, stages: DEFAULT_PLAN.stages.map(s => ({ ...s, on: true, tiles: s.tiles.map(t => ({ ...t, on: t.type !== 'glucose' })) })) };
+const WALKERS: BuildPlan = { ...DEFAULT_PLAN, stages: DEFAULT_PLAN.stages.map(s => ({ ...s, on: s.id !== 'us', tiles: s.tiles.map(t => ({ ...t, on: t.type !== 'glucose' })) })) };
 function builder(more: Partial<ConstructorParameters<typeof Builder>[0]> = {}) {
   const home = tmp('home'), jobs = new Jobs(join(home, 'builds/jobs')), { exec, cancel } = jobsExec(jobs);
   return new Builder({ home, version: '0', exec, cancel, tools: () => ({ gmx: FAKE_GMX, python: RUNNER + 'test/fake-python.mjs' }), wait: { every: 20, max: 2000 }, ...more });

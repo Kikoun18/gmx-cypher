@@ -1,7 +1,7 @@
 // Building from the page (R5c): the server starts a build of the systems it is sent, in the base folder, one at a
 // time, refuses what can't be built, and cancels a build's running step and every system after it. The page follows
 // it by events; here the runs are read until the build ends. The fake gmx and python answer (R5b).
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PLAN } from '../src/lib/build/plan';
@@ -84,6 +84,26 @@ describe('POST /api/build/start', () => {
     // awh's script is MetaCentrum 2022's, as set; the pull's 2025's.
     expect(readFileSync(join(base, 'scripts/awh/hmr+fast+6_awh_hhhhhhhh.sh'), 'utf8')).toContain('module add gromacs:2022.3-plumed');
     expect(readFileSync(join(base, 'scripts/pull/hmr+fast+6_pull_hhhhhhhh.sh'), 'utf8')).toContain('metamodule add gromacs/2025.4-cuda');
+    await s.close();
+  }, 60_000);
+
+  it('with the umbrella windows on, a system waits for its pull, as the walkers do; nothing is written in 9.us (R3a)', async () => {
+    const { s, base, ready } = await server();
+    await ready();
+    copyFileSync(new URL('./fixtures/build/us/10.us.1.mdp', import.meta.url), join(base, 'inputs/10.us.1.mdp'));
+    const plan = { ...DEFAULT_PLAN, stages: DEFAULT_PLAN.stages.map(st => (st.id === 'us' ? { ...st, on: true } : st)) }, S = 'solutions/hmr+fast+6/o111/hhhhhhhh';
+    await s.call('/api/build/start', { plan, systems: { ...SYSTEMS, sequences: ['hhhhhhhh'] }, ifExists: 'continue', onFailure: 'next' });
+    const run = await until(async () => { const [r] = (await s.call('/api/build/runs')).json; return r.status !== 'running' ? r : undefined; });
+    expect(run.systems[0]).toMatchObject({ status: 'cluster', notes: expect.arrayContaining(['waits for its pull: 8.pull/pullx.xvg']) });
+    expect(run.systems[0].notes.filter((n: string) => n.startsWith('walker'))).toEqual([]);
+    expect(existsSync(join(base, S, '9.us'))).toBe(false);
+    // The pull has ended: the windows' start frames come with R3b; until then the system stops before them, in words.
+    writeFileSync(join(base, S, '8.pull/pullx.xvg'), Array.from({ length: 301 }, (_, i) => (100 * i) + '\t' + (0.64 + (3.27 - 0.64) * i / 300).toFixed(4)).join('\n') + '\n');
+    writeFileSync(join(base, S, '8.pull/8.pull.xtc'), 'placeholder\n');
+    await s.call('/api/build/start', { plan, systems: { ...SYSTEMS, sequences: ['hhhhhhhh'] }, ifExists: 'continue', onFailure: 'next' });
+    const again = await until(async () => { const [r] = (await s.call('/api/build/runs')).json; return r.status !== 'running' ? r : undefined; });
+    expect(again.systems[0]).toMatchObject({ status: 'failed', error: 'US · the windows\' start frames: this version does not choose them yet; leave the umbrella stage out to build the rest' });
+    expect(existsSync(join(base, S, '9.us'))).toBe(false);
     await s.close();
   }, 60_000);
 

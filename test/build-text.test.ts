@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SCIENCE, systemsOf } from '../src/lib/build/plan';
 import { DEFAULT_PROFILES, PROFILES, profileProblem, qqScript, qqSubmit } from '../src/lib/build/qq';
-import { carbGroup, hmrTopology, ionCounts, mergeGro, moleculetype, nearestWalker, netCharge, pullx, renameWater, topologyText, walkerFrames, waters } from '../src/lib/build/text';
+import { carbGroup, hmrTopology, ionCounts, mergeGro, moleculetype, nearestWalker, netCharge, pullx, renameWater, topologyText, walkerFrames, waters, windowMdp } from '../src/lib/build/text';
 
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const sys = (method: string, c: string, q: string) => systemsOf({ methods: [method], saccharides: [c], sequences: [q], repeats: 0 })[0];
@@ -180,5 +180,36 @@ describe('profiles by stage (R7a)', () => {
     ['pull', 'nope', 'no qq profile "nope": mc2025, mc2022, lumi'],
   ] as const)('%s with %s', (stage, id, why) => {
     expect(profileProblem(stage, id)).toBe(why);
+  });
+});
+
+describe('each umbrella window\'s mdp (R3a, T236): your template, its k and init the window\'s, # comments written with ;', () => {
+  const MDP = read('./fixtures/build/us/10.us.1.mdp'), lines = MDP.split('\n');
+  it('your 10.us.1.mdp for window 3 (0.8 nm, k 1000): lines 54 and 56 changed, every other line byte for byte', () => {
+    const out = windowMdp(MDP, { at: 0.8, k: 1000 }, 'inputs/10.us.1.mdp').split('\n');
+    expect(out).toHaveLength(lines.length);
+    expect(out[53]).toBe('pull_coord1_k           = 1000 ; FORCE CONSTANT, CAN BE CHANGED FOR DIFFERENT WINDOWS');
+    expect(out[55]).toBe('pull_coord1_init        = 0.8 ; THE EQUILIBRIUM DISTANCE FOR THE UMBRELLA SAMPLING WINDOWS, DIFFERENT FOR DIFFERENT WINDOWS');
+    expect(out.filter((l, i) => l !== lines[i]).length).toBe(2);
+  });
+  it.each([
+    ['pull_coord1_k = 1000', 'pull_coord1_k = 2500'],
+    ['pull-coord1-k=1000', 'pull-coord1-k=2500'],
+    ['Pull-Coord1-K   =   1000   ; words', 'Pull-Coord1-K   =   2500   ; words'],
+    ['  pull_coord1_k = 1000# words', '  pull_coord1_k = 2500; words'],
+    ['pull_coord1_k = 1000 ; a # inside a ; comment stays', 'pull_coord1_k = 2500 ; a # inside a ; comment stays'],
+    ['pull-coord1-init = 0.5 # centre', 'pull-coord1-init = 1.25 ; centre'],
+    ['PULL_COORD1_INIT=0.5', 'PULL_COORD1_INIT=1.25'],
+    ['pull_coord1_init = 0.5\r', 'pull_coord1_init = 1.25\r'],
+    ['pull_coord1_rate = 0 # not touched but its # written with ;', 'pull_coord1_rate = 0 ; not touched but its # written with ;'],
+    ['pull_coord10_k = 7', 'pull_coord10_k = 7'],
+    ['; pull_coord1_k = 1000', '; pull_coord1_k = 1000'],
+    ['# a line of words', '# a line of words'],
+  ])('%s → %s', (line, want) => {
+    expect(windowMdp('pull_coord1_k = 1\npull_coord1_init = 1\n' + line, { at: 1.25, k: 2500 }, 'x.mdp').split('\n')[2]).toBe(want);
+  });
+  it('a template without k or init: no mdp, said with the file', () => {
+    expect(() => windowMdp('pull_coord1_init = 0.5\n', { at: 1, k: 1000 }, 'inputs/10.us.1.mdp')).toThrow('inputs/10.us.1.mdp sets no pull-coord1-k: each window\'s mdp sets its own force constant there');
+    expect(() => windowMdp('pull_coord1_k = 5\n', { at: 1, k: 1000 }, 'inputs/10.us.1.mdp')).toThrow('inputs/10.us.1.mdp sets no pull-coord1-init: each window\'s mdp sets its own centre there');
   });
 });
