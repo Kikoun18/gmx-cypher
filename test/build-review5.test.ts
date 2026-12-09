@@ -50,6 +50,16 @@ describe('resume, after what real tools leave', () => {
     expect(record(base).backups).toContain(S + '/7.awh/#7.awh_mdout.mdp.1#');
   }, 60_000);
 
+  it('the queue from settings, in the submit line printed and in the command run alike (T240)', async () => {
+    const off = await builder({ queue: () => 'cpu' }).start(DEFAULT_PLAN, ONE, opts(baseFolder())).done;
+    expect(off.systems[0].submit).toEqual([S + '/7.awh/hmr+fast+6_awh_hhhhhhhh.sh', S + '/8.pull/hmr+fast+6_pull_hhhhhhhh.sh'].map(f => 'qq submit -q cpu ' + f));
+    const log = join(tmp('qq'), 'log'); process.env.FAKE_QQ_LOG = log;
+    const on = await builder({ queue: () => 'cpu', submit: () => ({ qq: RUNNER + 'test/fake-qq.mjs', queue: 'long' }) }).start(DEFAULT_PLAN, ONE, opts(baseFolder())).done;
+    const ran = readFileSync(log, 'utf8').trim().split('\n').map(l => JSON.parse(l).args as string[]);
+    expect(ran).toEqual([['submit', '-q', 'long', 'hmr+fast+6_awh_hhhhhhhh.sh'], ['submit', '-q', 'long', 'hmr+fast+6_pull_hhhhhhhh.sh']]);
+    expect(on.systems[0].submit.every(l => l.startsWith('qq submit -q long '))).toBe(true);
+  }, 60_000);
+
   it('awh is submitted only after its grompp made the run input (finding 3)', async () => {
     const base = baseFolder(), log = join(tmp('qq'), 'log'), b = builder({ submit: () => ({ qq: RUNNER + 'test/fake-qq.mjs', queue: 'gpu' }) });
     process.env.FAKE_QQ_LOG = log; process.env.FAKE_GMX_FATAL = '7.awh.tpr'; process.env.FAKE_GMX_FATAL_ONCE = join(tmp('once'), 'm');

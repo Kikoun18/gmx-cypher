@@ -1,7 +1,7 @@
 // The qq scripts of the heavy stages (R7a's text, planned in R3b): render_qq_script's layout, the notebook's three
 // profiles, and its mdrun lines, with the differences decided in T213: min, nvt and npt get their own -deffnm (the
 // notebook wrote 7.awh's line into all three), the pull is resubmitted like awh, and LUMI asks for the cores its
-// -ntomp uses.
+// -ntomp uses; and since T240, no `# qq loop-end`: every script is continuous, where qq ignores it (and warns from 0.12).
 
 import type { StageId, System } from './plan'
 
@@ -13,12 +13,12 @@ export interface Profile {
    */
   flags: string; dlb: boolean; multidir: boolean
   /** Cores and GPUs per walker in the walkers' script, per job otherwise. */
-  ncpus: number; ngpus: number; mem: string; walltime: string; loopEnd: number; maxh: number; props?: string
+  ncpus: number; ngpus: number; mem: string; walltime: string; maxh: number; props?: string
 }
 export const PROFILES: Profile[] = [
-  { id: 'mc2025', name: 'MetaCentrum · GROMACS 2025.4 cuda', gmx: 'gmx_mpi', modules: 'export OMP_NUM_THREADS=8\n\nmetamodule add gromacs/2025.4-cuda', flags: '-ntomp 8 -update gpu -nb gpu -pme gpu -bonded gpu', dlb: true, multidir: false, ncpus: 8, ngpus: 1, mem: '30gb', walltime: '23h', loopEnd: 10, maxh: 22, props: 'cl_zero' },
-  { id: 'mc2022', name: 'MetaCentrum · GROMACS 2022.3 plumed', gmx: 'gmx', modules: 'module add gromacs:2022.3-plumed', flags: '', dlb: false, multidir: false, ncpus: 8, ngpus: 1, mem: '30gb', walltime: '23h', loopEnd: 10, maxh: 22, props: 'cl_zero' },
-  { id: 'lumi', name: 'LUMI · multidir', gmx: 'gmx_mpi', modules: 'export OMP_NUM_THREADS=8\n\nmodule load LUMI/24.03 partition/G\nmodule load GROMACS', flags: '-ntomp 7 -update gpu -nb gpu -bonded gpu', dlb: true, multidir: true, ncpus: 7, ngpus: 1, mem: '60gb', walltime: '23h', loopEnd: 10, maxh: 22 },
+  { id: 'mc2025', name: 'MetaCentrum · GROMACS 2025.4 cuda', gmx: 'gmx_mpi', modules: 'export OMP_NUM_THREADS=8\n\nmetamodule add gromacs/2025.4-cuda', flags: '-ntomp 8 -update gpu -nb gpu -pme gpu -bonded gpu', dlb: true, multidir: false, ncpus: 8, ngpus: 1, mem: '30gb', walltime: '23h', maxh: 22, props: 'cl_zero' },
+  { id: 'mc2022', name: 'MetaCentrum · GROMACS 2022.3 plumed', gmx: 'gmx', modules: 'module add gromacs:2022.3-plumed', flags: '', dlb: false, multidir: false, ncpus: 8, ngpus: 1, mem: '30gb', walltime: '23h', maxh: 22, props: 'cl_zero' },
+  { id: 'lumi', name: 'LUMI · multidir', gmx: 'gmx_mpi', modules: 'export OMP_NUM_THREADS=8\n\nmodule load LUMI/24.03 partition/G\nmodule load GROMACS', flags: '-ntomp 7 -update gpu -nb gpu -bonded gpu', dlb: true, multidir: true, ncpus: 7, ngpus: 1, mem: '60gb', walltime: '23h', maxh: 22 },
 ]
 
 export type ProfileId = Profile['id']
@@ -44,18 +44,23 @@ export const SCRIPTED: Partial<Record<StageId, { folder: string; deffnm: string;
 }
 
 /** render_qq_script: the header, the modules, the mdrun line and the resubmit block, as the notebook lays them out. */
-export function renderQq(o: { jobType?: string; props?: string; ncpus: number; ngpus: number; mem: string; walltime: string; loopEnd: number; modules: string; mdrun: string; resubmit: string }): string {
+export function renderQq(o: { jobType?: string; props?: string; ncpus: number; ngpus: number; mem: string; walltime: string; modules: string; mdrun: string; resubmit: string }): string {
   const head = ['#!/usr/bin/env -S qq run', '']
   if (o.jobType) head.push('# qq job-type ' + o.jobType, '')
   if (o.props) head.push('# qq props ' + o.props, '')
-  head.push('# qq ncpus ' + o.ncpus, '# qq ngpus ' + o.ngpus, '# qq mem ' + o.mem, '', '# qq walltime ' + o.walltime, '# qq loop-end ' + o.loopEnd)
+  head.push('# qq ncpus ' + o.ncpus, '# qq ngpus ' + o.ngpus, '# qq mem ' + o.mem, '', '# qq walltime ' + o.walltime)
   return head.join('\n') + '\n\n\n' + o.modules + '\n\n' + o.mdrun + '\n\n\n' + o.resubmit + '\n'
 }
 
+/** The queue a build submits to when settings name none (T206). */
+export const DEFAULT_QUEUE = 'gpu'
+/** `qq submit`'s arguments (T240): the one place the queue goes in, for the line a build prints and the command it runs. */
+export const qqSubmit = (queue: string, script: string) => ['submit', '-q', queue, script]
+
 const until = (files: string[]) => 'if ' + files.map(f => '[ -f "' + f + '" ]').join(' && ') + '; then\n    exit "${QQ_NO_RESUBMIT}"\nfi\n\nexit 0'
 
-/** A stage's qq script: its file in scripts/, the text, and the line that submits it from the step folder. */
-export function qqScript(stage: StageId, sys: System, p: Profile, walkers = 8): { file: string; text: string; submit: string } | null {
+/** A stage's qq script: its file in scripts/, the text, and the line that submits it to `queue`, from the base folder. */
+export function qqScript(stage: StageId, sys: System, p: Profile, walkers = 8, queue = DEFAULT_QUEUE): { file: string; text: string; submit: string } | null {
   const s = SCRIPTED[stage]
   if (!s) return null
   const dirs = Array.from({ length: walkers }, (_, i) => String(i + 1))
@@ -65,9 +70,9 @@ export function qqScript(stage: StageId, sys: System, p: Profile, walkers = 8): 
     ...(s.px ? ['-px', s.px[0], '-pf', s.px[1]] : []), '-v', '-quiet', '-maxh', String(p.maxh)].join(' ')
   const gro = stage === 'walkers' ? dirs.map(d => d + '/' + s.deffnm + '.gro') : [s.deffnm + '.gro']
   const n = multi ? walkers : 1
-  const text = renderQq({ jobType: 'continuous', props: p.props, ncpus: p.ncpus * n, ngpus: p.ngpus * n, mem: p.mem, walltime: p.walltime, loopEnd: p.loopEnd, modules: p.modules, mdrun, resubmit: until(gro) })
+  const text = renderQq({ jobType: 'continuous', props: p.props, ncpus: p.ncpus * n, ngpus: p.ngpus * n, mem: p.mem, walltime: p.walltime, modules: p.modules, mdrun, resubmit: until(gro) })
   const file = 'scripts/' + s.folder + '/' + sys.method + '_' + s.folder + '_' + sys.sequence + '.sh'
-  return { file, text, submit: 'qq submit -q gpu ' + sys.dir + '/' + STEP_FOLDER[stage] + '/' + file.split('/').pop() }
+  return { file, text, submit: ['qq', ...qqSubmit(queue, sys.dir + '/' + STEP_FOLDER[stage] + '/' + file.split('/').pop())].join(' ') }
 }
 
 /** The folder each stage's step runs in, in a system's folder. */

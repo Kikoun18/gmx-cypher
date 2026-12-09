@@ -12,7 +12,7 @@ import { bindingOf, DEFAULT_BINDINGS, keyLabel, keyProblem, pressed, useBindings
 import { KEYS, type KeyAction } from '../core/contract'
 import { Status } from '../ui/status'
 import { ExportSettings } from './ExportSettings'
-import { DEFAULT_PROFILES, PROFILES, SCRIPTED_STAGES, type ScriptedStage } from '../lib/build/qq'
+import { DEFAULT_PROFILES, DEFAULT_QUEUE, PROFILES, SCRIPTED_STAGES, type ScriptedStage } from '../lib/build/qq'
 
 /** The key of one action: change it by pressing the new one (Escape keeps the old one); what it would clash with, in words. */
 function KeyField({ action, words, bindings, setBindings }: { action: KeyAction; words: string; bindings: Bindings; setBindings: (b: Bindings) => void }) {
@@ -80,7 +80,7 @@ export function Settings({ state, open, onOpenChange, onState, returnFocus }: { 
   }
   const symChanged = sym.base.trim() !== (state.config.base || '') || sym.python.trim() !== (state.config.python || '') || sym.every !== String(w0.every) || sym.max !== String(w0.max)
   // A build's qq scripts (R7a): each stage's profile, the queue, and whether gmx-cypher submits them (T206, off by default).
-  const q0 = { profiles: { ...DEFAULT_PROFILES, ...(state.config.qqBuild?.profiles ?? {}) } as Record<ScriptedStage, string>, submit: state.config.qqBuild?.submit ?? false, queue: state.config.qqBuild?.queue ?? 'gpu' }
+  const q0 = { profiles: { ...DEFAULT_PROFILES, ...(state.config.qqBuild?.profiles ?? {}) } as Record<ScriptedStage, string>, submit: state.config.qqBuild?.submit ?? false, queue: state.config.qqBuild?.queue ?? DEFAULT_QUEUE }
   const [qqb, setQqb] = React.useState(q0)
   const [qqbError, setQqbError] = React.useState('')
   const saveQqb = async () => { try { onState(await postJson<AppState>('/api/config', { qqBuild: qqb })); setQqbError('') } catch (e) { setQqbError((e as Error).message) } }

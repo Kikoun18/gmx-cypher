@@ -24,7 +24,7 @@ import { baseFolder, checkBuild, checkInputs as checkBuildInputs, checkLanding, 
 import { Builder, jobsExec } from './build-run';
 import { reportOf } from './build-report';
 import { mdrunHead } from '../src/lib/build/mdrun';
-import { DEFAULT_PROFILES, profileOf, profileProblem, SCRIPTED_STAGES } from '../src/lib/build/qq';
+import { DEFAULT_PROFILES, DEFAULT_QUEUE, profileOf, profileProblem, SCRIPTED_STAGES } from '../src/lib/build/qq';
 import type { Systems } from '../src/lib/build/plan';
 import { recipeFileProblems, type Recipe } from '../src/lib/recipe';
 import { cpus } from 'node:os';
@@ -457,6 +457,7 @@ export function newBuilder(ctx: Ctx, buildJobs: Jobs): Builder {
     gmxVersion: () => ctx.gmx.version ?? 'unknown',
     profiles: () => Object.fromEntries(SCRIPTED_STAGES.map(st => [st, profileOf(ctx.config.qqBuild?.profiles?.[st] ?? DEFAULT_PROFILES[st])!])),
     submit: () => (ctx.config.qqBuild?.submit ? { qq: ctx.config.qq ?? 'qq', queue: ctx.config.qqBuild.queue } : null),
+    queue: () => ctx.config.qqBuild?.queue ?? DEFAULT_QUEUE,
     wait: () => ({ every: (ctx.config.buildWait?.every ?? 10) * 1000, max: (ctx.config.buildWait?.max ?? 600) * 1000 }),
   });
 }

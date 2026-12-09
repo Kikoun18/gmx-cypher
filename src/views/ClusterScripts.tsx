@@ -2,7 +2,7 @@ import * as React from 'react'
 import type { Config } from '../api'
 import { readBuildDraft } from '../buildDraft'
 import { firstSystem } from '../lib/build/tiles'
-import { DEFAULT_PROFILES, PROFILES, profileOf, qqScript, SCRIPTED, SCRIPTED_STAGES, STEP_FOLDER, type ScriptedStage } from '../lib/build/qq'
+import { DEFAULT_PROFILES, DEFAULT_QUEUE, PROFILES, profileOf, qqScript, SCRIPTED, SCRIPTED_STAGES, STEP_FOLDER, type ScriptedStage } from '../lib/build/qq'
 import { cn } from '../lib/utils'
 import { Status } from '../ui/status'
 
@@ -18,7 +18,7 @@ export function ClusterScriptsView({ config }: { config: Config | undefined }) {
   // The profile shown follows the settings until one is picked (they may load after this view does).
   const [stage, setStage] = React.useState<ScriptedStage>('awh'), [picked, setPicked] = React.useState<string | null>(null)
   const sys = firstSystem(draft), profile = profileOf(ids[stage]) ?? PROFILES[0], shown = (picked && profileOf(picked)) || profile
-  const script = qqScript(stage, sys, profile, draft.plan.science.walkers.length)!
+  const script = qqScript(stage, sys, profile, draft.plan.science.walkers.length, config?.qqBuild?.queue ?? DEFAULT_QUEUE)!
   const until = (st: ScriptedStage) => st === 'walkers' ? 'every walker has 9.multiwalker.gro' : SCRIPTED[st]!.deffnm + '.gro exists' + (['min', 'nvt', 'npt'].includes(st) ? ' · built here by default' : '')
   return (
     <div className="flex flex-col gap-5">
@@ -42,7 +42,7 @@ export function ClusterScriptsView({ config }: { config: Config | undefined }) {
             <Head label={shown.name} />
             <dl className="m-0 grid grid-cols-[140px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-caption">
               {([['gromacs', shown.gmx], ['# qq job-type', 'continuous'], ['# qq props', shown.props ?? '—'], ['# qq ncpus', shown.ncpus + (shown.multidir ? ' per walker' : '')], ['# qq ngpus', shown.ngpus + (shown.multidir ? ' per walker' : '')],
-                ['# qq mem', shown.mem], ['# qq walltime', shown.walltime], ['# qq loop-end', String(shown.loopEnd)], ['mdrun flags', (shown.flags || '—') + (shown.dlb ? ' -dlb yes' : '') + ' -maxh ' + shown.maxh]] as const)
+                ['# qq mem', shown.mem], ['# qq walltime', shown.walltime], ['mdrun flags', (shown.flags || '—') + (shown.dlb ? ' -dlb yes' : '') + ' -maxh ' + shown.maxh]] as const)
                 .map(([k, v]) => <React.Fragment key={k}><dt className="text-muted-foreground">{k}</dt><dd className="m-0 font-mono">{v}</dd></React.Fragment>)}
             </dl>
             <span className="text-caption text-muted-foreground">the notebook's own profile, as its render_qq_script writes it (with the differences in T213)</span>

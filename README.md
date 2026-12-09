@@ -130,7 +130,9 @@ Methods switch on what their name says: `hmr` hydrogen masses (gromologist), `fa
 walkers get a qq script and its `qq submit` line. *Settings → SymBuilder · qq scripts* chooses each stage's profile
 (the notebook's three: MetaCentrum's GROMACS 2025.4 cuda and 2022.3 plumed, LUMI multidir; the walkers run together
 with `-multidir`, so theirs needs an MPI gmx), the queue, and *submit them for me*, off by default: off, you submit
-each line; on, gmx-cypher runs `qq submit -q <queue> <script>` in the step's folder, and nothing else. *Settings → SymBuilder* also takes the python (with PyMOL and
+each line; on, gmx-cypher runs `qq submit -q <queue> <script>` in the step's folder, and nothing else. The line printed
+and the command run name the same queue. Every script is continuous (`# qq job-type continuous`, qq 0.9.0 or newer) and
+carries no `# qq loop-end`, which qq ignores for a continuous job. *Settings → SymBuilder* also takes the python (with PyMOL and
 gromologist) that builds will use: `python3`, `python`, or a path to one.
 
 ## Set-up

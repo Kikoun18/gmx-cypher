@@ -312,7 +312,7 @@ From [`batch-6.md`](batch-6.md): umbrella sampling in SymBuilder, from the pull 
 
 ### Phase 1: qq (R1)
 - [x] R1a qq's states: X failed, W waiting, T moving; a failed job never offered (T241; the `qq jobs -a` rows wait for sample 1)
-- [ ] R1b The scripts and the submit line: the queue from settings, no `loop-end` (T240); LUMI's account later (T242)
+- [x] R1b The scripts and the submit line: the queue from settings, no `loop-end` (T240); LUMI's account later (T242)
 - [ ] R1c qq's version (waits for your yes and the exact `qq --version` output, T240)
 
 ### Phase 2: The plan, with nothing run (R2, R3a)
@@ -341,3 +341,4 @@ From [`batch-6.md`](batch-6.md): umbrella sampling in SymBuilder, from the pull 
 - Found in Phase 0 (batch 6): the fake qq answers `qq jobs -a` with the plain `qq jobs` sample, so nothing tests finished or failed rows until sample 1 comes (R1a).
 - LUMI's account (T242), with Q18 (b): the script without the line, the preview warns, submitting refused.
 - Several PMFs of one system, compared (T243).
+- Seen once (R1b's full Playwright run): compare's "two RDFs of the vault, whose runs are unknown" failed under a full parallel run, then passed alone twice and in the next full run; its failure was not captured.

@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SCIENCE, systemsOf } from '../src/lib/build/plan';
-import { DEFAULT_PROFILES, PROFILES, profileProblem, qqScript } from '../src/lib/build/qq';
+import { DEFAULT_PROFILES, PROFILES, profileProblem, qqScript, qqSubmit } from '../src/lib/build/qq';
 import { carbGroup, hmrTopology, ionCounts, mergeGro, moleculetype, nearestWalker, netCharge, pullx, renameWater, topologyText, walkerFrames, waters } from '../src/lib/build/text';
 
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
@@ -115,7 +115,6 @@ describe('qq scripts (render_qq_script)', () => {
 # qq mem 30gb
 
 # qq walltime 23h
-# qq loop-end 10
 
 
 export OMP_NUM_THREADS=8
@@ -133,6 +132,11 @@ exit 0
 `);
     expect(qqScript('awh', s, mc2025)!.file).toBe('scripts/awh/hmr+fast+6_awh_aaaaaaaa.sh');
     expect(qqScript('awh', s, mc2025)!.submit).toBe('qq submit -q gpu solutions/hmr+fast+6/o111/aaaaaaaa/7.awh/hmr+fast+6_awh_aaaaaaaa.sh');
+  });
+  it('the submit line takes the queue from settings, as the command run does (T240); no script carries loop-end', () => {
+    expect(qqScript('pull', s, mc2025, 8, 'long')!.submit).toBe('qq submit -q long solutions/hmr+fast+6/o111/aaaaaaaa/8.pull/hmr+fast+6_pull_aaaaaaaa.sh');
+    expect(qqSubmit('long', 'x.sh')).toEqual(['submit', '-q', 'long', 'x.sh']);
+    for (const p of PROFILES) for (const st of ['min', 'nvt', 'npt', 'awh', 'pull', 'walkers'] as const) expect(qqScript(st, s, p)!.text).not.toContain('loop-end');
   });
   it('2022 plumed: gmx, its module, no GPU flags and no -dlb', () => {
     const t = qqScript('awh', s, mc2022)!.text;

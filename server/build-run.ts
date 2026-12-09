@@ -16,7 +16,7 @@ import { fatalText } from '../src/lib/build/fatal';
 import { writeSummary } from './build-report';
 import { BASE, NAMES, nameProblem, planProblems, systemsOf, type BuildPlan, type Systems, type System } from '../src/lib/build/plan';
 import { freeRepeat, hint, quarantineName, resumeAt } from '../src/lib/build/retry';
-import { PROFILES, qqScript, type Profile } from '../src/lib/build/qq';
+import { DEFAULT_QUEUE, PROFILES, qqScript, qqSubmit, type Profile } from '../src/lib/build/qq';
 import type { StageId } from '../src/lib/build/plan';
 import { planSystem, type Step } from '../src/lib/build/steps';
 import { carbGroup, hmrTopology, ionCounts, mergeGro, moleculetype, nearestWalker, netCharge, ownIncludes, pullx, renameWater, topologyText, walkerFrames, waters } from '../src/lib/build/text';
@@ -103,6 +103,8 @@ export interface BuilderOptions {
   gmxVersion?: () => string;
   /** qq, and the queue, when the settings say gmx-cypher submits the cluster stages' scripts (T206); null: it doesn't. */
   submit?: () => { qq: string; queue: string } | null;
+  /** The queue the submit lines name when gmx-cypher doesn't submit (T240); without it, DEFAULT_QUEUE. */
+  queue?: () => string;
 }
 
 /** The shipped python scripts (R5b), by the name the planner gives them. */
@@ -497,9 +499,11 @@ export class Builder extends EventEmitter {
       }
       case 'copy': {
         const from = abs(argv[0]), to = join(cwd, argv[1]);
+        // T206: with the setting on, qq submit runs here, in the step's folder; the line printed names the same queue (T240).
+        const sub = step.label === 'qq script' && CLUSTER.includes(step.stage) ? this.o.submit?.() : null;
         if (step.label === 'qq script') {
           // R7a: the script in scripts/, created exclusively; one that exists is kept and used, as the notebook does.
-          const s = qqScript(step.stage, sys, this.o.profiles?.()[step.stage] ?? PROFILES[0], plan.science.walkers.length)!;
+          const s = qqScript(step.stage, sys, this.o.profiles?.()[step.stage] ?? PROFILES[0], plan.science.walkers.length, sub?.queue ?? this.o.queue?.() ?? DEFAULT_QUEUE)!;
           mkdirSync(dirname(from), { recursive: true });
           try { writeFileSync(from, s.text, { flag: 'wx', mode: 0o755 }); record.files[argv[0]] = await fileRecord(from, i); }
           catch { record.notes.push(argv[0] + ' exists: kept, and used'); }
@@ -509,10 +513,8 @@ export class Builder extends EventEmitter {
         // A copy this build made before is written over (a resume); any other file there was refused above.
         if (existsSync(to)) { copyFileSync(from, to + '.part'); renameSync(to + '.part', to); }
         else copyFileSync(from, to, constants.COPYFILE_EXCL);
-        // T206: with the setting on, qq submit runs here, in the step's folder, with those fixed arguments; off, the line is printed.
-        const sub = step.label === 'qq script' && CLUSTER.includes(step.stage) ? this.o.submit?.() : null;
         if (sub) {
-          const job = this.o.exec({ title: sys.dir + ' · qq submit', file: sub.qq, args: ['submit', '-q', sub.queue, argv[1]], cwd, env: {}, meta: { build: run.id, system: sys.dir, step: i } });
+          const job = this.o.exec({ title: sys.dir + ' · qq submit', file: sub.qq, args: qqSubmit(sub.queue, argv[1]), cwd, env: {}, meta: { build: run.id, system: sys.dir, step: i } });
           const r = await job.done, said = /Job '([^']+)' submitted successfully/.exec(r.log);
           record.notes.push(said ? step.stage + ': qq job ' + said[1] + ' submitted' : step.stage + ': qq submit did not submit it (' + (r.log.trim().split('\n').pop() ?? 'exit ' + r.code) + '): submit it yourself');
         }
