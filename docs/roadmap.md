@@ -327,7 +327,7 @@ From [`batch-6.md`](batch-6.md): umbrella sampling in SymBuilder, from the pull 
 
 ### Phase 5: The windows on the cluster (R4; the next batch, T249, T261)
 - [x] R4a The windows' qq scripts, one job per window (T237), each after every window is prepared; submitting; waiting for the cluster (T262)
-- [ ] R4b The cluster tab and progress: windows among the jobs, failed windows
+- [x] R4b The cluster tab and progress: windows among the jobs, each window's state in progress and the summary, failed windows (T263)
 
 ### Phase 6: The PMF (R5)
 - [ ] R5a From a built system to WHAM in set-up (the notebook's WHAM reads `pullf`: T252)
@@ -346,7 +346,7 @@ From [`batch-6.md`](batch-6.md): umbrella sampling in SymBuilder, from the pull 
 - LUMI's account (T242), with Q18 (b): the script without the line, the preview warns, submitting refused.
 - R1c qq's version (`qq --version`): skipped in batch 6 by your answer (T253).
 - Several PMFs of one system, compared (T243).
-- Found in R3b: the summary of a system built with the walkers off still leads with *analyse the walkers in set-up* and shows the multiwalker PMF and walker report rows (empty); it says nothing of the windows. The windows' state in progress and the summary is R4b's; the walkers' rows when the plan had them off are older than this batch.
+- Found in R3b: the summary of a system built with the walkers off still leads with *analyse the walkers in set-up* and shows the multiwalker PMF and walker report rows (empty); it says nothing of the windows. The windows' state in progress and the summary came with R4b (T263); the walkers' rows when the plan had them off are older than this batch.
 - Samples still wanted for the windows: a real `8.pull/8.pull_mdout.mdp` (sample 2; R3b reads `tinit`, `dt` and `nstxout-compressed` from it), the first 40 lines of a real `pullx.xvg`, and grompp's output for one umbrella window (sample 3; the fake answers with the walker's real text, its pull table's numbers the window's).
 - Found by the batch 6 review (T260): a walker's start-frame step does not name its target, so a target changed on continue keeps the walker's old frame, and grompp is not run again. The windows now name their centre; the walkers, from batch 5, need the same.
 - Seen twice (R1b's and R3a's full Playwright runs): compare's "two RDFs of the vault, whose runs are unknown" failed under a full parallel run (R3a: a `toBeVisible` that timed out), then passed alone twice and in the next full run each time. It touches no code of this batch; it needs its own look.

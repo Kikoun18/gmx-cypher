@@ -1,17 +1,20 @@
 // SymBuilder's reports (R9), from what a build left on disk: each system's build.json (its charge before the salt,
 // its ions, its time, its warnings per stage), the pull's pullx.xvg, the walkers' folders, the topology's Protein
-// moleculetype, and its multiwalker PMF (R8c, R8d). Read only, except the build summary, written once per build into
-// <base>/logs/ (dated, never replaced).
+// moleculetype, its multiwalker PMF (R8c, R8d), and its umbrella windows' states (R4b). Read only, except the build
+// summary, written once per build into <base>/logs/ (dated, never replaced).
 
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { DEFAULT_TEMP } from '../../matrix/src/lib/seq';
-import { NAMES } from '../src/lib/build/plan';
+import { jobSystem } from '../src/lib/build/jobs';
+import { afterPull, NAMES } from '../src/lib/build/plan';
 import { lastFrame, pmfNumbers, PMF_FROM, refT, type PmfNumbers } from '../src/lib/build/pmf';
 import { molSections, pullReport, summaryText, TERMINI_HEAD, terminiFooter, terminiRow, termini, walkerMark, walkerReport, type SummaryRow, type WalkerMark } from '../src/lib/build/report';
 import { pullx } from '../src/lib/build/text';
+import { windowsInOrder, windowState, type UmbrellaRow } from '../src/lib/build/windows';
 import { linkIn, readRecord, type BuildRun, type SystemRun } from './build-run';
+import type { ClusterRead } from './cluster';
 import { inside } from './files';
 
 const two = (n: number) => String(n).padStart(2, '0');
@@ -71,10 +74,29 @@ function pmfRow(run: BuildRun, s: SystemRun, roots: string[] | null): PmfRow {
 }
 
 /**
- * Every report of one build: the summary (text and rows), the pull report, the walker report, the termini check, and
- * each system's PMF. `roots` are the allowed folders set-up reads from: the PMF is offered only inside them.
+ * Each system's umbrella windows, for the systems whose plan has them: done by its 9.us.gro, else by its jobs in `read`
+ * (qq jobs as the cluster tab last read them; null when it has not read them since gmx-cypher started), else prepared
+ * by its 9.us.tpr. A job is a window's by the input folder qq printed for it, 9.us/<n> (jobSystem).
  */
-export function reportOf(run: BuildRun, gmxVersion: string, roots: string[] | null = null) {
+export function umbrellaRows(run: BuildRun, read: ClusterRead | null): UmbrellaRow[] {
+  const jobs = read?.qq.ok ? read.qq.table.jobs : [], ended = read?.ended ?? [];
+  return run.systems.flatMap(s => {
+    const rec = readRecord(join(run.base, s.dir));
+    if (!rec || !afterPull(rec.plan).includes('us')) return [];
+    const of = (dir: string | null) => jobSystem(dir, [s])?.window;
+    return [{ name: s.method + '/' + s.saccharide + '/' + s.sequence, dir: s.dir, windows: windowsInOrder(rec.plan.science.umbrella.windows).map((w, i) => {
+      const n = i + 1, d = join(run.base, s.dir, NAMES.us, String(n));
+      return { n, at: w.at, ...windowState({ gro: existsSync(join(d, NAMES.us + '.gro')), tpr: existsSync(join(d, NAMES.us + '.tpr')), jobs: jobs.filter(j => of(j.inputDir) === n), failed: ended.filter(e => e.word === 'failed' && of(e.inputDir) === n).map(e => e.key) }) };
+    }) }];
+  });
+}
+
+/**
+ * Every report of one build: the summary (text and rows), the pull report, the walker report, the termini check, each
+ * system's PMF, and its umbrella windows by `read`, the cluster's last read. `roots` are the allowed folders set-up
+ * reads from: the PMF is offered only inside them.
+ */
+export function reportOf(run: BuildRun, gmxVersion: string, roots: string[] | null = null, read: ClusterRead | null = null) {
   const at = local(run.created), rows = run.systems.map((_, i) => summaryRow(run, i)), walkers = run.systems.length ? (readRecord(join(run.base, run.systems[0].dir))?.plan.science.walkers.length ?? 8) : 8;
   const pull = run.systems.map(s => {
     const root = join(run.base, s.dir), rec = readRecord(root), r = pullRange(root);
@@ -104,6 +126,7 @@ export function reportOf(run: BuildRun, gmxVersion: string, roots: string[] | nu
     pull: pullReport(pull), pullRows: pull, walkers: walkerReport(marks, walkers), walkerRows: marks,
     termini: [TERMINI_HEAD, ...terminiLines.map(l => l.line), '', terminiFooter(odd)].join('\n') + '\n', terminiRows: terminiLines,
     pmfRows: run.systems.map(s => pmfRow(run, s, roots)),
+    umbrellaRows: umbrellaRows(run, read), clusterRead: read?.at ?? null,
   };
 }
 

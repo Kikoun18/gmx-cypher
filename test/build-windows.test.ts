@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { checkInputs } from '../server/build-check';
 import { DEFAULT_PLAN } from '../src/lib/build/plan';
 import { pills } from '../src/lib/build/tiles';
-import { boxLimit, boxProblems, byLevel, centreText, erfc, LOW_OVERLAP, lowPairs, overlap, overlapHow, PRESETS, sigma, templateChecks, windowRows, windowsInOrder } from '../src/lib/build/windows';
+import { boxLimit, boxProblems, byLevel, centreText, erfc, failedWindowText, LOW_OVERLAP, lowPairs, overlap, overlapHow, PRESETS, sigma, templateChecks, windowRows, windowsInOrder, windowState } from '../src/lib/build/windows';
+import { stateOf } from '../src/lib/cluster';
 import { baseFolder } from './helpers';
 
 const T = 310.15, MDP = readFileSync(new URL('./fixtures/build/us/10.us.1.mdp', import.meta.url), 'utf8');
@@ -170,5 +171,28 @@ describe('the box, from the last bytes of a large 6.eqnpt.gro', () => {
     const US = { ...DEFAULT_PLAN, stages: DEFAULT_PLAN.stages.map(s => (s.id === 'us' ? { ...s, on: true } : s)) };
     expect(checkInputs(base, US, { methods: ['hmr+fast+6'], saccharides: ['o111'], sequences: ['gggggggg'], repeats: 0 }).umbrella!.checks.filter(c => c.level === 'error').map(c => c.text))
       .toEqual(['hmr+fast+6 / o111 / gggggggg: window 8 at 3 nm is past 0.49 × the smallest box edge of 6.eqnpt.gro (2.940 nm): grompp refuses a longer distance']);
+  });
+});
+
+describe('a window\'s state on the cluster (R4b)', () => {
+  const job = (key: string, letter: string) => ({ key, state: stateOf(letter) });
+  const none = { gro: false, tpr: true, jobs: [], failed: [] };
+  it.each([
+    ['its 9.us.gro: done, whatever qq says', { ...none, gro: true, jobs: [job('7', 'R')], failed: ['6'] }, { state: 'done', job: null }],
+    ['a job running', { ...none, jobs: [job('7', 'R')] }, { state: 'running', job: { key: '7', word: 'running' } }],
+    ['a job exiting is still running', { ...none, jobs: [job('7', 'E')] }, { state: 'running', job: { key: '7', word: 'exiting' } }],
+    ['queued, waiting, held, suspended or moving: queued, with qq\'s word', { ...none, jobs: [job('7', 'H')] }, { state: 'queued', job: { key: '7', word: 'held' } }],
+    ['a job qq lists as failed', { ...none, jobs: [job('7', 'X')] }, { state: 'failed', job: { key: '7', word: 'failed' } }],
+    ['a job seen to fail since gmx-cypher started', { ...none, failed: ['7'] }, { state: 'failed', job: { key: '7', word: 'failed' } }],
+    ['submitted again after a failure: the newest job decides', { ...none, jobs: [job('8', 'Q')], failed: ['7'] }, { state: 'queued', job: { key: '8', word: 'queued' } }],
+    ['the newest of two jobs, by number', { ...none, jobs: [job('1500140', 'Q'), job('1500135', 'X')] }, { state: 'queued', job: { key: '1500140', word: 'queued' } }],
+    ['a finished cycle without 9.us.gro: qq submits it again, so prepared', { ...none, jobs: [job('7', 'F')] }, { state: 'prepared', job: null }],
+    ['its run input only', none, { state: 'prepared', job: null }],
+    ['nothing yet', { ...none, tpr: false }, { state: 'missing', job: null }],
+  ] as const)('%s', (_, input, out) => {
+    expect(windowState(input as Parameters<typeof windowState>[0])).toEqual(out);
+  });
+  it('a failed window says what to do, and that gmx-cypher does neither', () => {
+    expect(failedWindowText('solutions/hmr+fast+6/o111/hhhhhhhh', 3)).toBe('qq refuses a folder that holds another job\'s runtime files: run qq clear in solutions/hmr+fast+6/o111/hhhhhhhh/9.us/3, then submit its script there again · gmx-cypher runs neither');
   });
 });

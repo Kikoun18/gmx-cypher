@@ -12,6 +12,8 @@ import { ageText, etaOf, mergeJobs, nextPoll, type ClusterRow, type Ended, type 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
 import { FORM } from './Batch'
 import { afterPullWords } from '../lib/build/plan'
+import { failedWindowText } from '../lib/build/windows'
+import { jobSystemText } from '../lib/build/jobs'
 import { cn } from '../lib/utils'
 import { Status } from '../ui/status'
 import type { ClusterSummary } from './Home'
@@ -108,7 +110,7 @@ export function EndedJob({ e, recipes, onOffer, system, onGoOn }: { e: ClusterRe
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 text-control">
       <span className="font-bold">{e.name}</span>
-      {system && <span className="text-caption text-muted-foreground">{system.dir.split('/').slice(1).join(' / ')} · {system.stage}</span>}
+      {system && <span className="text-caption text-muted-foreground">{jobSystemText(system)}</span>}
       {/* R7b: the pull's end, and the system waits for it: what its plan has after the pull is prepared only on this press. */}
       {system && system.stage === 'pull' && system.status === 'cluster' && e.word !== 'failed' && onGoOn && !went && (what
         ? <Button size="sm" onClick={() => { setGoError(''); onGoOn(system.run, system.dir).then(() => setWent(what + (after ? ' are' : ' is') + ' being prepared: see symbuilder · progress'), x => setGoError((x as Error).message)) }}>go on: prepare {what}</Button>
@@ -127,12 +129,14 @@ export function EndedJob({ e, recipes, onOffer, system, onGoOn }: { e: ClusterRe
           <Button variant="outline" size="sm" onClick={() => onOffer(e.offer!.root, recipe)} title={'opens batch set-up with ' + e.offer.root + ' as its root: preview, then run; nothing runs before'}>run {name} on {e.offer.root.split('/').slice(-2).join('/')}</Button>
         </>
       ) : <span className="text-caption text-muted-foreground">{e.refused}</span>}
+      {/* R4b: a window that failed says what to do in its folder; gmx-cypher neither clears nor submits it. */}
+      {system?.window && e.word === 'failed' && <span className="basis-full text-caption text-muted-foreground">{failedWindowText(system.dir, system.window)}</span>}
     </li>
   )
 }
 
-/** A qq job as a system's (R7b): the build that made it, its folder, the stage, and where the system stands. */
-export interface SystemOfJob { run: string; dir: string; stage: string; status: string; afterPull?: string[] }
+/** A qq job as a system's (R7b): the build that made it, its folder, the stage (and an umbrella window's number, R4b), and where the system stands. */
+export interface SystemOfJob { run: string; dir: string; stage: string; window?: number; status: string; afterPull?: string[] }
 type GoOn = (run: string, dir: string) => Promise<unknown>
 
 /** The cluster tab (R10c): your jobs from qq jobs, each with gmx-eta's time left; watch only. */
@@ -222,7 +226,7 @@ export function ClusterView({ onOffer, onRead, systemOf = () => null, onGoOn }: 
                   <tr key={r.key} className="border-b border-border/60 align-top">
                     <td className="py-1.5 pr-4 tabular-nums">{q?.id ?? r.eta?.id}</td>
                     <td className="pr-4">{nameOf(r)}{q?.inputDir && <div className="max-w-96 truncate text-caption text-muted-foreground" title={q.inputDir}>{q.inputDir}</div>}
-                      {(() => { const sy = systemOf(q?.inputDir ?? null); return sy && <div className="text-caption">system {sy.dir.split('/').slice(1).join(' / ')} · {sy.stage}</div> })()}</td>
+                      {(() => { const sy = systemOf(q?.inputDir ?? null); return sy && <><div className="text-caption">system {jobSystemText(sy)}</div>{sy.window && s.failed && <div className="max-w-96 text-caption text-muted-foreground">{failedWindowText(sy.dir, sy.window)}</div>}</> })()}</td>
                     <td className="pr-4"><StateMark state={s} /></td>
                     <td className="pr-4 tabular-nums">{q ? [q.cpus, q.gpus, q.nodes].map(x => x ?? '?').join(' · ') : ''}</td>
                     <td className="pr-4 tabular-nums">{q?.runtime != null ? hms(q.runtime) + ' / ' + hms(q.walltime) : q?.waiting != null ? 'waiting ' + hms(q.waiting) : ''}</td>

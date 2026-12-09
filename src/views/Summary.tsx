@@ -10,6 +10,8 @@ import { cn } from '../lib/utils'
 import { Button } from '../ui/button'
 import { Stat } from '../ui/card'
 import { Status } from '../ui/status'
+import { readText, type UmbrellaRow } from '../lib/build/windows'
+import { FailedWindows, WindowMarks } from './UmbrellaWindows'
 
 /** What GET /api/build/runs/:id/report answers (server/build-report.ts). */
 export interface BuildReport {
@@ -18,6 +20,8 @@ export interface BuildReport {
   walkers: string; walkerRows: { name: string; marks: WalkerMark[] }[]
   termini: string; terminiRows: { name: string; line: string; odd: boolean; missing?: boolean }[]
   pmfRows: PmfRow[]
+  /** Each system's umbrella windows (R4b), and when qq jobs were last read (null: not since gmx-cypher started). */
+  umbrellaRows: UmbrellaRow[]; clusterRead: string | null
 }
 /** A system's multiwalker PMF (server/build-report.ts). */
 export interface PmfRow {
@@ -118,6 +122,20 @@ export function SummaryReport({ report, onPmf }: { report: BuildReport; onPmf?: 
           <span className="text-caption text-muted-foreground">x the walker has output · o its run input is ready · – missing</span>
         </section>
       </div>
+      {report.umbrellaRows.length > 0 && (
+        <section aria-label="umbrella windows" className="flex flex-col gap-2">
+          <Head label="umbrella windows" n={report.umbrellaRows.length} />
+          <div className="overflow-hidden rounded-2xl border border-border bg-card">
+            {report.umbrellaRows.map(u => (
+              <div key={u.dir} className="flex flex-col gap-1 border-b border-border px-3 py-1.5 text-caption last:border-0">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1"><span className="truncate">{u.name}</span><WindowMarks row={u} /></div>
+                <FailedWindows row={u} />
+              </div>
+            ))}
+          </div>
+          <span className="text-caption text-muted-foreground">{readText(report.clusterRead)}</span>
+        </section>
+      )}
       <section aria-label="termini" className="flex flex-col gap-2">
         <Head label="termini" n={report.terminiRows.length} />
         {report.terminiRows.some(t => t.odd) && <Status level="warning" word="check">{report.terminiRows.filter(t => t.odd).length} not NH3+/COO-, or a peptide charge off the ions' 0.75 e (a proline start is PRO-NH2+, as the notebook shows)</Status>}
@@ -144,7 +162,7 @@ export function SummaryView({ runs, onAnalyse, onPmf }: { runs: BuildRun[]; onAn
     getJson<BuildReport>('/api/build/runs/' + run.id + '/report').then(r => { if (alive) { setRead({ key, report: r }); setError('') } }, e => alive && setError((e as Error).message))
     return () => { alive = false }
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps -- read again when the build's state changes, keyed by it
-  if (!run) return <p className="m-0 text-control text-muted-foreground">no build yet · its summary, pull and walker reports and termini come here</p>
+  if (!run) return <p className="m-0 text-control text-muted-foreground">no build yet · its summary, pull and walker reports, umbrella windows and termini come here</p>
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-1"><h2 className="m-0 text-title">summary</h2>

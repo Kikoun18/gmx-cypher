@@ -13,6 +13,7 @@ import { BuildFilesView, Pdb2gmxAnswers } from '../src/views/BuildFiles';
 import { ProgressView } from '../src/views/Progress';
 import { ClusterScriptsView } from '../src/views/ClusterScripts';
 import { PmfReport, SummaryReport, SummaryView, type OnPmf, type PmfRow } from '../src/views/Summary';
+import { WindowList, type UmbrellaRow } from '../src/views/UmbrellaWindows';
 import type { Step } from '../src/lib/build/steps';
 import { PRESETS } from '../src/lib/build/windows';
 import { WindowsTable } from '../src/views/Windows';
@@ -244,6 +245,21 @@ describe('symbuilder · progress (R5c)', () => {
     expect(html).toContain('one system stopped at a step');
     expect(html).not.toContain('cancel the build');
   });
+  it('a system waiting for the cluster says which of its stages wait, by the last stage it built (R4b)', () => {
+    const waits = (stage: string) => view([run([sys({ status: 'cluster', step: 54, stage })], 'done')]);
+    expect(waits('pull')).toContain('awh and the pull wait for the cluster');
+    expect(waits('walkers')).toContain('its walkers wait for the cluster');
+    expect(waits('us')).toContain('its umbrella windows wait for the cluster');
+  });
+  it('a system\'s windows (R4b): a line each, its centre, state and job; a failed one says what to do; where the states come from', () => {
+    const html = renderToStaticMarkup(createElement(WindowList, { row: UMBRELLA_ROW, read: null }));
+    expect(html).toContain('aria-label="umbrella windows of solutions/hmr+fast+6/o111/hhhhhhhh"');
+    expect(html).toMatch(/window 2<\/span><span class="[^"]*">0\.60 nm<\/span><span[^>]*>running<\/span><span class="[^"]*">job 1523408<\/span>/);
+    expect(html).toMatch(/window 4<\/span><span class="[^"]*">1\.00 nm<\/span><span[^>]*>queued \(held\)<\/span>/);
+    expect(html).toContain('failed</b><span class="min-w-0">window 3, qq job 1523410 · ');
+    expect(html).toContain('run qq clear in solutions/hmr+fast+6/o111/hhhhhhhh/9.us/3, then submit its script there again · gmx-cypher runs neither');
+    expect(html).toContain('qq jobs not read since gmx-cypher started');
+  });
 });
 
 describe('cluster · scripts (R7b)', () => {
@@ -263,6 +279,13 @@ describe('cluster · scripts (R7b)', () => {
   });
 });
 
+/** A system's eight windows in every state (R4b), as GET /api/build/runs/:id/windows and the report give them. */
+const UMBRELLA_ROW: UmbrellaRow = { name: 'hmr+fast+6/o111/hhhhhhhh', dir: 'solutions/hmr+fast+6/o111/hhhhhhhh', windows: [
+  { n: 1, at: 0.4, state: 'done', job: null }, { n: 2, at: 0.6, state: 'running', job: { key: '1523408', word: 'running' } },
+  { n: 3, at: 0.8, state: 'failed', job: { key: '1523410', word: 'failed' } }, { n: 4, at: 1, state: 'queued', job: { key: '1523411', word: 'held' } },
+  { n: 5, at: 1.15, state: 'queued', job: { key: '1523414', word: 'queued' } }, { n: 6, at: 1.3, state: 'prepared', job: null },
+  { n: 7, at: 1.45, state: 'prepared', job: null }, { n: 8, at: 1.6, state: 'missing', job: null }] };
+
 describe('symbuilder · summary (R9)', () => {
   const report = {
     summary: ' AWH BUILD SUMMARY\n', log: 'logs/build_summary_20261106_1000.log',
@@ -270,7 +293,7 @@ describe('symbuilder · summary (R9)', () => {
       { name: 'hmr+fast+6/o111/rrrrrrrr', charge: 6, ions: [30, 38] as [number, number], min: 0.43, elapsed: 120, status: 'FAILED' as const, warn: [], note: 'AWH · grompp 7.awh: Fatal error:' }],
     pull: '', pullRows: [{ name: 'hmr+fast+6/o111/rrrrrrrr', charge: 6, min: 0.43, max: 3.27 }],
     walkers: '', walkerRows: [{ name: 'hmr+fast+6/o111/rrrrrrrr', marks: ['x', 'o', '-'] as ('x' | 'o' | '-')[] }],
-    termini: 'SYSTEM …\n', terminiRows: [{ name: 'hmr+fast+6/pg/pppppppp', line: '…', odd: true }], pmfRows: [],
+    termini: 'SYSTEM …\n', terminiRows: [{ name: 'hmr+fast+6/pg/pppppppp', line: '…', odd: true }], pmfRows: [], umbrellaRows: [], clusterRead: null,
   };
   it('the summary\'s rows, their warnings by stage, a failed one\'s note; the pull and walker reports; the termini check', () => {
     const html = renderToStaticMarkup(createElement(SummaryReport, { report }));
@@ -285,6 +308,19 @@ describe('symbuilder · summary (R9)', () => {
   });
   it('no build yet', () => {
     expect(renderToStaticMarkup(createElement(SummaryView, { runs: [] }))).toContain('no build yet');
+  });
+  it('each system\'s umbrella windows (R4b): a mark per window with its state in words, the count, a failed one\'s line; none without windows', () => {
+    expect(renderToStaticMarkup(createElement(SummaryReport, { report }))).not.toContain('umbrella windows');
+    const html = renderToStaticMarkup(createElement(SummaryReport, { report: { ...report, umbrellaRows: [UMBRELLA_ROW], clusterRead: '2026-12-09T21:40:00Z' } }));
+    expect(html).toContain('aria-label="umbrella windows"');
+    expect(html).toContain('aria-label="window 1: done"');
+    expect(html).toContain('aria-label="window 4: queued (held)"');
+    expect(html).toContain('aria-label="window 8: missing"');
+    expect(html).toContain('1 done · 1 running · 2 queued · 1 failed · 2 prepared · 1 missing');
+    expect(html).toContain('failed</b><span class="min-w-0">window 3, qq job 1523410 · qq refuses a folder that holds another job&#x27;s runtime files: run qq clear in solutions/hmr+fast+6/o111/hhhhhhhh/9.us/3, then submit its script there again · gmx-cypher runs neither</span>');
+    expect(html).toMatch(/queued, running and failed as qq jobs said at [^,]*\d\d:\d\d[^,]*, when the cluster tab last read them; done once 9\.us\.gro exists/);
+    const unread = renderToStaticMarkup(createElement(SummaryReport, { report: { ...report, umbrellaRows: [UMBRELLA_ROW], clusterRead: null } }));
+    expect(unread).toContain('qq jobs not read since gmx-cypher started: open the cluster tab to read them; until then a window shows done, prepared or missing');
   });
   it('each system\'s PMF (R8c, R8d): its numbers, set-up on walker 1, or why not', () => {
     const w1 = '/b/solutions/hmr+fast+6/o111/hhhhhhhh/9.multiwalker/1';

@@ -7,9 +7,12 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { umbrellaRows } from '../server/build-report';
 import { Builder, jobsExec, type BuildRecord } from '../server/build-run';
+import { Cluster } from '../server/cluster';
 import { Jobs } from '../server/jobs';
 import { DEFAULT_PLAN, type BuildPlan } from '../src/lib/build/plan';
+import { windowsInOrder } from '../src/lib/build/windows';
 import { baseFolder, FAKE_GMX, RUNNER, tmp } from './helpers';
 
 const ONE = { methods: ['hmr+fast+6'], saccharides: ['o111'], sequences: ['hhhhhhhh'], repeats: 0 };
@@ -23,7 +26,7 @@ function builder(more: Partial<ConstructorParameters<typeof Builder>[0]> = {}) {
 }
 /** The fake grompp fails for this output until the marker file exists (it makes it at the first failure). */
 function failOnce(output: string) { process.env.FAKE_GMX_FATAL = output; process.env.FAKE_GMX_FATAL_ONCE = join(tmp('once'), 'failed'); }
-afterEach(() => { delete process.env.FAKE_GMX_FATAL; delete process.env.FAKE_GMX_FATAL_ONCE; delete process.env.FAKE_QQ_LOG; });
+afterEach(() => { delete process.env.FAKE_GMX_FATAL; delete process.env.FAKE_GMX_FATAL_ONCE; delete process.env.FAKE_QQ_LOG; delete process.env.FAKE_QQ_OUT; });
 
 describe('a failed system, again', () => {
   it('stops with the AWH box error and its hint; resume continues at that step, nothing before it rewritten', async () => {
@@ -175,6 +178,44 @@ describe('the umbrella windows', () => {
     expect(s.submit.slice(2)).toEqual([1, 2, 3, 4, 5, 6, 7, 8].map(line));
     for (let n = 1; n <= 8; n++) expect(hash(join(base, S, '9.us', String(n), 'hmr+fast+6_us_hhhhhhhh_' + n + '.sh'))).toBe(hash(join(base, 'scripts/us/hmr+fast+6_us_hhhhhhhh_' + n + '.sh')));
     expect(s.status).toBe('cluster');
+  }, 60_000);
+
+  it('each window\'s state: done by its 9.us.gro, else its newest job in qq jobs -e as last read (either storage spelling), else a failure seen, else prepared or missing (R4b)', async () => {
+    const base = baseFolder(), b = builder(), out = join(tmp('qq'), 'out.txt');
+    writeFileSync(join(base, 'inputs/10.us.1.mdp'), readFileSync(new URL('./fixtures/build/us/10.us.1.mdp', import.meta.url), 'utf8'));
+    writeFileSync(join(base, 'inputs/pull.mdp'), '; pull.mdp\ndt                      = 0.004\nnstxout-compressed      = 10000\n');
+    expect((await b.start(UMBRELLA, ONE, opts(base)).done).systems[0].status).toBe('cluster');
+    writeFileSync(join(base, S, '8.pull/pullx.xvg'), pull());
+    writeFileSync(join(base, S, '8.pull/8.pull.xtc'), 'placeholder: the pull\'s trajectory\n');
+    const run = await b.start(UMBRELLA, ONE, opts(base)).done;
+    expect(run.systems[0].status).toBe('cluster');
+    writeFileSync(join(base, S, '9.us/1/9.us.gro'), 'placeholder: window 1 ran\n');
+    unlinkSync(join(base, S, '9.us/8/9.us.tpr'));
+    // Your qq jobs -e sample, its jobs moved into the windows' folders: [job, its state, window, storage spelling].
+    const E = readFileSync(RUNNER + 'test/fixtures/cluster-tools/qq-jobs-e.txt', 'utf8');
+    const as = (jobs: [string, string, number, string][]) => jobs.reduce((t, [key, letter, n, at]) => {
+      const l = t.split('\n'), i = l.findIndex(x => x.includes(' ' + key + ' '));
+      l[i] = l[i].replace(/^│  R/, '│  ' + letter);
+      l[i + 2] = l[i + 2].replace(/Input directory: \S+/, 'Input directory: ' + at + '/innit_tests/' + S + '/9.us/' + n);
+      return l.join('\n');
+    }, E);
+    const ST = '/storage/brno/you', MNT = '/mnt/storage-brno/you';
+    writeFileSync(out, as([['1523728', 'R', 1, ST], ['1523408', 'R', 2, ST], ['1523410', 'X', 3, MNT], ['1523413', 'R', 4, ST], ['1523411', 'H', 5, MNT], ['1523727', 'R', 7, ST]]));
+    process.env.FAKE_QQ_OUT = out;
+    const c = new Cluster(() => ({ qq: RUNNER + 'test/fake-qq.mjs', gmxEta: null }));
+    await c.read(false);
+    // Then window 4's job fails and it is submitted again; window 7's fails.
+    writeFileSync(out, as([['1523728', 'R', 1, ST], ['1523408', 'R', 2, ST], ['1523410', 'X', 3, MNT], ['1523413', 'X', 4, ST], ['1523414', 'Q', 4, MNT], ['1523411', 'H', 5, MNT], ['1523727', 'X', 7, ST]]));
+    const read = await c.read(false, 0), [row] = umbrellaRows(b.get(run.id)!, read);
+    expect(row).toMatchObject({ name: 'hmr+fast+6/o111/hhhhhhhh', dir: S });
+    expect(row.windows.map(w => [w.n, w.state, w.job?.key ?? null, w.job?.word ?? null])).toEqual([
+      [1, 'done', null, null], [2, 'running', '1523408', 'running'], [3, 'failed', '1523410', 'failed'], [4, 'queued', '1523414', 'queued'],
+      [5, 'queued', '1523411', 'held'], [6, 'prepared', null, null], [7, 'failed', '1523727', 'failed'], [8, 'missing', null, null]]);
+    expect(row.windows.map(w => w.at)).toEqual(windowsInOrder(UMBRELLA.science.umbrella.windows).map(w => w.at));
+    // Without a read of qq: the files alone.
+    expect(umbrellaRows(b.get(run.id)!, null)[0].windows.map(w => w.state)).toEqual(['done', 'prepared', 'prepared', 'prepared', 'prepared', 'prepared', 'prepared', 'missing']);
+    // A system without the windows has no row.
+    expect(umbrellaRows({ ...b.get(run.id)!, systems: [] }, read)).toEqual([]);
   }, 60_000);
 
   it('with submit them for me on: once every window is prepared (window 3 rebuilt first), one qq submit per window, in its own folder (R4a, T237)', async () => {

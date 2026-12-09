@@ -114,11 +114,16 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   and is corrected) or *rebuilt anew* (its folder moved to `failed/` first, with `FAILED.txt`). A folder that
   exists is continued if a gmx-cypher build made it, skipped, or built beside as the next repeat, as you choose. A
   walker whose preparation fails is moved to `9.multiwalker/failed/` and prepared again, once, from the start of the
-  nearest working walker, as your notebook's retry does; an umbrella window, the same way, in `9.us/failed/`.
+  nearest working walker, as your notebook's retry does; an umbrella window, the same way, in `9.us/failed/`. A system
+  with umbrella windows lists each one: its centre and its state (done once its `9.us.gro` exists; running, queued or
+  failed as `qq jobs` said when the cluster tab last read them, with the job; else prepared once its `9.us.tpr` exists,
+  or missing). A failed window says what to do: qq refuses a folder that holds another job's runtime files, so run
+  `qq clear` in its folder, then submit its script there again. gmx-cypher runs neither.
 - **summary**: the last build's summary (each system's charge before the salt, its ions, the pull's shortest
   distance, its time, its status and GROMACS's warnings by stage, as your notebook counts them), the pull report, the
-  walker report (x output, o run input ready, – missing) and the termini check; the summary is also written, once per
-  build, to `<base>/logs/build_summary_<date>_<time>.log`.
+  walker report (x output, o run input ready, – missing), each system's umbrella windows (a mark per window in its
+  state, the count in words, a failed window's line, as in progress) and the termini check; the summary is also
+  written, once per build, to `<base>/logs/build_summary_<date>_<time>.log`.
 - **From a build to analysis**: the summary's *analyse the walkers in set-up* (or *awh*) opens set-up's batch mode
   with the build's `solutions/` as its root and a path template by the notebook's names
   (`{method}/{column}/{seq}/9.multiwalker/{run}/9.multiwalker.xtc`); you preview, choose, and press run.
@@ -350,7 +355,8 @@ words when it needs more than its walltime left.
 - **How often:** once when the tab opens, then every minute while it is open and the page is visible, one read at a
   time, less often after a failure. *refresh* reads now.
 - **A build's jobs** (SymBuilder): a job whose input folder is a system's step folder (`…/<method>/<saccharide>/<sequence>/8.pull`)
-  is shown as that system's, at that stage. When a system's pull has ended, *go on* continues that system with its
+  is shown as that system's, at that stage; one in `…/9.us/<n>` as its umbrella window n, which, when it failed, says
+  to run `qq clear` in that folder and submit its script again (gmx-cypher runs neither). When a system's pull has ended, *go on* continues that system with its
   build plan as it is, only when you press it: it prepares what the plan has on after the pull (*go on: prepare the
   walkers*, *the umbrella windows*, or both). With neither on, there is no button: the job says its build plan has no
   stage after the pull.

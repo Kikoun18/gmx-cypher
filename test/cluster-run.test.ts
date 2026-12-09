@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Cluster } from '../server/cluster';
 import { capture } from '../server/gmx';
-import { apiServer, RUNNER, tmp } from './helpers';
+import { DEFAULT_PLAN } from '../src/lib/build/plan';
+import { apiServer, baseFolder, RUNNER, tmp } from './helpers';
 
 // The cluster runner (R10a) with fakes that print your samples: qq jobs and gmx-eta -a, on this machine, one at a time.
 const QQ = RUNNER + 'test/fake-qq.mjs', ETA = RUNNER + 'test/fake-gmx-eta.mjs';
@@ -136,4 +137,22 @@ describe('a cluster job that ended (R15)', () => {
     expect(f.json.ended.find((e: { key: string }) => e.key === '1523729')).toMatchObject({ word: 'failed', offer: null, refused: 'not offered: qq says the job failed' });
     await s.close();
   });
+});
+
+describe('a build\'s umbrella windows, for progress (R4b)', () => {
+  it('GET /api/build/runs/<id>/windows: its rows and when qq jobs were last read; that read is the cluster tab\'s, none started here', async () => {
+    const s = await apiServer(), base = baseFolder(), calls = log();
+    await s.call('/api/config', { allow: [join(base, '..')], base, python: RUNNER + 'test/fake-python.mjs', buildWait: { every: 1, max: 5 } });
+    s.ctx.config = { ...s.ctx.config, qq: QQ, gmxEta: ETA };
+    await s.call('/api/build/start', { plan: DEFAULT_PLAN, systems: { methods: ['hmr+fast+6'], saccharides: ['o111'], sequences: ['hhhhhhhh'], repeats: 0 }, ifExists: 'continue', onFailure: 'next' });
+    let run: { id: string; status: string } | undefined;
+    for (const end = Date.now() + 30_000; Date.now() < end && (!run || run.status === 'running'); await new Promise(r => setTimeout(r, 50))) [run] = (await s.call('/api/build/runs')).json;
+    expect((await s.call('/api/build/runs/' + run!.id + '/windows')).json).toEqual({ read: null, rows: [] });
+    expect(calls()).toEqual([]);
+    const read = (await s.call('/api/cluster', { finished: false, refresh: true })).json;
+    expect((await s.call('/api/build/runs/' + run!.id + '/windows')).json).toEqual({ read: read.at, rows: [] });
+    expect(calls().map(c => c.args)).toEqual([['jobs', '-e']]);
+    expect((await s.call('/api/build/runs/nothing/windows')).status).toBe(404);
+    await s.close();
+  }, 60_000);
 });

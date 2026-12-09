@@ -22,7 +22,7 @@ import { listRecipes, readRecipe, saveRecipe } from './recipes';
 import { listPlans, readPlan, savePlan } from './builds';
 import { baseFolder, checkBuild, checkInputs as checkBuildInputs, checkLanding, readText } from './build-check';
 import { Builder, jobsExec } from './build-run';
-import { reportOf } from './build-report';
+import { reportOf, umbrellaRows } from './build-report';
 import { mdrunHead } from '../src/lib/build/mdrun';
 import { DEFAULT_PROFILES, DEFAULT_QUEUE, profileOf, profileProblem, SCRIPTED_STAGES } from '../src/lib/build/qq';
 import type { Systems } from '../src/lib/build/plan';
@@ -290,7 +290,14 @@ export function makeApi(ctx: Ctx): Api {
     if (buildReport && req.method === 'GET') {
       const r = builder.get(buildReport[1]);
       if (!r) throw new HttpError(404, 'no build ' + buildReport[1]);
-      return { body: reportOf(r, ctx.gmx.version ?? 'unknown', roots()) };
+      return { body: reportOf(r, ctx.gmx.version ?? 'unknown', roots(), cluster.last) };
+    }
+    // Its umbrella windows' states (R4b), for progress: the files and qq jobs as last read; nothing runs on the cluster.
+    const buildWindows = /^\/api\/build\/runs\/([\w-]+)\/windows$/.exec(url.pathname);
+    if (buildWindows && req.method === 'GET') {
+      const r = builder.get(buildWindows[1]);
+      if (!r) throw new HttpError(404, 'no build ' + buildWindows[1]);
+      return { body: { read: cluster.last?.at ?? null, rows: umbrellaRows(r, cluster.last) } };
     }
     const buildRun = /^\/api\/build\/runs\/([\w-]+)\/cancel$/.exec(url.pathname);
     if (buildRun && req.method === 'POST') { try { builder.cancel(buildRun[1]); } catch (e) { throw new HttpError(409, (e as Error).message); } return { body: builder.get(buildRun[1]) }; }

@@ -1,8 +1,10 @@
 // The umbrella windows (R2b, T234, T253): each window's width on a flat profile, the spacing to the next, the predicted
-// overlap of neighbours and how it is calculated, in words; the checks of the windows' template; the box's limit. Pure:
-// the preview, the tile and the server's check read them. kB is the Matrix's own (its PMF correction's).
+// overlap of neighbours and how it is calculated, in words; the checks of the windows' template; the box's limit; and
+// once built, each window's state on the cluster (R4b). Pure: the preview, the tile, progress, the summary and the
+// server read them. kB is the Matrix's own (its PMF correction's).
 
 import { BOLTZMANN } from '../../../../matrix/src/lib/pmf'
+import type { JobState } from '../cluster'
 import { SCIENCE, type Window } from './plan'
 
 /** The pairs named in the preview: an estimated overlap below this (the build goes on). */
@@ -167,3 +169,36 @@ export function boxLimit(gro: string): number | null {
 export function boxProblems(windows: Window[], limit: number, system: string): string[] {
   return windowsInOrder(windows).flatMap((w, i) => (w.at > limit ? [system + ': window ' + (i + 1) + ' at ' + w.at + ' nm is past 0.49 × the smallest box edge of 6.eqnpt.gro (' + limit.toFixed(3) + ' nm): grompp refuses a longer distance'] : []))
 }
+
+/** A built window on the cluster (R4b): its run input missing or ready, its job queued, running or failed, or done. */
+export type WindowState = 'missing' | 'prepared' | 'queued' | 'running' | 'done' | 'failed'
+/** qq's letters as a window's state: a job exiting still runs; held, suspended, waiting and moving have not started. */
+const BY_LETTER: Record<string, WindowState> = { R: 'running', E: 'running', Q: 'queued', W: 'queued', H: 'queued', S: 'queued', T: 'queued', X: 'failed' }
+/**
+ * A window's state: done once its 9.us.gro exists; else its newest job's (by number) in qq's list, where a cycle that
+ * finished without 9.us.gro counts for nothing, as qq submits it again; else failed when a job of it was seen to fail
+ * since gmx-cypher started; else prepared once its run input exists.
+ */
+export function windowState(o: { gro: boolean; tpr: boolean; jobs: { key: string; state: JobState }[]; failed: string[] }): { state: WindowState; job: { key: string; word: string } | null } {
+  if (o.gro) return { state: 'done', job: null }
+  const newest = o.jobs.filter(j => BY_LETTER[j.state.letter]).sort((a, b) => Number(b.key) - Number(a.key))[0]
+  if (newest) return { state: BY_LETTER[newest.state.letter], job: { key: newest.key, word: newest.state.word } }
+  const failed = [...o.failed].sort((a, b) => Number(b) - Number(a))[0]
+  if (failed) return { state: 'failed', job: { key: failed, word: 'failed' } }
+  return { state: o.tpr ? 'prepared' : 'missing', job: null }
+}
+/** What to do about a window that failed on the cluster, in words; gmx-cypher runs neither (it never clears or submits on its own). */
+export const failedWindowText = (dir: string, n: number) => 'qq refuses a folder that holds another job\'s runtime files: run qq clear in ' + dir + '/9.us/' + n + ', then submit its script there again · gmx-cypher runs neither'
+/** Each state in words. */
+export const WINDOW_WORD: Record<WindowState, string> = { done: 'done', running: 'running', queued: 'queued', failed: 'failed', prepared: 'prepared', missing: 'missing' }
+/** A system's built umbrella windows (R4b), as GET /api/build/runs/:id/windows and the build report give them. */
+export interface UmbrellaRow {
+  name: string; dir: string
+  windows: { n: number; at: number; state: WindowState; job: { key: string; word: string } | null }[]
+}
+/** The windows counted by state, in words: "1 done · 2 running · 5 prepared". */
+export const countText = (row: UmbrellaRow) => (Object.keys(WINDOW_WORD) as WindowState[]).flatMap(s => { const n = row.windows.filter(w => w.state === s).length; return n ? [n + ' ' + WINDOW_WORD[s]] : [] }).join(' · ')
+/** Where the queued, running and failed states come from: the cluster tab's last read of qq jobs (its time, in your locale), or none yet. */
+export const readText = (read: string | null) => (read
+  ? 'queued, running and failed as qq jobs said at ' + new Date(read).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) + ', when the cluster tab last read them; done once 9.us.gro exists'
+  : 'qq jobs not read since gmx-cypher started: open the cluster tab to read them; until then a window shows done, prepared or missing')
