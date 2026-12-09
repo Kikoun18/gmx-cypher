@@ -323,7 +323,7 @@ From [`batch-6.md`](batch-6.md): umbrella sampling in SymBuilder, from the pull 
 - [x] R3b The steps run, with fakes from real output: frames at the `.xtc`'s times (T239), each window's mdp, grompp's start distance and reference; a failed window rebuilt (T248); go on prepares the stages that are on (T247) (T258, T259; the fake grompp's text for a window is the walker's real output with the window's numbers until sample 3)
 
 ### Phase 4: Finish
-- [ ] README, contract, fresh-context review, report
+- [x] README, contract, fresh-context review (eight findings, each fixed with a test where one can show it; T260), report (`batch-6-report.md`)
 
 ### Next batch (T249)
 - R4a The windows' qq scripts, one job per window (T237), submitting, waiting for the cluster
