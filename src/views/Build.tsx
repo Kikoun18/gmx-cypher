@@ -185,7 +185,9 @@ function write(sc: Science, k: string, text: string): Science {
 }
 
 function Inspector({ plan, setPlan, si, ti, sys, gmx, umbrella }: { plan: BuildPlan; setPlan: (p: BuildPlan) => void; si: number; ti: number; sys: System; gmx: string; umbrella: UmbrellaCheck }) {
-  const stage = plan.stages[si], tile = stage.tiles[ti], key = keyOf(stage.id, tile), kind = KINDS[key], tone = toneOf(key), steps = tileSteps(plan, si, ti, sys)
+  const stage = plan.stages[si], tile = stage.tiles[ti], key = keyOf(stage.id, tile), kind = KINDS[key], tone = toneOf(key), all = tileSteps(plan, si, ti, sys)
+  // The umbrella windows: window 1's steps stand for every window's, so that the windows' table stays in reach.
+  const windows = key === 'us' ? plan.science.umbrella.windows.length : 0, steps = windows > 1 ? all.filter(s => s.cwd === all[0].cwd) : all
   const files = (what: 'reads' | 'writes' | 'replaces') => [...new Set(steps.flatMap(s => s[what]))].map(f => f.startsWith(sys.dir + '/') ? f.slice(sys.dir.length + 1) : f)
   return (
     <aside aria-label={'the selected tile: ' + kind.label} className="sticky top-4 flex flex-col gap-4 rounded-2xl border border-border bg-card p-4">
@@ -200,7 +202,7 @@ function Inspector({ plan, setPlan, si, ti, sys, gmx, umbrella }: { plan: BuildP
           {steps.map((s, i) => <React.Fragment key={i}>{stepLine(s, gmx)}{s.stdin ? '\n# stdin  ' + s.stdin.trim().split('\n').join(' · ') : ''}{'\n'}</React.Fragment>)}
         </pre>
       ) : <span className="text-caption text-muted-foreground">{tile.type === 'hmr' ? 'nothing for ' + sys.method + ': its name has no hmr' : tile.type === 'glucose' ? 'planned once insert-molecules\' output is known' : 'off'}</span>}
-      <span className="-mt-2 text-caption text-muted-foreground">in {steps[0]?.cwd ?? sys.dir} · {sys.method} / {sys.saccharide} / {sys.sequence}{steps.some(s => s.resolves?.length) ? ' · the {values} are worked out while it builds' : ''}</span>
+      <span className="-mt-2 text-caption text-muted-foreground">in {steps[0]?.cwd ?? sys.dir} · {sys.method} / {sys.saccharide} / {sys.sequence}{steps.some(s => s.resolves?.length) ? ' · the {values} are worked out while it builds' : ''}{steps.length < all.length ? ' · window 1 of ' + windows + ': each window runs the same in its own folder, from its own frame and its own centre and k' : ''}</span>
       {OPTIONS[key] && <>
         <div className="flex items-center gap-2"><span className="text-label uppercase text-muted-foreground">options · the whole build plan</span><span className="h-px flex-1 bg-border" /></div>
         <div className="grid grid-cols-2 gap-3">

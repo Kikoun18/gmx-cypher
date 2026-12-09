@@ -119,6 +119,11 @@ test('the umbrella windows: the predicted overlap and how it is calculated, in s
   await page.getByRole('region', { name: 'umbrella', exact: true }).getByRole('button', { name: /^umbrella windows/ }).click()
   const inspector = page.getByRole('complementary', { name: /the selected tile: umbrella windows/ })
   await expect(inspector.getByRole('table', { name: 'umbrella windows' }).getByRole('row')).toHaveCount(9)
+  // Window 1's steps stand for every window's (R3a): its frame, its mdp, its grompp.
+  await expect(inspector.locator('pre')).toContainText('trjconv -f ../../8.pull/8.pull.xtc -s ../../8.pull/8.pull.tpr -o start.gro -dump {u1}')
+  await expect(inspector.locator('pre')).not.toContainText('{u2}')
+  await expect(inspector).toContainText('in solutions/hmr+fast+6/o111/aaaaaaaa/9.us/1')
+  await expect(inspector).toContainText('window 1 of 8: each window runs the same in its own folder')
   // The recommended preset: 0.10 nm apart, 0.325 each, no pair low.
   await inspector.getByLabel('replace the windows with a preset').selectOption({ label: '0.40 to 1.10 nm, 0.10 apart, k 1000' })
   await expect(inspector).toContainText('every pair is at 0.05 or above')
