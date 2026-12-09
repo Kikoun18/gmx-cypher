@@ -320,7 +320,7 @@ From [`batch-6.md`](batch-6.md): umbrella sampling in SymBuilder, from the pull 
 - [x] R3a Each window's steps planned: frame, its mdp's text (T236), grompp (golden); the windows wait for the pull as the walkers do, and stop before their frames in words until R3b (T256)
 
 ### Phase 3: Building the windows (R3b)
-- [ ] R3b The steps run, with fakes from real output: frames at the `.xtc`'s times (T239), each window's mdp, grompp's start distance and reference; a failed window rebuilt (T248); go on prepares the stages that are on (T247)
+- [x] R3b The steps run, with fakes from real output: frames at the `.xtc`'s times (T239), each window's mdp, grompp's start distance and reference; a failed window rebuilt (T248); go on prepares the stages that are on (T247) (T258, T259; the fake grompp's text for a window is the walker's real output with the window's numbers until sample 3)
 
 ### Phase 4: Finish
 - [ ] README, contract, fresh-context review, report
@@ -341,4 +341,6 @@ From [`batch-6.md`](batch-6.md): umbrella sampling in SymBuilder, from the pull 
 - LUMI's account (T242), with Q18 (b): the script without the line, the preview warns, submitting refused.
 - R1c qq's version (`qq --version`): skipped in batch 6 by your answer (T253).
 - Several PMFs of one system, compared (T243).
+- Found in R3b: the summary of a system built with the walkers off still leads with *analyse the walkers in set-up* and shows the multiwalker PMF and walker report rows (empty); it says nothing of the windows. The windows' state in progress and the summary is R4b's; the walkers' rows when the plan had them off are older than this batch.
+- Samples still wanted for the windows: a real `8.pull/8.pull_mdout.mdp` (sample 2; R3b reads `tinit`, `dt` and `nstxout-compressed` from it), the first 40 lines of a real `pullx.xvg`, and grompp's output for one umbrella window (sample 3; the fake answers with the walker's real text, its pull table's numbers the window's).
 - Seen twice (R1b's and R3a's full Playwright runs): compare's "two RDFs of the vault, whose runs are unknown" failed under a full parallel run (R3a: a `toBeVisible` that timed out), then passed alone twice and in the next full run each time. It touches no code of this batch; it needs its own look.
