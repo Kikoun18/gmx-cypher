@@ -75,8 +75,8 @@ Four tabs, each at an address of its own, each opening where you left it:
 SymBuilder plans a build: every system (method × saccharide × sequence, with repeats) and every step each runs, from
 the PyMOL peptide to the walkers, as your notebook runs them, and, if you turn the stage on, the umbrella windows; you
 see each command before anything runs. *build N systems* then builds them in the base folder, one at a time:
-minimisation, nvt and npt run here, awh, the pull and the walkers are prepared and get their qq script and `qq submit`
-line (nothing is submitted for you), and the umbrella windows are prepared (their qq scripts come in a later version).
+minimisation, nvt and npt run here, and awh, the pull, the walkers and each umbrella window are prepared and get their
+qq script and `qq submit` line (nothing is submitted for you unless you turn on *submit them for me*).
 
 - **build**: the build plan as tiles in stages (solution builder, minimisation, nvt, npt, awh, pull, multiwalker,
   umbrella), each stage checkable, tiles dragged (or moved with ↑ ↓) within a stage and from the palette. The selected
@@ -155,10 +155,14 @@ either or both may be on.
   start of the nearest working window. Continued with a centre changed, that window takes its frame again, nearest the
   new centre; the windows before it keep theirs. A resume after you put the template right writes the failed window's
   mdp again from it.
-- **What it submits**: nothing yet; the windows' qq scripts and their submit lines come in a later version.
+- **What it submits**: one qq job per window. Once every window is prepared (a failed one rebuilt first), each gets
+  its own script, `<base>/scripts/us/<method>_us_<sequence>_<n>.sh` (kept if it exists), copied into `9.us/<n>/`:
+  `mdrun -deffnm 9.us -cpi 9.us.cpt -px 9.us_pullx.xvg -pf 9.us_pullf.xvg`, resubmitted until `9.us.gro` exists. Its
+  submit line runs it in its own folder; with *submit them for me* on, gmx-cypher runs that line, once per window. The
+  stage's profile is MetaCentrum's GROMACS 2025.4 unless settings say otherwise.
 
-Methods switch on what their name says: `hmr` hydrogen masses (gromologist), `fast` TIP3PF water. awh, the pull and the
-walkers get a qq script and its `qq submit` line. *Settings → SymBuilder · qq scripts* chooses each stage's profile
+Methods switch on what their name says: `hmr` hydrogen masses (gromologist), `fast` TIP3PF water. awh, the pull, the
+walkers and each umbrella window get a qq script and its `qq submit` line. *Settings → SymBuilder · qq scripts* chooses each stage's profile
 (the notebook's three: MetaCentrum's GROMACS 2025.4 cuda and 2022.3 plumed, LUMI multidir; the walkers run together
 with `-multidir`, so theirs needs an MPI gmx), the queue, and *submit them for me*, off by default: off, you submit
 each line; on, gmx-cypher runs `qq submit -q <queue> <script>` in the step's folder, and nothing else. The line printed
@@ -367,8 +371,8 @@ words when it needs more than its walltime left.
 | Recipes, settings | `~/.gmx-cypher/recipes/<name>.json`, `~/.gmx-cypher/config.json` |
 | Build plans (SymBuilder) | `~/.gmx-cypher/builds/<name>.json` |
 | A built system | `<base>/solutions/<method>/<saccharide>/<sequence>/`, the notebook's names, with its record `build.json` (every file written or replaced, with its size and SHA-256) |
-| Its qq scripts | `<base>/scripts/<stage>/<method>_<stage>_<sequence>.sh` (kept if it exists), copied into the step's folder |
-| Its umbrella windows | `<system>/9.us/<n>/` (`start.gro`, `9.us.mdp`, `9.us.tpr`, `9.us_mdout.mdp`), n by centre |
+| Its qq scripts | `<base>/scripts/<stage>/<method>_<stage>_<sequence>.sh` (an umbrella window's `<base>/scripts/us/<method>_us_<sequence>_<n>.sh`), kept if it exists, copied into the step's folder (a window's into `9.us/<n>/`) |
+| Its umbrella windows | `<system>/9.us/<n>/` (`start.gro`, `9.us.mdp`, `9.us.tpr`, `9.us_mdout.mdp`, its qq script), n by centre |
 | A system rebuilt, a walker or window rebuilt | its old folder moved to `<base>/solutions/<method>/<saccharide>/failed/<sequence>_<stamp>/` with `FAILED.txt`; a walker's to `9.multiwalker/failed/<n>_<stamp>/`, a window's to `9.us/failed/<n>_<stamp>/` |
 | Builds and their steps' logs | `~/.gmx-cypher/builds/runs/<id>.json`, `~/.gmx-cypher/builds/jobs/<id>.ndjson` |
 | A build's summary | `<base>/logs/build_summary_<YYYYMMDD_HHMM>.log`, a new file each build (`_2` if the minute's is taken) |

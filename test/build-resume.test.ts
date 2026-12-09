@@ -23,7 +23,7 @@ function builder(more: Partial<ConstructorParameters<typeof Builder>[0]> = {}) {
 }
 /** The fake grompp fails for this output until the marker file exists (it makes it at the first failure). */
 function failOnce(output: string) { process.env.FAKE_GMX_FATAL = output; process.env.FAKE_GMX_FATAL_ONCE = join(tmp('once'), 'failed'); }
-afterEach(() => { delete process.env.FAKE_GMX_FATAL; delete process.env.FAKE_GMX_FATAL_ONCE; });
+afterEach(() => { delete process.env.FAKE_GMX_FATAL; delete process.env.FAKE_GMX_FATAL_ONCE; delete process.env.FAKE_QQ_LOG; });
 
 describe('a failed system, again', () => {
   it('stops with the AWH box error and its hint; resume continues at that step, nothing before it rewritten', async () => {
@@ -170,6 +170,31 @@ describe('the umbrella windows', () => {
     expect(rec.moved).toEqual([{ from: S + '/9.us/3', to: S + '/9.us/failed/' + moved, window: 3, donor: 2 }]);
     expect(rec.windows![2]).toMatchObject({ window: 3, centre: 0.8, donor: 2, reference: 0.8 });
     expect(rec.windows!.filter(w => w.donor != null)).toHaveLength(1);
+    // Then each window's qq script, kept in scripts/us/ and copied into its folder; its submit line printed (R4a).
+    const line = (n: number) => 'qq submit -q gpu ' + S + '/9.us/' + n + '/hmr+fast+6_us_hhhhhhhh_' + n + '.sh';
+    expect(s.submit.slice(2)).toEqual([1, 2, 3, 4, 5, 6, 7, 8].map(line));
+    for (let n = 1; n <= 8; n++) expect(hash(join(base, S, '9.us', String(n), 'hmr+fast+6_us_hhhhhhhh_' + n + '.sh'))).toBe(hash(join(base, 'scripts/us/hmr+fast+6_us_hhhhhhhh_' + n + '.sh')));
+    expect(s.status).toBe('cluster');
+  }, 60_000);
+
+  it('with submit them for me on: once every window is prepared (window 3 rebuilt first), one qq submit per window, in its own folder (R4a, T237)', async () => {
+    const base = baseFolder(), log = join(tmp('qq'), 'log'), b = builder({ submit: () => ({ qq: RUNNER + 'test/fake-qq.mjs', queue: 'long' }) });
+    writeFileSync(join(base, 'inputs/10.us.1.mdp'), readFileSync(new URL('./fixtures/build/us/10.us.1.mdp', import.meta.url), 'utf8'));
+    writeFileSync(join(base, 'inputs/pull.mdp'), '; pull.mdp\ndt                      = 0.004\nnstxout-compressed      = 10000\n');
+    expect((await b.start(UMBRELLA, ONE, opts(base)).done).systems[0].status).toBe('cluster');
+    writeFileSync(join(base, S, '8.pull/pullx.xvg'), pull());
+    writeFileSync(join(base, S, '8.pull/8.pull.xtc'), 'placeholder: the pull\'s trajectory\n');
+    failOnce('3/9.us.tpr');
+    process.env.FAKE_QQ_LOG = log;
+    const s = (await b.start(UMBRELLA, ONE, opts(base)).done).systems[0];
+    expect(s.error).toBeUndefined();
+    const ran: { args: string[]; cwd: string }[] = readFileSync(log, 'utf8').trim().split('\n').map(l => JSON.parse(l));
+    expect(ran.map(r => r.args)).toEqual([1, 2, 3, 4, 5, 6, 7, 8].map(n => ['submit', '-q', 'long', 'hmr+fast+6_us_hhhhhhhh_' + n + '.sh']));
+    ran.forEach((r, i) => expect(r.cwd.endsWith('/' + S + '/9.us/' + (i + 1))).toBe(true));
+    const said = s.notes.filter(n => /^window \d+: qq job \S+ submitted$/.test(n));
+    expect(said).toHaveLength(8);
+    expect(s.notes.findIndex(n => n.startsWith('window 3 (0.8 nm) rebuilt'))).toBeLessThan(s.notes.indexOf(said[0]));
+    expect(s.status).toBe('cluster');
   }, 60_000);
 
   it('a failed window whose folder is a dangling link: the rebuild refuses it in words, and writes nothing through it (batch 6 review, finding 8)', async () => {
@@ -200,7 +225,7 @@ describe('the umbrella windows', () => {
     const moved = { ...UMBRELLA, science: { ...UMBRELLA.science, umbrella: { windows: UMBRELLA.science.umbrella.windows.map(w => (w.at === 1.5 ? { ...w, at: 1.4 } : w)) } } };
     const s = (await b.start(moved, ONE, opts(base)).done).systems[0];
     expect(s.error).toBeUndefined();
-    expect(s.notes.find(n => n.startsWith('continued'))).toBe('continued at step ' + (was.steps.find(x => x.label === 'window 5: its start frame, nearest 1.5 nm')!.i + 1) + ' of 67: window 5: its start frame, nearest 1.4 nm');
+    expect(s.notes.find(n => n.startsWith('continued'))).toBe('continued at step ' + (was.steps.find(x => x.label === 'window 5: its start frame, nearest 1.5 nm')!.i + 1) + ' of ' + s.steps + ': window 5: its start frame, nearest 1.4 nm');
     const rec: BuildRecord = JSON.parse(readFileSync(join(base, S, 'build.json'), 'utf8')), w5 = rec.windows![4];
     expect(w5).toMatchObject({ window: 5, centre: 1.4, reference: 1.4 });
     expect(Math.abs(w5.pullx - 1.4)).toBeLessThan(0.01);

@@ -108,10 +108,19 @@ describe('the umbrella windows\' steps (R3a, T246, T250): window n in 9.us/<n>, 
     ['window ' + n + ': 9.us.mdp, centre ' + at + ' nm, k 1000', 'write', ['9.us.mdp'], undefined],
     ['window ' + n + ': grompp', 'gmx', shlex(`grompp -f 9.us.mdp -p ../../${P}.top -n ../../8.pull/index.ndx -c start.gro -r start.gro -o 9.us.tpr -po 9.us_mdout.mdp -maxwarn ${maxwarn} -quiet`), undefined],
   ];
-  it('the walkers\' distances at k 1000: three steps a window, in 9.us/1 … 9.us/8; no qq script yet', () => {
-    expect(us.map(s => [s.label, s.program, s.argv, s.stdin])).toEqual([0.4, 0.6, 0.8, 1.0, 1.5, 2.0, 2.5, 3.0].flatMap((at, i) => window(i + 1, at)));
-    expect(us.map(s => s.cwd)).toEqual([1, 2, 3, 4, 5, 6, 7, 8].flatMap(n => [W + n, W + n, W + n]));
-    expect(us.every(s => s.where === 'here')).toBe(true);
+  const N = [1, 2, 3, 4, 5, 6, 7, 8];
+  it('the walkers\' distances at k 1000: three steps a window, in 9.us/1 … 9.us/8, prepared here', () => {
+    const prepared = us.filter(s => s.where === 'here');
+    expect(prepared.map(s => [s.label, s.program, s.argv, s.stdin])).toEqual([0.4, 0.6, 0.8, 1.0, 1.5, 2.0, 2.5, 3.0].flatMap((at, i) => window(i + 1, at)));
+    expect(prepared.map(s => s.cwd)).toEqual(N.flatMap(n => [W + n, W + n, W + n]));
+  });
+  it('then each window\'s qq script, once every window is prepared: one job per window, in its own folder (R4a, T237)', () => {
+    const scripts = us.slice(24);
+    expect(us.slice(0, 24).every(s => s.where === 'here')).toBe(true);
+    expect(scripts.map(s => [s.label, s.program, s.cwd, s.argv, s.writes, s.where])).toEqual(N.map(n => {
+      const f = 'hmr+fast+6_us_aaaaaaaa_' + n + '.sh';
+      return ['qq script for window ' + n, 'copy', W + n, ['scripts/us/' + f, f], ['scripts/us/' + f, W + n + '/' + f], 'cluster'];
+    }));
   });
   it('what each reads and writes: the pull\'s frames, the template, the window\'s own files', () => {
     expect(us.slice(0, 3).map(s => [s.reads, s.writes, s.replaces, s.resolves, s.make])).toEqual([

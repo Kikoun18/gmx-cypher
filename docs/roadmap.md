@@ -325,13 +325,18 @@ From [`batch-6.md`](batch-6.md): umbrella sampling in SymBuilder, from the pull 
 ### Phase 4: Finish
 - [x] README, contract, fresh-context review (eight findings, each fixed with a test where one can show it; T260), report (`batch-6-report.md`)
 
-### Next batch (T249)
-- R4a The windows' qq scripts, one job per window (T237), submitting, waiting for the cluster
-- R4b The cluster tab and progress: windows among the jobs, failed windows
-- R5a From a built system to WHAM in set-up (the notebook's WHAM reads `pullf`: T252)
-- R5b The result and the summary: centres and force constants, WHAM's empty and poorly sampled bins, the PMF numbers (T244, T245)
-- R5c The Matrix (T243)
-- R6 Smoothing: files reads every stage's mdp; the Playwright walk; the walkers' frames by T239's rule if you say so
+### Phase 5: The windows on the cluster (R4; the next batch, T249, T261)
+- [x] R4a The windows' qq scripts, one job per window (T237), each after every window is prepared; submitting; waiting for the cluster (T262)
+- [ ] R4b The cluster tab and progress: windows among the jobs, failed windows
+
+### Phase 6: The PMF (R5)
+- [ ] R5a From a built system to WHAM in set-up (the notebook's WHAM reads `pullf`: T252)
+- [ ] R5b The result and the summary: centres and force constants, WHAM's empty and poorly sampled bins, the PMF numbers (T244, T245)
+- [ ] R5c The Matrix (T243)
+
+### Phase 7: Smoothing and finish (R6)
+- [ ] R6 Smoothing: files reads every stage's mdp; the Playwright walk; the walkers' frames by T239's rule if you say so
+- [ ] README, contract, fresh-context review, report
 
 ### Backlog (Batch 6: add to it, don't do it)
 - Extra windows where overlap is low; replica exchange; WHAM over many systems at once.

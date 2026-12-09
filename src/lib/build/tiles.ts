@@ -59,7 +59,7 @@ export function pills(key: string, sc: Science): string[] {
   }
   return p[key] ?? []
 }
-export const where = (stage: StageId) => (stage === 'awh' || stage === 'pull' || stage === 'walkers' ? 'cluster · qq script' : stage === 'us' ? 'here, after the pull' : stage === 'sb' ? 'here' : 'here · waits')
+export const where = (stage: StageId) => (stage === 'awh' || stage === 'pull' || stage === 'walkers' || stage === 'us' ? 'cluster · qq script' : stage === 'sb' ? 'here' : 'here · waits')
 
 /** The first system of the build, or the tokens where none is set yet. */
 export function firstSystem(d: BuildDraft): System {

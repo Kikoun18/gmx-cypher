@@ -91,7 +91,9 @@ describe('symbuilder · the umbrella windows (R2b): the predicted overlap, and h
     expect(at('marked in the table')).toBeLessThan(at('500 ns per window'));
     expect(at('500 ns per window')).toBeLessThan(at('set once each'));
     expect(h).toMatch(/<button[^>]*disabled=""[^>]*>build 8 systems<\/button><span id="build-why"[^>]*>an umbrella window's check would stop grompp: see umbrella windows</);
-    expect(h).toContain('<b>umbrella windows</b><span class="text-muted-foreground">inputs here, after the pull</span>');
+    // R4a: the windows are prepared here, then each runs as its own qq job.
+    expect(h).toMatch(/<b>umbrella windows<\/b><span class="[^"]*">cluster<\/span>/);
+    expect(h).toContain('>13 per system<');
   });
   it('before the build check answers: 310.15 K, said; with the stage off, no table', () => {
     expect(unq(renderToStaticMarkup(createElement(SystemsView, { draft: US, setDraft: noop })))).toContain('(310.15 K until the build check reads the template)');
@@ -249,9 +251,11 @@ describe('cluster · scripts (R7b)', () => {
     const html = renderToStaticMarkup(createElement(ClusterScriptsView, { config: undefined }));
     expect(html).toContain('<h2 class="m-0 text-title">cluster scripts</h2>');
     for (const p of ['MetaCentrum · GROMACS 2025.4 cuda', 'MetaCentrum · GROMACS 2022.3 plumed', 'LUMI · multidir']) expect(html).toContain(p);
-    expect(html).toContain('>5 stages<');
+    expect(html).toContain('>6 stages<');
     expect(html).toContain('>unused<');
     expect(html).toContain('every walker has 9.multiwalker.gro');
+    // R4a: the umbrella windows, one job each, MetaCentrum 2025 by default.
+    expect(html).toMatch(/<b>umbrella<\/b><span class="text-muted-foreground">its window has 9\.us\.gro, one job per window<\/span><span class="truncate">MetaCentrum · GROMACS 2025\.4 cuda<\/span>/);
     expect(html).toContain('# qq job-type continuous');
     expect(html).toContain('a build prints this line; you submit it');
     const on = renderToStaticMarkup(createElement(ClusterScriptsView, { config: { qqBuild: { profiles: {}, submit: true, queue: 'gpu' } } as never }));

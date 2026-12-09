@@ -145,7 +145,8 @@ export function sha256File(path: string): Promise<string> {
   return new Promise((done, fail) => { const h = createHash('sha256'); createReadStream(path).on('data', d => h.update(d)).on('error', fail).on('end', () => done(h.digest('hex'))); });
 }
 
-const CLUSTER = ['awh', 'pull', 'walkers'];
+/** The stages that run on the cluster: a system waits for them once their qq script is written (the windows' since R4a). */
+const CLUSTER = ['awh', 'pull', 'walkers', 'us'];
 /** The notebook's stage tags in its summary. */
 export const TAG: Record<string, string> = { sb: 'SB', min: 'MIN', nvt: 'NVT', npt: 'NPT', awh: 'AWH', pull: 'PULL', walkers: 'WALKERS', us: 'US' };
 
@@ -338,7 +339,7 @@ export class Builder extends EventEmitter {
       record.files[key] = await fileRecord(at, f.step);
       s.notes.push(basename(key) + ': its includes of files in this folder now read ./<file> (written from ff/ before, they led nowhere)');
     }
-    let cluster = steps.slice(0, from).some(x => x.label === 'qq script' && CLUSTER.includes(x.stage));
+    let cluster = steps.slice(0, from).some(x => scriptOf(x) && CLUSTER.includes(x.stage));
     // The walkers and the windows that failed to prepare, each with why: the others go on (T219, T248).
     const failed: Record<Group, Map<number, string>> = { walkers: new Map(), us: new Map() };
     let frames = false, windowed = false, pulled: ReturnType<typeof pullx> | null = null;
@@ -399,7 +400,7 @@ export class Builder extends EventEmitter {
           continue;
         }
         // awh, the pull and the walkers run on the cluster; min, nvt and npt get a script too, but run here.
-        if (step.label === 'qq script' && CLUSTER.includes(step.stage)) cluster = true;
+        if (scriptOf(step) && CLUSTER.includes(step.stage)) cluster = true;
         if (r.net != null) values.net = String(r.net);
         s.step = i + 1;
         writeJson(recordFile, record);
@@ -522,8 +523,8 @@ export class Builder extends EventEmitter {
     // The writing rule (T205).
     for (const p of [...step.writes, ...step.replaces]) {
       const a = abs(p), ours = !!record.files[p];
-      if (!inside(a, root) && !(inside(a, scripts) && step.label === 'qq script')) throw stop('failed', p + ' is outside the system\'s folder: nothing is written there', true);
-      if (existsSync(a) && !ours && !(inside(a, scripts) && step.label === 'qq script'))
+      if (!inside(a, root) && !(inside(a, scripts) && scriptOf(step))) throw stop('failed', p + ' is outside the system\'s folder: nothing is written there', true);
+      if (existsSync(a) && !ours && !(inside(a, scripts) && scriptOf(step)))
         throw stop('failed', p + ' exists, and this build did not write it: nothing is ' + (step.replaces.includes(p) ? 'replaced' : 'overwritten'), true);
     }
     // Its folder and its outputs' folders (visualization/, 8.pull/), inside the system's folder, created by the build.
@@ -571,10 +572,10 @@ export class Builder extends EventEmitter {
       case 'copy': {
         const from = abs(argv[0]), to = join(cwd, argv[1]);
         // T206: with the setting on, qq submit runs here, in the step's folder; the line printed names the same queue (T240).
-        const sub = step.label === 'qq script' && CLUSTER.includes(step.stage) ? this.o.submit?.() : null;
-        if (step.label === 'qq script') {
+        const script = scriptOf(step), sub = script && CLUSTER.includes(step.stage) ? this.o.submit?.() : null;
+        if (script) {
           // R7a: the script in scripts/, created exclusively; one that exists is kept and used, as the notebook does.
-          const s = qqScript(step.stage, sys, this.o.profiles?.()[step.stage] ?? PROFILES[0], plan.science.walkers.length, sub?.queue ?? this.o.queue?.() ?? DEFAULT_QUEUE)!;
+          const s = qqScript(step.stage, sys, this.o.profiles?.()[step.stage] ?? PROFILES[0], plan.science.walkers.length, sub?.queue ?? this.o.queue?.() ?? DEFAULT_QUEUE, script.window)!;
           mkdirSync(dirname(from), { recursive: true });
           try { writeFileSync(from, s.text, { flag: 'wx', mode: 0o755 }); record.files[argv[0]] = await fileRecord(from, i); }
           catch { record.notes.push(argv[0] + ' exists: kept, and used'); }
@@ -591,7 +592,8 @@ export class Builder extends EventEmitter {
         if (sub) {
           const job = this.o.exec({ title: sys.dir + ' · qq submit', file: sub.qq, args: qqSubmit(sub.queue, argv[1]), cwd, env: {}, meta: { build: run.id, system: sys.dir, step: i } });
           const r = await job.done, said = /Job '([^']+)' submitted successfully/.exec(r.log);
-          record.notes.push(said ? step.stage + ': qq job ' + said[1] + ' submitted' : step.stage + ': qq submit did not submit it (' + (r.log.trim().split('\n').pop() ?? 'exit ' + r.code) + '): submit it yourself');
+          const who = script?.window ? 'window ' + script.window : step.stage;
+          record.notes.push(said ? who + ': qq job ' + said[1] + ' submitted' : who + ': qq submit did not submit it (' + (r.log.trim().split('\n').pop() ?? 'exit ' + r.code) + '): submit it yourself');
         }
         break;
       }
@@ -679,6 +681,11 @@ const WORD: Record<Group, 'walker' | 'window'> = { walkers: 'walker', us: 'windo
 function member(step: Step): { group: Group; n: number } | null {
   const m = /^(walker|window) (\d+): /.exec(step.label);
   return m && (step.stage === 'walkers' || step.stage === 'us') ? { group: step.stage, n: Number(m[2]) } : null;
+}
+/** A step that writes a qq script, and for an umbrella window's, the window ("qq script for window 3"); null for any other. */
+function scriptOf(step: Step): { window?: number } | null {
+  const m = /^qq script(?: for window (\d+))?$/.exec(step.label);
+  return m ? (m[1] ? { window: Number(m[1]) } : {}) : null;
 }
 /** A walker's or a window's step that takes its start frame from the pull's .xtc. */
 const isStartFrame = (step: Step) => member(step) != null && /: its start frame(, |$)/.test(step.label);

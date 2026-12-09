@@ -12,7 +12,7 @@ import { bindingOf, DEFAULT_BINDINGS, keyLabel, keyProblem, pressed, useBindings
 import { KEYS, type KeyAction } from '../core/contract'
 import { Status } from '../ui/status'
 import { ExportSettings } from './ExportSettings'
-import { DEFAULT_PROFILES, DEFAULT_QUEUE, PROFILES, SCRIPTED_STAGES, type ScriptedStage } from '../lib/build/qq'
+import { DEFAULT_PROFILES, DEFAULT_QUEUE, PROFILES, SCRIPTED_STAGES, STAGE_NAME, type ScriptedStage } from '../lib/build/qq'
 
 /** The key of one action: change it by pressing the new one (Escape keeps the old one); what it would clash with, in words. */
 function KeyField({ action, words, bindings, setBindings }: { action: KeyAction; words: string; bindings: Bindings; setBindings: (b: Bindings) => void }) {
@@ -215,12 +215,12 @@ export function Settings({ state, open, onOpenChange, onState, returnFocus }: { 
             {symError ? <Status level="error">{symError}</Status> : <FieldHint>The base folder is your notebook's BASE_DIR, inside an allowed folder: builds read ff/, inputs/ and molecules/ there and write solutions/. Python, with PyMOL and gromologist, builds the peptides and their hydrogen masses.</FieldHint>}
           </div>
           <Section label="SymBuilder · qq scripts" />
-          <div className="grid grid-cols-3 gap-x-4 gap-y-2 max-[640px]:grid-cols-2">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-2 max-[640px]:grid-cols-1">
             {SCRIPTED_STAGES.map(st => (
               <Field key={st}>
-                <Label htmlFor={'qq-' + st}>{st === 'min' ? 'minimisation' : st === 'walkers' ? 'multiwalker' : st}</Label>
+                <Label htmlFor={'qq-' + st}>{STAGE_NAME[st]}</Label>
                 <Select value={qqb.profiles[st]} onValueChange={v => setQqb(x => ({ ...x, profiles: { ...x.profiles, [st]: v } }))}>
-                  <SelectTrigger id={'qq-' + st} size="sm"><SelectValue /></SelectTrigger>
+                  <SelectTrigger id={'qq-' + st} size="sm" className="w-full"><SelectValue /></SelectTrigger>
                   <SelectContent>{PROFILES.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}</SelectContent>
                 </Select>
               </Field>

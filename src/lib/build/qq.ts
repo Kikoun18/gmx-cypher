@@ -2,6 +2,7 @@
 // profiles, and its mdrun lines, with the differences decided in T213: min, nvt and npt get their own -deffnm (the
 // notebook wrote 7.awh's line into all three), the pull is resubmitted like awh, and LUMI asks for the cores its
 // -ntomp uses; and since T240, no `# qq loop-end`: every script is continuous, where qq ignores it (and warns from 0.12).
+// The umbrella windows run one job each (T237), every window its own script (T246).
 
 import type { StageId, System } from './plan'
 
@@ -22,10 +23,12 @@ export const PROFILES: Profile[] = [
 ]
 
 export type ProfileId = Profile['id']
-export type ScriptedStage = 'min' | 'nvt' | 'npt' | 'awh' | 'pull' | 'walkers'
-export const SCRIPTED_STAGES: ScriptedStage[] = ['min', 'nvt', 'npt', 'awh', 'pull', 'walkers']
-/** Each stage's profile as the notebook writes it (R7a): MetaCentrum's GROMACS 2025.4, the walkers on LUMI. */
-export const DEFAULT_PROFILES: Record<ScriptedStage, ProfileId> = { min: 'mc2025', nvt: 'mc2025', npt: 'mc2025', awh: 'mc2025', pull: 'mc2025', walkers: 'lumi' }
+export type ScriptedStage = 'min' | 'nvt' | 'npt' | 'awh' | 'pull' | 'walkers' | 'us'
+export const SCRIPTED_STAGES: ScriptedStage[] = ['min', 'nvt', 'npt', 'awh', 'pull', 'walkers', 'us']
+/** Each stage's profile as the notebook writes it (R7a): MetaCentrum's GROMACS 2025.4, the walkers on LUMI; the windows as the pull (R4a). */
+export const DEFAULT_PROFILES: Record<ScriptedStage, ProfileId> = { min: 'mc2025', nvt: 'mc2025', npt: 'mc2025', awh: 'mc2025', pull: 'mc2025', walkers: 'lumi', us: 'mc2025' }
+/** Each scripted stage's name on the page. */
+export const STAGE_NAME: Record<ScriptedStage, string> = { min: 'minimisation', nvt: 'nvt', npt: 'npt', awh: 'awh', pull: 'pull', walkers: 'multiwalker', us: 'umbrella' }
 export const profileOf = (id: string) => PROFILES.find(p => p.id === id)
 /** Why a profile can't write a stage's script, in words; null when it can. The walkers share one bias with -multidir, which needs an MPI gmx. */
 export function profileProblem(stage: ScriptedStage, id: string): string | null {
@@ -41,6 +44,7 @@ export const SCRIPTED: Partial<Record<StageId, { folder: string; deffnm: string;
   awh: { folder: 'awh', deffnm: '7.awh', px: ['7.awh_pullx.xvg', '7.awh_pullf.xvg'] },
   pull: { folder: 'pull', deffnm: '8.pull', px: ['pullx.xvg', 'pullf.xvg'] },
   walkers: { folder: 'awh_multi', deffnm: '9.multiwalker', px: ['9.multiwalker_pullx.xvg', '9.multiwalker_pullf.xvg'] },
+  us: { folder: 'us', deffnm: '9.us', px: ['9.us_pullx.xvg', '9.us_pullf.xvg'] },
 }
 
 /** render_qq_script: the header, the modules, the mdrun line and the resubmit block, as the notebook lays them out. */
@@ -59,10 +63,13 @@ export const qqSubmit = (queue: string, script: string) => ['submit', '-q', queu
 
 const until = (files: string[]) => 'if ' + files.map(f => '[ -f "' + f + '" ]').join(' && ') + '; then\n    exit "${QQ_NO_RESUBMIT}"\nfi\n\nexit 0'
 
-/** A stage's qq script: its file in scripts/, the text, and the line that submits it to `queue`, from the base folder. */
-export function qqScript(stage: StageId, sys: System, p: Profile, walkers = 8, queue = DEFAULT_QUEUE): { file: string; text: string; submit: string } | null {
+/**
+ * A stage's qq script: its file in scripts/, the text, and the line that submits it to `queue`, from the base folder.
+ * An umbrella window's is its own (`window`, from 1), run in 9.us/<window>; without a window, the windows have none.
+ */
+export function qqScript(stage: StageId, sys: System, p: Profile, walkers = 8, queue = DEFAULT_QUEUE, window?: number): { file: string; text: string; submit: string } | null {
   const s = SCRIPTED[stage]
-  if (!s) return null
+  if (!s || (stage === 'us' && !window)) return null
   const dirs = Array.from({ length: walkers }, (_, i) => String(i + 1))
   // The walkers share one bias, so they always run together with -multidir (review finding 6); an MPI gmx is needed.
   const multi = stage === 'walkers'
@@ -71,8 +78,8 @@ export function qqScript(stage: StageId, sys: System, p: Profile, walkers = 8, q
   const gro = stage === 'walkers' ? dirs.map(d => d + '/' + s.deffnm + '.gro') : [s.deffnm + '.gro']
   const n = multi ? walkers : 1
   const text = renderQq({ jobType: 'continuous', props: p.props, ncpus: p.ncpus * n, ngpus: p.ngpus * n, mem: p.mem, walltime: p.walltime, modules: p.modules, mdrun, resubmit: until(gro) })
-  const file = 'scripts/' + s.folder + '/' + sys.method + '_' + s.folder + '_' + sys.sequence + '.sh'
-  return { file, text, submit: ['qq', ...qqSubmit(queue, sys.dir + '/' + STEP_FOLDER[stage] + '/' + file.split('/').pop())].join(' ') }
+  const nth = window ? '_' + window : '', file = 'scripts/' + s.folder + '/' + sys.method + '_' + s.folder + '_' + sys.sequence + nth + '.sh'
+  return { file, text, submit: ['qq', ...qqSubmit(queue, sys.dir + '/' + STEP_FOLDER[stage] + (window ? '/' + window : '') + '/' + file.split('/').pop())].join(' ') }
 }
 
 /** The folder each stage's step runs in, in a system's folder. */

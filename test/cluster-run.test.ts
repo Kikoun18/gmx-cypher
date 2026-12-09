@@ -9,7 +9,7 @@ import { apiServer, RUNNER, tmp } from './helpers';
 const QQ = RUNNER + 'test/fake-qq.mjs', ETA = RUNNER + 'test/fake-gmx-eta.mjs';
 const env = (k: string, v: string | undefined) => { if (v === undefined) delete process.env[k]; else process.env[k] = v; };
 afterEach(() => { for (const k of ['FAKE_QQ_LOG', 'FAKE_QQ_SLOW', 'FAKE_QQ_FAIL', 'FAKE_QQ_OUT']) env(k, undefined); });
-const log = () => { const f = join(tmp('qq'), 'log'); writeFileSync(f, ''); env('FAKE_QQ_LOG', f); return () => readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)); };
+const log = () => { const f = join(tmp('qq'), 'log'); writeFileSync(f, ''); env('FAKE_QQ_LOG', f); return () => readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map(l => { const r = JSON.parse(l); delete r.cwd; return r; }); };
 
 describe('reading the cluster (R10a)', () => {
   it('qq jobs and gmx-eta -a, parsed; qq drawn wide; gmx-eta kept with its path and SHA-256', async () => {

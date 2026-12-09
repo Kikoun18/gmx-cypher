@@ -172,9 +172,52 @@ exit 0
   });
 });
 
+describe('an umbrella window\'s qq script (R4a, T237, T246)', () => {
+  const s = sys('hmr+fast+6', 'o111', 'aaaaaaaa'), [mc2025, , lumi] = PROFILES;
+  it('one job per window: its own script in scripts/us/, run in 9.us/<n>, -deffnm 9.us with its pull files, resubmitted until 9.us.gro', () => {
+    const w = qqScript('us', s, mc2025, 8, 'gpu', 3)!;
+    expect(w.file).toBe('scripts/us/hmr+fast+6_us_aaaaaaaa_3.sh');
+    expect(w.text).toBe(`#!/usr/bin/env -S qq run
+
+# qq job-type continuous
+
+# qq props cl_zero
+
+# qq ncpus 8
+# qq ngpus 1
+# qq mem 30gb
+
+# qq walltime 23h
+
+
+export OMP_NUM_THREADS=8
+
+metamodule add gromacs/2025.4-cuda
+
+gmx_mpi mdrun -ntomp 8 -update gpu -nb gpu -pme gpu -bonded gpu -deffnm 9.us -cpi 9.us.cpt -dlb yes -px 9.us_pullx.xvg -pf 9.us_pullf.xvg -v -quiet -maxh 22
+
+
+if [ -f "9.us.gro" ]; then
+    exit "\${QQ_NO_RESUBMIT}"
+fi
+
+exit 0
+`);
+    expect(w.submit).toBe('qq submit -q gpu solutions/hmr+fast+6/o111/aaaaaaaa/9.us/3/hmr+fast+6_us_aaaaaaaa_3.sh');
+  });
+  it('one window, one job, whatever the profile: LUMI\'s cores and GPU for one, no -multidir', () => {
+    const t = qqScript('us', s, lumi, 8, 'gpu', 1)!.text;
+    expect(t).toContain('# qq ncpus 7\n# qq ngpus 1\n');
+    expect(t).toContain('gmx_mpi mdrun -ntomp 7 -update gpu -nb gpu -bonded gpu -deffnm 9.us -cpi 9.us.cpt');
+  });
+  it('without a window, no script', () => {
+    expect(qqScript('us', s, mc2025)).toBeNull();
+  });
+});
+
 describe('profiles by stage (R7a)', () => {
-  it('the notebook\'s: MetaCentrum 2025 for the stages here and awh and the pull, LUMI for the walkers', () => {
-    expect(DEFAULT_PROFILES).toEqual({ min: 'mc2025', nvt: 'mc2025', npt: 'mc2025', awh: 'mc2025', pull: 'mc2025', walkers: 'lumi' });
+  it('the notebook\'s: MetaCentrum 2025 for the stages here and awh and the pull, LUMI for the walkers; the umbrella windows MetaCentrum 2025 (R4a)', () => {
+    expect(DEFAULT_PROFILES).toEqual({ min: 'mc2025', nvt: 'mc2025', npt: 'mc2025', awh: 'mc2025', pull: 'mc2025', walkers: 'lumi', us: 'mc2025' });
   });
   it.each([
     ['awh', 'mc2022', null],

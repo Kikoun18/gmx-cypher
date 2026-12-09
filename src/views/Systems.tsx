@@ -92,9 +92,9 @@ export function SystemsView({ draft, setDraft, missing = null, answers = null, t
     return { ...d, systems: next }
   })
   const sacTone = (c: string) => TONES[Math.max(0, s.saccharides.indexOf(c)) % TONES.length]
-  const plan = draft.plan, scripted = plan.stages.filter(x => x.on && x.tiles.some(t => t.on) && x.id !== 'sb').length
+  const plan = draft.plan
   const rows = React.useMemo(() => all.slice(0, 200).map(sys => { const steps = planSystem(plan, sys, { base: '{base}' }); return { sys, steps, problems: orderProblems(steps) } }), [all, plan])
-  const here = rows[0]?.steps.filter(x => x.where === 'here').length ?? 0
+  const here = rows[0]?.steps.filter(x => x.where === 'here').length ?? 0, scripts = rows[0]?.steps.filter(x => x.where === 'cluster').length ?? 0
   const inProject = !!(project || landing)
   const short = missing ? Object.keys(missing).length : 0, ordered = rows.filter(r => r.problems.length).length
   const answerOf = (q: string) => answers?.sequences.find(x => x.sequence === q)?.problems[0]
@@ -107,7 +107,7 @@ export function SystemsView({ draft, setDraft, missing = null, answers = null, t
     <div className="grid grid-cols-[300px_minmax(0,1fr)_minmax(0,1.15fr)] items-start gap-5 max-[1180px]:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <Panel aria-label="where heavy steps run">
         <Head label="where heavy steps run" />
-        <p className="m-0 text-caption text-muted-foreground">minimise, nvt and npt run here, with a progress bar, as in the notebook · awh, pull and the walkers get a qq script and its submit line · the next system starts while one waits for the cluster</p>
+        <p className="m-0 text-caption text-muted-foreground">minimise, nvt and npt run here, with a progress bar, as in the notebook · awh, the pull, the walkers and each umbrella window get a qq script and its submit line · the next system starts while one waits for the cluster</p>
         <div role="img" aria-label="three systems: each prepared here, then its qq job on the cluster, then it goes on; the next system starts while the first waits" className="flex flex-col gap-1.5 rounded-lg border border-border bg-background p-3">
           {[[0, 8, 38], [8, 16, 46], [16, 24, 54]].map(([a, b, c], i) => (
             <div key={i} className="grid grid-cols-[52px_minmax(0,1fr)] items-center gap-2"><span className="text-[11px] text-muted-foreground">system {i + 1}</span>
@@ -119,8 +119,8 @@ export function SystemsView({ draft, setDraft, missing = null, answers = null, t
         </div>
         <Head label="heavy tiles" n={HEAVY.length} />
         {HEAVY.map(([id, name]) => {
-          const cluster = id === 'awh' || id === 'pull' || id === 'walkers', on = plan.stages.find(x => x.id === id)?.on
-          return <div key={id} className={cn('flex justify-between border-t border-border pt-1.5 text-caption', !on && 'text-muted-foreground')}><b>{name}</b><span className={cluster ? toneText.butter : 'text-muted-foreground'}>{on ? (cluster ? 'cluster' : id === 'us' ? 'inputs here, after the pull' : 'here') : 'left out'}</span></div>
+          const cluster = id === 'awh' || id === 'pull' || id === 'walkers' || id === 'us', on = plan.stages.find(x => x.id === id)?.on
+          return <div key={id} className={cn('flex justify-between border-t border-border pt-1.5 text-caption', !on && 'text-muted-foreground')}><b>{name}</b><span className={cluster ? toneText.butter : 'text-muted-foreground'}>{on ? (cluster ? 'cluster' : 'here') : 'left out'}</span></div>
         })}
       </Panel>
       <Panel aria-label="systems">
@@ -152,7 +152,7 @@ export function SystemsView({ draft, setDraft, missing = null, answers = null, t
         <Head label="preview" n={all.length} />
         <div className="grid grid-cols-3 gap-2">
           <Stat label="systems" value={all.length} hint={s.only ? s.only.length + (s.only.length === 1 ? ' cell' : ' cells') + ' the project lacks' + (s.repeats ? ' × ' + (s.repeats + 1) : '') : s.methods.length + ' × ' + s.saccharides.length + ' × ' + s.sequences.length + (s.repeats ? ' × ' + (s.repeats + 1) : '')} />
-          <Stat label="qq scripts" value={all.length * plan.stages.filter(x => x.on && ['min', 'nvt', 'npt', 'awh', 'pull', 'walkers'].includes(x.id)).length} hint={scripted + ' per system'} />
+          <Stat label="qq scripts" value={all.length * scripts} hint={scripts + ' per system'} />
           <Stat label="steps here" value={all.length * here} hint={here + ' per system'} />
         </div>
         {!all.length && <p className="m-0 text-control text-muted-foreground">{s.only ? 'none of the cells the project lacks is in these lists' : 'add a method, a saccharide and a sequence: every combination is a system'}</p>}
@@ -174,7 +174,7 @@ export function SystemsView({ draft, setDraft, missing = null, answers = null, t
         {landing && <span className="text-caption text-muted-foreground">in the project: where each system's multiwalker PMF (gmx awh in 9.multiwalker/1) would land in {landing.project.name}, by the Matrix's own planBatch · name pattern {landing.project.pattern} · folder pattern {landing.project.pathPattern || 'none'}{landing.more ? ' · the first 200 systems are checked' : ''}</span>}
         <div className="flex flex-wrap items-center gap-2">
           <Button size="lg" disabled={!!why || starting} aria-describedby="build-why" onClick={() => { if (!build) return; setStarting(true); setFailed(''); build.start().catch(e => setFailed((e as Error).message)).finally(() => setStarting(false)) }}>build {all.length} {all.length === 1 ? 'system' : 'systems'}</Button>
-          <span id="build-why" className="text-caption text-muted-foreground">{why ?? 'one system at a time, here · awh, the pull and the walkers get their qq script and submit line · nothing is overwritten'}</span>
+          <span id="build-why" className="text-caption text-muted-foreground">{why ?? 'one system at a time, here · awh, the pull, the walkers and each umbrella window get their qq script and submit line · nothing is overwritten'}</span>
         </div>
         {failed && <Status level="error">{failed}</Status>}
         <Head label="stages" />

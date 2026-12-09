@@ -220,7 +220,7 @@ function Inspector({ plan, setPlan, si, ti, sys, gmx, umbrella }: { plan: BuildP
       <dl className="m-0 grid grid-cols-[70px_1fr] gap-y-1 text-caption">
         {(['reads', 'writes', 'replaces'] as const).map(w => files(w).length > 0 && <React.Fragment key={w}><dt className="text-muted-foreground">{w}</dt><dd className="m-0 break-all">{files(w).join(' · ')}</dd></React.Fragment>)}
       </dl>
-      <span className="text-caption text-muted-foreground">runs {where(stage.id).replace(' · qq script', ': its qq script, and the submit line printed')}</span>
+      <span className="text-caption text-muted-foreground">runs {where(stage.id).replace(' · qq script', stage.id === 'us' ? ': each window\'s qq script, and its submit line printed' : ': its qq script, and the submit line printed')}</span>
     </aside>
   )
 }
