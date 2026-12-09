@@ -293,3 +293,49 @@ From [`batch-4.md`](batch-4.md) §6: SymBuilder inside gmx-cypher, four tabs (ho
 - Requests for the Matrix and for Morpheus (section 23).
 - Found in the review (T225): the walkers' script needs an MPI gmx for `-multidir`; R7a should refuse a thread-MPI profile (MetaCentrum's GROMACS 2022.3 `gmx`) for the walkers, in words.
 - Found in Phase 0: (fixed in R1b) the page had no icon, so Chromium 1243 (the one installed here; Playwright 1.56.1 is pinned) logs a 404 for `/favicon.ico` and 12 of the 14 e2e tests fail on their "no console errors" check (report §1). (fixed after batch 4: the theme is set in `main.tsx` before the first render) A chart drawn in the page's first render takes the light palette in the dark theme: `usePageTheme` (`src/core/theme.ts`) reads `<html data-theme>` before `App`'s layout effect sets it, and its observer starts after the change (today's result pages escape it because their charts wait for data).
+
+## Batch 6
+
+From [`batch-6.md`](batch-6.md): umbrella sampling in SymBuilder, from the pull to the PMF, and qq checked. Baseline `454afde` (cypher) in the-matrix `7ae82be`. The Phase 0 report is [`batch-6-phase0.md`](batch-6-phase0.md).
+
+**Why this order:**
+- **qq first:** small, it fixes what runs today, and R4 builds on it.
+- **The plan before anything runs:** every window's command is computed and checked before a file is written.
+- **The plan format first of all within R2,** with version 1 read everywhere, so no draft, saved plan or built system is lost.
+- **The PMF last,** when windows exist to analyse.
+
+### Phase 0: Plan and design
+- [x] Baseline recorded; sections 3 and 4 confirmed or corrected
+- [x] The inputs table (tutorial, `setupUmbrella.py`, notebook → requests); design pass with screenshots
+- [x] Phase 0 report for R1–R6; samples asked for
+- [ ] Questions answered; decisions recorded; order and cut confirmed
+
+### Phase 1: qq (R1)
+- [ ] R1a qq's states, finished and failed jobs (the `qq jobs -a` sample first)
+- [ ] R1b The scripts and the submit line: the queue, `loop-end`, LUMI's account
+- [ ] R1c qq's version (if question 7 says yes)
+
+### Phase 2: The plan, with nothing run (R2, R3a)
+- [ ] R2a Plan format 2, version 1 read everywhere (frozen fixtures first)
+- [ ] R2b The umbrella stage, its windows, its tile, the preview's checks
+- [ ] R3a Each window's steps planned: frame, its mdp's text, grompp (golden)
+
+### Phase 3: Building the windows (R3b, R4)
+- [ ] R3b The steps run, with fakes from real output: frames, mdp, grompp's start distance and reference
+- [ ] R4a The windows' qq scripts, submitting, waiting for the cluster
+- [ ] R4b The cluster tab: windows among the jobs, go on after the pull, failed windows
+
+### Phase 4: The PMF (R5)
+- [ ] R5a From a built system to WHAM in set-up
+- [ ] R5b The result and the summary: centres and force constants from the run inputs, WHAM's empty bins, the PMF numbers
+- [ ] R5c The Matrix, as question 10 decides
+
+### Phase 5: Smoothing and finish (R6)
+- [ ] R6 The small fixes, each its own commit
+- [ ] README, contract, fresh-context review, report
+
+### Backlog (Batch 6: add to it, don't do it)
+- Extra windows where overlap is low; replica exchange; WHAM over many systems at once.
+- `qq clear` and `qq respawn` from the page.
+- Requests for the Matrix (section 18).
+- Found in Phase 0 (batch 6): the fake qq answers `qq jobs -a` with the plain `qq jobs` sample, so nothing tests finished or failed rows until sample 1 comes (R1a).
