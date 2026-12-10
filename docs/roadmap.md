@@ -330,7 +330,7 @@ From [`batch-6.md`](batch-6.md): umbrella sampling in SymBuilder, from the pull 
 - [x] R4b The cluster tab and progress: windows among the jobs, each window's state in progress and the summary, failed windows (T263)
 
 ### Phase 6: The PMF (R5)
-- [ ] R5a From a built system to WHAM in set-up (the notebook's WHAM reads `pullf`: T252)
+- [x] R5a From a built system to WHAM in set-up (the notebook's WHAM reads `pullf`: T252, T264)
 - [ ] R5b The result and the summary: centres and force constants, WHAM's empty and poorly sampled bins, the PMF numbers (T244, T245)
 - [ ] R5c The Matrix (T243)
 

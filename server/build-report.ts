@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { DEFAULT_TEMP } from '../../matrix/src/lib/seq';
+import { whamOffer } from '../src/lib/build/analyse';
 import { jobSystem } from '../src/lib/build/jobs';
 import { afterPull, NAMES } from '../src/lib/build/plan';
 import { lastFrame, pmfNumbers, PMF_FROM, refT, type PmfNumbers } from '../src/lib/build/pmf';
@@ -76,17 +77,20 @@ function pmfRow(run: BuildRun, s: SystemRun, roots: string[] | null): PmfRow {
 /**
  * Each system's umbrella windows, for the systems whose plan has them: done by its 9.us.gro, else by its jobs in `read`
  * (qq jobs as the cluster tab last read them; null when it has not read them since gmx-cypher started), else prepared
- * by its 9.us.tpr. A job is a window's by the input folder qq printed for it, 9.us/<n> (jobSystem).
+ * by its 9.us.tpr. A job is a window's by the input folder qq printed for it, 9.us/<n> (jobSystem). With each, set-up's
+ * WHAM over its 9.us folder (R5a), not offered when that folder is outside `roots`, the allowed folders.
  */
-export function umbrellaRows(run: BuildRun, read: ClusterRead | null): UmbrellaRow[] {
+export function umbrellaRows(run: BuildRun, read: ClusterRead | null, roots: string[] | null = null): UmbrellaRow[] {
   const jobs = read?.qq.ok ? read.qq.table.jobs : [], ended = read?.ended ?? [];
   return run.systems.flatMap(s => {
     const rec = readRecord(join(run.base, s.dir));
     if (!rec || !afterPull(rec.plan).includes('us')) return [];
-    const of = (dir: string | null) => jobSystem(dir, [s])?.window;
-    return [{ name: s.method + '/' + s.saccharide + '/' + s.sequence, dir: s.dir, windows: windowsInOrder(rec.plan.science.umbrella.windows).map((w, i) => {
-      const n = i + 1, d = join(run.base, s.dir, NAMES.us, String(n));
-      return { n, at: w.at, ...windowState({ gro: existsSync(join(d, NAMES.us + '.gro')), tpr: existsSync(join(d, NAMES.us + '.tpr')), jobs: jobs.filter(j => of(j.inputDir) === n), failed: ended.filter(e => e.word === 'failed' && of(e.inputDir) === n).map(e => e.key) }) };
+    const of = (dir: string | null) => jobSystem(dir, [s])?.window, wham = whamOffer(run.base, s.dir);
+    let refused: string | null = null;
+    if (roots && existsSync(wham.root)) try { inside(wham.root, roots); } catch (e) { refused = 'not offered: ' + (e as Error).message + ' · add the base folder\'s folder in settings'; }
+    return [{ name: s.method + '/' + s.saccharide + '/' + s.sequence, dir: s.dir, wham, refused, windows: windowsInOrder(rec.plan.science.umbrella.windows).map((w, i) => {
+      const n = i + 1, d = join(run.base, s.dir, NAMES.us, String(n)), tpr = existsSync(join(d, NAMES.us + '.tpr'));
+      return { n, at: w.at, tpr, pullf: existsSync(join(d, NAMES.us + '_pullf.xvg')), ...windowState({ gro: existsSync(join(d, NAMES.us + '.gro')), tpr, jobs: jobs.filter(j => of(j.inputDir) === n), failed: ended.filter(e => e.word === 'failed' && of(e.inputDir) === n).map(e => e.key) }) };
     }) }];
   });
 }
@@ -126,7 +130,7 @@ export function reportOf(run: BuildRun, gmxVersion: string, roots: string[] | nu
     pull: pullReport(pull), pullRows: pull, walkers: walkerReport(marks, walkers), walkerRows: marks,
     termini: [TERMINI_HEAD, ...terminiLines.map(l => l.line), '', terminiFooter(odd)].join('\n') + '\n', terminiRows: terminiLines,
     pmfRows: run.systems.map(s => pmfRow(run, s, roots)),
-    umbrellaRows: umbrellaRows(run, read), clusterRead: read?.at ?? null,
+    umbrellaRows: umbrellaRows(run, read, roots), clusterRead: read?.at ?? null,
   };
 }
 

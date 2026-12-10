@@ -12,7 +12,9 @@ import { Builder, jobsExec, type BuildRecord } from '../server/build-run';
 import { Cluster } from '../server/cluster';
 import { Jobs } from '../server/jobs';
 import { DEFAULT_PLAN, type BuildPlan } from '../src/lib/build/plan';
+import { whamOffer } from '../src/lib/build/analyse';
 import { windowsInOrder } from '../src/lib/build/windows';
+import { findWindows } from '../server/wham';
 import { baseFolder, FAKE_GMX, RUNNER, tmp } from './helpers';
 
 const ONE = { methods: ['hmr+fast+6'], saccharides: ['o111'], sequences: ['hhhhhhhh'], repeats: 0 };
@@ -212,10 +214,34 @@ describe('the umbrella windows', () => {
       [1, 'done', null, null], [2, 'running', '1523408', 'running'], [3, 'failed', '1523410', 'failed'], [4, 'queued', '1523414', 'queued'],
       [5, 'queued', '1523411', 'held'], [6, 'prepared', null, null], [7, 'failed', '1523727', 'failed'], [8, 'missing', null, null]]);
     expect(row.windows.map(w => w.at)).toEqual(windowsInOrder(UMBRELLA.science.umbrella.windows).map(w => w.at));
+    // Each window's run input and pull forces, for WHAM (R5a): none has run, so no 9.us_pullf.xvg yet.
+    expect(row.windows.map(w => [w.tpr, w.pullf])).toEqual([1, 2, 3, 4, 5, 6, 7].map(() => [true, false]).concat([[false, false]]));
     // Without a read of qq: the files alone.
     expect(umbrellaRows(b.get(run.id)!, null)[0].windows.map(w => w.state)).toEqual(['done', 'prepared', 'prepared', 'prepared', 'prepared', 'prepared', 'prepared', 'missing']);
     // A system without the windows has no row.
     expect(umbrellaRows({ ...b.get(run.id)!, systems: [] }, read)).toEqual([]);
+  }, 60_000);
+
+  it('set-up\'s WHAM finds a built system\'s windows: 9.us/<n>/9.us.tpr in natural order, each with its 9.us_pullf.xvg; a window moved to failed/ is not one (R5a)', async () => {
+    const base = baseFolder(), b = builder();
+    writeFileSync(join(base, 'inputs/10.us.1.mdp'), readFileSync(new URL('./fixtures/build/us/10.us.1.mdp', import.meta.url), 'utf8'));
+    writeFileSync(join(base, 'inputs/pull.mdp'), '; pull.mdp\ndt                      = 0.004\nnstxout-compressed      = 10000\n');
+    expect((await b.start(UMBRELLA, ONE, opts(base)).done).systems[0].status).toBe('cluster');
+    writeFileSync(join(base, S, '8.pull/pullx.xvg'), pull());
+    writeFileSync(join(base, S, '8.pull/8.pull.xtc'), 'placeholder: the pull\'s trajectory\n');
+    failOnce('3/9.us.tpr');
+    const run = await b.start(UMBRELLA, ONE, opts(base)).done;
+    expect(run.systems[0].status).toBe('cluster');
+    // The cluster ran windows 1 to 7; window 8's pull forces are missing. A run input in the failed folder, as if one had been made there.
+    for (let n = 1; n <= 7; n++) writeFileSync(join(base, S, '9.us', String(n), '9.us_pullf.xvg'), '0 0\n');
+    const [moved] = readdirSync(join(base, S, '9.us/failed'));
+    writeFileSync(join(base, S, '9.us/failed', moved, '9.us.tpr'), 'placeholder\n');
+    const o = whamOffer(base, S), found = findWindows(o.root, o.glob, o.pull, [base]);
+    expect(found.map(f => [f.rel, f.pull && f.pull.slice(base.length + 1)])).toEqual([1, 2, 3, 4, 5, 6, 7, 8].map(n => [n + '/9.us.tpr', n < 8 ? S + '/9.us/' + n + '/9.us_pullf.xvg' : null]));
+    expect(umbrellaRows(b.get(run.id)!, null)[0].windows.map(w => w.pullf)).toEqual([true, true, true, true, true, true, true, false]);
+    // The offer the summary's button carries; inside the allowed folders it is made, outside them the reason is given.
+    expect(umbrellaRows(b.get(run.id)!, null, [base])[0]).toMatchObject({ wham: o, refused: null });
+    expect(umbrellaRows(b.get(run.id)!, null, [tmp('elsewhere')])[0].refused).toMatch(/^not offered: \/.*\/9\.us is outside the allowed folders · add the base folder's folder in settings$/);
   }, 60_000);
 
   it('with submit them for me on: once every window is prepared (window 3 rebuilt first), one qq submit per window, in its own folder (R4a, T237)', async () => {

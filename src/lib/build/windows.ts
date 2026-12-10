@@ -194,8 +194,13 @@ export const WINDOW_WORD: Record<WindowState, string> = { done: 'done', running:
 /** A system's built umbrella windows (R4b), as GET /api/build/runs/:id/windows and the build report give them. */
 export interface UmbrellaRow {
   name: string; dir: string
-  windows: { n: number; at: number; state: WindowState; job: { key: string; word: string } | null }[]
+  /** Each window: its state, and whether its run input (9.us.tpr) and its pull forces (9.us_pullf.xvg) are there, for WHAM. */
+  windows: { n: number; at: number; state: WindowState; job: { key: string; word: string } | null; tpr: boolean; pullf: boolean }[]
+  /** Set-up's WHAM over these windows (R5a), and why it is not offered when the folder is outside the allowed ones. */
+  wham: { root: string; glob: string; pull: 'pullf' }; refused: string | null
 }
+/** WHAM needs at least two windows, each with its run input and its pull forces. */
+export const whamReady = (row: UmbrellaRow) => row.windows.filter(w => w.tpr && w.pullf).length >= 2
 /** The windows counted by state, in words: "1 done · 2 running · 5 prepared". */
 export const countText = (row: UmbrellaRow) => (Object.keys(WINDOW_WORD) as WindowState[]).flatMap(s => { const n = row.windows.filter(w => w.state === s).length; return n ? [n + ' ' + WINDOW_WORD[s]] : [] }).join(' · ')
 /** Where the queued, running and failed states come from: the cluster tab's last read of qq jobs (its time, in your locale), or none yet. */

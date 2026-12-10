@@ -10,7 +10,7 @@ import { cn } from '../lib/utils'
 import { Button } from '../ui/button'
 import { Stat } from '../ui/card'
 import { Status } from '../ui/status'
-import { readText, type UmbrellaRow } from '../lib/build/windows'
+import { readText, whamReady, type UmbrellaRow } from '../lib/build/windows'
 import { FailedWindows, WindowMarks } from './UmbrellaWindows'
 
 /** What GET /api/build/runs/:id/report answers (server/build-report.ts). */
@@ -30,6 +30,8 @@ export interface PmfRow {
 }
 /** Set-up on a system's walker 1: its energy file and run input, and the system's name. */
 export type OnPmf = (edr: string, tpr: string, name: string) => void
+/** Set-up's WHAM on a system's umbrella windows (R5a): its 9.us folder, the template, the pull forces. */
+export type OnWham = (offer: UmbrellaRow['wham']) => void
 
 const Head = ({ label, n }: { label: string; n?: number }) => (
   <div className="flex items-center gap-2"><span className="text-label uppercase text-muted-foreground">{label}</span><span className="h-px flex-1 bg-border" />{n != null && <span className="text-control">{String(n).padStart(2, '0')}</span>}</div>
@@ -68,7 +70,7 @@ export function PmfReport({ rows, onPmf }: { rows: PmfRow[]; onPmf?: OnPmf }) {
 }
 
 /** The reports of one build (R9): as the page shows them, and as the notebook printed them. */
-export function SummaryReport({ report, onPmf }: { report: BuildReport; onPmf?: OnPmf }) {
+export function SummaryReport({ report, onPmf, onWham }: { report: BuildReport; onPmf?: OnPmf; onWham?: OnWham }) {
   const r = report.rows, n = (s: SummaryRow['status']) => r.filter(x => x.status === s).length
   return (
     <div className="flex flex-col gap-5">
@@ -130,6 +132,10 @@ export function SummaryReport({ report, onPmf }: { report: BuildReport; onPmf?: 
               <div key={u.dir} className="flex flex-col gap-1 border-b border-border px-3 py-1.5 text-caption last:border-0">
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1"><span className="truncate">{u.name}</span><WindowMarks row={u} /></div>
                 <FailedWindows row={u} />
+                {onWham && (!whamReady(u) ? <span className="text-muted-foreground">WHAM once two windows have 9.us_pullf.xvg: the cluster writes it as a window runs</span>
+                  : u.refused ? <Status inline level="warning" word="check">{u.refused}</Status>
+                  : <div className="flex flex-wrap items-center gap-2"><Button size="sm" variant="outline" aria-label={'WHAM of ' + u.name + ' in set-up'} onClick={() => onWham(u.wham)}>WHAM in set-up</Button>
+                    <span className="text-muted-foreground">{u.windows.filter(w => w.tpr && w.pullf).length} of {u.windows.length} windows with their pull forces · set-up finds them in 9.us/&lt;n&gt;/ and writes to 9.us/wham/</span></div>)}
               </div>
             ))}
           </div>
@@ -152,7 +158,7 @@ export function SummaryReport({ report, onPmf }: { report: BuildReport; onPmf?: 
 }
 
 /** symbuilder · summary (R9): the last build's reports, read when it opens and again when that build changes. */
-export function SummaryView({ runs, onAnalyse, onPmf }: { runs: BuildRun[]; onAnalyse?: (root: string, template: string) => void; onPmf?: OnPmf }) {
+export function SummaryView({ runs, onAnalyse, onPmf, onWham }: { runs: BuildRun[]; onAnalyse?: (root: string, template: string) => void; onPmf?: OnPmf; onWham?: OnWham }) {
   const run = runs[0], [read, setRead] = React.useState<{ key: string; report: BuildReport } | null>(null), [error, setError] = React.useState('')
   // Read again whenever a system of it changes state, not only when the build ends (the review).
   const key = run ? run.id + ' ' + run.status + ' ' + run.systems.map(s => s.status).join(',') + ' ' + (run.ended ?? '') : ''
@@ -174,7 +180,7 @@ export function SummaryView({ runs, onAnalyse, onPmf }: { runs: BuildRun[]; onAn
         </div>
       )}
       {error && <Status level="error">{error}</Status>}
-      {read?.key === key ? <SummaryReport report={read.report} onPmf={onPmf} /> : !error && <p className="m-0 text-caption text-muted-foreground" aria-live="polite">reading the reports…</p>}
+      {read?.key === key ? <SummaryReport report={read.report} onPmf={onPmf} onWham={onWham} /> : !error && <p className="m-0 text-caption text-muted-foreground" aria-live="polite">reading the reports…</p>}
     </div>
   )
 }

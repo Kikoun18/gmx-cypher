@@ -165,6 +165,13 @@ either or both may be on.
   `mdrun -deffnm 9.us -cpi 9.us.cpt -px 9.us_pullx.xvg -pf 9.us_pullf.xvg`, resubmitted until `9.us.gro` exists. Its
   submit line runs it in its own folder; with *submit them for me* on, gmx-cypher runs that line, once per window. The
   stage's profile is MetaCentrum's GROMACS 2025.4 unless settings say otherwise.
+- **WHAM in set-up**: once two of a system's windows have their run input and their pull forces (`9.us_pullf.xvg`,
+  written by the cluster as the window runs), the summary's *WHAM in set-up* opens set-up's `gmx wham` on that
+  system's `9.us` folder with the template `*/9.us.tpr` and the pull forces, as your notebook's WHAM reads them, and
+  finds the windows at once: a window without its pull forces is named and left out, and a window set aside in
+  `9.us/failed/` is a folder further down, so it is not one. The outputs go to `9.us/wham/`. Nothing runs until you
+  press run; positions (`pullx`) are one click away. Outside the allowed folders, the summary says so in place of the
+  button.
 
 Methods switch on what their name says: `hmr` hydrogen masses (gromologist), `fast` TIP3PF water. awh, the pull, the
 walkers and each umbrella window get a qq script and its `qq submit` line. *Settings → SymBuilder · qq scripts* chooses each stage's profile

@@ -280,11 +280,12 @@ describe('cluster · scripts (R7b)', () => {
 });
 
 /** A system's eight windows in every state (R4b), as GET /api/build/runs/:id/windows and the report give them. */
-const UMBRELLA_ROW: UmbrellaRow = { name: 'hmr+fast+6/o111/hhhhhhhh', dir: 'solutions/hmr+fast+6/o111/hhhhhhhh', windows: [
+const UMBRELLA_ROW: UmbrellaRow = { name: 'hmr+fast+6/o111/hhhhhhhh', dir: 'solutions/hmr+fast+6/o111/hhhhhhhh', windows: ([
   { n: 1, at: 0.4, state: 'done', job: null }, { n: 2, at: 0.6, state: 'running', job: { key: '1523408', word: 'running' } },
   { n: 3, at: 0.8, state: 'failed', job: { key: '1523410', word: 'failed' } }, { n: 4, at: 1, state: 'queued', job: { key: '1523411', word: 'held' } },
   { n: 5, at: 1.15, state: 'queued', job: { key: '1523414', word: 'queued' } }, { n: 6, at: 1.3, state: 'prepared', job: null },
-  { n: 7, at: 1.45, state: 'prepared', job: null }, { n: 8, at: 1.6, state: 'missing', job: null }] };
+  { n: 7, at: 1.45, state: 'prepared', job: null }, { n: 8, at: 1.6, state: 'missing', job: null }] as const).map(w => ({ ...w, tpr: w.state !== 'missing', pullf: false })),
+  wham: { root: '/base/solutions/hmr+fast+6/o111/hhhhhhhh/9.us', glob: '*/9.us.tpr', pull: 'pullf' }, refused: null };
 
 describe('symbuilder · summary (R9)', () => {
   const report = {
@@ -319,6 +320,17 @@ describe('symbuilder · summary (R9)', () => {
     expect(html).toContain('1 done · 1 running · 2 queued · 1 failed · 2 prepared · 1 missing');
     expect(html).toContain('failed</b><span class="min-w-0">window 3, qq job 1523410 · qq refuses a folder that holds another job&#x27;s runtime files: run qq clear in solutions/hmr+fast+6/o111/hhhhhhhh/9.us/3, then submit its script there again · gmx-cypher runs neither</span>');
     expect(html).toMatch(/queued, running and failed as qq jobs said at [^,]*\d\d:\d\d[^,]*, when the cluster tab last read them; done once 9\.us\.gro exists/);
+    // WHAM in set-up (R5a): only once two windows have their run input and pull forces, and only where set-up is reachable.
+    expect(html).not.toContain('WHAM of');
+    const pulled = { ...UMBRELLA_ROW, windows: UMBRELLA_ROW.windows.map(w => ({ ...w, pullf: w.n <= 2 })) };
+    const wham = renderToStaticMarkup(createElement(SummaryReport, { report: { ...report, umbrellaRows: [pulled], clusterRead: null }, onWham: noop }));
+    expect(wham).toContain('aria-label="WHAM of hmr+fast+6/o111/hhhhhhhh in set-up"');
+    expect(wham).toContain('>WHAM in set-up</button>');
+    expect(wham).toContain('2 of 8 windows with their pull forces · set-up finds them in 9.us/&lt;n&gt;/ and writes to 9.us/wham/');
+    // Outside the allowed folders: why, in place of the button.
+    expect(renderToStaticMarkup(createElement(SummaryReport, { report: { ...report, umbrellaRows: [{ ...pulled, refused: 'not offered: /base is outside the allowed folders · add the base folder\'s folder in settings' }], clusterRead: null }, onWham: noop }))).toMatch(/not offered: \/base is outside the allowed folders(?![\s\S]*WHAM in set-up)/);
+    expect(renderToStaticMarkup(createElement(SummaryReport, { report: { ...report, umbrellaRows: [{ ...pulled, windows: pulled.windows.map(w => ({ ...w, pullf: w.n === 1 })) }], clusterRead: null }, onWham: noop }))).toContain('WHAM once two windows have 9.us_pullf.xvg');
+    expect(renderToStaticMarkup(createElement(SummaryReport, { report: { ...report, umbrellaRows: [pulled], clusterRead: null } }))).not.toContain('WHAM in set-up');
     const unread = renderToStaticMarkup(createElement(SummaryReport, { report: { ...report, umbrellaRows: [UMBRELLA_ROW], clusterRead: null } }));
     expect(unread).toContain('qq jobs not read since gmx-cypher started: open the cluster tab to read them; until then a window shows done, prepared or missing');
   });
