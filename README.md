@@ -291,7 +291,8 @@ greys out the one your gmx doesn't have, with the reason. Times are in ps and fi
 
 - **`gmx wham`**: umbrella windows found with a folder template; the temperature read from the run inputs. The profile
   with its bootstrap band, the histograms along a ramp in their order along ξ, and the overlap of each pair of
-  neighbouring windows, gaps named. Vault: the histograms, typed Histogram; the profile stays here. Each window's
+  neighbouring windows, gaps named. Vault: the histograms, typed Histogram; the profile stays here until the Matrix
+  has a PMF type for it (asked in `docs/batch-6-report.md`, *For the Matrix*). Each window's
   centre and k, read from its run input (`gmx dump -s`, pull-coord 0), stand beside its histogram's peak. gmx wham's
   own warnings about its bins are read from its output (2025.4's *no data point in bin*, 2022.3's *poor sampling
   bin*): between the windows' centres they are named, as gaps or as poorly sampled bins; beyond them, at the ends of

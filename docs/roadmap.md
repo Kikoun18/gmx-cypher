@@ -332,7 +332,7 @@ From [`batch-6.md`](batch-6.md): umbrella sampling in SymBuilder, from the pull 
 ### Phase 6: The PMF (R5)
 - [x] R5a From a built system to WHAM in set-up (the notebook's WHAM reads `pullf`: T252, T264)
 - [x] R5b The result and the summary: centres and force constants, WHAM's empty and poorly sampled bins, the PMF numbers (T244, T245, T265)
-- [ ] R5c The Matrix (T243)
+- [x] R5c The Matrix: nothing new in the vault; a PMF type for WHAM's profile asked in the report's *For the Matrix* (T243)
 
 ### Phase 7: Smoothing and finish (R6)
 - [ ] R6 Smoothing: files reads every stage's mdp; the Playwright walk; the walkers' frames by T239's rule if you say so

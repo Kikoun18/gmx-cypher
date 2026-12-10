@@ -209,7 +209,14 @@ warning at each submission is gone. LUMI's account line waits for its project na
 
 ## 9. For the Matrix
 
-Nothing this batch. The WHAM profile as a PMF (question 10) comes with R5.
+1. **A PMF type for gmx wham's profile** (R5c, T243, question 10 b). The Matrix types the profile (`gmx wham -o`,
+   `@ title "Umbrella potential"`) as a Histogram, because the title holds Histogram's keyword "umbrella" (T118), and
+   a profile filed as a PMF by hand would get the AWH correction without saying so. Asked: a PMF kind for it, kept
+   apart from the multiwalker (AWH) PMF so one system's PMFs of both kinds can be compared, with its correction stated
+   (gmx-cypher's summary reads it with the Matrix's own +2kT ln r and tail at zero, T244). Its histograms (`@ title
+   "Umbrella histograms"`) are typed Histogram already and go to the vault as they do now. Until the Matrix has such a
+   type, gmx-cypher writes nothing new to the vault: the profile, its numbers and each window's centre stay in its
+   result and the summary.
 
 ## 10. Review
 
