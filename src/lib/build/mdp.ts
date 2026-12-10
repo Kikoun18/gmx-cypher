@@ -14,6 +14,32 @@ export function mdpValue(text: string, key: string): string | null {
   return out
 }
 
+/**
+ * An mdp's settings as grompp reads them, each with its line: the value ends at a `;`. A `#` before that is not a
+ * comment to grompp, which reads it as part of the value (`hash`); the value given is the text before it.
+ */
+export function mdpSettings(text: string): { key: string; value: string; line: number; hash: boolean }[] {
+  return text.split(/\r?\n/).flatMap((raw, i) => {
+    const semi = raw.indexOf(';'), hash = raw.indexOf('#'), cut = Math.min(...[semi, hash].filter(x => x >= 0), raw.length)
+    const m = /^\s*([\w-]+)\s*=\s*(.*)$/.exec(raw.slice(0, cut))
+    return m ? [{ key: m[1].toLowerCase().replaceAll('-', '_'), value: m[2].trim(), line: i + 1, hash: hash >= 0 && (semi < 0 || hash < semi) }] : []
+  })
+}
+
+/** What files shows of an mdp (R6): its lines with a `#` in a value, and the settings that change a PMF. */
+export interface MdpSummary { hashed: number[]; dt: number | null; nsteps: number | null; ns: number | null; pull: boolean; pullNstxout: string | null }
+
+/** An mdp's # lines, dt (ps), nsteps and the run's length (ns; none for nsteps -1), whether it pulls, and pull-nstxout as set. */
+export function mdpSummary(text: string): MdpSummary {
+  const s = mdpSettings(text), get = (k: string) => s.filter(x => x.key === k).pop()?.value ?? null
+  const num = (v: string | null) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v))
+  const dt = num(get('dt')), nsteps = num(get('nsteps'))
+  return {
+    hashed: s.filter(x => x.hash).map(x => x.line), dt, nsteps, ns: dt != null && nsteps != null && nsteps >= 0 ? Number((dt * nsteps / 1000).toPrecision(12)) : null,
+    pull: ['yes', 'true'].includes((get('pull') ?? '').toLowerCase()), pullNstxout: get('pull_nstxout'),
+  }
+}
+
 /** The mdp file a stage of a method grompps (as the planner picks it: awh's apart for methods with hmr, T212). */
 export function stageMdp(plan: BuildPlan, stage: StageId, method: string): string | null {
   const m = plan.science.mdp, hmr = switches(method).hmr

@@ -335,7 +335,9 @@ From [`batch-6.md`](batch-6.md): umbrella sampling in SymBuilder, from the pull 
 - [x] R5c The Matrix: nothing new in the vault; a PMF type for WHAM's profile asked in the report's *For the Matrix* (T243)
 
 ### Phase 7: Smoothing and finish (R6)
-- [ ] R6 Smoothing: files reads every stage's mdp; the Playwright walk; the walkers' frames by T239's rule if you say so
+- [x] R6a *files* reads every stage's mdp: dt, nsteps as ns, pull-nstxout, the `#` lines grompp would read as values; the time step check reads a `dt` with a `#` comment; the umbrella stage's row in the grid (T266)
+- [ ] R6b The Playwright walk from a built system's pull to its WHAM result
+- [ ] The walkers' frames by T239's rule: not done, by your answer (the walkers stay as they are)
 - [ ] README, contract, fresh-context review, report
 
 ### Backlog (Batch 6: add to it, don't do it)

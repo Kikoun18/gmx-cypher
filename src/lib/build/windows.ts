@@ -5,6 +5,7 @@
 
 import { BOLTZMANN } from '../../../../matrix/src/lib/pmf'
 import type { JobState } from '../cluster'
+import { mdpSettings } from './mdp'
 import { SCIENCE, type Window } from './plan'
 
 /** The pairs named in the preview: an estimated overlap below this (the build goes on). */
@@ -108,13 +109,6 @@ export interface UmbrellaCheck { temp: number; tempFrom: string; checks: Check[]
 export const NO_UMBRELLA_CHECK: UmbrellaCheck = { temp: UMBRELLA_TEMP, tempFrom: UMBRELLA_TEMP + ' K until the build check reads the template', checks: [] }
 const key = (k: string) => k.toLowerCase().replaceAll('-', '_')
 /** Each setting of an mdp file as grompp reads its line: the value up to a ; (or a #, which grompp would keep), its line, and whether a # follows. */
-function settings(text: string) {
-  return text.split(/\r?\n/).flatMap((raw, i) => {
-    const semi = raw.indexOf(';'), hash = raw.indexOf('#'), cut = Math.min(...[semi, hash].filter(x => x >= 0), raw.length)
-    const m = /^\s*([\w-]+)\s*=\s*(.*)$/.exec(raw.slice(0, cut))
-    return m ? [{ key: key(m[1]), value: m[2].trim(), line: i + 1, hash: hash >= 0 && (semi < 0 || hash < semi) }] : []
-  })
-}
 const words = (n: number[]) => (n.length < 2 ? String(n[0]) : n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1])
 const thousands = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 const timeText = (ns: number) => (ns < 1000 ? (Number.isInteger(ns) ? ns : ns.toFixed(1)) + ' ns' : (ns / 1000).toFixed(1) + ' µs')
@@ -125,7 +119,7 @@ const yes = (v: string | null) => v != null && ['yes', 'true'].includes(v.toLowe
  * umbrella potential, centres as given), then what it carries that grompp would refuse or that changes a PMF.
  */
 export function templateChecks(text: string, file: string, windows: number): Check[] {
-  const s = settings(text), get = (k: string) => s.filter(x => x.key === key(k)).pop()?.value ?? null, count = (k: string) => s.filter(x => x.key === key(k)).length
+  const s = mdpSettings(text), get = (k: string) => s.filter(x => x.key === key(k)).pop()?.value ?? null, count = (k: string) => s.filter(x => x.key === key(k)).length
   const errors: string[] = [], warnings: string[] = [], infos: string[] = []
   for (const [k, what] of [['pull-coord1-k', 'force constant'], ['pull-coord1-init', 'centre']]) {
     const n = count(k)

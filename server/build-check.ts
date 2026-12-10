@@ -1,5 +1,5 @@
 // What a build reads, checked (R4): each file a system needs, found or not, in the base folder (settings), which must
-// be inside the allowed folders. stat(), and reads: each mdp file's dt (T231), the force field's terminus block names
+// be inside the allowed folders. stat(), and reads: each mdp file's dt (T231) and what it sets (R6), the force field's terminus block names
 // and water models (T230), and the mdp and topology files a person opens. Nothing is written. Names arrive from the
 // page and become paths, so every one is checked first.
 
@@ -9,7 +9,7 @@ import { mergeSettings } from '../../matrix/src/lib/seq';
 import type { Store } from '../../matrix/src/lib/types';
 import { inputsOf, type Input } from '../src/lib/build/inputs';
 import { systemLanding, type PmfLanding } from '../src/lib/build/landing';
-import { mdpValue, timestepProblems } from '../src/lib/build/mdp';
+import { mdpSummary, timestepProblems, type MdpSummary } from '../src/lib/build/mdp';
 import { checkAnswers, tdbNames, waterModels, type AnswersCheck, type ForceFieldMenus } from '../src/lib/build/pdb2gmx';
 import { refT } from '../src/lib/build/pmf';
 import { BASE, NAMES, planProblems, systemsOf, systemsProblems, upgradePlan, type BuildPlan, type System, type Systems } from '../src/lib/build/plan';
@@ -92,24 +92,35 @@ export function umbrellaCheck(base: string, p: BuildPlan, all: System[]): Umbrel
   return { temp: t ?? UMBRELLA_TEMP, tempFrom: t != null ? 'ref_t of ' + file : text == null ? UMBRELLA_TEMP + ' K until ' + file + ' can be read' : UMBRELLA_TEMP + ' K: ' + file + ' sets no ref_t', checks: byLevel(checks) };
 }
 
-export function checkInputs(base: string, plan: unknown, systems: Systems): { base: string; files: (Input & { found: boolean })[]; missing: Record<string, string[]>; pdb2gmx: AnswersCheck | null; timestep: string[]; umbrella: UmbrellaCheck | null } {
+/** An mdp the build grompps (R6): the stages that use it, and what it sets, read once; null when it is not there or unread. */
+export interface MdpRow { path: string; stages: string[]; found: boolean; summary: MdpSummary | null }
+/** The most of an mdp file read for its summary: an mdp is a few kB. */
+const MDP_MAX = 256 * 1024;
+
+export function checkInputs(base: string, plan: unknown, systems: Systems): { base: string; files: (Input & { found: boolean })[]; missing: Record<string, string[]>; pdb2gmx: AnswersCheck | null; timestep: string[]; umbrella: UmbrellaCheck | null; mdps: MdpRow[] } {
   const p = checked(plan, systems), all = systemsOf(systems);
-  const files = new Map<string, Input & { found: boolean }>(), missing: Record<string, string[]> = {};
+  const files = new Map<string, Input & { found: boolean }>(), missing: Record<string, string[]> = {}, stages = new Map<string, string[]>();
   for (const sys of all) {
     for (const i of inputsOf(p, sys)) {
       if (!files.has(i.path)) files.set(i.path, { ...i, found: exists(join(base, i.path)) });
       if (!files.get(i.path)!.found) (missing[sys.dir] ??= []).push(i.path);
+      if (i.kind === 'mdp' && !stages.get(i.path)?.includes(i.what)) stages.set(i.path, [...(stages.get(i.path) ?? []), i.what]);
     }
   }
+  // What each mdp sets (R6): read only, each file once.
+  const mdps = [...stages].map(([path, used]): MdpRow => {
+    const found = files.get(path)!.found;
+    let summary: MdpSummary | null = null;
+    try { if (found && statSync(join(base, path)).size <= MDP_MAX) summary = mdpSummary(readFileSync(join(base, path), 'utf8')); } catch { /* unread */ }
+    return { path, stages: used, found, summary };
+  });
   // The answers matter only when pdb2gmx is in the build.
   const sc = p.science, on = p.stages.some(st => st.id === 'sb' && st.on && st.tiles.some(t => t.type === 'pdb2gmx' && t.on));
   const menus = on ? forceFieldMenus(base, sc.forcefield) : null;
-  // Each mdp's time step, for the methods without hmr (T231): read once per file, a file not there or unread is no dt.
-  const dts = new Map<string, number | null>(), dt = (path: string) => {
-    if (!dts.has(path)) { let v: number | null = null; try { if (files.get(path)?.found) { const n = Number(mdpValue(readFileSync(join(base, path), 'utf8'), 'dt')); v = Number.isFinite(n) ? n : null; } } catch { /* no dt */ } dts.set(path, v); }
-    return dts.get(path)!;
-  };
-  return { base, files: [...files.values()], missing, pdb2gmx: menus && checkAnswers(menus, sc.forcefield, sc.answers, sc.answersBySequence, systems.sequences), timestep: timestepProblems(p, systems.methods, dt), umbrella: umbrellaCheck(base, p, all) };
+  // Each mdp's time step, for the methods without hmr (T231), from the read above: its value before a # too (R6), so a
+  // dt with a # comment is still checked. A file not there or unread is no dt.
+  const dt = (path: string) => mdps.find(r => r.path === path)?.summary?.dt ?? null;
+  return { base, files: [...files.values()], missing, pdb2gmx: menus && checkAnswers(menus, sc.forcefield, sc.answers, sc.answersBySequence, systems.sequences), timestep: timestepProblems(p, systems.methods, dt), umbrella: umbrellaCheck(base, p, all), mdps };
 }
 
 /**

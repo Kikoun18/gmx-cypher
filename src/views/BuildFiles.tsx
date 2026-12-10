@@ -2,8 +2,9 @@ import * as React from 'react'
 import { getJson } from '../api'
 import type { BuildCheck } from '../buildCheck'
 import type { BuildDraft } from '../buildDraft'
+import { stageMdp } from '../lib/build/mdp'
 import type { AnswersCheck } from '../lib/build/pdb2gmx'
-import { STAGES, switches } from '../lib/build/plan'
+import { STAGES, type BuildPlan } from '../lib/build/plan'
 import { toneSoft } from '../lib/tones'
 import { cn } from '../lib/utils'
 import { Button } from '../ui/button'
@@ -13,6 +14,46 @@ const Head = ({ label, n }: { label: string; n?: number }) => (
   <div className="flex items-center gap-2"><span className="text-label uppercase text-muted-foreground">{label}</span><span className="h-px flex-1 bg-border" />{n != null && <span className="text-control">{String(n).padStart(2, '0')}</span>}</div>
 )
 const Found = ({ found, path }: { found: boolean | undefined; path: string }) => (found == null ? <span className="text-caption text-muted-foreground">{path}</span> : <Status inline level={found ? 'ok' : 'error'} word={found ? 'found' : 'missing'}>{path}</Status>)
+
+const lines = (n: number[]) => (n.length === 1 ? 'line ' + n[0] : 'lines ' + n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1])
+const int = (n: number) => n.toLocaleString('en-US')
+
+/**
+ * What each mdp sets (R6), read only: the stages that grompp it, dt, nsteps as ns, and pull-nstxout (gmx's 50 when a
+ * pulling mdp sets none). A # before a ; is part of the value to grompp, so a line with one is said, except in the
+ * umbrella template, whose windows' mdp files write the comment with ; (T236).
+ */
+export function MdpSettings({ rows, plan }: { rows: BuildCheck['mdps']; plan: BuildPlan }) {
+  const template = 'inputs/' + plan.science.mdp.us, onlyTemplate = (r: BuildCheck['mdps'][number]) => r.path === template && r.stages.length === 1
+  const read = rows.filter(r => r.summary)
+  return (
+    <section aria-label="what each mdp sets" className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4">
+      <Head label="what each mdp sets" n={rows.length} />
+      {read.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full text-caption tabular-nums">
+            <thead><tr className="border-b border-border text-left text-label uppercase text-muted-foreground">{['file', 'used by', 'dt ps', 'nsteps · length', 'pull-nstxout', '# lines'].map(h => <th key={h} scope="col" className="px-3 py-1.5 font-normal">{h}</th>)}</tr></thead>
+            <tbody>{read.map(r => {
+              const x = r.summary!
+              return (
+                <tr key={r.path} className="border-b border-border/60 last:border-0">
+                  <td className="px-3 py-1.5">{r.path}</td><td className="px-3">{r.stages.join(', ')}</td><td className="px-3">{x.dt ?? '–'}</td>
+                  <td className="px-3">{x.nsteps == null ? '–' : int(x.nsteps) + (x.ns != null ? ' · ' + x.ns + ' ns' : x.nsteps < 0 ? ' · until stopped' : '')}</td>
+                  <td className="px-3">{x.pullNstxout ?? (x.pull ? '50 (not set)' : '–')}</td><td className="px-3">{x.hashed.length ? x.hashed.join(', ') : '–'}</td>
+                </tr>
+              )
+            })}</tbody>
+          </table>
+        </div>
+      )}
+      {read.filter(r => r.summary!.hashed.length).map(r => onlyTemplate(r)
+        ? <Status key={r.path} level="info" word="note">{r.path}, {lines(r.summary!.hashed)}: a # comment · each window&apos;s mdp writes it with ; instead</Status>
+        : <Status key={r.path} level="warning" word="check">{r.path}, {lines(r.summary!.hashed)}: a # comment, which grompp would read as part of the value: write it after a ;</Status>)}
+      {rows.filter(r => !r.summary).map(r => <Status key={r.path} level="info" word="note">{r.found ? r.path + ' could not be read' : r.path + ' is not in the base folder'}</Status>)}
+      <span className="text-caption text-muted-foreground">each mdp the build grompps, as it is in inputs/ · length is nsteps × dt · pull-nstxout is how often the pull coordinate is written to pullx</span>
+    </section>
+  )
+}
 
 /**
  * pdb2gmx's answers (T230): what they pick for each sequence's first and last residue, read from the force field's
@@ -51,10 +92,8 @@ export function BuildFilesView({ draft, setDraft, check, error, base }: { draft:
   const [sel, setSel] = React.useState(draft.systems.saccharides[0] ?? ''), [text, setText] = React.useState<{ path: string; text: string } | null>(null)
   const open = (path: string) => getJson<{ text: string }>('/api/build/text?path=' + encodeURIComponent(path)).then(r => setText({ path, text: r.text }), e => setText({ path, text: (e as Error).message }))
   const ff = check?.files.filter(f => f.kind === 'force field') ?? []
-  const mdpFor = (stage: string, method: string) => {
-    const m = draft.plan.science.mdp, hmr = switches(method).hmr
-    return ({ min: m.min, nvt: m.nvt, npt: m.npt, awh: hmr ? m.awhHmr : m.awh, pull: m.pull, walkers: m.walkers } as Record<string, string>)[stage]
-  }
+  // The umbrella stage's template too (R6): the same mdp the build check and the steps use.
+  const mdpFor = (stage: (typeof STAGES)[number]['id'], method: string) => (stage === 'min' ? draft.plan.science.mdp.min : stageMdp(draft.plan, stage, method))
   const missing = Object.entries(check?.missing ?? {})
   return (
     <div className="flex flex-col gap-5">
@@ -105,6 +144,7 @@ export function BuildFilesView({ draft, setDraft, check, error, base }: { draft:
           {text && <><Head label={text.path} /><pre className="m-0 max-h-[360px] overflow-auto rounded-xl border border-border bg-background px-3 py-2 text-caption">{text.text}</pre></>}
         </section>
       </div>
+      {check && check.mdps.length > 0 && <MdpSettings rows={check.mdps} plan={draft.plan} />}
       {check?.pdb2gmx && <Pdb2gmxAnswers check={check.pdb2gmx} forcefield={draft.plan.science.forcefield} answers={draft.plan.science.answers} onUse={setDraft ? use : undefined} />}
     </div>
   )

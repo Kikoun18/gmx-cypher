@@ -139,7 +139,13 @@ describe('symbuilder · files (R4)', () => {
   const check = { base: '/data/innit_tests', missing: { 'solutions/hmr+fast+6/pg/aaaaaaaa': ['ff/pg-ADD.itp'] }, files: [
     { path: 'molecules/saccharides/o111.gro', kind: 'saccharide' as const, what: '', found: true }, { path: 'ff/o111-ADD.itp', kind: 'saccharide' as const, what: '', found: true },
     { path: 'molecules/saccharides/pg.gro', kind: 'saccharide' as const, what: '', found: true }, { path: 'ff/pg-ADD.itp', kind: 'saccharide' as const, what: '', found: false },
-    { path: 'ff/ADDff.itp', kind: 'force field' as const, what: '', found: true }, { path: 'inputs/minim.mdp', kind: 'mdp' as const, what: '', found: true }], pdb2gmx: null, timestep: [], umbrella: null };
+    { path: 'ff/ADDff.itp', kind: 'force field' as const, what: '', found: true }, { path: 'inputs/minim.mdp', kind: 'mdp' as const, what: '', found: true }], pdb2gmx: null, timestep: [], umbrella: null,
+    // R6: what each mdp sets, as the build check reads it.
+    mdps: [
+      { path: 'inputs/pull.mdp', stages: ['the pull'], found: true, summary: { hashed: [2], dt: 0.004, nsteps: 750000, ns: 3, pull: true, pullNstxout: '50' } },
+      { path: 'inputs/10.us.1.mdp', stages: ['the umbrella windows'], found: true, summary: { hashed: [54, 56], dt: 0.004, nsteps: 125000000, ns: 500, pull: true, pullNstxout: null } },
+      { path: 'inputs/eq_nvt.mdp', stages: ['nvt'], found: true, summary: { hashed: [], dt: 0.001, nsteps: 500000, ns: 0.5, pull: false, pullNstxout: null } },
+      { path: 'inputs/awh.mdp', stages: ['awh'], found: false, summary: null }] };
   it('each saccharide ready or missing, the force field\'s files, the mdp per stage and method, and the systems missing a file', () => {
     const html = renderToStaticMarkup(createElement(BuildFilesView, { draft, check, error: '', base: '/data/innit_tests' }));
     expect(html).toContain('>o111</b>');
@@ -147,6 +153,19 @@ describe('symbuilder · files (R4)', () => {
     expect(html).toContain('one system is missing a file: hmr+fast+6/pg/aaaaaaaa needs ff/pg-ADD.itp');
     expect(html).toContain('inputs/awh_hmr.mdp');
     expect(html).toContain('ff/ADDff.itp');
+  });
+  it('what each mdp sets (R6): dt, the run\'s length, pull-nstxout, and the # lines grompp would refuse; the umbrella template\'s are rewritten', () => {
+    const html = renderToStaticMarkup(createElement(BuildFilesView, { draft: { ...draft, plan: { ...draft.plan, stages: draft.plan.stages.map(st => (st.id === 'us' ? { ...st, on: true } : st)) } }, check, error: '', base: '/data/innit_tests' }));
+    expect(html).toContain('aria-label="what each mdp sets"');
+    expect(html).toMatch(/<tr[^>]*><td[^>]*>inputs\/pull\.mdp<\/td><td[^>]*>the pull<\/td><td[^>]*>0\.004<\/td><td[^>]*>750,000 · 3 ns<\/td><td[^>]*>50<\/td>/);
+    expect(html).toContain('500 ns');
+    expect(html).toContain('50 (not set)');
+    expect(html).toContain('inputs/pull.mdp, line 2: a # comment, which grompp would read as part of the value: write it after a ;');
+    expect(html).toContain('inputs/10.us.1.mdp, lines 54 and 56: a # comment · each window&#x27;s mdp writes it with ; instead');
+    expect(html).toContain('inputs/awh.mdp is not in the base folder');
+    // The umbrella stage has its row in the grid: its template, not "undefined".
+    expect(html).toContain('inputs/10.us.1.mdp');
+    expect(html).not.toContain('undefined');
   });
   it('says where to set the base folder when there is none', () => {
     expect(renderToStaticMarkup(createElement(BuildFilesView, { draft, check: null, error: '', base: null }))).toContain('no base folder yet: set it in settings → SymBuilder');

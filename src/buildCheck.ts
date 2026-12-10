@@ -6,14 +6,16 @@ import type { BuildDraft } from './buildDraft'
 import type { Input } from './lib/build/inputs'
 import type { PmfLanding } from './lib/build/landing'
 import type { AnswersCheck } from './lib/build/pdb2gmx'
+import type { MdpSummary } from './lib/build/mdp'
 import type { UmbrellaCheck } from './lib/build/windows'
 
 /**
  * `pdb2gmx`: each sequence's answers against the force field's menus (T230), null when they can't be read; `timestep`:
  * methods without hmr whose stages grompp an mdp with dt over 2 fs (T231); `umbrella`: the windows' template and boxes,
- * and the temperature their widths are worked out at, when the stage is on (R2b).
+ * and the temperature their widths are worked out at, when the stage is on (R2b); `mdps`: each mdp the build grompps, the
+ * stages that use it and what it sets, null when it is missing or unread (R6).
  */
-export interface BuildCheck { base: string; files: (Input & { found: boolean })[]; missing: Record<string, string[]>; pdb2gmx: AnswersCheck | null; timestep: string[]; umbrella: UmbrellaCheck | null }
+export interface BuildCheck { base: string; files: (Input & { found: boolean })[]; missing: Record<string, string[]>; pdb2gmx: AnswersCheck | null; timestep: string[]; umbrella: UmbrellaCheck | null; mdps: { path: string; stages: string[]; found: boolean; summary: MdpSummary | null }[] }
 
 export function useBuildCheck(draft: BuildDraft, base: string | null | undefined): { check: BuildCheck | null; error: string } {
   // An answer belongs to the base folder it was asked for, and an error replaces it (review: no stale found/missing).

@@ -102,7 +102,10 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   the ethers' `MET1` and `MET2`), the build is stopped until that sequence has the answers that pick NH3+ and COO-
   (`1 8 1 1`, one press). GLY's and PRO's own termini (`GLY-NH3+`, `PRO-NH2+`) count as NH3+. A method without hmr
   whose stage uses an mdp with a time step over 2 fs (your `pull.mdp` and `awh_multi.mdp` set 4 fs) is flagged,
-  but not stopped.
+  but not stopped. **What each mdp sets** lists every mdp the build grompps, the umbrella template among them, with
+  the stages that use it, `dt`, `nsteps` as ns, and `pull-nstxout` (gmx's 50 when a pulling mdp sets none). A `#`
+  before a value's `;` is part of the value to grompp, so each such line is flagged; in the umbrella template it is
+  only noted, since each window's mdp writes the comment after a `;`. Read only.
 - **progress**: the last build, each system's step of all its steps and what the running step prints (as a terminal
   shows it: each line as mdrun's last `\r` rewrite left it), mdrun's own bar for minimisation, nvt and npt (its step of
   all, the time left, a minimisation's largest force against its tolerance, read as your notebook reads `mdrun -v`), the qq submit
