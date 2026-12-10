@@ -8,7 +8,24 @@ export function parseVersion(text: string): string | null {
   return banner ? banner[1] : null;
 }
 
-export interface Dump { natoms?: number; tinit?: number; dt?: number; nsteps?: number; initStep?: number; nstxout?: number; nstxoutCompressed?: number; refT?: number[] }
+export interface Dump { natoms?: number; tinit?: number; dt?: number; nsteps?: number; initStep?: number; nstxout?: number; nstxoutCompressed?: number; refT?: number[]; pull?: PullCoord }
+
+/** A run input's first pull coordinate as `gmx dump -s` prints it (R5b): an umbrella window's centre (init, nm) and k. */
+export interface PullCoord { type: string; geometry: string; start: boolean; init: number; rate: number; k: number }
+
+/**
+ * `pull-coord 0:` of `gmx dump -s`, or null. grompp has already added the start distance to init when start is true,
+ * so init is the reference at t = 0 either way; rate moves it from there.
+ */
+export function pullCoord(dump: string): PullCoord | null {
+  const at = /^\s*pull-coord 0:\s*$/m.exec(dump)
+  if (!at) return null
+  const rest = dump.slice(at.index + at[0].length), end = /^\s*pull-coord \d+:\s*$/m.exec(rest), block = end ? rest.slice(0, end.index) : rest
+  const value = (key: string) => new RegExp('^\\s*' + key + '\\s*=\\s*(\\S+)\\s*$', 'm').exec(block)?.[1]
+  const [type, geometry, start, init, rate, k] = ['type', 'geometry', 'start', 'init', 'rate', 'k'].map(value)
+  if (type == null || init == null || k == null || !Number.isFinite(Number(init)) || !Number.isFinite(Number(k))) return null
+  return { type, geometry: geometry ?? '', start: start === 'true', init: Number(init), rate: Number(rate ?? 0), k: Number(k) }
+}
 
 /** The temperatures `gmx dump -s` gives for the run input's coupling groups (`ref-t:  300`), one per group (R6). */
 export function parseRefT(dump: string): number[] {
@@ -16,7 +33,7 @@ export function parseRefT(dump: string): number[] {
   return m ? m[1].trim().split(/\s+/).map(Number).filter(Number.isFinite) : [];
 }
 
-const DUMP_KEYS: Record<string, Exclude<keyof Dump, 'refT'>> = { natoms: 'natoms', tinit: 'tinit', dt: 'dt', nsteps: 'nsteps', 'init-step': 'initStep', nstxout: 'nstxout', 'nstxout-compressed': 'nstxoutCompressed' };
+const DUMP_KEYS: Record<string, Exclude<keyof Dump, 'refT' | 'pull'>> = { natoms: 'natoms', tinit: 'tinit', dt: 'dt', nsteps: 'nsteps', 'init-step': 'initStep', nstxout: 'nstxout', 'nstxout-compressed': 'nstxoutCompressed' };
 
 /** The first value of each key in `gmx dump -s` (the run parameters, then `natoms = N`). */
 export function parseDump(text: string): Dump {
@@ -25,8 +42,9 @@ export function parseDump(text: string): Dump {
     const k = DUMP_KEYS[m[1]];
     if (k && out[k] === undefined) out[k] = Number(m[2]);
   }
-  const refT = parseRefT(text);
+  const refT = parseRefT(text), pull = pullCoord(text);
   if (refT.length) out.refT = refT;
+  if (pull) out.pull = pull;
   return out;
 }
 

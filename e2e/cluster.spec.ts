@@ -55,3 +55,19 @@ test('a cluster job that ended offers a batch on its input folder; one click ope
   expect(await api('/api/jobs')).toEqual([])
   expect(errors).toEqual([])
 })
+
+test('a job that failed (X) is said failed, in the table and among the ended jobs, and nothing is offered for it (T241)', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', e => errors.push(e.message))
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
+  await page.goto(url + '#cluster')
+  writeFileSync(out, without(without(E, '1523728'), '1523727').replace(/│  R  1523729/, '│  X  1523729'))
+  await page.getByRole('button', { name: 'refresh' }).click()
+  const row = page.getByRole('table').getByRole('row').filter({ hasText: '1523729' })
+  await expect(row.locator('[data-slot="status"][data-level="error"]')).toHaveText('failed')
+  const failed = page.getByRole('list', { name: 'ended jobs' }).getByRole('listitem').filter({ hasText: '1523729' })
+  await expect(failed.locator('[data-slot="status"][data-level="error"]')).toHaveText('failed')
+  await expect(failed.getByText('not offered: qq says the job failed')).toBeVisible()
+  await expect(failed.getByRole('button')).toHaveCount(0)
+  expect(errors).toEqual([])
+})

@@ -15,13 +15,15 @@ import { Stat } from '../ui/card'
 import { Input } from '../ui/input'
 import { pressed } from '../lib/shortcuts'
 import { Status } from '../ui/status'
+import { NO_UMBRELLA_CHECK, type UmbrellaCheck } from '../lib/build/windows'
+import { WindowChecks, WindowsTable } from './Windows'
 import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group'
 
 const Head = ({ label, n }: { label: string; n?: number }) => (
   <div className="flex items-center gap-2"><span className="text-label uppercase text-muted-foreground">{label}</span><span className="h-px flex-1 bg-border" />{n != null && <span className="text-control">{String(n).padStart(2, '0')}</span>}</div>
 )
 const Panel = ({ className, ...p }: React.ComponentProps<'section'>) => <section className={cn('flex flex-col gap-3 rounded-2xl border border-border bg-card p-4', className)} {...p} />
-const HEAVY = [['min', 'minimise'], ['nvt', 'equilibrate nvt'], ['npt', 'equilibrate npt'], ['awh', 'awh'], ['pull', 'pull'], ['walkers', 'walker windows']] as const
+const HEAVY = [['min', 'minimise'], ['nvt', 'equilibrate nvt'], ['npt', 'equilibrate npt'], ['awh', 'awh'], ['pull', 'pull'], ['walkers', 'walker windows'], ['us', 'umbrella windows']] as const
 
 /** One list of names, as chips: each removable, a new one typed and checked (it lands in folders and arguments). */
 function Chips({ label, kind, items, tones, onChange }: { label: string; kind: 'method' | 'saccharide' | 'sequence'; items: string[]; tones: (i: number) => Tone; onChange: (v: string[]) => void }) {
@@ -70,12 +72,14 @@ export function InProject({ pmf }: { pmf: PmfLanding | null | undefined }) {
 }
 
 /** symbuilder · systems (R3c): methods × saccharides × sequences, repeats, and a preview of every system before anything runs. */
-export function SystemsView({ draft, setDraft, missing = null, answers = null, timestep = [], project = null, landing = null, build }: {
+export function SystemsView({ draft, setDraft, missing = null, answers = null, timestep = [], umbrella = null, project = null, landing = null, build }: {
   draft: BuildDraft; setDraft: React.Dispatch<React.SetStateAction<BuildDraft>>; missing?: Record<string, string[]> | null; project?: ProjectLike | null; landing?: BuildLanding | null
   /** pdb2gmx's answers against the force field's menus (T230). */
   answers?: AnswersCheck | null
   /** Methods without hmr whose mdp has a time step over 2 fs (T231): said, not a reason to stop. */
   timestep?: string[]
+  /** The umbrella windows' checks (R2b): the template's and the boxes', at the template's temperature; null before the build check answers. */
+  umbrella?: UmbrellaCheck | null
   /** Starting a build (R5c): why it can't start now, or null. */
   build?: { blocked: string | null; start: () => Promise<void> }
 }) {
@@ -88,20 +92,22 @@ export function SystemsView({ draft, setDraft, missing = null, answers = null, t
     return { ...d, systems: next }
   })
   const sacTone = (c: string) => TONES[Math.max(0, s.saccharides.indexOf(c)) % TONES.length]
-  const plan = draft.plan, scripted = plan.stages.filter(x => x.on && x.tiles.some(t => t.on) && x.id !== 'sb').length
+  const plan = draft.plan
   const rows = React.useMemo(() => all.slice(0, 200).map(sys => { const steps = planSystem(plan, sys, { base: '{base}' }); return { sys, steps, problems: orderProblems(steps) } }), [all, plan])
-  const here = rows[0]?.steps.filter(x => x.where === 'here').length ?? 0
+  const here = rows[0]?.steps.filter(x => x.where === 'here').length ?? 0, scripts = rows[0]?.steps.filter(x => x.where === 'cluster').length ?? 0
   const inProject = !!(project || landing)
   const short = missing ? Object.keys(missing).length : 0, ordered = rows.filter(r => r.problems.length).length
   const answerOf = (q: string) => answers?.sequences.find(x => x.sequence === q)?.problems[0]
   const picks = s.sequences.filter(q => answerOf(q)), general = answers?.general[0]
+  const us = plan.stages.some(x => x.id === 'us' && x.on), usCheck = umbrella ?? NO_UMBRELLA_CHECK, usErrors = us ? usCheck.checks.filter(c => c.level === 'error').length : 0
   const why = !build ? 'building is not available here' : build.blocked ?? (!all.length ? 'no system yet' : short ? (short === 1 ? 'one system misses' : short + ' systems miss') + ' a file: see files'
-    : general ? 'pdb2gmx\'s answers: ' + general + ': see files' : picks.length ? (picks.length === 1 ? picks[0] + '\'s' : picks.length + ' sequences\'') + ' pdb2gmx answers pick another terminus: see files' : ordered ? 'a stack order can\'t work: see the check column' : null)
+    : general ? 'pdb2gmx\'s answers: ' + general + ': see files' : picks.length ? (picks.length === 1 ? picks[0] + '\'s' : picks.length + ' sequences\'') + ' pdb2gmx answers pick another terminus: see files' : ordered ? 'a stack order can\'t work: see the check column'
+    : usErrors ? (usErrors === 1 ? 'an umbrella window\'s check' : usErrors + ' umbrella windows\' checks') + ' would stop grompp: see umbrella windows' : null)
   return (
     <div className="grid grid-cols-[300px_minmax(0,1fr)_minmax(0,1.15fr)] items-start gap-5 max-[1180px]:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <Panel aria-label="where heavy steps run">
         <Head label="where heavy steps run" />
-        <p className="m-0 text-caption text-muted-foreground">minimise, nvt and npt run here, with a progress bar, as in the notebook · awh, pull and the walkers get a qq script and its submit line · the next system starts while one waits for the cluster</p>
+        <p className="m-0 text-caption text-muted-foreground">minimise, nvt and npt run here, with a progress bar, as in the notebook · awh, the pull, the walkers and each umbrella window get a qq script and its submit line · the next system starts while one waits for the cluster</p>
         <div role="img" aria-label="three systems: each prepared here, then its qq job on the cluster, then it goes on; the next system starts while the first waits" className="flex flex-col gap-1.5 rounded-lg border border-border bg-background p-3">
           {[[0, 8, 38], [8, 16, 46], [16, 24, 54]].map(([a, b, c], i) => (
             <div key={i} className="grid grid-cols-[52px_minmax(0,1fr)] items-center gap-2"><span className="text-[11px] text-muted-foreground">system {i + 1}</span>
@@ -113,7 +119,7 @@ export function SystemsView({ draft, setDraft, missing = null, answers = null, t
         </div>
         <Head label="heavy tiles" n={HEAVY.length} />
         {HEAVY.map(([id, name]) => {
-          const cluster = id === 'awh' || id === 'pull' || id === 'walkers', on = plan.stages.find(x => x.id === id)?.on
+          const cluster = id === 'awh' || id === 'pull' || id === 'walkers' || id === 'us', on = plan.stages.find(x => x.id === id)?.on
           return <div key={id} className={cn('flex justify-between border-t border-border pt-1.5 text-caption', !on && 'text-muted-foreground')}><b>{name}</b><span className={cluster ? toneText.butter : 'text-muted-foreground'}>{on ? (cluster ? 'cluster' : 'here') : 'left out'}</span></div>
         })}
       </Panel>
@@ -146,7 +152,7 @@ export function SystemsView({ draft, setDraft, missing = null, answers = null, t
         <Head label="preview" n={all.length} />
         <div className="grid grid-cols-3 gap-2">
           <Stat label="systems" value={all.length} hint={s.only ? s.only.length + (s.only.length === 1 ? ' cell' : ' cells') + ' the project lacks' + (s.repeats ? ' × ' + (s.repeats + 1) : '') : s.methods.length + ' × ' + s.saccharides.length + ' × ' + s.sequences.length + (s.repeats ? ' × ' + (s.repeats + 1) : '')} />
-          <Stat label="qq scripts" value={all.length * plan.stages.filter(x => x.on && ['min', 'nvt', 'npt', 'awh', 'pull', 'walkers'].includes(x.id)).length} hint={scripted + ' per system'} />
+          <Stat label="qq scripts" value={all.length * scripts} hint={scripts + ' per system'} />
           <Stat label="steps here" value={all.length * here} hint={here + ' per system'} />
         </div>
         {!all.length && <p className="m-0 text-control text-muted-foreground">{s.only ? 'none of the cells the project lacks is in these lists' : 'add a method, a saccharide and a sequence: every combination is a system'}</p>}
@@ -168,7 +174,7 @@ export function SystemsView({ draft, setDraft, missing = null, answers = null, t
         {landing && <span className="text-caption text-muted-foreground">in the project: where each system's multiwalker PMF (gmx awh in 9.multiwalker/1) would land in {landing.project.name}, by the Matrix's own planBatch · name pattern {landing.project.pattern} · folder pattern {landing.project.pathPattern || 'none'}{landing.more ? ' · the first 200 systems are checked' : ''}</span>}
         <div className="flex flex-wrap items-center gap-2">
           <Button size="lg" disabled={!!why || starting} aria-describedby="build-why" onClick={() => { if (!build) return; setStarting(true); setFailed(''); build.start().catch(e => setFailed((e as Error).message)).finally(() => setStarting(false)) }}>build {all.length} {all.length === 1 ? 'system' : 'systems'}</Button>
-          <span id="build-why" className="text-caption text-muted-foreground">{why ?? 'one system at a time, here · awh, the pull and the walkers get their qq script and submit line · nothing is overwritten'}</span>
+          <span id="build-why" className="text-caption text-muted-foreground">{why ?? 'one system at a time, here · awh, the pull, the walkers and each umbrella window get their qq script and submit line · nothing is overwritten'}</span>
         </div>
         {failed && <Status level="error">{failed}</Status>}
         <Head label="stages" />
@@ -177,12 +183,20 @@ export function SystemsView({ draft, setDraft, missing = null, answers = null, t
           return <button key={st.id} aria-pressed={on} onClick={() => setDraft(d => ({ ...d, plan: { ...d.plan, stages: d.plan.stages.map(x => (x.id === st.id ? { ...x, on: !on } : x)) } }))}
             className={cn('rounded-full border px-3 py-0.5 text-caption', on ? cn('border-mint-strong/60', toneSoft.mint) : 'border-border text-muted-foreground line-through')}>{st.name}</button>
         })}</div>
-        <span className="text-caption text-muted-foreground">{plan.stages.filter(x => x.on).length} of 7 stages in this build · like processes = [...] in the notebook · a stage left out reads what an earlier build left on disk</span>
+        <span className="text-caption text-muted-foreground">{plan.stages.filter(x => x.on).length} of {STAGES.length} stages in this build · like processes = [...] in the notebook · a stage left out reads what an earlier build left on disk</span>
         <Head label="when a system fails" />
         <ToggleGroup type="single" size="sm" value={draft.onFailure} onValueChange={v => v && setDraft(d => ({ ...d, onFailure: v as 'next' | 'stop' }))} aria-label="when a system fails">
           <ToggleGroupItem value="next">go on with the next system</ToggleGroupItem><ToggleGroupItem value="stop">stop the build</ToggleGroupItem>
         </ToggleGroup>
       </Panel>
+      {us && (
+        <Panel aria-label="umbrella windows" className="col-span-full">
+          <Head label="umbrella windows" n={plan.science.umbrella.windows.length} />
+          <span className="text-caption text-muted-foreground">each window's centre and force constant are the build plan's: change them on the umbrella windows tile in build · numbered by centre · each window starts from the pull's frame nearest its centre</span>
+          <WindowsTable windows={plan.science.umbrella.windows} temp={usCheck.temp} tempFrom={usCheck.tempFrom} />
+          <WindowChecks windows={plan.science.umbrella.windows} temp={usCheck.temp} checks={usCheck.checks} />
+        </Panel>
+      )}
     </div>
   )
 }

@@ -13,7 +13,7 @@ import { apiServer, baseFolder, FAKE_GMX, RUNNER, tmp } from './helpers';
 const ONE = { methods: ['hmr+fast+6'], saccharides: ['o111'], sequences: ['hhhhhhhh'], repeats: 0 };
 const S = 'solutions/hmr+fast+6/o111/hhhhhhhh';
 const opts = (base: string) => ({ base, ifExists: 'continue' as const, onFailure: 'next' as const });
-const WALKERS: BuildPlan = { ...DEFAULT_PLAN, stages: DEFAULT_PLAN.stages.map(s => ({ ...s, on: true, tiles: s.tiles.map(t => ({ ...t, on: t.type !== 'glucose' })) })) };
+const WALKERS: BuildPlan = { ...DEFAULT_PLAN, stages: DEFAULT_PLAN.stages.map(s => ({ ...s, on: s.id !== 'us', tiles: s.tiles.map(t => ({ ...t, on: t.type !== 'glucose' })) })) };
 function builder(more: Partial<ConstructorParameters<typeof Builder>[0]> = {}) {
   const home = tmp('home'), jobs = new Jobs(join(home, 'builds/jobs')), { exec, cancel } = jobsExec(jobs);
   return new Builder({ home, version: '0', exec, cancel, tools: () => ({ gmx: FAKE_GMX, python: RUNNER + 'test/fake-python.mjs' }), wait: { every: 20, max: 2000 }, ...more });
@@ -50,6 +50,16 @@ describe('resume, after what real tools leave', () => {
     expect(record(base).backups).toContain(S + '/7.awh/#7.awh_mdout.mdp.1#');
   }, 60_000);
 
+  it('the queue from settings, in the submit line printed and in the command run alike (T240)', async () => {
+    const off = await builder({ queue: () => 'cpu' }).start(DEFAULT_PLAN, ONE, opts(baseFolder())).done;
+    expect(off.systems[0].submit).toEqual([S + '/7.awh/hmr+fast+6_awh_hhhhhhhh.sh', S + '/8.pull/hmr+fast+6_pull_hhhhhhhh.sh'].map(f => 'qq submit -q cpu ' + f));
+    const log = join(tmp('qq'), 'log'); process.env.FAKE_QQ_LOG = log;
+    const on = await builder({ queue: () => 'cpu', submit: () => ({ qq: RUNNER + 'test/fake-qq.mjs', queue: 'long' }) }).start(DEFAULT_PLAN, ONE, opts(baseFolder())).done;
+    const ran = readFileSync(log, 'utf8').trim().split('\n').map(l => JSON.parse(l).args as string[]);
+    expect(ran).toEqual([['submit', '-q', 'long', 'hmr+fast+6_awh_hhhhhhhh.sh'], ['submit', '-q', 'long', 'hmr+fast+6_pull_hhhhhhhh.sh']]);
+    expect(on.systems[0].submit.every(l => l.startsWith('qq submit -q long '))).toBe(true);
+  }, 60_000);
+
   it('awh is submitted only after its grompp made the run input (finding 3)', async () => {
     const base = baseFolder(), log = join(tmp('qq'), 'log'), b = builder({ submit: () => ({ qq: RUNNER + 'test/fake-qq.mjs', queue: 'gpu' }) });
     process.env.FAKE_QQ_LOG = log; process.env.FAKE_GMX_FATAL = '7.awh.tpr'; process.env.FAKE_GMX_FATAL_ONCE = join(tmp('once'), 'm');
@@ -61,7 +71,7 @@ describe('resume, after what real tools leave', () => {
 
   it('a trajectory gone from an earlier stage is not a reason to run it again; a needed output is, and re-runs over the build\'s own files (finding 4)', async () => {
     const base = baseFolder(), b = builder();
-    const first = await b.start(DEFAULT_PLAN, ONE, opts(base)).done;
+    const first = await b.start(WALKERS, ONE, opts(base)).done;
     unlinkSync(join(base, S, '5.eqnvt/5.eqnvt.trr'));
     const second = await b.goOn(first.id, S).done;
     expect(second.systems[0]).toMatchObject({ status: 'cluster' });

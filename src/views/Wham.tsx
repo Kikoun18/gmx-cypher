@@ -20,8 +20,8 @@ import { Status } from '../ui/status'
 interface Found { rel: string; tpr: string; pull: string | null }
 type Pull = 'pullx' | 'pullf'
 
-const FIRST = ['b', 'temp', 'nBootstrap'], MORE = ['e', 'bs-method', 'bins', 'zprof0', 'cycl']
-const PLACEHOLDER: Record<string, string> = { b: '50 (gmx)', temp: 'from the run inputs', nBootstrap: '0', e: 'to the end', bins: '200 (gmx)', zprof0: '0', 'bs-method': 'b-hist' }
+const FIRST = ['b', 'temp', 'nBootstrap'], MORE = ['e', 'bs-method', 'bins', 'min', 'max', 'zprof0', 'cycl', 'ac'], SWITCHES = new Set(['cycl', 'ac'])
+const PLACEHOLDER: Record<string, string> = { b: '50 (gmx)', temp: 'from the run inputs', nBootstrap: '0', e: 'to the end', bins: '200 (gmx)', zprof0: '0', 'bs-method': 'b-hist', min: 'from the data', max: 'from the data' }
 
 /** gmx wham's own view (R6): the windows found under a folder by a template, which ones to use, the options, what will run. */
 export function Wham({ gmx, draft, setDraft, onStarted }: { gmx: GmxState; draft: Draft; setDraft: React.Dispatch<React.SetStateAction<Draft>>; onStarted: (id: string) => void }) {
@@ -30,8 +30,9 @@ export function Wham({ gmx, draft, setDraft, onStarted }: { gmx: GmxState; draft
   const [glob, setGlob] = React.useState(w.glob ?? '*/umbrella.tpr')
   const [found, setFound] = React.useState<Found[] | null>(null)
   const [unread, setUnread] = React.useState<string[]>([])
-  const [finding, setFinding] = React.useState(false)
-  const [more, setMore] = React.useState(false)
+  const [finding, setFinding] = React.useState(!!(w.find && w.root))
+  // Open when one of its options is set, so none is hidden (the review).
+  const [more, setMore] = React.useState(() => MORE.some(f => draft.options[f] !== undefined && draft.options[f] !== '' && draft.options[f] !== false))
   const [starting, setStarting] = React.useState(false)
   const [refused, setRefused] = React.useState<{ key: string; message: string } | null>(null)
   const options = draft.options
@@ -43,16 +44,17 @@ export function Wham({ gmx, draft, setDraft, onStarted }: { gmx: GmxState; draft
     const { [flag]: _gone, ...rest } = d.options
     return { ...d, options: v === undefined || v === '' || v === false ? rest : { ...rest, [flag]: v } }
   })
-  const find = async (pull: Pull = w.pull) => {
-    setFinding(true)
-    try {
-      const r = await postJson<{ windows: Found[]; unread: string[] }>('/api/wham/windows', { root, glob, pull })
-      setFound(r.windows); setUnread(r.unread)
-      // Every window with its pull file is used until you leave it out.
-      setWham({ root, glob, pull, windows: r.windows.filter(x => x.pull).map(x => ({ tpr: x.tpr, pull: x.pull! })) })
-    } catch (e) { toast.error((e as Error).message) }
-    finally { setFinding(false) }
-  }
+  const look = (pull: Pull) => postJson<{ windows: Found[]; unread: string[] }>('/api/wham/windows', { root, glob, pull }).then(r => {
+    setFound(r.windows); setUnread(r.unread)
+    // Every window with its pull file is used until you leave it out.
+    setWham({ root, glob, pull, windows: r.windows.filter(x => x.pull).map(x => ({ tpr: x.tpr, pull: x.pull! })) })
+  }, e => { toast.error((e as Error).message) }).finally(() => { setFinding(false); setDraft(d => (d.wham?.find ? { ...d, wham: { ...d.wham, find: undefined } } : d)) })
+  const find = (pull: Pull = w.pull) => { setFinding(true); return look(pull) }
+  // From the summary's WHAM in set-up (R5a): its folder and template are filled in, so the windows are looked for at once.
+  // The request is cleared when the search ends, found or not.
+  React.useEffect(() => {
+    if (w.find && root) void look(w.pull)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- once, as set-up opens
   const used = new Set(w.windows.map(x => x.tpr))
   const toggle = (f: Found) => setWham({ windows: used.has(f.tpr) ? w.windows.filter(x => x.tpr !== f.tpr) : (found ?? []).filter(x => x.pull && (used.has(x.tpr) || x.tpr === f.tpr)).map(x => ({ tpr: x.tpr, pull: x.pull! })) })
   // Windows from a run again or an earlier visit, before a new search: shown as they are.
@@ -65,9 +67,9 @@ export function Wham({ gmx, draft, setDraft, onStarted }: { gmx: GmxState; draft
   }
   const field = (flag: string) => {
     const f = WHAM_FORM.find(x => x.flag === flag)!, id = 'wham-' + flag
-    if (flag === 'cycl') return (
+    if (SWITCHES.has(flag)) return (
       <label key={flag} htmlFor={id} className="flex items-start gap-2.5 text-control">
-        <Checkbox id={id} className="mt-0.5" checked={options.cycl === true} onCheckedChange={v => setOption('cycl', v === true)} />
+        <Checkbox id={id} className="mt-0.5" checked={options[flag] === true} onCheckedChange={v => setOption(flag, v === true)} />
         <span><span className="font-bold">{f.label}</span><span className="block text-caption text-muted-foreground">{f.what}</span></span>
       </label>
     )

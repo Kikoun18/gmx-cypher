@@ -20,6 +20,8 @@ test.beforeAll(async () => {
   const ff = join(base, 'ff/charmm36s-jul2022-prosECCo75.ff'), menus = join(RUNNER, 'test/fixtures/build/ff-menus')
   mkdirSync(ff)
   for (const f of readdirSync(menus).filter(f => f !== 'README.md')) copyFileSync(join(menus, f), join(ff, f))
+  // The umbrella windows' template (R2b): the user's own, with its two # comments.
+  copyFileSync(join(RUNNER, 'test/fixtures/build/us/10.us.1.mdp'), join(base, 'inputs/10.us.1.mdp'))
   writeFileSync(join(home, 'config.json'), JSON.stringify({ allow: [allowed], base }))
   runner = spawn(process.execPath, ['--import', './server/register.mjs', 'server/main.ts', '--port', '0', '--gmx', join(RUNNER, 'test/fake-gmx.mjs')],
     { cwd: RUNNER, env: { ...process.env, GMX_CYPHER_HOME: home } })
@@ -92,5 +94,54 @@ test('files: each found or missing in the base folder, an mdp read in place, the
   await answers.getByRole('button', { name: 'use 1 8 1 1' }).click()
   await expect(answers.getByText('MET … MET · 1 8 1 1 (its own)')).toBeVisible()
   await expect(answers.getByText('NH3+ · COO-')).toHaveCount(2)
+  expect(errors).toEqual([])
+})
+
+test('the umbrella windows: the predicted overlap and how it is calculated, in systems and in the tool; a centre edited, a preset (R2b)', async ({ page }) => {
+  const errors: string[] = []
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
+  page.on('pageerror', e => errors.push(e.message))
+  await page.goto(url + '#symbuilder/systems')
+  await page.getByLabel('add a saccharide').fill('o111'); await page.keyboard.press('Enter')
+  await page.getByLabel('add a sequence').fill('aaaaaaaa'); await page.keyboard.press('Enter')
+  await expect(page.getByRole('region', { name: 'umbrella windows' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'umbrella', exact: true }).click()
+  const panel = page.getByRole('region', { name: 'umbrella windows' })
+  // The walkers' distances at k 1000: every pair below 0.05, named; the template's checks at its own ref_t.
+  await expect(panel.getByRole('row').nth(1)).toContainText('0.20 nm · 3.9 σ')
+  await expect(panel).toContainText('7 of 7 pairs predicted below 0.05, marked in the table: windows 1–2, 2–3')
+  await expect(panel).toContainText('inputs/10.us.1.mdp, lines 54 and 56: a # comment')
+  await panel.getByText('how the predicted overlap is calculated').click()
+  await expect(panel).toContainText('(ref_t of inputs/10.us.1.mdp)')
+  await expect(panel).toContainText('erfc(0.200 / (2√2 × 0.0508)) = erfc(1.392) = 0.049')
+
+  await page.getByRole('tab', { name: 'build', exact: true }).click()
+  await page.getByRole('region', { name: 'umbrella', exact: true }).getByRole('button', { name: /^umbrella windows/ }).click()
+  const inspector = page.getByRole('complementary', { name: /the selected tile: umbrella windows/ })
+  await expect(inspector.getByRole('table', { name: 'umbrella windows' }).getByRole('row')).toHaveCount(9)
+  // Window 1's steps stand for every window's (R3a): its frame, its mdp, its grompp.
+  await expect(inspector.locator('pre')).toContainText('trjconv -f ../../8.pull/8.pull.xtc -s ../../8.pull/8.pull.tpr -o start.gro -dump {u1}')
+  await expect(inspector.locator('pre')).not.toContainText('{u2}')
+  await expect(inspector).toContainText('in solutions/hmr+fast+6/o111/aaaaaaaa/9.us/1')
+  await expect(inspector).toContainText('window 1 of 8: each window runs the same in its own folder')
+  // The recommended preset: 0.10 nm apart, 0.325 each, no pair low.
+  await inspector.getByLabel('replace the windows with a preset').selectOption({ label: '0.40 to 1.10 nm, 0.10 apart, k 1000' })
+  await expect(inspector).toContainText('every pair is at 0.05 or above')
+  await expect(inspector.getByRole('row').nth(1)).toContainText('0.325')
+  // Window 8 moved to 1.40 nm: the pair 7 and 8 is low, and the windows stay numbered by centre.
+  await inspector.getByLabel('window 8: centre, nm').fill('1.4'); await inspector.getByLabel('window 8: centre, nm').blur()
+  await expect(inspector).toContainText('1 pair is below 0.05')
+  await inspector.getByLabel('window 1: centre, nm').fill('0.5'); await inspector.getByLabel('window 1: centre, nm').blur()
+  await expect(inspector.getByText('a centre is a distance above 0 nm that no other window has: "0.5"')).toBeVisible()
+  await expect(inspector.getByLabel('window 1: centre, nm')).toHaveValue('0.4')
+  await inspector.getByRole('button', { name: '+ window' }).click()
+  await expect(inspector.getByLabel('window 9: centre, nm')).toHaveValue('1.8')
+  await inspector.getByRole('button', { name: 'leave out window 9' }).click()
+  await expect(inspector.getByLabel('window 9: centre, nm')).toHaveCount(0)
+  // The same plan, read in systems.
+  await page.getByRole('tab', { name: /^systems/ }).click()
+  await expect(page.getByRole('region', { name: 'umbrella windows' })).toContainText('windows 7 and 8: 0.40 nm apart')
+  const axe = await new AxeBuilder({ page }).analyze()
+  expect(axe.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => v.id + ' ' + v.nodes[0].target.join(' '))).toEqual([])
   expect(errors).toEqual([])
 })

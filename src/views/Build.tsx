@@ -2,7 +2,7 @@ import * as React from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, GripVertical, Plus, X } from 'lucide-react'
 import { getJson, postJson } from '../api'
 import type { BuildDraft } from '../buildDraft'
-import { planProblems, STAGES, systemsOf, type BuildPlan, type Science, type StageId, type System } from '../lib/build/plan'
+import { planProblems, STAGES, systemsOf, upgradePlan, type BuildPlan, type Science, type StageId, type System } from '../lib/build/plan'
 import { orderProblems, planSystem } from '../lib/build/steps'
 import { CATS, firstSystem, keyOf, KINDS, pills, stepLine, tileSteps, toneOf, where } from '../lib/build/tiles'
 import { toneSoft, toneSolid, toneText } from '../lib/tones'
@@ -10,6 +10,8 @@ import { cn } from '../lib/utils'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { Status } from '../ui/status'
+import { NO_UMBRELLA_CHECK, type UmbrellaCheck } from '../lib/build/windows'
+import { WindowsTable } from './Windows'
 
 type Sel = { s: number; t: number }
 const move = (plan: BuildPlan, from: Sel, to: Sel): BuildPlan => {
@@ -43,7 +45,9 @@ function Palette({ onAdd }: { onAdd: (key: string) => void }) {
 }
 
 /** symbuilder · build (R3c): the palette, the stack by stage, and the selected tile with its commands for the first system. */
-export function BuildView({ draft, setDraft, gmx }: { draft: BuildDraft; setDraft: React.Dispatch<React.SetStateAction<BuildDraft>>; gmx: string }) {
+export function BuildView({ draft, setDraft, gmx, umbrella = null }: { draft: BuildDraft; setDraft: React.Dispatch<React.SetStateAction<BuildDraft>>; gmx: string
+  /** The umbrella windows' checks, for the temperature their widths are worked out at (R2b). */
+  umbrella?: UmbrellaCheck | null }) {
   const plan = draft.plan, sys = firstSystem(draft), all = React.useMemo(() => planSystem(plan, sys, { base: '{base}' }), [plan, sys])
   const [sel, setSel] = React.useState<Sel>({ s: 0, t: plan.stages[0].tiles.findIndex(t => t.type === 'pdb2gmx') })
   const [folded, setFolded] = React.useState<StageId[]>([])
@@ -121,7 +125,7 @@ export function BuildView({ draft, setDraft, gmx }: { draft: BuildDraft; setDraf
           )
         })}
       </div>
-      {tileOf(current) && <Inspector plan={plan} setPlan={setPlan} si={current.s} ti={current.t} sys={sys} gmx={gmx} />}
+      {tileOf(current) && <Inspector plan={plan} setPlan={setPlan} si={current.s} ti={current.t} sys={sys} gmx={gmx} umbrella={umbrella ?? NO_UMBRELLA_CHECK} />}
     </div>
   )
 }
@@ -147,7 +151,7 @@ function PlanBar({ draft, setPlan }: { draft: BuildDraft; setPlan: (p: BuildPlan
   const exportJson = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(draft.plan, null, 2) + '\n'], { type: 'application/json' })); a.download = draft.plan.name + '.build.json'; a.click(); URL.revokeObjectURL(a.href) }
   const importJson = async (f: File | undefined) => {
     if (!f) return
-    try { const p = JSON.parse(await f.text()), problems = planProblems(p); if (problems.length) setSaid(problems.join('; ')); else { setPlan(p); setSaid('opened ' + f.name) } } catch { setSaid(f.name + ' is not JSON') }
+    try { const p = upgradePlan(JSON.parse(await f.text())) as BuildPlan, problems = planProblems(p); if (problems.length) setSaid(problems.join('; ')); else { setPlan(p); setSaid('opened ' + f.name) } } catch { setSaid(f.name + ' is not JSON') }
   }
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -169,7 +173,7 @@ function PlanBar({ draft, setPlan }: { draft: BuildDraft; setPlan: (p: BuildPlan
 /** Which science values a tile's options are. */
 const OPTIONS: Partial<Record<string, (keyof Science | `mdp.${keyof Science['mdp']}`)[]>> = {
   pdb2gmx: ['forcefield', 'answers'], 'editconf:saccharide': ['shift'], merge: ['box'], genion: ['salt', 'ionCharge', 'positive', 'negative', 'waterMolarity'],
-  'md:min': ['mdp.min', 'maxwarn'], 'md:nvt': ['mdp.nvt', 'maxwarn'], 'md:npt': ['mdp.npt', 'maxwarn'], awh: ['mdp.awh', 'mdp.awhHmr'], pull: ['mdp.pull'], walkers: ['walkers', 'mdp.walkers'],
+  'md:min': ['mdp.min', 'maxwarn'], 'md:nvt': ['mdp.nvt', 'maxwarn'], 'md:npt': ['mdp.npt', 'maxwarn'], awh: ['mdp.awh', 'mdp.awhHmr'], pull: ['mdp.pull'], walkers: ['walkers', 'mdp.walkers'], us: ['mdp.us'],
 }
 const read = (sc: Science, k: string) => { const v = k.startsWith('mdp.') ? sc.mdp[k.slice(4) as keyof Science['mdp']] : sc[k as keyof Science]; return Array.isArray(v) ? v.join(' ') : String(v) }
 function write(sc: Science, k: string, text: string): Science {
@@ -180,15 +184,17 @@ function write(sc: Science, k: string, text: string): Science {
   return { ...sc, [k]: text }
 }
 
-function Inspector({ plan, setPlan, si, ti, sys, gmx }: { plan: BuildPlan; setPlan: (p: BuildPlan) => void; si: number; ti: number; sys: System; gmx: string }) {
-  const stage = plan.stages[si], tile = stage.tiles[ti], key = keyOf(stage.id, tile), kind = KINDS[key], tone = toneOf(key), steps = tileSteps(plan, si, ti, sys)
+function Inspector({ plan, setPlan, si, ti, sys, gmx, umbrella }: { plan: BuildPlan; setPlan: (p: BuildPlan) => void; si: number; ti: number; sys: System; gmx: string; umbrella: UmbrellaCheck }) {
+  const stage = plan.stages[si], tile = stage.tiles[ti], key = keyOf(stage.id, tile), kind = KINDS[key], tone = toneOf(key), all = tileSteps(plan, si, ti, sys)
+  // The umbrella windows: window 1's steps stand for every window's, so that the windows' table stays in reach.
+  const windows = key === 'us' ? plan.science.umbrella.windows.length : 0, steps = windows > 1 ? all.filter(s => s.cwd === all[0].cwd) : all
   const files = (what: 'reads' | 'writes' | 'replaces') => [...new Set(steps.flatMap(s => s[what]))].map(f => f.startsWith(sys.dir + '/') ? f.slice(sys.dir.length + 1) : f)
   return (
     <aside aria-label={'the selected tile: ' + kind.label} className="sticky top-4 flex flex-col gap-4 rounded-2xl border border-border bg-card p-4">
       <div className="flex items-start gap-3">
         <span className={cn('grid size-10 shrink-0 place-items-center rounded-xl', toneSolid[tone])}><kind.icon className="size-5" aria-hidden /></span>
-        <div className="flex min-w-0 flex-1 flex-col"><b className="text-heading">{kind.label}</b><span className="text-caption text-muted-foreground">{STAGES[si].name} · {kind.what}</span></div>
-        <span className={cn('rounded-full px-2.5 py-0.5 text-[11px]', toneSoft[tone])}>{CATS.find(c => c.id === kind.cat)!.name}</span>
+        <div className="flex min-w-0 flex-1 flex-col items-start"><b className="text-heading">{kind.label}</b><span className="text-caption text-muted-foreground">{STAGES[si].name} · {kind.what}</span>
+          <span className={cn('mt-1.5 rounded-full px-2.5 py-0.5 text-[11px]', toneSoft[tone])}>{CATS.find(c => c.id === kind.cat)!.name}</span></div>
       </div>
       <div className="flex items-center gap-2"><span className="text-label uppercase text-muted-foreground">command · first system</span><span className="h-px flex-1 bg-border" /></div>
       {steps.length ? (
@@ -196,7 +202,7 @@ function Inspector({ plan, setPlan, si, ti, sys, gmx }: { plan: BuildPlan; setPl
           {steps.map((s, i) => <React.Fragment key={i}>{stepLine(s, gmx)}{s.stdin ? '\n# stdin  ' + s.stdin.trim().split('\n').join(' · ') : ''}{'\n'}</React.Fragment>)}
         </pre>
       ) : <span className="text-caption text-muted-foreground">{tile.type === 'hmr' ? 'nothing for ' + sys.method + ': its name has no hmr' : tile.type === 'glucose' ? 'planned once insert-molecules\' output is known' : 'off'}</span>}
-      <span className="-mt-2 text-caption text-muted-foreground">in {steps[0]?.cwd ?? sys.dir} · {sys.method} / {sys.saccharide} / {sys.sequence}{steps.some(s => s.resolves?.length) ? ' · the {values} are worked out while it builds' : ''}</span>
+      <span className="-mt-2 text-caption text-muted-foreground">in {steps[0]?.cwd ?? sys.dir} · {sys.method} / {sys.saccharide} / {sys.sequence}{steps.some(s => s.resolves?.length) ? ' · the {values} are worked out while it builds' : ''}{steps.length < all.length ? ' · window 1 of ' + windows + ': each window runs the same in its own folder, from its own frame and its own centre and k' : ''}</span>
       {OPTIONS[key] && <>
         <div className="flex items-center gap-2"><span className="text-label uppercase text-muted-foreground">options · the whole build plan</span><span className="h-px flex-1 bg-border" /></div>
         <div className="grid grid-cols-2 gap-3">
@@ -206,11 +212,15 @@ function Inspector({ plan, setPlan, si, ti, sys, gmx }: { plan: BuildPlan; setPl
           ))}
         </div>
       </>}
+      {key === 'us' && <>
+        <div className="flex items-center gap-2"><span className="text-label uppercase text-muted-foreground">windows · the whole build plan</span><span className="h-px flex-1 bg-border" /><span className="text-control">{String(plan.science.umbrella.windows.length).padStart(2, '0')}</span></div>
+        <WindowsTable compact windows={plan.science.umbrella.windows} temp={umbrella.temp} tempFrom={umbrella.tempFrom} onChange={w => setPlan({ ...plan, science: { ...plan.science, umbrella: { windows: w } } })} />
+      </>}
       <div className="flex items-center gap-2"><span className="text-label uppercase text-muted-foreground">files</span><span className="h-px flex-1 bg-border" /></div>
       <dl className="m-0 grid grid-cols-[70px_1fr] gap-y-1 text-caption">
         {(['reads', 'writes', 'replaces'] as const).map(w => files(w).length > 0 && <React.Fragment key={w}><dt className="text-muted-foreground">{w}</dt><dd className="m-0 break-all">{files(w).join(' · ')}</dd></React.Fragment>)}
       </dl>
-      <span className="text-caption text-muted-foreground">runs {where(stage.id).replace(' · qq script', ': its qq script, and the submit line printed')}</span>
+      <span className="text-caption text-muted-foreground">runs {where(stage.id).replace(' · qq script', stage.id === 'us' ? ': each window\'s qq script, and its submit line printed' : ': its qq script, and the submit line printed')}</span>
     </aside>
   )
 }

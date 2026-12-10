@@ -3,13 +3,14 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Cluster } from '../server/cluster';
 import { capture } from '../server/gmx';
-import { apiServer, RUNNER, tmp } from './helpers';
+import { DEFAULT_PLAN } from '../src/lib/build/plan';
+import { apiServer, baseFolder, RUNNER, tmp } from './helpers';
 
 // The cluster runner (R10a) with fakes that print your samples: qq jobs and gmx-eta -a, on this machine, one at a time.
 const QQ = RUNNER + 'test/fake-qq.mjs', ETA = RUNNER + 'test/fake-gmx-eta.mjs';
 const env = (k: string, v: string | undefined) => { if (v === undefined) delete process.env[k]; else process.env[k] = v; };
 afterEach(() => { for (const k of ['FAKE_QQ_LOG', 'FAKE_QQ_SLOW', 'FAKE_QQ_FAIL', 'FAKE_QQ_OUT']) env(k, undefined); });
-const log = () => { const f = join(tmp('qq'), 'log'); writeFileSync(f, ''); env('FAKE_QQ_LOG', f); return () => readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)); };
+const log = () => { const f = join(tmp('qq'), 'log'); writeFileSync(f, ''); env('FAKE_QQ_LOG', f); return () => readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map(l => { const r = JSON.parse(l); delete r.cwd; return r; }); };
 
 describe('reading the cluster (R10a)', () => {
   it('qq jobs and gmx-eta -a, parsed; qq drawn wide; gmx-eta kept with its path and SHA-256', async () => {
@@ -106,6 +107,17 @@ describe('a cluster job that ended (R15)', () => {
     expect(calls().map(x => x.args)).toEqual([['jobs', '-e'], ['jobs', '-e'], ['jobs', '-e'], ['jobs', '-a']]);
   });
 
+  it('a job that failed (X, T241): said failed, also once a list shows it so after it went', async () => {
+    const out = join(tmp('qq'), 'out.txt'), c = new Cluster(() => ({ qq: QQ, gmxEta: ETA }));
+    writeFileSync(out, E); env('FAKE_QQ_OUT', out);
+    await c.read(false);
+    // 1523728 goes from R to X; 1523727 leaves the list, then qq jobs -a shows it failed.
+    writeFileSync(out, without('1523727').replace(/│  R  1523728/, '│  X  1523728'));
+    expect((await c.read(false, 0)).ended.map(e => [e.key, e.word])).toEqual([['1523728', 'failed'], ['1523727', 'no longer running']]);
+    writeFileSync(out, E.replace(/│  R  1523727/, '│  X  1523727').replace(/│  R  1523728/, '│  X  1523728'));
+    expect((await c.read(true, 0)).ended.map(e => [e.key, e.word])).toEqual([['1523728', 'failed'], ['1523727', 'failed']]);
+  });
+
   it('the API offers a batch only on a folder inside the allowed ones; any other is refused in words', async () => {
     const s = await apiServer(), sims = tmp('sims'), md = join(sims, 'PEP2-POPC', '5_md'), out = join(tmp('qq'), 'out.txt');
     mkdirSync(md, { recursive: true });
@@ -119,6 +131,28 @@ describe('a cluster job that ended (R15)', () => {
     const by = Object.fromEntries(r.json.ended.map((e: { key: string }) => [e.key, e]));
     expect(by['1523728']).toMatchObject({ word: 'no longer running', inputDir: md, offer: { root: realpathSync(md) } });
     expect(by['1523727']).toMatchObject({ inputDir: PEP1, offer: null, refused: expect.stringContaining('not offered: ') });
+    // A job that failed (T241) is never offered, though its folder is allowed.
+    writeFileSync(out, here.replace(/│  R  1523729/, '│  X  1523729'));
+    const f = await s.call('/api/cluster', { finished: false, refresh: true });
+    expect(f.json.ended.find((e: { key: string }) => e.key === '1523729')).toMatchObject({ word: 'failed', offer: null, refused: 'not offered: qq says the job failed' });
     await s.close();
   });
+});
+
+describe('a build\'s umbrella windows, for progress (R4b)', () => {
+  it('GET /api/build/runs/<id>/windows: its rows and when qq jobs were last read; that read is the cluster tab\'s, none started here', async () => {
+    const s = await apiServer(), base = baseFolder(), calls = log();
+    await s.call('/api/config', { allow: [join(base, '..')], base, python: RUNNER + 'test/fake-python.mjs', buildWait: { every: 1, max: 5 } });
+    s.ctx.config = { ...s.ctx.config, qq: QQ, gmxEta: ETA };
+    await s.call('/api/build/start', { plan: DEFAULT_PLAN, systems: { methods: ['hmr+fast+6'], saccharides: ['o111'], sequences: ['hhhhhhhh'], repeats: 0 }, ifExists: 'continue', onFailure: 'next' });
+    let run: { id: string; status: string } | undefined;
+    for (const end = Date.now() + 30_000; Date.now() < end && (!run || run.status === 'running'); await new Promise(r => setTimeout(r, 50))) [run] = (await s.call('/api/build/runs')).json;
+    expect((await s.call('/api/build/runs/' + run!.id + '/windows')).json).toEqual({ read: null, rows: [] });
+    expect(calls()).toEqual([]);
+    const read = (await s.call('/api/cluster', { finished: false, refresh: true })).json;
+    expect((await s.call('/api/build/runs/' + run!.id + '/windows')).json).toEqual({ read: read.at, rows: [] });
+    expect(calls().map(c => c.args)).toEqual([['jobs', '-e']]);
+    expect((await s.call('/api/build/runs/nothing/windows')).status).toBe(404);
+    await s.close();
+  }, 60_000);
 });

@@ -16,6 +16,8 @@ export interface SystemRun {
 export interface BuildRun {
   id: string; created: string; ended?: string; status: 'running' | 'done' | 'failed' | 'cancelled' | 'interrupted'
   plan: string; base: string; ifExists: string; onFailure: string; systems: SystemRun[]
+  /** The stages after the pull its plan has on (T247): what go on prepares; absent in a run saved before batch 6. */
+  afterPull?: ('walkers' | 'us')[]
 }
 
 const KEEP = 32_768

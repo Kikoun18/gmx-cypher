@@ -11,6 +11,9 @@ import { getJson, postJson } from '../api'
 import { ageText, etaOf, mergeJobs, nextPoll, type ClusterRow, type Ended, type EtaLine, type JobState, type QqTable } from '../lib/cluster'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
 import { FORM } from './Batch'
+import { afterPullWords } from '../lib/build/plan'
+import { failedWindowText } from '../lib/build/windows'
+import { jobSystemText } from '../lib/build/jobs'
 import { cn } from '../lib/utils'
 import { Status } from '../ui/status'
 import type { ClusterSummary } from './Home'
@@ -28,7 +31,7 @@ const hms = (s: number | null) => (s === null ? '' : [Math.floor(s / 3600), Math
 const NOT_LISTED: JobState = { letter: '', word: 'not in qq jobs', tone: 'stone' }, UNREAD: JobState = { letter: '', word: 'unknown: qq unread', tone: 'stone' }
 type Row = ClusterRow & { state: JobState }
 const nameOf = (r: Row) => r.eta?.script ?? (r.qq ? r.qq.name + (r.qq.truncated ? '…' : '') : '')
-const ORDER = ['R', 'Q', 'H', 'S', 'E', 'F']
+const ORDER = ['R', 'Q', 'W', 'H', 'S', 'T', 'E', 'F', 'X']
 
 type SortKey = 'job' | 'name' | 'state' | 'eta'
 const SORTS: Record<SortKey, (a: Row, b: Row) => number> = {
@@ -89,25 +92,33 @@ function useNow() {
   return now
 }
 
+/** A state as a mark: its hue, or for a failed job the status component's error (T241, the contract's `destructive`). */
+const StateMark = ({ state, n }: { state: JobState; n?: number }) => (state.failed
+  ? <Status inline level="error" word={state.word}>{n != null ? '· ' + n : undefined}</Status>
+  : <Badge tone={state.tone}>{state.word}{n != null ? ' · ' + n : ''}</Badge>)
+
 /**
  * A job seen to end (R15): "run <recipe> on <its input folder>" opens batch set-up filled with them, nothing more;
- * the folder is the one qq jobs -e printed, offered only inside the allowed folders.
+ * the folder is the one qq jobs -e printed, offered only inside the allowed folders. A build system's pull that ended
+ * offers go on, which names what its plan has after the pull (R7b, T259).
  */
-function EndedJob({ e, recipes, onOffer, system, onGoOn }: { e: ClusterRead['ended'][number]; recipes: { id: string; name: string }[]; onOffer: (root: string, recipe: string) => void; system?: SystemOfJob | null; onGoOn?: GoOn }) {
+export function EndedJob({ e, recipes, onOffer, system, onGoOn }: { e: ClusterRead['ended'][number]; recipes: { id: string; name: string }[]; onOffer: (root: string, recipe: string) => void; system?: SystemOfJob | null; onGoOn?: GoOn }) {
   const [recipe, setRecipe] = React.useState(FORM), name = recipe === FORM ? 'the form' : recipes.find(r => r.id === recipe)?.name ?? recipe
   const [went, setWent] = React.useState(''), [goError, setGoError] = React.useState('')
+  // What go on prepares, from the build's plan (T247); a run saved before batch 6 doesn't say, and the server decides.
+  const after = system?.afterPull, what = after ? afterPullWords(after) : 'what its plan has after the pull'
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 text-control">
       <span className="font-bold">{e.name}</span>
-      {system && <span className="text-caption text-muted-foreground">{system.dir.split('/').slice(1).join(' / ')} · {system.stage}</span>}
-      {/* R7b: the pull's end, and the system waits for it: its walkers are prepared only on this press. */}
-      {system && system.stage === 'pull' && system.status === 'cluster' && onGoOn && !went && (
-        <Button size="sm" onClick={() => { setGoError(''); onGoOn(system.run, system.dir).then(() => setWent('the walkers are being prepared: see symbuilder · progress'), x => setGoError((x as Error).message)) }}>go on: prepare the walkers</Button>
-      )}
+      {system && <span className="text-caption text-muted-foreground">{jobSystemText(system)}</span>}
+      {/* R7b: the pull's end, and the system waits for it: what its plan has after the pull is prepared only on this press. */}
+      {system && system.stage === 'pull' && system.status === 'cluster' && e.word !== 'failed' && onGoOn && !went && (what
+        ? <Button size="sm" onClick={() => { setGoError(''); onGoOn(system.run, system.dir).then(() => setWent(what + (after ? ' are' : ' is') + ' being prepared: see symbuilder · progress'), x => setGoError((x as Error).message)) }}>go on: prepare {what}</Button>
+        : <span className="text-caption text-muted-foreground">its build plan has no stage after the pull</span>)}
       {went && <span className="text-caption text-muted-foreground">{went}</span>}
       {goError && <Status inline level="error">{goError}</Status>}
       <span className="tabular-nums text-muted-foreground">{e.key}</span>
-      <Badge tone={e.word === 'finished' ? 'mint' : 'stone'}>{e.word}</Badge>
+      {e.word === 'failed' ? <Status inline level="error" word="failed" /> : <Badge tone={e.word === 'finished' ? 'mint' : 'stone'}>{e.word}</Badge>}
       <span className="text-caption text-muted-foreground">seen at {new Date(e.at).toLocaleTimeString()}</span>
       {e.offer ? (
         <>
@@ -118,12 +129,14 @@ function EndedJob({ e, recipes, onOffer, system, onGoOn }: { e: ClusterRead['end
           <Button variant="outline" size="sm" onClick={() => onOffer(e.offer!.root, recipe)} title={'opens batch set-up with ' + e.offer.root + ' as its root: preview, then run; nothing runs before'}>run {name} on {e.offer.root.split('/').slice(-2).join('/')}</Button>
         </>
       ) : <span className="text-caption text-muted-foreground">{e.refused}</span>}
+      {/* R4b: a window that failed says what to do in its folder; gmx-cypher neither clears nor submits it. */}
+      {system?.window && e.word === 'failed' && <span className="basis-full text-caption text-muted-foreground">{failedWindowText(system.dir, system.window)}</span>}
     </li>
   )
 }
 
-/** A qq job as a system's (R7b): the build that made it, its folder, the stage, and where the system stands. */
-export interface SystemOfJob { run: string; dir: string; stage: string; status: string }
+/** A qq job as a system's (R7b): the build that made it, its folder, the stage (and an umbrella window's number, R4b), and where the system stands. */
+export interface SystemOfJob { run: string; dir: string; stage: string; window?: number; status: string; afterPull?: string[] }
 type GoOn = (run: string, dir: string) => Promise<unknown>
 
 /** The cluster tab (R10c): your jobs from qq jobs, each with gmx-eta's time left; watch only. */
@@ -147,7 +160,7 @@ export function ClusterView({ onOffer, onRead, systemOf = () => null, onGoOn }: 
     return [...m.values()]
   }, [rows])
   // The last read, handed up for home (T215): home never reads qq itself.
-  React.useEffect(() => { if (read) onRead?.({ at: read.at, states: states.map(({ state, n }) => ({ word: state.word, tone: state.tone, n })) }) }, [read, states]) // eslint-disable-line react-hooks/exhaustive-deps -- onRead is the page's setter
+  React.useEffect(() => { if (read) onRead?.({ at: read.at, states: states.map(({ state, n }) => ({ word: state.word, tone: state.tone, n, ...(state.failed ? { failed: true as const } : {}) })) }) }, [read, states]) // eslint-disable-line react-hooks/exhaustive-deps -- onRead is the page's setter
   const shown = rows.filter(r => !hidden.has(r.state.word) && nameOf(r).toLowerCase().includes(name.trim().toLowerCase()))
   if (sort) shown.sort((a, b) => sort.dir * SORTS[sort.key](a, b))
   const at = read ? new Date(read.at) : null
@@ -178,7 +191,7 @@ export function ClusterView({ onOffer, onRead, systemOf = () => null, onGoOn }: 
             const on = !hidden.has(state.word)
             return (
               <button key={state.word} type="button" aria-pressed={on} onClick={() => setHidden(h => { const x = new Set(h); if (on) x.add(state.word); else x.delete(state.word); return x })} className="rounded-full" style={{ opacity: on ? 1 : 0.45 }}>
-                <Badge tone={state.tone}>{state.word} · {n}</Badge>
+                <StateMark state={state} n={n} />
               </button>
             )
           })}
@@ -213,8 +226,8 @@ export function ClusterView({ onOffer, onRead, systemOf = () => null, onGoOn }: 
                   <tr key={r.key} className="border-b border-border/60 align-top">
                     <td className="py-1.5 pr-4 tabular-nums">{q?.id ?? r.eta?.id}</td>
                     <td className="pr-4">{nameOf(r)}{q?.inputDir && <div className="max-w-96 truncate text-caption text-muted-foreground" title={q.inputDir}>{q.inputDir}</div>}
-                      {(() => { const sy = systemOf(q?.inputDir ?? null); return sy && <div className="text-caption">system {sy.dir.split('/').slice(1).join(' / ')} · {sy.stage}</div> })()}</td>
-                    <td className="pr-4"><Badge tone={s.tone}>{s.word}</Badge></td>
+                      {(() => { const sy = systemOf(q?.inputDir ?? null); return sy && <><div className="text-caption">system {jobSystemText(sy)}</div>{sy.window && s.failed && <div className="max-w-96 text-caption text-muted-foreground">{failedWindowText(sy.dir, sy.window)}</div>}</> })()}</td>
+                    <td className="pr-4"><StateMark state={s} /></td>
                     <td className="pr-4 tabular-nums">{q ? [q.cpus, q.gpus, q.nodes].map(x => x ?? '?').join(' · ') : ''}</td>
                     <td className="pr-4 tabular-nums">{q?.runtime != null ? hms(q.runtime) + ' / ' + hms(q.walltime) : q?.waiting != null ? 'waiting ' + hms(q.waiting) : ''}</td>
                     <td className="pr-4">

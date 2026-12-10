@@ -9,7 +9,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle, 
 import { Status } from '../ui/status'
 
 /** The cluster tab's last read, as it hands it up (T215): when, and how many jobs in each state. */
-export interface ClusterSummary { at: string; states: { word: string; tone: Tone; n: number }[] }
+export interface ClusterSummary { at: string; states: { word: string; tone: Tone; n: number; failed?: true }[] }
 /** The connected project, as `GET /api/vault/project` sends it (only what home reads). */
 export interface ProjectSummary { name: string; columns: { k: string }[]; rows: { runs: Record<string, string[]> }[] }
 
@@ -69,7 +69,8 @@ export function HomeView({ gmx, vault, project, jobs, cluster }: {
           <CardContent className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption">
             {cluster ? <>
               <span className="text-muted-foreground">read at {new Date(cluster.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-              {cluster.states.map(s => <span key={s.word} className={cn('inline-flex items-center gap-1.5', toneText[s.tone])}><span aria-hidden className={cn('size-2 rounded-full', toneDot[s.tone])} />{s.n} {s.word}</span>)}
+              {cluster.states.map(s => s.failed ? <Status key={s.word} inline level="error" word={s.n + ' ' + s.word} />
+                : <span key={s.word} className={cn('inline-flex items-center gap-1.5', toneText[s.tone])}><span aria-hidden className={cn('size-2 rounded-full', toneDot[s.tone])} />{s.n} {s.word}</span>)}
               {!cluster.states.length && <span className="text-muted-foreground">no jobs</span>}
             </> : <span className="text-muted-foreground">not read since this page opened</span>}
           </CardContent>

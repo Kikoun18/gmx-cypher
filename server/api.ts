@@ -22,9 +22,9 @@ import { listRecipes, readRecipe, saveRecipe } from './recipes';
 import { listPlans, readPlan, savePlan } from './builds';
 import { baseFolder, checkBuild, checkInputs as checkBuildInputs, checkLanding, readText } from './build-check';
 import { Builder, jobsExec } from './build-run';
-import { reportOf } from './build-report';
+import { reportOf, umbrellaRows } from './build-report';
 import { mdrunHead } from '../src/lib/build/mdrun';
-import { DEFAULT_PROFILES, profileOf, profileProblem, SCRIPTED_STAGES } from '../src/lib/build/qq';
+import { DEFAULT_PROFILES, DEFAULT_QUEUE, profileOf, profileProblem, SCRIPTED_STAGES } from '../src/lib/build/qq';
 import type { Systems } from '../src/lib/build/plan';
 import { recipeFileProblems, type Recipe } from '../src/lib/recipe';
 import { cpus } from 'node:os';
@@ -135,11 +135,12 @@ export function makeApi(ctx: Ctx): Api {
       const b = await readJson<{ finished?: boolean; refresh?: boolean }>(req);
       const r = await cluster.read(b.finished === true, b.refresh === true ? 0 : 50_000);
       // A job that ended (R15): a batch is offered on its input folder only when that folder is inside the allowed ones.
-      const offer = (dir: string | null) => {
+      const offer = (dir: string | null, failed: boolean) => {
+        if (failed) return { offer: null, refused: 'not offered: qq says the job failed' };
         if (!dir) return { offer: null, refused: 'not offered: qq jobs -e printed no input folder for it' };
         try { return { offer: { root: inside(dir, roots()) }, refused: null }; } catch (e) { return { offer: null, refused: 'not offered: ' + (e as Error).message }; }
       };
-      return { body: { ...r, ended: r.ended.map(e => ({ ...e, ...offer(e.inputDir) })) } };
+      return { body: { ...r, ended: r.ended.map(e => ({ ...e, ...offer(e.inputDir, e.word === 'failed') })) } };
     }
     if (is(req, 'GET', url, '/api/ls')) {
       const path = url.searchParams.get('path');
@@ -289,7 +290,15 @@ export function makeApi(ctx: Ctx): Api {
     if (buildReport && req.method === 'GET') {
       const r = builder.get(buildReport[1]);
       if (!r) throw new HttpError(404, 'no build ' + buildReport[1]);
-      return { body: reportOf(r, ctx.gmx.version ?? 'unknown', roots()) };
+      return { body: reportOf(r, ctx.gmx.version ?? 'unknown', roots(), cluster.jobsRead) };
+    }
+    // Its umbrella windows' states (R4b), for progress: the files and qq jobs as the last answered qq jobs -e listed them; nothing runs on the cluster.
+    const buildWindows = /^\/api\/build\/runs\/([\w-]+)\/windows$/.exec(url.pathname);
+    if (buildWindows && req.method === 'GET') {
+      const r = builder.get(buildWindows[1]);
+      if (!r) throw new HttpError(404, 'no build ' + buildWindows[1]);
+      const read = cluster.jobsRead;
+      return { body: { read: read?.at ?? null, rows: umbrellaRows(r, read) } };
     }
     const buildRun = /^\/api\/build\/runs\/([\w-]+)\/cancel$/.exec(url.pathname);
     if (buildRun && req.method === 'POST') { try { builder.cancel(buildRun[1]); } catch (e) { throw new HttpError(409, (e as Error).message); } return { body: builder.get(buildRun[1]) }; }
@@ -456,6 +465,7 @@ export function newBuilder(ctx: Ctx, buildJobs: Jobs): Builder {
     gmxVersion: () => ctx.gmx.version ?? 'unknown',
     profiles: () => Object.fromEntries(SCRIPTED_STAGES.map(st => [st, profileOf(ctx.config.qqBuild?.profiles?.[st] ?? DEFAULT_PROFILES[st])!])),
     submit: () => (ctx.config.qqBuild?.submit ? { qq: ctx.config.qq ?? 'qq', queue: ctx.config.qqBuild.queue } : null),
+    queue: () => ctx.config.qqBuild?.queue ?? DEFAULT_QUEUE,
     wait: () => ({ every: (ctx.config.buildWait?.every ?? 10) * 1000, max: (ctx.config.buildWait?.max ?? 600) * 1000 }),
   });
 }

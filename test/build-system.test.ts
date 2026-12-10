@@ -6,9 +6,10 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { Builder, jobsExec, type BuildRecord } from '../server/build-run';
+import { Builder, clusterWait, jobsExec, type BuildRecord } from '../server/build-run';
 import { Jobs } from '../server/jobs';
-import { DEFAULT_PLAN } from '../src/lib/build/plan';
+import { DEFAULT_PLAN, systemsOf, type BuildPlan } from '../src/lib/build/plan';
+import { planSystem } from '../src/lib/build/steps';
 import { baseFolder, FAKE_GMX, RUNNER, tmp } from './helpers';
 
 const SYSTEM = { methods: ['hmr+fast+6'], saccharides: ['o111'], sequences: ['hhhhhhhh'], repeats: 0 };
@@ -34,7 +35,7 @@ describe('one system, end to end', () => {
     expect(s.error).toBeUndefined();
     expect(s).toMatchObject({ status: 'cluster', step: s.steps });
     expect(s.submit).toEqual(['qq submit -q gpu ' + S + '/7.awh/hmr+fast+6_awh_hhhhhhhh.sh', 'qq submit -q gpu ' + S + '/8.pull/hmr+fast+6_pull_hhhhhhhh.sh']);
-    expect(s.notes).toEqual(['net charge 0.00 e: 30 NA_s and 30 CL_2s', 'net charge after npt: 0.00 e']);
+    expect(s.notes).toEqual(['net charge 0.00 e: 30 NA_s and 30 CL_2s', 'net charge after npt: 0.00 e', 'waits for the cluster: awh and the pull']);
     // The notebook's folder tree.
     expect(Object.keys(listing(join(base, S))).sort()).toEqual([
       '#hhhhhhhh.top.1#', '#hhhhhhhh.top.2#', '#o111.gro.1#', '01.conf.gro', '2.solvated.gro', '3.pre_salted.tpr', '3.pre_salted_mdout.mdp', '3.salted.gro',
@@ -101,4 +102,16 @@ describe('one system, end to end', () => {
       expect(run.systems[0]).toMatchObject({ status: 'failed', error: 'SB · build the peptide (PyMOL): ModuleNotFoundError: No module named \'pymol\' (exit 1)' });
     } finally { delete process.env.FAKE_PYTHON_FAIL; }
   }, 60_000);
+});
+
+describe('what a system waiting for the cluster waits for (the review)', () => {
+  const sys = systemsOf({ methods: ['hmr+fast+6'], saccharides: ['o111'], sequences: ['hhhhhhhh'], repeats: 0 })[0];
+  const plan = (on: Record<string, boolean>): BuildPlan => ({ ...DEFAULT_PLAN, stages: DEFAULT_PLAN.stages.map(st => (st.id in on ? { ...st, on: on[st.id] } : st)) });
+  it('awh and the pull; the pull alone with awh off; after go on, what the plan has after the pull, both when both are on', () => {
+    expect(clusterWait(planSystem(plan({}), sys))).toBe('waits for the cluster: awh and the pull');
+    expect(clusterWait(planSystem(plan({ awh: false }), sys))).toBe('waits for the cluster: the pull');
+    expect(clusterWait(planSystem(plan({ walkers: true }), sys))).toBe('waits for the cluster: its walkers');
+    expect(clusterWait(planSystem(plan({ walkers: true, us: true }), sys))).toBe('waits for the cluster: its walkers and its umbrella windows');
+    expect(clusterWait(planSystem(plan({ us: true }), sys))).toBe('waits for the cluster: its umbrella windows');
+  });
 });

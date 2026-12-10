@@ -1,7 +1,9 @@
 // The texts a build computes or rewrites (R3b), each a port of the notebook's function of the same job, kept pure so
 // the golden tests compare them with the notebook's own output.
 
-import { switches, type Science, type System } from './plan'
+import { mdpValue } from './mdp'
+import { switches, type Science, type System, type Window } from './plan'
+import { windowsInOrder } from './windows'
 
 /**
  * Ions for prosECCo75's scaled charges (neutralizing_counts): salt pairs from the water count, then enough ions of
@@ -153,8 +155,82 @@ export function walkerFrames(pull: { times: number[]; dists: number[] }, targets
   })
 }
 
-/** The working walker nearest a failed one by target distance (retry_failed_walkers), or null when none worked. */
+/**
+ * The working walker (or window) nearest a failed one by target distance (retry_failed_walkers), or null when none
+ * worked. Of two as near, the first: distances within 1e-9 nm are equal (|1.0 − 0.8| and |0.6 − 0.8| differ in floating point).
+ */
 export function nearestWalker(failed: number, working: number[], targets: number[]): number | null {
   if (!working.length) return null
-  return working.reduce((best, k) => (Math.abs(targets[k - 1] - targets[failed - 1]) < Math.abs(targets[best - 1] - targets[failed - 1]) ? k : best))
+  const off = (k: number) => Math.abs(targets[k - 1] - targets[failed - 1])
+  return working.reduce((best, k) => (off(k) < off(best) - 1e-9 ? k : best))
+}
+
+/**
+ * An umbrella window's mdp (T236): the template line by line, the values of pull-coord1-k and pull-coord1-init (in any
+ * spelling: - or _, any case) the window's, and on every setting a `#` that starts its comment written as `;`, which
+ * is grompp's only comment mark (a value runs to the `;`, so grompp would read `1000 # words` as the value). Every
+ * other byte is kept. A template that sets either key nowhere is refused, in words, with its file.
+ */
+export function windowMdp(template: string, w: Window, file: string): string {
+  const seen = { k: false, init: false }
+  const out = template.split('\n').map(raw => {
+    const cr = raw.endsWith('\r') ? '\r' : '', line = cr ? raw.slice(0, -1) : raw
+    const semi = line.indexOf(';'), hash = line.indexOf('#'), cut = Math.min(...[semi, hash].filter(x => x >= 0), line.length)
+    const m = /^(\s*)([\w-]+)(\s*=\s*)(.*?)(\s*)$/.exec(line.slice(0, cut))
+    if (!m) return raw
+    const key = m[2].toLowerCase().replaceAll('-', '_'), which = key === 'pull_coord1_k' ? 'k' : key === 'pull_coord1_init' ? 'init' : null
+    if (which) seen[which] = true
+    const value = which === 'k' ? String(w.k) : which === 'init' ? String(w.at) : m[4]
+    // A # before any ; starts the comment: written as ;, the words kept.
+    const rest = line.slice(cut), comment = hash >= 0 && hash === cut ? ';' + rest.slice(1) : rest
+    return m[1] + m[2] + m[3] + value + m[5] + comment + cr
+  })
+  if (!seen.k) throw new Error(file + ' sets no pull-coord1-k: each window\'s mdp sets its own force constant there')
+  if (!seen.init) throw new Error(file + ' sets no pull-coord1-init: each window\'s mdp sets its own centre there')
+  return out.join('\n')
+}
+
+/**
+ * The .xtc's frame times of the pull, from its mdout (as grompp wrote it): a frame every nstxout-compressed steps of
+ * dt ps from tinit (GROMACS's defaults: dt 0.001, tinit 0). With no frames, said with the file.
+ */
+export function xtcFrames(mdout: string, file: string): { tinit: number; every: number } {
+  const v = (k: string) => { const s = mdpValue(mdout, k); return s == null || s === '' ? null : Number(s.split(/\s+/)[0]) }
+  const n = v('nstxout-compressed'), dt = v('dt') ?? 0.001, tinit = v('tinit') ?? 0
+  if (n == null || !Number.isFinite(n)) throw new Error(file + ' sets no nstxout-compressed: the pull wrote no .xtc frames to start the windows from')
+  if (n <= 0) throw new Error(file + ' sets nstxout-compressed = ' + n + ': the pull wrote no .xtc frames to start the windows from')
+  return { tinit, every: +(n * dt).toPrecision(12) }
+}
+
+/**
+ * Each umbrella window's start (T239), numbered by centre: of the pull's rows at the .xtc's frame times, the one whose
+ * distance is nearest the centre, the first of equals, so that trjconv -dump writes the frame of that very row. `off`
+ * is how far it is from the centre; above 0.10 nm it is said, as for the walkers.
+ */
+export function windowFrames(pull: { times: number[]; dists: number[] }, frames: { tinit: number; every: number }, windows: Window[]) {
+  const at = pull.times.flatMap((t, i) => (Math.abs(t - frames.tinit - Math.round((t - frames.tinit) / frames.every) * frames.every) < 1e-3 && t >= frames.tinit ? [i] : []))
+  if (!at.length) throw new Error('8.pull/pullx.xvg has no row at the .xtc\'s frame times (every ' + frames.every + ' ps from ' + frames.tinit + ' ps): no frame to start the windows from')
+  return windowsInOrder(windows).map((w, k) => {
+    // The first of equals: distances within 1e-9 nm are equal, as for the rebuilds' donors.
+    const j = at.reduce((best, i) => (Math.abs(pull.dists[i] - w.at) < Math.abs(pull.dists[best] - w.at) - 1e-9 ? i : best))
+    const off = Math.abs(pull.dists[j] - w.at)
+    return { window: k + 1, centre: w.at, k: w.k, time: pull.times[j], distance: pull.dists[j], off, far: off > 0.10 }
+  })
+}
+
+/**
+ * grompp's pull table, one entry per coordinate: the distance at start and the reference at t=0, nm (from the lines
+ * under "Pull group  natoms  pbc atom  distance at start  reference at t=0"). An umbrella window's reference is its
+ * centre when pull-coord1-start is no.
+ */
+export function gromppPull(log: string): { start: number; reference: number }[] {
+  const lines = log.split('\n'), h = lines.findIndex(l => /^Pull group\s+natoms\s+pbc atom\s+distance at start\s+reference at t=0/.test(l))
+  if (h < 0) return []
+  const out: { start: number; reference: number }[] = []
+  for (const l of lines.slice(h + 1)) {
+    if (!/^\s+\d+\s+\d+/.test(l)) break
+    const m = /([-\d.]+) nm\s+([-\d.]+) nm\s*$/.exec(l)
+    if (m) out.push({ start: Number(m[1]), reference: Number(m[2]) })
+  }
+  return out
 }

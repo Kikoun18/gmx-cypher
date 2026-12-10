@@ -10,7 +10,7 @@ import { getJson, type AppState } from './api'
 import { readThemePref, saveThemePref, themeOf, type ThemePref } from './lib/theme'
 import { useJobs, useNaming } from './jobs'
 import { Status } from './ui/status'
-import { useDraft } from './draft'
+import { useDraft, whamFrom } from './draft'
 import { recipeFromRecord } from './lib/record'
 import { ClusterView } from './views/Cluster'
 import type { BatchPreset } from './views/Batch'
@@ -89,7 +89,7 @@ export function App() {
   const builds = useBuilds()
   // A qq job as a build's system (R7b), by its input folder; the newest build that has the system says where it stands.
   const systemOfJob = React.useCallback((inputDir: string | null) => {
-    for (const r of builds.runs) { const m = jobSystem(inputDir, r.systems); if (m) return { ...m, run: r.id, status: r.systems.find(x => x.dir === m.dir)!.status } }
+    for (const r of builds.runs) { const m = jobSystem(inputDir, r.systems); if (m) return { ...m, run: r.id, status: r.systems.find(x => x.dir === m.dir)!.status, afterPull: r.afterPull } }
     return null
   }, [builds.runs])
   const [draft, setDraft] = useDraft()
@@ -190,7 +190,9 @@ export function App() {
         <TabsContent value="home">{state && <Home state={state} jobs={jobs.jobs} cluster={clusterRead} />}</TabsContent>
         <TabsContent value="symbuilder">{route.view === 'symbuilder' && <SymBuilder route={route} go={go} gmx={state?.gmx.ok ? state.gmx.name ?? 'gmx' : 'gmx'} gmxOk={!!state?.gmx.ok} base={state?.config.base} vault={state?.config.vault} projectId={state?.config.project} builds={builds}
           onAnalyse={(root, template) => offerBatch(root, FORM, template)}
-          onPmf={(edr, tpr, name) => { const why = 'walker 1 of ' + name; setDraft(d => ({ ...withCommand(d, 'awh'), inputs: { edr: { path: edr, why }, runInput: { path: tpr, why } }, outDir: null })); go({ view: 'setup', step: 'command', batch: false }) }} />}</TabsContent>
+          onPmf={(edr, tpr, name) => { const why = 'walker 1 of ' + name; setDraft(d => ({ ...withCommand(d, 'awh'), inputs: { edr: { path: edr, why }, runInput: { path: tpr, why } }, outDir: null })); go({ view: 'setup', step: 'command', batch: false }) }}
+          onWham={offer => { setDraft(d => whamFrom(d, offer)); go({ view: 'setup', step: 'command', batch: false }) }}
+          onResult={openJob} />}</TabsContent>
         <TabsContent value="analysis">
           <SubTabs value={view === 'setup' ? 'setup' : 'results'} onValueChange={v => go(last[v] ?? (v === 'setup' ? FIRST.analysis : { view: 'results', job: null }))} label="analysis views"
             items={[{ value: 'setup', label: 'set-up' }, { value: 'results', label: 'results' }]}>

@@ -10,6 +10,8 @@ import { cn } from '../lib/utils'
 import { Button } from '../ui/button'
 import { Stat } from '../ui/card'
 import { Status } from '../ui/status'
+import { readText, whamReady, type UmbrellaRow } from '../lib/build/windows'
+import { FailedWindows, WindowMarks } from './UmbrellaWindows'
 
 /** What GET /api/build/runs/:id/report answers (server/build-report.ts). */
 export interface BuildReport {
@@ -18,6 +20,8 @@ export interface BuildReport {
   walkers: string; walkerRows: { name: string; marks: WalkerMark[] }[]
   termini: string; terminiRows: { name: string; line: string; odd: boolean; missing?: boolean }[]
   pmfRows: PmfRow[]
+  /** Each system's umbrella windows (R4b), and when qq jobs were last read (null: not since gmx-cypher started). */
+  umbrellaRows: UmbrellaRow[]; clusterRead: string | null
 }
 /** A system's multiwalker PMF (server/build-report.ts). */
 export interface PmfRow {
@@ -26,6 +30,10 @@ export interface PmfRow {
 }
 /** Set-up on a system's walker 1: its energy file and run input, and the system's name. */
 export type OnPmf = (edr: string, tpr: string, name: string) => void
+/** Set-up's WHAM on a system's umbrella windows (R5a): its 9.us folder, the template, the pull forces. */
+export type OnWham = (offer: UmbrellaRow['wham']) => void
+/** A job's result, by its id (R5b: the WHAM job a system's umbrella PMF comes from). */
+export type OnResult = (job: string) => void
 
 const Head = ({ label, n }: { label: string; n?: number }) => (
   <div className="flex items-center gap-2"><span className="text-label uppercase text-muted-foreground">{label}</span><span className="h-px flex-1 bg-border" />{n != null && <span className="text-control">{String(n).padStart(2, '0')}</span>}</div>
@@ -63,8 +71,52 @@ export function PmfReport({ rows, onPmf }: { rows: PmfRow[]; onPmf?: OnPmf }) {
   )
 }
 
+const f3 = (v: number | null | undefined) => (v == null ? '–' : v.toFixed(3))
+
+/**
+ * One system's umbrella windows (R4b), its WHAM (R5a) and its PMF (R5b): a mark per window, the newest WHAM job's
+ * numbers linked to its result, set-up's WHAM, a failed window's line, and each window as the build prepared it.
+ */
+function UmbrellaSystem({ row: u, onWham, onResult }: { row: UmbrellaRow; onWham?: OnWham; onResult?: OnResult }) {
+  const p = u.pmf, n = p?.numbers
+  return (
+    <div className="flex flex-col gap-1.5 border-b border-border px-3 py-2 text-caption last:border-0">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1"><b className="truncate">{u.name}</b><WindowMarks row={u} /></div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {!p ? <span className="text-muted-foreground">no WHAM job in 9.us/wham/ yet</span>
+          : <>
+            {n ? <span className="tabular-nums">min <b>{n.min.toFixed(2)}</b> kJ/mol at <b>{n.at.toFixed(2)}</b> nm · area <b>{n.area.toFixed(2)}</b></span> : <Status inline level="warning" word="check">{p.problem}</Status>}
+            <span className="text-muted-foreground">{p.file.split('/').pop()} · {p.temp} K, {p.tempFrom}</span>
+            {onResult && <Button size="sm" variant="outline" className="ml-auto" aria-label={'the WHAM result of ' + u.name} onClick={() => onResult(p.job)}>result</Button>}
+          </>}
+      </div>
+      {onWham && (!whamReady(u) ? <span className="text-muted-foreground">WHAM once two windows have 9.us_pullf.xvg: the cluster writes it as a window runs</span>
+        : u.refused ? <Status inline level="warning" word="check">{u.refused}</Status>
+        : <div className="flex flex-wrap items-center gap-2"><Button size="sm" variant="outline" aria-label={'WHAM of ' + u.name + ' in set-up'} onClick={() => onWham(u.wham)}>WHAM in set-up</Button>
+          <span className="text-muted-foreground">{u.windows.filter(w => w.tpr && w.pullf).length} of {u.windows.length} windows with their pull forces · set-up finds them in 9.us/&lt;n&gt;/ and writes to 9.us/wham/</span></div>)}
+      <FailedWindows row={u} />
+      <details className="text-muted-foreground">
+        <summary className="w-fit cursor-pointer">its {u.windows.length} windows as the build prepared them</summary>
+        <div className="mt-1 overflow-x-auto">
+          <table className="text-caption tabular-nums" aria-label={'the windows of ' + u.name + ' as the build prepared them'}>
+            <thead><tr className="text-left text-label uppercase">{['#', 'centre nm', 'k', 'frame ps', 'pullx nm', 'grompp nm', ''].map((h, i) => <th key={i} scope="col" className="py-1 pr-4 font-normal">{h}</th>)}</tr></thead>
+            <tbody>{u.windows.map(w => (
+              <tr key={w.n} className="border-t border-border/60 text-foreground">
+                <td className="py-0.5 pr-4">{w.n}</td><td className="pr-4">{f3(w.at)}</td><td className="pr-4">{w.built ? w.built.k : '–'}</td>
+                <td className="pr-4">{w.built ? w.built.time : '–'}</td><td className="pr-4">{f3(w.built?.pullx)}</td><td className="pr-4">{f3(w.built?.start)}</td>
+                <td className="text-muted-foreground">{!w.built ? 'not prepared' : w.built.donor != null ? "rebuilt from window " + w.built.donor + "'s start" : ''}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+        <span className="block pt-1">frame: the pull's frame each window starts from, and its distance in 8.pull/pullx.xvg · grompp: the distance grompp read at the start (build.json)</span>
+      </details>
+    </div>
+  )
+}
+
 /** The reports of one build (R9): as the page shows them, and as the notebook printed them. */
-export function SummaryReport({ report, onPmf }: { report: BuildReport; onPmf?: OnPmf }) {
+export function SummaryReport({ report, onPmf, onWham, onResult }: { report: BuildReport; onPmf?: OnPmf; onWham?: OnWham; onResult?: OnResult }) {
   const r = report.rows, n = (s: SummaryRow['status']) => r.filter(x => x.status === s).length
   return (
     <div className="flex flex-col gap-5">
@@ -118,6 +170,15 @@ export function SummaryReport({ report, onPmf }: { report: BuildReport; onPmf?: 
           <span className="text-caption text-muted-foreground">x the walker has output · o its run input is ready · – missing</span>
         </section>
       </div>
+      {report.umbrellaRows.length > 0 && (
+        <section aria-label="PMF · umbrella" className="flex flex-col gap-2">
+          <Head label="PMF · umbrella" n={report.umbrellaRows.length} />
+          <div className="overflow-hidden rounded-2xl border border-border bg-card">
+            {report.umbrellaRows.map(u => <UmbrellaSystem key={u.dir} row={u} onWham={onWham} onResult={onResult} />)}
+          </div>
+          <span className="text-caption text-muted-foreground">{readText(report.clusterRead)} · min, at and area after the Matrix&apos;s PMF correction (+2kT ln r, the tail at zero), by the Matrix&apos;s own code, at the WHAM job&apos;s temperature</span>
+        </section>
+      )}
       <section aria-label="termini" className="flex flex-col gap-2">
         <Head label="termini" n={report.terminiRows.length} />
         {report.terminiRows.some(t => t.odd) && <Status level="warning" word="check">{report.terminiRows.filter(t => t.odd).length} not NH3+/COO-, or a peptide charge off the ions' 0.75 e (a proline start is PRO-NH2+, as the notebook shows)</Status>}
@@ -134,7 +195,7 @@ export function SummaryReport({ report, onPmf }: { report: BuildReport; onPmf?: 
 }
 
 /** symbuilder · summary (R9): the last build's reports, read when it opens and again when that build changes. */
-export function SummaryView({ runs, onAnalyse, onPmf }: { runs: BuildRun[]; onAnalyse?: (root: string, template: string) => void; onPmf?: OnPmf }) {
+export function SummaryView({ runs, onAnalyse, onPmf, onWham, onResult }: { runs: BuildRun[]; onAnalyse?: (root: string, template: string) => void; onPmf?: OnPmf; onWham?: OnWham; onResult?: OnResult }) {
   const run = runs[0], [read, setRead] = React.useState<{ key: string; report: BuildReport } | null>(null), [error, setError] = React.useState('')
   // Read again whenever a system of it changes state, not only when the build ends (the review).
   const key = run ? run.id + ' ' + run.status + ' ' + run.systems.map(s => s.status).join(',') + ' ' + (run.ended ?? '') : ''
@@ -144,7 +205,7 @@ export function SummaryView({ runs, onAnalyse, onPmf }: { runs: BuildRun[]; onAn
     getJson<BuildReport>('/api/build/runs/' + run.id + '/report').then(r => { if (alive) { setRead({ key, report: r }); setError('') } }, e => alive && setError((e as Error).message))
     return () => { alive = false }
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps -- read again when the build's state changes, keyed by it
-  if (!run) return <p className="m-0 text-control text-muted-foreground">no build yet · its summary, pull and walker reports and termini come here</p>
+  if (!run) return <p className="m-0 text-control text-muted-foreground">no build yet · its summary, pull and walker reports, umbrella windows and termini come here</p>
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-1"><h2 className="m-0 text-title">summary</h2>
@@ -156,7 +217,7 @@ export function SummaryView({ runs, onAnalyse, onPmf }: { runs: BuildRun[]; onAn
         </div>
       )}
       {error && <Status level="error">{error}</Status>}
-      {read?.key === key ? <SummaryReport report={read.report} onPmf={onPmf} /> : !error && <p className="m-0 text-caption text-muted-foreground" aria-live="polite">reading the reports…</p>}
+      {read?.key === key ? <SummaryReport report={read.report} onPmf={onPmf} onWham={onWham} onResult={onResult} /> : !error && <p className="m-0 text-caption text-muted-foreground" aria-live="polite">reading the reports…</p>}
     </div>
   )
 }

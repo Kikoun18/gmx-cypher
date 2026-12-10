@@ -28,7 +28,11 @@ export function resumeAt(steps: Step[], done: { i: number; label: string; status
   // A trajectory or checkpoint gone is no reason to run a stage again (the review's finding 4): only what later steps need.
   const needed = (p: string) => !p.startsWith('scripts/') && !/\.(trr|cpt|xtc)$/.test(p)
   const i = steps.findIndex((s, k) => !ok.has(k + ' ' + s.label) || s.writes.some(p => needed(p) && gone(p)))
-  return i < 0 ? steps.length : i
+  if (i < 0) return steps.length
+  // A window's mdp is written from the template, which may have been put right since its grompp failed: it is written
+  // again before that grompp runs again (batch 6 review, finding 1).
+  const before = steps[i - 1]
+  return before?.make === 'us-mdp' && steps[i].reads.some(p => before.writes.includes(p)) ? i - 1 : i
 }
 
 /** The first repeat of a method whose folder is free (repeat): hmr+fast+6r, then hmr+fast+6r1, … */

@@ -303,11 +303,25 @@ else if (tool === 'order') {
 }
 else if (tool === 'energy') energy();
 else if (tool === 'rdf') await rdf();
-// gmx dump: the real head of the test system's dump, or of an umbrella window's (300 K, 663 atoms) for those (R6).
-else if (tool === 'dump' && /umbrella\.tpr$/.test(one('-s') || '')) { process.stderr.write(banner('dump')); process.stdout.write(readFileSync(new URL('./fixtures/wham/dump-head.txt', import.meta.url), 'utf8')); }
+// gmx dump: the real head of the test system's dump, or of an umbrella window's (300 K, 663 atoms) for those (R6), with
+// the window's own centre (R5b): window 0's dump, its init taken from the run input itself. In the fixture's run
+// inputs, pull-coord 0's init, rate, k and kB are big-endian floats from byte 17917 (window 0's are 0.3, 0, 2000, 2000,
+// as its dump says). An umbrella.tpr that doesn't hold k = kB > 0 there keeps window 0's text; a built window's
+// 9.us.tpr is answered so only when it is one of the fixture's run inputs, copied there (the build's own is a placeholder;
+// umbrellaDump is below).
+else if (tool === 'dump' && /(umbrella|9\.us)\.tpr$/.test(one('-s') || '') && umbrellaDump(one('-s'))) { process.stderr.write(banner('dump')); process.stdout.write(umbrellaDump(one('-s'))); }
 // The AWH test run's topol.tpr (R7c): its real 2025.4 dump, with its pull coordinate and AWH bias.
 else if (tool === 'dump' && /topol\.tpr$/.test(one('-s') || '')) { process.stderr.write(banner('dump')); process.stdout.write(readFileSync(new URL('./fixtures/awh/dumps/dump-topol-2025.txt', import.meta.url), 'utf8')); }
 else if (tool === 'dump') { process.stderr.write(banner('dump')); process.stdout.write(read('dump-head.txt').replace(/natoms = 3242/g, 'natoms = ' + natomsOf(one('-s')))); }
 else if (tool === 'select') select();
 else if (tool === 'check') { process.stdout.write('Checking file ' + one('-f') + '\n'); process.stderr.write(read('check.stderr').replace('# Atoms  3242', '# Atoms  ' + natomsOf(one('-f')))); }
 else { process.stderr.write('fake gmx: unsupported: ' + argv.join(' ') + '\n'); process.exit(1); }
+
+/** An umbrella window's dump head with its own centre, or null for a built window's placeholder run input (R5b). */
+function umbrellaDump(path) {
+  let init = null;
+  try { const b = readFileSync(path), k = b.readFloatBE(17925); if (k > 0 && k === b.readFloatBE(17929)) init = b.readFloatBE(17917); } catch { /* unread */ }
+  if (init == null && !/umbrella\.tpr$/.test(path)) return null;
+  const text = readFileSync(new URL('./fixtures/wham/dump-head.txt', import.meta.url), 'utf8');
+  return init == null ? text : text.replace(/^(\s*init\s+= )0\.3$/m, '$1' + String(Math.round(init * 1e6) / 1e6));
+}

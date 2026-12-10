@@ -1,17 +1,17 @@
 // SymBuilder's model (R3a): the build plan's frozen format first, then repeats, method switches, systems and names.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PLAN, nameProblem, planProblems, repeatClashes, repeatName, switches, systemsOf, systemsProblems } from '../src/lib/build/plan';
+import { afterPull, afterPullWords, DEFAULT_PLAN, nameProblem, planProblems, repeatClashes, repeatName, switches, systemsOf, systemsProblems, upgradePlan } from '../src/lib/build/plan';
 
 const V1 = JSON.parse(readFileSync(new URL('./fixtures/build/build-plan-v1.json', import.meta.url), 'utf8'));
 
 describe('build plan format', () => {
-  it('reads the frozen version 1, which is the default plan', () => {
+  it('reads the frozen version 1, which is the default plan once read as version 2 (R2a)', () => {
     expect(planProblems(V1)).toEqual([]);
-    expect(V1).toEqual(DEFAULT_PLAN);
+    expect(upgradePlan(V1)).toEqual(DEFAULT_PLAN);
   });
   it('refuses a newer version in words, and anything that is not a build plan', () => {
-    expect(planProblems({ ...V1, version: 2 })).toEqual(['this build plan was made by a newer gmx-cypher (version 2); this one reads version 1']);
+    expect(planProblems({ ...V1, version: 3 })).toEqual(['this build plan was made by a newer gmx-cypher (version 3); this one reads version 2']);
     expect(planProblems({ ...V1, format: 'gmx-cypher run' })[0]).toMatch(/^not a build plan/);
     expect(planProblems(null)).toEqual(['not a build plan: no JSON object']);
     expect(planProblems({ ...V1, stages: V1.stages.slice(1) })[0]).toMatch(/^its stages are not solution builder/);
@@ -45,6 +45,18 @@ describe('build plan format', () => {
     expect(DEFAULT_PLAN.stages[0].tiles.map(t => t.type + (t.mol ? ':' + t.mol : ''))).toEqual(['sequence', 'trjconv:peptide', 'saccharide', 'trjconv:saccharide', 'editconf:saccharide', 'pdb2gmx', 'termini', 'editconf:peptide', 'merge', 'topology', 'solvate', 'genion', 'hmr', 'glucose']);
     expect(DEFAULT_PLAN.stages[0].tiles.find(t => t.type === 'glucose')!.on).toBe(false);
     expect(DEFAULT_PLAN.stages.find(s => s.id === 'walkers')!.on).toBe(false);
+  });
+});
+
+describe('the stages after the pull (T247)', () => {
+  const on = (ids: string[], tilesOff: string[] = []) => ({ stages: DEFAULT_PLAN.stages.map(st => ({ ...st, on: ids.includes(st.id) || !['walkers', 'us'].includes(st.id), tiles: st.tiles.map(t => ({ ...t, on: !tilesOff.includes(st.id) })) })) });
+  it('the walkers, the windows, both or neither, each with a tile on; in words', () => {
+    expect(afterPull(DEFAULT_PLAN)).toEqual([]);
+    expect(afterPull(on(['walkers']))).toEqual(['walkers']);
+    expect(afterPull(on(['us']))).toEqual(['us']);
+    expect(afterPull(on(['walkers', 'us']))).toEqual(['walkers', 'us']);
+    expect(afterPull(on(['walkers', 'us'], ['us']))).toEqual(['walkers']);
+    expect([[], ['walkers'], ['us'], ['walkers', 'us']].map(afterPullWords)).toEqual([null, 'the walkers', 'the umbrella windows', 'the walkers and the umbrella windows']);
   });
 });
 

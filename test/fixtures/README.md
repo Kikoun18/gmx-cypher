@@ -76,3 +76,7 @@ GROMACS install as `/opt/gromacs-2025.4`, in the header and banner lines.
   pdb2gmx's menus (T230); its own README says more.
 - `build/mdrun-v/minim.txt` — your `gmx_mpi mdrun -deffnm 4.minim -v` output (sample 6, T232), every byte kept
   except the executable, data prefix and working folder's start (as in `build/notebook/`); its README says more.
+- `build/us/10.us.1.mdp` — your umbrella template (batch 6, §4.1), byte for byte, `#` comments and all: R2b's checks
+  and R3a's window mdp text are tested on it.
+- `build/build-json-plan-v1.json` — a `build.json` written by gmx-cypher before build plan format 2 (R2a): one system
+  (hmr+fast+6 / o111 / hhhhhhhh) built with the fakes until it waits for the cluster; its base folder written `/base`.

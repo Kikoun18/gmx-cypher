@@ -73,14 +73,16 @@ Four tabs, each at an address of its own, each opening where you left it:
 ## SymBuilder
 
 SymBuilder plans a build: every system (method × saccharide × sequence, with repeats) and every step each runs, from
-the PyMOL peptide to the walkers, as your notebook runs them; you see each command before anything runs. *build N
-systems* then builds them in the base folder, one at a time: minimisation, nvt and npt run here, awh, the pull and the
-walkers are prepared and get their qq script and `qq submit` line (nothing is submitted for you).
+the PyMOL peptide to the walkers, as your notebook runs them, and, if you turn the stage on, the umbrella windows; you
+see each command before anything runs. *build N systems* then builds them in the base folder, one at a time:
+minimisation, nvt and npt run here, and awh, the pull, the walkers and each umbrella window are prepared and get their
+qq script and `qq submit` line (nothing is submitted for you unless you turn on *submit them for me*).
 
-- **build**: the build plan as tiles in stages (solution builder, minimisation, nvt, npt, awh, pull, multiwalker), each
-  stage checkable, tiles dragged (or moved with ↑ ↓) within a stage and from the palette. The selected tile shows its
-  exact command for the first system, the answers it types (pdb2gmx's `1 8 0 0`, per sequence if they differ), and the
-  files it reads and writes. A build plan is saved by name (`~/.gmx-cypher/builds/<name>.json`, never overwritten unless
+- **build**: the build plan as tiles in stages (solution builder, minimisation, nvt, npt, awh, pull, multiwalker,
+  umbrella), each stage checkable, tiles dragged (or moved with ↑ ↓) within a stage and from the palette. The selected
+  tile shows its exact command for the first system, the answers it types (pdb2gmx's `1 8 0 0`, per sequence if they
+  differ), and the files it reads and writes. The umbrella tile edits the windows (see *Umbrella windows* below) and
+  shows window 1's steps, which every window runs in its own folder. A build plan is saved by name (`~/.gmx-cypher/builds/<name>.json`, never overwritten unless
   you say *replace*), opened, exported and imported as JSON.
 - **systems**: the methods, saccharides and sequences (each name checked: it becomes a folder and an argument), repeats
   (`hmr+fast+6r`, `r1`, …), what to do with a folder that exists, and the preview: every system, its check (files
@@ -90,7 +92,8 @@ walkers are prepared and get their qq script and `qq submit` line (nothing is su
   file gives it, run in `9.multiwalker/1` (7.awh is prepared, not run). Where it would land is worked out with the
   Matrix's own `planBatch` for that folder, named by the project's name pattern: another row, column or run, a new row
   because the project's row is named apart from its sequence, a folder pattern that reads the folder as something
-  else, are said in words before anything is built.
+  else, are said in words before anything is built. With the umbrella stage on, the windows' table is under the
+  preview, with the checks below.
 - **files**: what a build reads from the **base folder** (*settings → SymBuilder*; it must be inside an allowed
   folder): each saccharide's `.gro` and `-ADD.itp`, the force field and its includes, and the mdp file of each stage
   per method, each *found* or *missing*. Click an mdp file to read it. **pdb2gmx's answers** are checked against
@@ -99,11 +102,15 @@ walkers are prepared and get their qq script and `qq submit` line (nothing is su
   the ethers' `MET1` and `MET2`), the build is stopped until that sequence has the answers that pick NH3+ and COO-
   (`1 8 1 1`, one press). GLY's and PRO's own termini (`GLY-NH3+`, `PRO-NH2+`) count as NH3+. A method without hmr
   whose stage uses an mdp with a time step over 2 fs (your `pull.mdp` and `awh_multi.mdp` set 4 fs) is flagged,
-  but not stopped.
+  but not stopped. **What each mdp sets** lists every mdp the build grompps, the umbrella template among them, with
+  the stages that use it, `dt`, `nsteps` as ns, and `pull-nstxout` (gmx's 50 when a pulling mdp sets none). A `#`
+  before a value's `;` is part of the value to grompp, so each such line is flagged; in the umbrella template it is
+  only noted, since each window's mdp writes the comment after a `;`. Read only.
 - **progress**: the last build, each system's step of all its steps and what the running step prints (as a terminal
   shows it: each line as mdrun's last `\r` rewrite left it), mdrun's own bar for minimisation, nvt and npt (its step of
   all, the time left, a minimisation's largest force against its tolerance, read as your notebook reads `mdrun -v`), the qq submit
-  lines of the systems that wait for the cluster, and *cancel the build* (it stops the running step's process group
+  lines of the systems that wait for the cluster and what each waits for (awh and the pull; after *go on*, its walkers,
+  its umbrella windows or both), and *cancel the build* (it stops the running step's process group
   and every system after it). A system stops at the first GROMACS fatal error, quoted with its stage, whatever the exit
   code (or at any non-zero exit with strict mode on), with a hint for the pull's two box errors; the others go on, or
   the build stops, as you choose. A failed system can be *resumed at the step that stopped* (in its folder, nothing
@@ -111,11 +118,19 @@ walkers are prepared and get their qq script and `qq submit` line (nothing is su
   and is corrected) or *rebuilt anew* (its folder moved to `failed/` first, with `FAILED.txt`). A folder that
   exists is continued if a gmx-cypher build made it, skipped, or built beside as the next repeat, as you choose. A
   walker whose preparation fails is moved to `9.multiwalker/failed/` and prepared again, once, from the start of the
-  nearest working walker, as your notebook's retry does.
+  nearest working walker, as your notebook's retry does; an umbrella window, the same way, in `9.us/failed/`. A system
+  with umbrella windows lists each one: its centre and its state (done once its `9.us.gro` exists; running, queued or
+  failed as `qq jobs -e` said when the cluster tab last read it, with the job; a read that failed, or one of the
+  finished list (which prints no folders), changes nothing; else prepared once its `9.us.tpr` exists, or missing). A failed window says what to do: qq refuses a folder that holds another job's runtime files, so run
+  `qq clear` in its folder, then submit its script there again. gmx-cypher runs neither.
 - **summary**: the last build's summary (each system's charge before the salt, its ions, the pull's shortest
   distance, its time, its status and GROMACS's warnings by stage, as your notebook counts them), the pull report, the
-  walker report (x output, o run input ready, – missing) and the termini check; the summary is also written, once per
-  build, to `<base>/logs/build_summary_<date>_<time>.log`.
+  walker report (x output, o run input ready, – missing), *PMF · umbrella* (per system: a mark per window in its
+  state, and each state's windows in words beside them, such as *done 1 · running 2 · queued 4, 5*; the newest WHAM job's minimum, where it is and its area, by the
+  Matrix's own code at that job's temperature, with *result*; *WHAM in set-up*; a failed window's line; and each
+  window as the build prepared it: centre, k, the pull's frame it starts from and that frame's distance, and grompp's
+  distance at the start) and the termini check; the summary is also
+  written, once per build, to `<base>/logs/build_summary_<date>_<time>.log`.
 - **From a build to analysis**: the summary's *analyse the walkers in set-up* (or *awh*) opens set-up's batch mode
   with the build's `solutions/` as its root and a path template by the notebook's names
   (`{method}/{column}/{seq}/9.multiwalker/{run}/9.multiwalker.xtc`); you preview, choose, and press run.
@@ -126,11 +141,54 @@ walkers are prepared and get their qq script and `qq submit` line (nothing is su
   1's `ref_t`.
 - The build being planned is kept in this browser.
 
-Methods switch on what their name says: `hmr` hydrogen masses (gromologist), `fast` TIP3PF water; awh, the pull and the
-walkers get a qq script and its `qq submit` line. *Settings → SymBuilder · qq scripts* chooses each stage's profile
+### Umbrella windows
+
+Umbrella sampling from the pull, a second way to a PMF beside the walkers; the stage is off until you turn it on, and
+either or both may be on.
+
+- **The windows** are yours, in the build plan: each a centre (nm) and a force constant k (kJ mol⁻¹ nm⁻²). The default
+  is the walkers' eight distances at k = 1000; a second preset is 0.40–1.10 nm. Centres are unique and above 0; window
+  n is the n-th by centre, in `9.us/<n>`.
+- **The predicted overlap** of each pair of neighbours is shown in the build tool and in systems, with *how the
+  predicted overlap is calculated*: kT from your template's `ref_t` (310.15 K until it is read), σ = √(kT/k), and the
+  shared area of the two Gaussians, one pair worked through. It assumes a flat profile. A pair below 0.05 is marked
+  and said; the build goes on.
+- **Checks before anything runs**: a centre past 0.49 × the smallest box edge of a system's `6.eqnpt.gro` stops the
+  build (grompp would refuse that window); a `#` comment in the template is a note, since each window's mdp writes it
+  as `;`; a template that sets no `pull-coord1-k` or `pull-coord1-init` is refused.
+- **What it prepares**, once the pull's `pullx.xvg` and `.xtc` are there (until then the system waits, as for the
+  walkers): for each window, `start.gro` (`trjconv -dump` of the pull's frame nearest its centre, among the frames the
+  `.xtc` holds: their times from `8.pull/8.pull_mdout.mdp`'s `tinit`, `dt` and `nstxout-compressed`), `9.us.mdp` (your
+  template, `inputs/10.us.1.mdp` by default, line for line with the window's k and centre), and `9.us.tpr` and
+  `9.us_mdout.mdp` from grompp. A frame more than 0.10 nm from its centre is said. grompp's reference at t = 0 must be
+  the centre, or the window fails in words (`pull-coord1-start = yes` would add the start distance to it). Each
+  window's centre, k, frame time, its distance in `pullx.xvg`, and grompp's distance at start and reference are in the
+  system's `build.json`. A window whose grompp fails is set aside in `9.us/failed/` and prepared once more from the
+  start of the nearest working window. Continued with a centre changed, that window takes its frame again, nearest the
+  new centre; the windows before it keep theirs. A resume after you put the template right writes the failed window's
+  mdp again from it.
+- **What it submits**: one qq job per window. Once every window is prepared (a failed one rebuilt first), each gets
+  its own script, `<base>/scripts/us/<method>_us_<sequence>_<n>.sh` (kept if it exists), copied into `9.us/<n>/`:
+  `mdrun -deffnm 9.us -cpi 9.us.cpt -px 9.us_pullx.xvg -pf 9.us_pullf.xvg`, resubmitted until `9.us.gro` exists. Its
+  submit line runs it in its own folder; with *submit them for me* on, gmx-cypher runs that line, once per window. The
+  stage's profile is MetaCentrum's GROMACS 2025.4 unless settings say otherwise.
+- **WHAM in set-up**: once two of a system's windows have their run input and their pull forces (`9.us_pullf.xvg`,
+  written by the cluster as the window runs), the summary's *WHAM in set-up* opens set-up's `gmx wham` on that
+  system's `9.us` folder with the template `*/9.us.tpr` and the pull forces, as your notebook's WHAM reads them, and
+  finds the windows at once: a window without its pull forces is named and left out, and a window set aside in
+  `9.us/failed/` is a folder further down, so it is not one. The outputs go to `9.us/wham/`. The options of the last
+  WHAM job are kept, except its range (`-min`, `-max`, `-e`), which belongs to another set of windows; *more options*
+  opens when one of its options is set. Nothing runs until you press run; positions (`pullx`) are one click away. Outside the allowed folders, the summary says so in place of the
+  button.
+
+Methods switch on what their name says: `hmr` hydrogen masses (gromologist), `fast` TIP3PF water. awh, the pull, the
+walkers and each umbrella window get a qq script and its `qq submit` line. *Settings → SymBuilder · qq scripts* chooses each stage's profile
 (the notebook's three: MetaCentrum's GROMACS 2025.4 cuda and 2022.3 plumed, LUMI multidir; the walkers run together
 with `-multidir`, so theirs needs an MPI gmx), the queue, and *submit them for me*, off by default: off, you submit
-each line; on, gmx-cypher runs `qq submit -q <queue> <script>` in the step's folder, and nothing else. *Settings → SymBuilder* also takes the python (with PyMOL and
+each line; on, gmx-cypher runs `qq submit -q <queue> <script>` in the step's folder, and nothing else. The line printed
+and the command run name the same queue. Every script is continuous (`# qq job-type continuous`, qq 0.9.0 or newer) and
+carries no `# qq loop-end`, which qq ignores for a continuous job. LUMI's scripts carry no account line yet: LUMI
+needs one, so add it to a LUMI script before you submit it. *Settings → SymBuilder* also takes the python (with PyMOL and
 gromologist) that builds will use: `python3`, `python`, or a path to one.
 
 ## Set-up
@@ -238,7 +296,15 @@ greys out the one your gmx doesn't have, with the reason. Times are in ps and fi
 
 - **`gmx wham`**: umbrella windows found with a folder template; the temperature read from the run inputs. The profile
   with its bootstrap band, the histograms along a ramp in their order along ξ, and the overlap of each pair of
-  neighbouring windows, gaps named. Vault: the histograms, typed Histogram; the profile stays here.
+  neighbouring windows, gaps named. Vault: the histograms, typed Histogram; the profile stays here until the Matrix
+  has a PMF type for it (asked in `docs/batch-6-report.md`, *For the Matrix*). Each window's
+  centre and k, read from its run input (`gmx dump -s`, pull-coord 0), stand beside its histogram's peak; a window
+  whose centre could not be read is named, and its histogram's peak stands in for it. gmx wham's
+  own warnings about its bins are read from its output (2025.4's *no data point in bin*, 2022.3's *poor sampling
+  bin*): between the windows' centres they are named, as gaps or as poorly sampled bins; beyond them, at the ends of
+  the profile, they are counted. With a b-hist bootstrap, the result says when fewer than 10 histograms cover a point,
+  as gmx wham's help asks for. *More options* has the profile's range (`-min`, `-max`, passed with `-noauto`, which
+  gmx wham needs to use them) and `-ac`.
 
 ## Compare
 
@@ -297,21 +363,26 @@ fit, **R** reset, **B** box, **H** hydrogens, **C** held + click to rotate aroun
 ## The cluster view
 
 The *cluster* tab lists your cluster jobs: `qq jobs -e` (`qq jobs -a` with *show finished*) merged by job number with
-`gmx-eta -a`'s time left. Each job: its state in words and hue, CPUs, GPUs and nodes, runtime and walltime (a day reads
+`gmx-eta -a`'s time left. Each job: its state in words and hue (qq's queued, running, exiting, finished, held, suspended,
+waiting, moving, and failed, shown as an error), CPUs, GPUs and nodes, runtime and walltime (a day reads
 `1d 00:00:00`), the input folder `qq jobs -e` printed, the ETA and when it finishes in your time zone, and a warning in
 words when it needs more than its walltime left.
 
 - **A job that ended**: running at one read and gone at the next, it is *no longer running* (*finished* only when
   `qq jobs -a` says so). It offers *run <recipe> on <its input folder>* when that folder is inside the allowed ones
   (else it says why): one click opens set-up in batch mode with that folder and recipe. Nothing runs until you press
-  *run*.
+  *run*. A job that failed (qq's `X`) is shown as failed, with its input folder, and is never offered for analysis
+  or *go on*.
 - **Set-up:** both tools run on this machine, as you run them: start gmx-cypher where `qq jobs` works, after `kinit`.
   If they are not on `PATH`, set their paths in *settings*.
 - **How often:** once when the tab opens, then every minute while it is open and the page is visible, one read at a
   time, less often after a failure. *refresh* reads now.
 - **A build's jobs** (SymBuilder): a job whose input folder is a system's step folder (`…/<method>/<saccharide>/<sequence>/8.pull`)
-  is shown as that system's, at that stage. When a system's pull has ended, *go on: prepare the walkers* continues
-  that system with its walkers' stage on, only when you press it.
+  is shown as that system's, at that stage; one in `…/9.us/<n>` as its umbrella window n, which, when it failed, says
+  to run `qq clear` in that folder and submit its script again (gmx-cypher runs neither). When a system's pull has ended, *go on* continues that system with its
+  build plan as it is, only when you press it: it prepares what the plan has on after the pull (*go on: prepare the
+  walkers*, *the umbrella windows*, or both). With neither on, there is no button: the job says its build plan has no
+  stage after the pull.
 - **scripts** (`#cluster/scripts`): the three profiles, each stage's (as set in settings), and the qq script a build
   writes for the first system planned, with its submit line.
 - **What it never does:** kill a job, or run anything but those three commands; it submits only a build's scripts, and
@@ -329,8 +400,9 @@ words when it needs more than its walltime left.
 | Recipes, settings | `~/.gmx-cypher/recipes/<name>.json`, `~/.gmx-cypher/config.json` |
 | Build plans (SymBuilder) | `~/.gmx-cypher/builds/<name>.json` |
 | A built system | `<base>/solutions/<method>/<saccharide>/<sequence>/`, the notebook's names, with its record `build.json` (every file written or replaced, with its size and SHA-256) |
-| Its qq scripts | `<base>/scripts/<stage>/<method>_<stage>_<sequence>.sh` (kept if it exists), copied into the step's folder |
-| A system rebuilt, a walker rebuilt | its old folder moved to `<base>/solutions/<method>/<saccharide>/failed/<sequence>_<stamp>/` with `FAILED.txt`; a walker's to `9.multiwalker/failed/<n>_<stamp>/` |
+| Its qq scripts | `<base>/scripts/<stage>/<method>_<stage>_<sequence>.sh` (an umbrella window's `<base>/scripts/us/<method>_us_<sequence>_<n>.sh`), kept if it exists, copied into the step's folder (a window's into `9.us/<n>/`) |
+| Its umbrella windows | `<system>/9.us/<n>/` (`start.gro`, `9.us.mdp`, `9.us.tpr`, `9.us_mdout.mdp`, its qq script), n by centre |
+| A system rebuilt, a walker or window rebuilt | its old folder moved to `<base>/solutions/<method>/<saccharide>/failed/<sequence>_<stamp>/` with `FAILED.txt`; a walker's to `9.multiwalker/failed/<n>_<stamp>/`, a window's to `9.us/failed/<n>_<stamp>/` |
 | Builds and their steps' logs | `~/.gmx-cypher/builds/runs/<id>.json`, `~/.gmx-cypher/builds/jobs/<id>.ndjson` |
 | A build's summary | `<base>/logs/build_summary_<YYYYMMDD_HHMM>.log`, a new file each build (`_2` if the minute's is taken) |
 | A sent result | `<vault>/<project folder>/_inbox/<name>` |
@@ -394,8 +466,8 @@ gmx-cypher can:
 - write new files: a job's outputs, under names that are free; files in its own state folder; a result you send, into
   the project's `_inbox`; its own vault space; a saved build plan in its state folder; and a system's folder, which a
   build creates (one that exists is left as it is), with every file in it new or written by that build, and its qq
-  scripts in `<base>/scripts/`, created only where none is. Retrying **moves** a folder a build created to `failed/`;
-  nothing is deleted.
+  scripts in `<base>/scripts/`, created only where none is. Retrying **moves** a folder a build created to `failed/`,
+  as does rebuilding a walker or an umbrella window that failed to prepare; nothing is deleted.
 
 It cannot, by design:
 - overwrite or delete any of your files (new names are created exclusively; archive moves a job's file without copying
@@ -416,7 +488,7 @@ npm run dev        # server and page with hot reload
 npm test           # checks that ../matrix is the Matrix of the-matrix, unchanged, then the tests (fake gmx)
 npm run lint
 npm run build
-npm run e2e        # the browser tests (Playwright, Chromium): smoke, compare, the cluster tab
+npm run e2e        # the browser tests (Playwright, Chromium): smoke, compare, the cluster tab, a build, the umbrella windows to their PMF
 GMX=/path/to/gmx npx vitest run   # also the tests that need a real gmx
 ```
 

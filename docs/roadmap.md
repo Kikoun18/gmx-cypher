@@ -293,3 +293,62 @@ From [`batch-4.md`](batch-4.md) §6: SymBuilder inside gmx-cypher, four tabs (ho
 - Requests for the Matrix and for Morpheus (section 23).
 - Found in the review (T225): the walkers' script needs an MPI gmx for `-multidir`; R7a should refuse a thread-MPI profile (MetaCentrum's GROMACS 2022.3 `gmx`) for the walkers, in words.
 - Found in Phase 0: (fixed in R1b) the page had no icon, so Chromium 1243 (the one installed here; Playwright 1.56.1 is pinned) logs a 404 for `/favicon.ico` and 12 of the 14 e2e tests fail on their "no console errors" check (report §1). (fixed after batch 4: the theme is set in `main.tsx` before the first render) A chart drawn in the page's first render takes the light palette in the dark theme: `usePageTheme` (`src/core/theme.ts`) reads `<html data-theme>` before `App`'s layout effect sets it, and its observer starts after the change (today's result pages escape it because their charts wait for data).
+
+## Batch 6
+
+From [`batch-6.md`](batch-6.md): umbrella sampling in SymBuilder, from the pull to the PMF, and qq checked. Baseline `454afde` (cypher) in the-matrix `7ae82be`. The Phase 0 report is [`batch-6-phase0.md`](batch-6-phase0.md).
+
+**Why this order:**
+- **qq first:** small, it fixes what runs today, and R4 builds on it.
+- **The plan before anything runs:** every window's command is computed and checked before a file is written.
+- **The plan format first of all within R2,** with version 1 read everywhere, so no draft, saved plan or built system is lost.
+- **The PMF last,** when windows exist to analyse.
+
+### Phase 0: Plan and design
+- [x] Baseline recorded; sections 3 and 4 confirmed or corrected
+- [x] The inputs table (tutorial, `setupUmbrella.py`, notebook → requests); design pass with screenshots
+- [x] Phase 0 report for R1–R6; samples asked for
+- [x] Questions answered; decisions recorded; order and cut confirmed (T234–T252: this batch is R1–R3, T249)
+
+### Phase 1: qq (R1)
+- [x] R1a qq's states: X failed, W waiting, T moving; a failed job never offered (T241; the `qq jobs -a` rows wait for sample 1)
+- [x] R1b The scripts and the submit line: the queue from settings, no `loop-end` (T240); LUMI's account later (T242)
+
+### Phase 2: The plan, with nothing run (R2, R3a)
+- [x] R2a Plan format 2, version 1 read everywhere (frozen fixtures first; the stage's tile with it, T254)
+- [x] R2b The umbrella stage, its windows (T234), its tile, the preview's checks; the predicted overlap and how it is calculated, in the build tool and in systems (T253, T255)
+- [x] R3a Each window's steps planned: frame, its mdp's text (T236), grompp (golden); the windows wait for the pull as the walkers do, and stop before their frames in words until R3b (T256)
+
+### Phase 3: Building the windows (R3b)
+- [x] R3b The steps run, with fakes from real output: frames at the `.xtc`'s times (T239), each window's mdp, grompp's start distance and reference; a failed window rebuilt (T248); go on prepares the stages that are on (T247) (T258, T259; the fake grompp's text for a window is the walker's real output with the window's numbers until sample 3)
+
+### Phase 4: Finish
+- [x] README, contract, fresh-context review (eight findings, each fixed with a test where one can show it; T260), report (`batch-6-report.md`)
+
+### Phase 5: The windows on the cluster (R4; the next batch, T249, T261)
+- [x] R4a The windows' qq scripts, one job per window (T237), each after every window is prepared; submitting; waiting for the cluster (T262)
+- [x] R4b The cluster tab and progress: windows among the jobs, each window's state in progress and the summary, failed windows (T263)
+
+### Phase 6: The PMF (R5)
+- [x] R5a From a built system to WHAM in set-up (the notebook's WHAM reads `pullf`: T252, T264)
+- [x] R5b The result and the summary: centres and force constants, WHAM's empty and poorly sampled bins, the PMF numbers (T244, T245, T265)
+- [x] R5c The Matrix: nothing new in the vault; a PMF type for WHAM's profile asked in the report's *For the Matrix* (T243)
+
+### Phase 7: Smoothing and finish (R6)
+- [x] R6a *files* reads every stage's mdp: dt, nsteps as ns, pull-nstxout, the `#` lines grompp would read as values; the time step check reads a `dt` with a `#` comment; the umbrella stage's row in the grid (T266)
+- [x] R6b The Playwright walk from a built system's pull to its WHAM result: go on in the cluster tab, the windows prepared, WHAM, the result, the summary (`e2e/umbrella.spec.ts`; nothing in the app tripped, T267)
+- [x] The walkers' frames by T239's rule: not done, by your answer (the walkers stay as they are, T267)
+- [x] README, contract, fresh-context review (six findings and a test gap, each fixed with a test; T268), report (`batch-6-report.md`, extended)
+
+### Backlog (Batch 6: add to it, don't do it)
+- Extra windows where overlap is low; replica exchange; WHAM over many systems at once.
+- `qq clear` and `qq respawn` from the page.
+- Requests for the Matrix (section 18).
+- Found in Phase 0 (batch 6): the fake qq answers `qq jobs -a` with the plain `qq jobs` sample, so nothing tests finished or failed rows until sample 1 comes (R1a).
+- LUMI's account (T242), with Q18 (b): the script without the line, the preview warns, submitting refused.
+- R1c qq's version (`qq --version`): skipped in batch 6 by your answer (T253).
+- Several PMFs of one system, compared (T243).
+- Found in R3b: the summary of a system built with the walkers off still leads with *analyse the walkers in set-up* and shows the multiwalker PMF and walker report rows (empty); it says nothing of the windows. The windows' state in progress and the summary came with R4b (T263); the walkers' rows when the plan had them off are older than this batch.
+- Samples still wanted for the windows: a real `8.pull/8.pull_mdout.mdp` (sample 2; R3b reads `tinit`, `dt` and `nstxout-compressed` from it), the first 40 lines of a real `pullx.xvg`, and grompp's output for one umbrella window (sample 3; the fake answers with the walker's real text, its pull table's numbers the window's).
+- Found by the batch 6 review (T260): a walker's start-frame step does not name its target, so a target changed on continue keeps the walker's old frame, and grompp is not run again. The windows now name their centre; the walkers, from batch 5, need the same.
+- Seen twice (R1b's and R3a's full Playwright runs): compare's "two RDFs of the vault, whose runs are unknown" failed under a full parallel run (R3a: a `toBeVisible` that timed out), then passed alone twice and in the next full run each time. It touches no code of this batch; it needs its own look.

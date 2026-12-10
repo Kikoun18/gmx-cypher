@@ -55,13 +55,16 @@ describe('planning gmx wham (R6)', () => {
     expect(plan.argv).toEqual(['wham', '-it', 'wham/wham_us_tpr-files.dat', '-ix', 'wham/wham_us_pull-files.dat', '-o', 'wham/wham_us_profile.xvg', '-hist', 'wham/wham_us_histo.xvg', '-temp', '300', '-b', '2']);
     expect(plan.names).toEqual({ xvg: 'wham_us_histo.xvg', record: 'wham_us.run.json', more: ['wham_us_profile.xvg', 'wham_us_tpr-files.dat', 'wham_us_pull-files.dat'] });
     expect(plan.writes[0]).toEqual({ name: 'wham_us_tpr-files.dat', text: req.windows!.map(w => w.tpr + '\n').join('') });
+    // Each window's centre and k, from the same gmx dump (R5b): the fixture's windows sit at 0.30 to 0.70 nm, k = 2000.
+    expect(plan.coords!.map(c => [c!.init, c!.k, c!.start])).toEqual([0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7].map(x => [x, 2000, false]));
     await s.close();
   });
 
-  it('a temperature you set is kept, and gmx dump is not asked', async () => {
+  it('a temperature you set is kept; gmx dump still reads each window\'s centre (R5b)', async () => {
     const { s, req, roots } = await setup({ options: { b: '2', temp: '310' } });
     const plan = await planRun(s.ctx, req, roots);
     expect([plan.notes, plan.argv.slice(-4)]).toEqual([[], ['-temp', '310', '-b', '2']]);
+    expect(plan.coords).toHaveLength(9);
     await s.close();
   });
 
@@ -88,6 +91,9 @@ describe('a run of gmx wham (R6)', () => {
     expect(r).toMatchObject({ status: 'done', analysis: 'wham', problems: [], recipe: { pull: 'pullx' } });
     expect(r.windows).toHaveLength(9);
     expect(r.windows![0].tpr).toMatchObject({ path: req.windows![0].tpr, sha256: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    // Each window's pull coordinate as its run input holds it (R5b), for the result to set beside its histogram.
+    expect(r.windows!.map(w => w.coord?.init)).toEqual([0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7]);
+    expect(r.windows![8].coord).toEqual({ type: 'umbrella', geometry: 'distance', start: false, init: 0.7, rate: 0, k: 2000 });
     expect(r.options.find(o => o.flag === 'temp')).toMatchObject({ value: '300', isDefault: false });
     expect(r.outputs.map(o => [o.path.split('/').pop(), o.kind])).toEqual([
       ['wham_us_profile.xvg', 'xvg'], ['wham_us_tpr-files.dat', 'list'], ['wham_us_pull-files.dat', 'list'], ['wham_us_bsres.xvg', 'xvg'], ['wham_us_bsprof.xvg', 'xvg'], ['wham_us_histo.xvg', 'xvg'],

@@ -2,11 +2,16 @@
 // (test/fixtures/cluster-tools), merged by job number. Nothing here runs anything. A line or field that isn't
 // understood is kept and shown, never dropped. qq is read as the table you sent: no `--yaml` sample has come yet.
 
-/** A job state: the letter qq prints, its word and its hue (yours: queued purple, running blue, finished green). */
-export interface JobState { letter: string; word: string; tone: 'lilac' | 'sky' | 'mint' | 'butter' | 'stone' }
+/**
+ * A job state: the letter qq prints, its word and its hue (yours: queued purple, running blue, finished green). A
+ * failed job is drawn by the status component as an error (T241), never as a hue.
+ */
+export interface JobState { letter: string; word: string; tone: 'lilac' | 'sky' | 'mint' | 'butter' | 'stone'; failed?: true }
 const STATES: Record<string, Omit<JobState, 'letter'>> = {
   Q: { word: 'queued', tone: 'lilac' }, R: { word: 'running', tone: 'sky' }, F: { word: 'finished', tone: 'mint' },
   E: { word: 'exiting', tone: 'sky' }, H: { word: 'held', tone: 'butter' }, S: { word: 'suspended', tone: 'butter' },
+  // qq's own states besides (its BatchState, v0.9.0 to v0.14.0).
+  X: { word: 'failed', tone: 'stone', failed: true }, W: { word: 'waiting', tone: 'lilac' }, T: { word: 'moving', tone: 'sky' },
 };
 /** The letter as qq prints it, in words; an unknown letter stays itself, in a neutral hue. */
 export const stateOf = (letter: string): JobState => ({ letter, ...(STATES[letter] ?? { word: letter, tone: 'stone' }) });
@@ -95,17 +100,17 @@ export function parseQqJobs(text: string): QqTable {
 }
 
 /** A job that was running and has ended between two reads (R15, T169). */
-export interface Ended { key: string; name: string; word: 'finished' | 'no longer running'; inputDir: string | null }
+export interface Ended { key: string; name: string; word: 'finished' | 'failed' | 'no longer running'; inputDir: string | null }
 
 /**
- * The jobs running in `before` that have ended in `after`: "finished" only when the list says so (`qq jobs -a` keeps
- * finished jobs), "no longer running" when it no longer lists them. Their input folder is what `qq jobs -e` printed (in
+ * The jobs running in `before` that have ended in `after`: "finished" or "failed" only when the list says so (`qq jobs
+ * -a` keeps ended jobs), "no longer running" when it no longer lists them. Their input folder is what `qq jobs -e` printed (in
  * either read, or an earlier one, `dirs`), never guessed.
  */
 export function endedBetween(before: QqJob[], after: QqJob[], dirs: Map<string, string> = new Map()): Ended[] {
   const now = new Map(after.map(j => [j.key, j]));
   return before.filter(j => ['R', 'E'].includes(j.state.letter)).flatMap(j => {
-    const a = now.get(j.key), word = !a ? 'no longer running' : a.state.letter === 'F' ? 'finished' : null;
+    const a = now.get(j.key), word = !a ? 'no longer running' : a.state.letter === 'F' ? 'finished' : a.state.failed ? 'failed' : null;
     return word ? [{ key: j.key, name: j.name, word, inputDir: j.inputDir ?? a?.inputDir ?? dirs.get(j.key) ?? null } satisfies Ended] : [];
   });
 }
