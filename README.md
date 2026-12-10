@@ -485,7 +485,7 @@ npm run dev        # server and page with hot reload
 npm test           # checks that ../matrix is the Matrix of the-matrix, unchanged, then the tests (fake gmx)
 npm run lint
 npm run build
-npm run e2e        # the browser tests (Playwright, Chromium): smoke, compare, the cluster tab
+npm run e2e        # the browser tests (Playwright, Chromium): smoke, compare, the cluster tab, a build, the umbrella windows to their PMF
 GMX=/path/to/gmx npx vitest run   # also the tests that need a real gmx
 ```
 

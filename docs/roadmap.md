@@ -336,8 +336,8 @@ From [`batch-6.md`](batch-6.md): umbrella sampling in SymBuilder, from the pull 
 
 ### Phase 7: Smoothing and finish (R6)
 - [x] R6a *files* reads every stage's mdp: dt, nsteps as ns, pull-nstxout, the `#` lines grompp would read as values; the time step check reads a `dt` with a `#` comment; the umbrella stage's row in the grid (T266)
-- [ ] R6b The Playwright walk from a built system's pull to its WHAM result
-- [ ] The walkers' frames by T239's rule: not done, by your answer (the walkers stay as they are)
+- [x] R6b The Playwright walk from a built system's pull to its WHAM result: go on in the cluster tab, the windows prepared, WHAM, the result, the summary (`e2e/umbrella.spec.ts`; nothing in the app tripped, T267)
+- [x] The walkers' frames by T239's rule: not done, by your answer (the walkers stay as they are, T267)
 - [ ] README, contract, fresh-context review, report
 
 ### Backlog (Batch 6: add to it, don't do it)
