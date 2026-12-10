@@ -19,7 +19,7 @@ const STATE: Record<SystemStatus, { level: Level; word: string }> = {
   waiting: { level: 'info', word: 'waiting' }, building: { level: 'info', word: 'building' }, built: { level: 'ok', word: 'built' },
   cluster: { level: 'info', word: 'cluster' }, failed: { level: 'error', word: 'failed' }, skipped: { level: 'warning', word: 'skipped' }, cancelled: { level: 'warning', word: 'cancelled' },
 }
-/** What a system waiting for the cluster waits for, by the last stage it built (R4b). */
+/** What a system waiting for the cluster waits for: the server's note (the review), else, in a run saved before it, by the last stage it built (R4b). */
 const WAITS: Record<string, string> = { walkers: 'its walkers wait for the cluster', us: 'its umbrella windows wait for the cluster' }
 const waitsFor = (s: SystemRun) => (s.notes.at(-1)?.startsWith('waits') ? s.notes.at(-1)! : WAITS[s.stage ?? ''] ?? 'awh and the pull wait for the cluster')
 const when = (iso?: string) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '')

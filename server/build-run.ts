@@ -147,6 +147,15 @@ export function sha256File(path: string): Promise<string> {
 
 /** The stages that run on the cluster: a system waits for them once their qq script is written (the windows' since R4a). */
 const CLUSTER = ['awh', 'pull', 'walkers', 'us'];
+/**
+ * What a system that waits for the cluster waits for, from the scripts among its steps (the review): the stages after
+ * the pull it has (after go on), else awh and the pull, as its plan has them on.
+ */
+export function clusterWait(steps: Step[]): string {
+  const has = (id: string) => steps.some(x => scriptOf(x) && x.stage === id);
+  const after = ['walkers', 'us'].filter(has), words: Record<string, string> = { awh: 'awh', pull: 'the pull', walkers: 'its walkers', us: 'its umbrella windows' };
+  return 'waits for the cluster: ' + (after.length ? after : ['awh', 'pull'].filter(has)).map(id => words[id]).join(' and ');
+}
 /** The notebook's stage tags in its summary. */
 export const TAG: Record<string, string> = { sb: 'SB', min: 'MIN', nvt: 'NVT', npt: 'NPT', awh: 'AWH', pull: 'PULL', walkers: 'WALKERS', us: 'US' };
 
@@ -407,6 +416,7 @@ export class Builder extends EventEmitter {
       }
       await this.rebuildFailed(run, plan, sys, steps, failed, undefined, values, record, s);
       record.status = s.status = cluster ? 'cluster' : 'built';
+      if (cluster) s.notes.push(clusterWait(steps));
     } catch (e) {
       const stop = e instanceof Stop ? e : new Stop('failed', (e as Error).message);
       record.status = s.status = stop.status;

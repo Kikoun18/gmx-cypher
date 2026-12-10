@@ -31,7 +31,8 @@ export function Wham({ gmx, draft, setDraft, onStarted }: { gmx: GmxState; draft
   const [found, setFound] = React.useState<Found[] | null>(null)
   const [unread, setUnread] = React.useState<string[]>([])
   const [finding, setFinding] = React.useState(!!(w.find && w.root))
-  const [more, setMore] = React.useState(false)
+  // Open when one of its options is set, so none is hidden (the review).
+  const [more, setMore] = React.useState(() => MORE.some(f => draft.options[f] !== undefined && draft.options[f] !== '' && draft.options[f] !== false))
   const [starting, setStarting] = React.useState(false)
   const [refused, setRefused] = React.useState<{ key: string; message: string } | null>(null)
   const options = draft.options

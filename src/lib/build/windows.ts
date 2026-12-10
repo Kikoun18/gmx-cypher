@@ -204,6 +204,14 @@ export interface UmbrellaPmf { file: string; job: string; temp: number; tempFrom
 export const whamReady = (row: UmbrellaRow) => row.windows.filter(w => w.tpr && w.pullf).length >= 2
 /** The windows counted by state, in words: "1 done · 2 running · 5 prepared". */
 export const countText = (row: UmbrellaRow) => (Object.keys(WINDOW_WORD) as WindowState[]).flatMap(s => { const n = row.windows.filter(w => w.state === s).length; return n ? [n + ' ' + WINDOW_WORD[s]] : [] }).join(' · ')
+/**
+ * Each state with its windows by number, beside the marks, so a window's state is in words and not in its hue alone
+ * (contract §4; the review): "all 9 done", or "done 1 · running 2 · queued 4, 5 · failed 3".
+ */
+export const marksText = (row: UmbrellaRow) => (Object.keys(WINDOW_WORD) as WindowState[]).flatMap(s => {
+  const n = row.windows.filter(w => w.state === s).map(w => w.n)
+  return !n.length ? [] : n.length === row.windows.length && n.length > 1 ? ['all ' + n.length + ' ' + WINDOW_WORD[s]] : [WINDOW_WORD[s] + ' ' + n.join(', ')]
+}).join(' · ')
 /** Where the queued, running and failed states come from: the cluster tab's last read of qq jobs (its time, in your locale), or none yet. */
 export const readText = (read: string | null) => (read
   ? 'queued, running and failed as qq jobs said at ' + new Date(read).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) + ', when the cluster tab last read them; done once 9.us.gro exists'

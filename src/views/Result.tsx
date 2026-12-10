@@ -14,7 +14,7 @@ import { Section } from '../ui/separator'
 import { getJson } from '../api'
 import { estimateOf, type Job } from '../jobs'
 import { awhAxis, awhTargetError, type AwhConvergence } from '../lib/awh'
-import { bhistCaveat, binNotes, neighbourOverlaps, overlapNotes, parseBootstrap, parseHistograms, whamWarnings, windowRows, windowsInOrder } from '../lib/wham'
+import { bhistCaveat, binNotes, centresUsed, neighbourOverlaps, overlapNotes, parseBootstrap, parseHistograms, whamWarnings, windowRows, windowsInOrder } from '../lib/wham'
 import { COMMANDS } from '../lib/commands'
 import { driftLarger, type EnergyRow } from '../lib/energy'
 import { curveStats } from '../lib/curves'
@@ -285,9 +285,8 @@ function WhamChart({ job, record }: { job: Job; record: RunRecord }) {
   const ordered = windowsInOrder(h!), colors = rampColors(ordered.length, TOKENS_BY_THEME)
   const hist: Series[] = ordered.map((w, k) => ({ label: 'window ' + label(w.window), points: w.x.map((x, i) => [x, w.y[i]] as [number, number]), tone: 'coral', colors: colors[k] }))
   // Where the windows are: their centres from the run inputs (R5b), else, in a record from before, the histograms' peaks.
-  const rows = windowRows(h!, (record.windows ?? []).map(w => w.coord)), known = rows.length > 0 && rows.every(r => r.centre != null)
-  const span = (v: number[]): [number, number] => [Math.min(...v), Math.max(...v)]
-  const bins = binNotes(whamWarnings(record.log ?? ''), known ? span(rows.map(r => r.centre!)) : span(rows.map(r => r.peak)), known ? 'centres' : 'histogram peaks')
+  const coords = (record.windows ?? []).map(w => w.coord), rows = windowRows(h!, coords), where = centresUsed(rows, coords)
+  const bins = binNotes(whamWarnings(record.log ?? ''), [Math.min(...where.at), Math.max(...where.at)], where.by)
   const caveat = bhistCaveat(h!, Number(option('nBootstrap') ?? 0), String(option('bs-method') ?? 'b-hist'))
   return (
     <div className="flex flex-col gap-3">
@@ -314,7 +313,7 @@ function WhamChart({ job, record }: { job: Job; record: RunRecord }) {
           ))}
         </tbody>
       </table>
-      <p className="m-0 text-caption text-muted-foreground">{known ? "centre and k from each run input (gmx dump -s, pull-coord 0), in order along ξ · a peak off its centre shows the profile's slope there" : 'no centres in this record: it is from before gmx-cypher read them from the run inputs'}</p>
+      <p className="m-0 text-caption text-muted-foreground">{where.caption}</p>
       <Section label="Overlap of neighbouring windows" />
       <table className="text-control" aria-label="overlap of neighbouring windows">
         <thead><tr className="text-left text-label uppercase text-muted-foreground"><th className="py-1 pr-4 font-normal">windows</th><th className="pr-4 font-normal">peaks at</th><th className="font-normal">overlap</th></tr></thead>

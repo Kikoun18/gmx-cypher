@@ -28,7 +28,7 @@ function builder(more: Partial<ConstructorParameters<typeof Builder>[0]> = {}) {
 }
 /** The fake grompp fails for this output until the marker file exists (it makes it at the first failure). */
 function failOnce(output: string) { process.env.FAKE_GMX_FATAL = output; process.env.FAKE_GMX_FATAL_ONCE = join(tmp('once'), 'failed'); }
-afterEach(() => { delete process.env.FAKE_GMX_FATAL; delete process.env.FAKE_GMX_FATAL_ONCE; delete process.env.FAKE_QQ_LOG; delete process.env.FAKE_QQ_OUT; });
+afterEach(() => { delete process.env.FAKE_GMX_FATAL; delete process.env.FAKE_GMX_FATAL_ONCE; delete process.env.FAKE_QQ_LOG; delete process.env.FAKE_QQ_OUT; delete process.env.FAKE_QQ_FAIL; });
 
 describe('a failed system, again', () => {
   it('stops with the AWH box error and its hint; resume continues at that step, nothing before it rewritten', async () => {
@@ -220,6 +220,18 @@ describe('the umbrella windows', () => {
     expect(umbrellaRows(b.get(run.id)!, null)[0].windows.map(w => w.state)).toEqual(['done', 'prepared', 'prepared', 'prepared', 'prepared', 'prepared', 'prepared', 'missing']);
     // A system without the windows has no row.
     expect(umbrellaRows({ ...b.get(run.id)!, systems: [] }, read)).toEqual([]);
+    // The review: a read that failed (an expired ticket) and one of the finished list (qq jobs -a prints no folders)
+    // leave the windows as the last answered qq jobs -e had them, with its time.
+    const states = ['done', 'running', 'failed', 'queued', 'queued', 'prepared', 'failed', 'missing'];
+    process.env.FAKE_QQ_FAIL = '1';
+    expect((await c.read(false, 0)).qq.ok).toBe(false);
+    expect(c.jobsRead!.at).toBe(read.at);
+    expect(umbrellaRows(b.get(run.id)!, c.jobsRead)[0].windows.map(w => w.state)).toEqual(states);
+    delete process.env.FAKE_QQ_FAIL;
+    // The finished list (the fake prints your -e sample for it too; the real one prints no folders): not the windows' read.
+    await c.read(true, 0);
+    expect(c.last!.finished).toBe(true);
+    expect(c.jobsRead!.at).toBe(read.at);
   }, 60_000);
 
   it('set-up\'s WHAM finds a built system\'s windows: 9.us/<n>/9.us.tpr in natural order, each with its 9.us_pullf.xvg; a window moved to failed/ is not one (R5a)', async () => {

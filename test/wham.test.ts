@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { parseDump, parseHelp, pullCoord } from '../src/lib/gmxText';
 import {
   bhistCaveat, binNotes, commonFolder, listFile, matchesGlob, naturalCompare, neighbourOverlaps, overlapNotes, parseBootstrap, parseHistograms, parseRefT, pullFileOf,
-  whamArgv, whamOptionProblems, whamOutputNames, whamWarnings, windowRows,
+  whamArgv, whamOptionProblems, whamOutputNames, whamWarnings, windowRows, centresUsed,
 } from '../src/lib/wham';
 
 const FIX = new URL('./fixtures/', import.meta.url);
@@ -225,5 +225,29 @@ describe('the windows\' centres and gmx wham\'s own warnings (R5b)', () => {
     // A record from before R5b has no centres: the peaks alone.
     expect(windowRows(h, [])[0]).toMatchObject({ window: 1, centre: null, k: null, off: null });
     expect(windowRows(h, [{ ...coords[0], rate: 0.001 }])[0].moving).toBe(true);
+    // The review: lists in another order than along ξ. Window n is still the n-th of the lists, with its own centre.
+    const back = windowRows({ ...h, windows: [...h.windows].reverse() }, [...coords].reverse());
+    expect(back.map(r => r.window)).toEqual([9, 8, 7, 6, 5, 4, 3, 2, 1]);
+    expect(back[0]).toMatchObject({ window: 9, centre: 0.3 });
+    expect(back[0].off).toBeCloseTo(-0.0237, 4);
+    expect(back[8]).toMatchObject({ window: 1, centre: 0.7 });
+  });
+
+  it('where the windows stand for the bin notes, and the caption (the review): a centre not read is named, not blamed on an old record', () => {
+    const h = parseHistograms(text('wham/out/histo.xvg'));
+    const coords = [0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7].map(init => ({ type: 'umbrella', geometry: 'distance', start: false, init, rate: 0, k: 2000 }));
+    const all = centresUsed(windowRows(h, coords), coords);
+    expect(all).toMatchObject({ by: 'centres', caption: "centre and k from each run input (gmx dump -s, pull-coord 0), in order along ξ · a peak off its centre shows the profile's slope there" });
+    expect([Math.min(...all.at), Math.max(...all.at)]).toEqual([0.3, 0.7]);
+    // Window 1's dump failed in a new record: its peak stands in, and it is named.
+    const one = [null, ...coords.slice(1)], some = centresUsed(windowRows(h, one), one);
+    expect(some.by).toBe('centres');
+    expect(some.at[0]).toBeCloseTo(0.2763, 4);
+    expect(some.at[8]).toBe(0.7);
+    expect(some.caption).toMatch(/ · window 1's centre was not read from its run input \(gmx dump -s failed, or printed no pull-coord 0\): its histogram's peak stands in$/);
+    expect(centresUsed(windowRows(h, [null, null, ...coords.slice(2)]), [null, null, ...coords.slice(2)]).caption).toContain("windows 1, 2' centres were not read from their run inputs");
+    expect(centresUsed(windowRows(h, coords.map(() => null)), coords.map(() => null))).toMatchObject({ by: 'histogram peaks', caption: "no window's centre could be read from its run input (gmx dump -s failed, or printed no pull-coord 0): the histograms' peaks stand in for them" });
+    // A record from before R5b: no coord at all.
+    expect(centresUsed(windowRows(h, []), [])).toMatchObject({ by: 'histogram peaks', caption: 'no centres in this record: it is from before gmx-cypher read them from the run inputs' });
   });
 });

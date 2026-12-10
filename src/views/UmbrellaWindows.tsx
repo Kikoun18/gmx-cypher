@@ -1,7 +1,7 @@
 // A built system's umbrella windows on the cluster (R4b), for progress and the summary: each window's state in words
 // (done by its 9.us.gro, running, queued, failed, prepared, missing), from its files and qq jobs as the cluster tab last
 // read them. A failed window says what to do; gmx-cypher neither clears nor submits it.
-import { centreText, countText, failedWindowText, readText, WINDOW_WORD, type UmbrellaRow, type WindowState } from '../lib/build/windows'
+import { centreText, countText, failedWindowText, marksText, readText, WINDOW_WORD, type UmbrellaRow, type WindowState } from '../lib/build/windows'
 import { toneSoft, type Tone } from '../lib/tones'
 import { cn } from '../lib/utils'
 import { Badge } from '../ui/badge'
@@ -14,7 +14,7 @@ const TONE: Record<WindowState, Tone | null> = { done: 'mint', running: 'sky', q
 
 const word = (w: UmbrellaRow['windows'][number]) => WINDOW_WORD[w.state] + (w.job && w.job.word !== WINDOW_WORD[w.state] ? ' (' + w.job.word + ')' : '')
 
-/** One system's windows as a row of numbered marks, each window's state in its name and the count in words. */
+/** One system's windows as a row of numbered marks, each window's state in its name, and each state's windows in words. */
 export function WindowMarks({ row }: { row: UmbrellaRow }) {
   return (
     <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -22,7 +22,7 @@ export function WindowMarks({ row }: { row: UmbrellaRow }) {
         <span key={w.n} title={'window ' + w.n + ', ' + centreText(w.at) + ' nm: ' + word(w)} aria-label={'window ' + w.n + ': ' + word(w)}
           className={cn('grid size-5 place-items-center rounded font-mono text-[11px] tabular-nums', TONE[w.state] ? toneSoft[TONE[w.state]!] : 'bg-muted text-muted-foreground', w.state === 'failed' && 'line-through')}>{w.n}</span>
       ))}</span>
-      <span className="text-caption text-muted-foreground">{countText(row)}</span>
+      <span className="text-caption text-muted-foreground">{marksText(row)}</span>
     </span>
   )
 }

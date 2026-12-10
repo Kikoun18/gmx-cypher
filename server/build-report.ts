@@ -101,7 +101,8 @@ function pmfRow(run: BuildRun, s: SystemRun, roots: string[] | null): PmfRow {
 
 /**
  * Each system's umbrella windows, for the systems whose plan has them: done by its 9.us.gro, else by its jobs in `read`
- * (qq jobs as the cluster tab last read them; null when it has not read them since gmx-cypher started), else prepared
+ * (the cluster tab's last answered qq jobs -e, the read that prints each job's folder; null when there has been none
+ * since gmx-cypher started), else prepared
  * by its 9.us.tpr. A job is a window's by the input folder qq printed for it, 9.us/<n> (jobSystem). With each, set-up's
  * WHAM over its 9.us folder (R5a), not offered when that folder is outside `roots`, the allowed folders.
  */

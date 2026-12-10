@@ -17,6 +17,8 @@ import { WindowList, type UmbrellaRow } from '../src/views/UmbrellaWindows';
 import type { Step } from '../src/lib/build/steps';
 import { PRESETS } from '../src/lib/build/windows';
 import { WindowsTable } from '../src/views/Windows';
+import { Wham } from '../src/views/Wham';
+import { whamFrom, type Draft } from '../src/draft';
 
 const draft: BuildDraft = { ...EMPTY_BUILD, systems: { methods: ['hmr+fast+6'], saccharides: ['o111', 'pg'], sequences: ['aaaaaaaa', 'pppppppp'], repeats: 1 } };
 const noop = () => {};
@@ -338,7 +340,9 @@ describe('symbuilder · summary (R9)', () => {
     expect(html).toContain('aria-label="window 1: done"');
     expect(html).toContain('aria-label="window 4: queued (held)"');
     expect(html).toContain('aria-label="window 8: missing"');
-    expect(html).toContain('1 done · 1 running · 2 queued · 1 failed · 2 prepared · 1 missing');
+    // Each state's windows in words beside the marks, not in their hue alone (the review; contract §4).
+    expect(html).toContain('done 1 · running 2 · queued 4, 5 · failed 3 · prepared 6, 7 · missing 8');
+    expect(renderToStaticMarkup(createElement(SummaryReport, { report: { ...report, umbrellaRows: [{ ...UMBRELLA_ROW, windows: UMBRELLA_ROW.windows.map(w => ({ ...w, state: 'done' as const })) }], clusterRead: null } }))).toContain('all 8 done');
     expect(html).toContain('failed</b><span class="min-w-0">window 3, qq job 1523410 · qq refuses a folder that holds another job&#x27;s runtime files: run qq clear in solutions/hmr+fast+6/o111/hhhhhhhh/9.us/3, then submit its script there again · gmx-cypher runs neither</span>');
     expect(html).toMatch(/queued, running and failed as qq jobs said at [^,]*\d\d:\d\d[^,]*, when the cluster tab last read them; done once 9\.us\.gro exists/);
     // WHAM in set-up (R5a): only once two windows have their run input and pull forces, and only where set-up is reachable.
@@ -389,5 +393,24 @@ describe('symbuilder · summary (R9)', () => {
     expect(h).toContain('-0.97');
     expect(h).toContain('awh_9.multiwalker_t20.xvg · 310.15 K, ref_t of 9.multiwalker_mdout.mdp');
     expect(html([{ ...ran, pmf: { ...pmf, numbers: null, problem: 'awh_9.multiwalker_t20.xvg changed since its job wrote it' } }], noop)).toContain('changed since its job wrote it');
+  });
+});
+
+describe('WHAM in set-up from a built system (R5a, the review)', () => {
+  const offer = { root: '/data/innit_tests/solutions/hmr+fast+6/o111/hhhhhhhh/9.us', glob: '*/9.us.tpr', pull: 'pullf' as const };
+  it('keeps the last WHAM job\'s options but not its range: -min, -max and -e belong to another set of windows', () => {
+    const last: Draft = { inputs: {}, groups: [], analysis: 'wham', options: { min: '0.3', max: '0.7', e: '5000', b: '1000', nBootstrap: '200', cycl: true } };
+    const d = whamFrom(last, offer);
+    expect(d.options).toEqual({ b: '1000', nBootstrap: '200', cycl: true });
+    expect(d.wham).toEqual({ ...offer, windows: [], find: true });
+    // From another command, the options WHAM had before, the same way.
+    expect(whamFrom({ ...last, analysis: 'rdf', options: { bin: '0.002' }, optionsBy: { wham: { max: '0.7', temp: '310' } } }, offer).options).toEqual({ temp: '310' });
+  });
+  it('more options starts open when one of its options is set, so none is hidden', () => {
+    const view = (options: Draft['options']) => renderToStaticMarkup(createElement(Wham, { gmx: { ok: true, name: 'gmx' }, draft: { inputs: {}, groups: [], analysis: 'wham', options, wham: { ...offer, windows: [] } }, setDraft: noop, onStarted: noop }));
+    expect(view({ min: '0.3' })).toContain('profile from');
+    expect(view({ min: '0.3' })).toContain('fewer options');
+    expect(view({ b: '1000' })).not.toContain('profile from');
+    expect(view({ b: '1000' })).toContain('more options');
   });
 });

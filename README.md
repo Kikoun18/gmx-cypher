@@ -109,7 +109,8 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
 - **progress**: the last build, each system's step of all its steps and what the running step prints (as a terminal
   shows it: each line as mdrun's last `\r` rewrite left it), mdrun's own bar for minimisation, nvt and npt (its step of
   all, the time left, a minimisation's largest force against its tolerance, read as your notebook reads `mdrun -v`), the qq submit
-  lines of the systems that wait for the cluster, and *cancel the build* (it stops the running step's process group
+  lines of the systems that wait for the cluster and what each waits for (awh and the pull; after *go on*, its walkers,
+  its umbrella windows or both), and *cancel the build* (it stops the running step's process group
   and every system after it). A system stops at the first GROMACS fatal error, quoted with its stage, whatever the exit
   code (or at any non-zero exit with strict mode on), with a hint for the pull's two box errors; the others go on, or
   the build stops, as you choose. A failed system can be *resumed at the step that stopped* (in its folder, nothing
@@ -119,13 +120,13 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   walker whose preparation fails is moved to `9.multiwalker/failed/` and prepared again, once, from the start of the
   nearest working walker, as your notebook's retry does; an umbrella window, the same way, in `9.us/failed/`. A system
   with umbrella windows lists each one: its centre and its state (done once its `9.us.gro` exists; running, queued or
-  failed as `qq jobs` said when the cluster tab last read them, with the job; else prepared once its `9.us.tpr` exists,
-  or missing). A failed window says what to do: qq refuses a folder that holds another job's runtime files, so run
+  failed as `qq jobs -e` said when the cluster tab last read it, with the job; a read that failed, or one of the
+  finished list (which prints no folders), changes nothing; else prepared once its `9.us.tpr` exists, or missing). A failed window says what to do: qq refuses a folder that holds another job's runtime files, so run
   `qq clear` in its folder, then submit its script there again. gmx-cypher runs neither.
 - **summary**: the last build's summary (each system's charge before the salt, its ions, the pull's shortest
   distance, its time, its status and GROMACS's warnings by stage, as your notebook counts them), the pull report, the
   walker report (x output, o run input ready, – missing), *PMF · umbrella* (per system: a mark per window in its
-  state and the count in words, as in progress; the newest WHAM job's minimum, where it is and its area, by the
+  state, and each state's windows in words beside them, such as *done 1 · running 2 · queued 4, 5*; the newest WHAM job's minimum, where it is and its area, by the
   Matrix's own code at that job's temperature, with *result*; *WHAM in set-up*; a failed window's line; and each
   window as the build prepared it: centre, k, the pull's frame it starts from and that frame's distance, and grompp's
   distance at the start) and the termini check; the summary is also
@@ -175,8 +176,9 @@ either or both may be on.
   written by the cluster as the window runs), the summary's *WHAM in set-up* opens set-up's `gmx wham` on that
   system's `9.us` folder with the template `*/9.us.tpr` and the pull forces, as your notebook's WHAM reads them, and
   finds the windows at once: a window without its pull forces is named and left out, and a window set aside in
-  `9.us/failed/` is a folder further down, so it is not one. The outputs go to `9.us/wham/`. Nothing runs until you
-  press run; positions (`pullx`) are one click away. Outside the allowed folders, the summary says so in place of the
+  `9.us/failed/` is a folder further down, so it is not one. The outputs go to `9.us/wham/`. The options of the last
+  WHAM job are kept, except its range (`-min`, `-max`, `-e`), which belongs to another set of windows; *more options*
+  opens when one of its options is set. Nothing runs until you press run; positions (`pullx`) are one click away. Outside the allowed folders, the summary says so in place of the
   button.
 
 Methods switch on what their name says: `hmr` hydrogen masses (gromologist), `fast` TIP3PF water. awh, the pull, the
@@ -296,7 +298,8 @@ greys out the one your gmx doesn't have, with the reason. Times are in ps and fi
   with its bootstrap band, the histograms along a ramp in their order along ξ, and the overlap of each pair of
   neighbouring windows, gaps named. Vault: the histograms, typed Histogram; the profile stays here until the Matrix
   has a PMF type for it (asked in `docs/batch-6-report.md`, *For the Matrix*). Each window's
-  centre and k, read from its run input (`gmx dump -s`, pull-coord 0), stand beside its histogram's peak. gmx wham's
+  centre and k, read from its run input (`gmx dump -s`, pull-coord 0), stand beside its histogram's peak; a window
+  whose centre could not be read is named, and its histogram's peak stands in for it. gmx wham's
   own warnings about its bins are read from its output (2025.4's *no data point in bin*, 2022.3's *poor sampling
   bin*): between the windows' centres they are named, as gaps or as poorly sampled bins; beyond them, at the ends of
   the profile, they are counted. With a b-hist bootstrap, the result says when fewer than 10 histograms cover a point,

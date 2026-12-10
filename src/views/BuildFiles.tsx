@@ -49,7 +49,7 @@ export function MdpSettings({ rows, plan }: { rows: BuildCheck['mdps']; plan: Bu
       {read.filter(r => r.summary!.hashed.length).map(r => onlyTemplate(r)
         ? <Status key={r.path} level="info" word="note">{r.path}, {lines(r.summary!.hashed)}: a # comment · each window&apos;s mdp writes it with ; instead</Status>
         : <Status key={r.path} level="warning" word="check">{r.path}, {lines(r.summary!.hashed)}: a # comment, which grompp would read as part of the value: write it after a ;</Status>)}
-      {rows.filter(r => !r.summary).map(r => <Status key={r.path} level="info" word="note">{r.found ? r.path + ' could not be read' : r.path + ' is not in the base folder'}</Status>)}
+      {rows.filter(r => !r.summary).map(r => <Status key={r.path} level="info" word="note">{r.found ? r.unread ?? r.path + ' could not be read' : r.path + ' is not in the base folder'}</Status>)}
       <span className="text-caption text-muted-foreground">each mdp the build grompps, as it is in inputs/ · length is nsteps × dt · pull-nstxout is how often the pull coordinate is written to pullx</span>
     </section>
   )

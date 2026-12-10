@@ -2,6 +2,7 @@
 // never data. Jobs and outputs live on the server.
 
 import * as React from 'react'
+import { withCommand } from './lib/commands'
 import type { Group } from './lib/groups'
 import type { Slot } from './lib/inputs'
 
@@ -37,6 +38,19 @@ const EMPTY: Draft = { inputs: {}, groups: NEW_GROUPS, options: {} }
 
 function read(): Draft {
   try { return { ...EMPTY, ...JSON.parse(localStorage.getItem(KEY) || '{}') } } catch { return EMPTY }
+}
+
+/** gmx wham's options that hold one data set's range (-min, -max, -e): not carried from one WHAM job to another system's. */
+export const WHAM_RANGE = ['min', 'max', 'e']
+
+/**
+ * Set-up's WHAM over a built system's windows (R5a): the command, the windows' folder, template and pull files, found
+ * as set-up opens; the options of the last WHAM job kept, but not its range (the review: a -min and -max from another
+ * set of windows would cut this one's profile without a word).
+ */
+export function whamFrom(d: Draft, offer: { root: string; glob: string; pull: 'pullx' | 'pullf' }): Draft {
+  const c = withCommand(d, 'wham')
+  return { ...c, options: Object.fromEntries(Object.entries(c.options).filter(([k]) => !WHAM_RANGE.includes(k))), wham: { ...offer, windows: [], find: true }, outDir: null }
 }
 
 export function useDraft(): [Draft, React.Dispatch<React.SetStateAction<Draft>>] {

@@ -1,14 +1,14 @@
 // What a stage's mdp sets, read as grompp reads it (T231), and the time step of methods without hmr: your pull.mdp and
 // awh_multi.mdp set dt = 0.004 (4 fs, which holds only with the hydrogens' masses repartitioned). The lines below are
 // in your files' format; the files themselves stay yours.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { mdpSummary, mdpValue, stageMdp, timestepProblems } from '../src/lib/build/mdp';
 import { refT } from '../src/lib/build/pmf';
 import { DEFAULT_PLAN, type BuildPlan } from '../src/lib/build/plan';
 import { checkInputs } from '../server/build-check';
-import { baseFolder } from './helpers';
+import { baseFolder, tmp } from './helpers';
 
 const WALKERS: BuildPlan = { ...DEFAULT_PLAN, stages: DEFAULT_PLAN.stages.map(s => (s.id === 'walkers' ? { ...s, on: true } : s)) };
 
@@ -72,6 +72,27 @@ describe('what files shows of each mdp (R6): the lines grompp would refuse, and 
     ]);
     expect(rows.find(r => r.path === 'inputs/pull.mdp')).toMatchObject({ found: true, summary: { hashed: [2], dt: 0.004, nsteps: 750000, ns: 3, pull: true, pullNstxout: '50' } });
     expect(rows.find(r => r.path === 'inputs/10.us.1.mdp')).toEqual({ path: 'inputs/10.us.1.mdp', stages: ['the umbrella windows'], found: false, summary: null });
+  });
+  it('a file two stages share is used by both (the review): walkers grompp the pull\'s mdp', () => {
+    const base = baseFolder(), systems = { methods: ['hmr+fast+6'], saccharides: ['o111'], sequences: ['hhhhhhhh'], repeats: 0 };
+    const plan: BuildPlan = { ...DEFAULT_PLAN, stages: DEFAULT_PLAN.stages.map(st => (st.id === 'walkers' ? { ...st, on: true } : st)), science: { ...DEFAULT_PLAN.science, mdp: { ...DEFAULT_PLAN.science.mdp, walkers: 'pull.mdp' } } };
+    const rows = checkInputs(base, plan, systems).mdps;
+    expect(rows.filter(r => r.path === 'inputs/pull.mdp')).toHaveLength(1);
+    expect(rows.find(r => r.path === 'inputs/pull.mdp')?.stages).toEqual(['the pull', 'the walkers']);
+  });
+  it('an mdp is read as the file view reads it (the review): not through a link that leaves the base folder, nor over 256 kB', () => {
+    const base = baseFolder(), out = join(tmp('outside'), 'pull.mdp'), systems = { methods: ['fast+6'], saccharides: ['o111'], sequences: ['hhhhhhhh'], repeats: 0 };
+    writeFileSync(out, 'dt = 0.004\npull = yes\n');
+    unlinkSync(join(base, 'inputs/pull.mdp')); symlinkSync(out, join(base, 'inputs/pull.mdp'));
+    writeFileSync(join(base, 'inputs/eq_nvt.mdp'), '; big\n'.repeat(50_000));
+    symlinkSync(out, join(base, 'inputs/10.us.1.mdp'));
+    const UMB: BuildPlan = { ...DEFAULT_PLAN, stages: DEFAULT_PLAN.stages.map(st => (st.id === 'us' ? { ...st, on: true } : st)) };
+    const c = checkInputs(base, UMB, systems);
+    expect(c.mdps.find(r => r.path === 'inputs/pull.mdp')).toMatchObject({ found: true, summary: null, unread: 'inputs/pull.mdp leads outside the base folder' });
+    expect(c.mdps.find(r => r.path === 'inputs/eq_nvt.mdp')).toMatchObject({ found: true, summary: null, unread: 'inputs/eq_nvt.mdp is over 256 kB' });
+    // Its dt is not read either, and the umbrella template behind a link is said, not read.
+    expect(c.timestep.filter(t => t.includes('inputs/pull.mdp'))).toEqual([]);
+    expect(c.umbrella!.checks.map(x => x.text)).toContain('inputs/10.us.1.mdp leads outside the base folder: its checks wait for it');
   });
   it('the time step check reads a dt written with a # comment (it read none before R6, and said nothing)', () => {
     const base = baseFolder(), systems = { methods: ['fast+6'], saccharides: ['o111'], sequences: ['hhhhhhhh'], repeats: 0 };

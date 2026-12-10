@@ -7,7 +7,7 @@ import { closeSync, fstatSync, openSync, readdirSync, readFileSync, readSync, re
 import { extname, isAbsolute, join, normalize } from 'node:path';
 import { mergeSettings } from '../../matrix/src/lib/seq';
 import type { Store } from '../../matrix/src/lib/types';
-import { inputsOf, type Input } from '../src/lib/build/inputs';
+import { inputsOf, mdpUses, type Input } from '../src/lib/build/inputs';
 import { systemLanding, type PmfLanding } from '../src/lib/build/landing';
 import { mdpSummary, timestepProblems, type MdpSummary } from '../src/lib/build/mdp';
 import { checkAnswers, tdbNames, waterModels, type AnswersCheck, type ForceFieldMenus } from '../src/lib/build/pdb2gmx';
@@ -77,8 +77,8 @@ function tail(path: string, bytes = 512): string | null {
  */
 export function umbrellaCheck(base: string, p: BuildPlan, all: System[]): UmbrellaCheck | null {
   if (!p.stages.some(st => st.id === 'us' && st.on)) return null;
-  const file = BASE.inputs + '/' + p.science.mdp.us, windows = p.science.umbrella.windows, read = (rel: string) => { try { return readFileSync(join(base, rel), 'utf8'); } catch { return null; } };
-  const text = read(file), t = text == null ? null : refT(text), checks: Check[] = [];
+  const file = BASE.inputs + '/' + p.science.mdp.us, windows = p.science.umbrella.windows;
+  const { text, why } = readMdp(base, file), t = text == null ? null : refT(text), checks: Check[] = [];
   const some = all.slice(0, LANDING_MAX);
   let none = 0;
   for (const sys of some) {
@@ -86,16 +86,21 @@ export function umbrellaCheck(base: string, p: BuildPlan, all: System[]): Umbrel
     if (limit == null) none++;
     else checks.push(...boxProblems(windows, limit, [sys.method, sys.saccharide, sys.sequence].join(' / ')).map(text => ({ level: 'error' as const, text })));
   }
-  checks.push(...(text == null ? [{ level: 'info' as const, text: file + ' is not in the base folder: its checks wait for it' }] : templateChecks(text, file, windows.length)));
+  checks.push(...(text == null ? [{ level: 'info' as const, text: (why ?? file + ' is not in the base folder') + ': its checks wait for it' }] : templateChecks(text, file, windows.length)));
   if (none) checks.push({ level: 'info', text: none + ' of ' + some.length + ' system' + (some.length === 1 ? '' : 's') + (none === 1 ? ' has' : ' have') + ' no ' + NAMES.npt + '.gro yet: the box is checked against the centres once npt has run' });
   if (all.length > some.length) checks.push({ level: 'info', text: 'the first ' + LANDING_MAX + ' systems\' boxes are checked' });
   return { temp: t ?? UMBRELLA_TEMP, tempFrom: t != null ? 'ref_t of ' + file : text == null ? UMBRELLA_TEMP + ' K until ' + file + ' can be read' : UMBRELLA_TEMP + ' K: ' + file + ' sets no ref_t', checks: byLevel(checks) };
 }
 
-/** An mdp the build grompps (R6): the stages that use it, and what it sets, read once; null when it is not there or unread. */
-export interface MdpRow { path: string; stages: string[]; found: boolean; summary: MdpSummary | null }
-/** The most of an mdp file read for its summary: an mdp is a few kB. */
-const MDP_MAX = 256 * 1024;
+/** An mdp the build grompps (R6): the stages that use it, and what it sets, read once; null when it is not there or unread, and `unread` says why. */
+export interface MdpRow { path: string; stages: string[]; found: boolean; summary: MdpSummary | null; unread?: string }
+/**
+ * An mdp of the base folder, read as readText reads it (inside the base folder, at most 256 kB, never through a link
+ * that leaves it; the review), or why not: no reason when it is not there.
+ */
+function readMdp(base: string, rel: string): { text: string | null; why: string | null } {
+  try { return { text: readText(realpathSync(base), rel), why: null }; } catch (e) { return { text: null, why: e instanceof HttpError && e.status === 404 ? null : (e as Error).message }; }
+}
 
 export function checkInputs(base: string, plan: unknown, systems: Systems): { base: string; files: (Input & { found: boolean })[]; missing: Record<string, string[]>; pdb2gmx: AnswersCheck | null; timestep: string[]; umbrella: UmbrellaCheck | null; mdps: MdpRow[] } {
   const p = checked(plan, systems), all = systemsOf(systems);
@@ -104,15 +109,13 @@ export function checkInputs(base: string, plan: unknown, systems: Systems): { ba
     for (const i of inputsOf(p, sys)) {
       if (!files.has(i.path)) files.set(i.path, { ...i, found: exists(join(base, i.path)) });
       if (!files.get(i.path)!.found) (missing[sys.dir] ??= []).push(i.path);
-      if (i.kind === 'mdp' && !stages.get(i.path)?.includes(i.what)) stages.set(i.path, [...(stages.get(i.path) ?? []), i.what]);
     }
+    for (const u of mdpUses(p, sys)) if (!stages.get(u.path)?.includes(u.what)) stages.set(u.path, [...(stages.get(u.path) ?? []), u.what]);
   }
   // What each mdp sets (R6): read only, each file once.
   const mdps = [...stages].map(([path, used]): MdpRow => {
-    const found = files.get(path)!.found;
-    let summary: MdpSummary | null = null;
-    try { if (found && statSync(join(base, path)).size <= MDP_MAX) summary = mdpSummary(readFileSync(join(base, path), 'utf8')); } catch { /* unread */ }
-    return { path, stages: used, found, summary };
+    const found = files.get(path)!.found, { text, why } = found ? readMdp(base, path) : { text: null, why: null };
+    return { path, stages: used, found, summary: text == null ? null : mdpSummary(text), ...(why ? { unread: why } : {}) };
   });
   // The answers matter only when pdb2gmx is in the build.
   const sc = p.science, on = p.stages.some(st => st.id === 'sb' && st.on && st.tiles.some(t => t.type === 'pdb2gmx' && t.on));

@@ -219,3 +219,21 @@ export function windowRows(h: Histograms, coords: (PullCoord | null | undefined)
     return { window, peak, centre: c ? c.init : null, k: c ? c.k : null, off: c ? peak - c.init : null, moving: !!c && c.rate !== 0 };
   });
 }
+
+/**
+ * Where the windows stand for the bin notes, and the centres table's caption (R5b; the review): each window's centre
+ * from its run input. A window whose centre was not read (gmx dump failed, or printed no pull-coord 0) stands at its
+ * histogram's peak, and is named; a record from before R5b has no centres, and every window stands at its peak.
+ */
+export function centresUsed(rows: ReturnType<typeof windowRows>, coords: (PullCoord | null | undefined)[]): { at: number[]; by: 'centres' | 'histogram peaks'; caption: string } {
+  const peaks = { at: rows.map(r => r.peak), by: 'histogram peaks' as const };
+  if (!coords.some(c => c !== undefined)) return { ...peaks, caption: 'no centres in this record: it is from before gmx-cypher read them from the run inputs' };
+  const unread = rows.filter(r => r.centre == null).map(r => r.window).sort((a, b) => a - b);
+  const not = 'not read from ' + (unread.length === 1 ? 'its run input' : 'their run inputs') + ' (gmx dump -s failed, or printed no pull-coord 0)';
+  if (unread.length === rows.length) return { ...peaks, caption: 'no window\'s centre could be read from its run input (gmx dump -s failed, or printed no pull-coord 0): the histograms\' peaks stand in for them' };
+  return {
+    at: rows.map(r => r.centre ?? r.peak), by: 'centres',
+    caption: "centre and k from each run input (gmx dump -s, pull-coord 0), in order along ξ · a peak off its centre shows the profile's slope there"
+      + (unread.length ? ' · ' + (unread.length === 1 ? 'window ' + unread[0] + "'s centre was " : 'windows ' + unread.join(', ') + "' centres were ") + not + ': ' + (unread.length === 1 ? 'its histogram\'s peak stands' : 'their histograms\' peaks stand') + ' in' : ''),
+  };
+}

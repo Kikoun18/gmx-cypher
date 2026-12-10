@@ -290,14 +290,15 @@ export function makeApi(ctx: Ctx): Api {
     if (buildReport && req.method === 'GET') {
       const r = builder.get(buildReport[1]);
       if (!r) throw new HttpError(404, 'no build ' + buildReport[1]);
-      return { body: reportOf(r, ctx.gmx.version ?? 'unknown', roots(), cluster.last) };
+      return { body: reportOf(r, ctx.gmx.version ?? 'unknown', roots(), cluster.jobsRead) };
     }
-    // Its umbrella windows' states (R4b), for progress: the files and qq jobs as last read; nothing runs on the cluster.
+    // Its umbrella windows' states (R4b), for progress: the files and qq jobs as the last answered qq jobs -e listed them; nothing runs on the cluster.
     const buildWindows = /^\/api\/build\/runs\/([\w-]+)\/windows$/.exec(url.pathname);
     if (buildWindows && req.method === 'GET') {
       const r = builder.get(buildWindows[1]);
       if (!r) throw new HttpError(404, 'no build ' + buildWindows[1]);
-      return { body: { read: cluster.last?.at ?? null, rows: umbrellaRows(r, cluster.last) } };
+      const read = cluster.jobsRead;
+      return { body: { read: read?.at ?? null, rows: umbrellaRows(r, read) } };
     }
     const buildRun = /^\/api\/build\/runs\/([\w-]+)\/cancel$/.exec(url.pathname);
     if (buildRun && req.method === 'POST') { try { builder.cancel(buildRun[1]); } catch (e) { throw new HttpError(409, (e as Error).message); } return { body: builder.get(buildRun[1]) }; }
