@@ -121,8 +121,11 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   `qq clear` in its folder, then submit its script there again. gmx-cypher runs neither.
 - **summary**: the last build's summary (each system's charge before the salt, its ions, the pull's shortest
   distance, its time, its status and GROMACS's warnings by stage, as your notebook counts them), the pull report, the
-  walker report (x output, o run input ready, – missing), each system's umbrella windows (a mark per window in its
-  state, the count in words, a failed window's line, as in progress) and the termini check; the summary is also
+  walker report (x output, o run input ready, – missing), *PMF · umbrella* (per system: a mark per window in its
+  state and the count in words, as in progress; the newest WHAM job's minimum, where it is and its area, by the
+  Matrix's own code at that job's temperature, with *result*; *WHAM in set-up*; a failed window's line; and each
+  window as the build prepared it: centre, k, the pull's frame it starts from and that frame's distance, and grompp's
+  distance at the start) and the termini check; the summary is also
   written, once per build, to `<base>/logs/build_summary_<date>_<time>.log`.
 - **From a build to analysis**: the summary's *analyse the walkers in set-up* (or *awh*) opens set-up's batch mode
   with the build's `solutions/` as its root and a path template by the notebook's names
@@ -288,7 +291,13 @@ greys out the one your gmx doesn't have, with the reason. Times are in ps and fi
 
 - **`gmx wham`**: umbrella windows found with a folder template; the temperature read from the run inputs. The profile
   with its bootstrap band, the histograms along a ramp in their order along ξ, and the overlap of each pair of
-  neighbouring windows, gaps named. Vault: the histograms, typed Histogram; the profile stays here.
+  neighbouring windows, gaps named. Vault: the histograms, typed Histogram; the profile stays here. Each window's
+  centre and k, read from its run input (`gmx dump -s`, pull-coord 0), stand beside its histogram's peak. gmx wham's
+  own warnings about its bins are read from its output (2025.4's *no data point in bin*, 2022.3's *poor sampling
+  bin*): between the windows' centres they are named, as gaps or as poorly sampled bins; beyond them, at the ends of
+  the profile, they are counted. With a b-hist bootstrap, the result says when fewer than 10 histograms cover a point,
+  as gmx wham's help asks for. *More options* has the profile's range (`-min`, `-max`, passed with `-noauto`, which
+  gmx wham needs to use them) and `-ac`.
 
 ## Compare
 

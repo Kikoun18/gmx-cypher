@@ -1,7 +1,7 @@
 // `gmx wham` (R6): the window lists it reads, built from a folder template; the overlap of neighbouring windows'
 // histograms; its bootstrap result; and its argument list. Each behaviour was checked with GROMACS 2025.4 on a real
 // umbrella set made for the fixtures (test/fixtures/wham/) and on your 21-window histogram fixture.
-import type { HelpOption } from './gmxText';
+import type { HelpOption, PullCoord } from './gmxText';
 import { isDefault, type Options } from './rdf';
 
 const escape = (s: string) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
@@ -84,10 +84,14 @@ export const WHAM_FORM: { flag: string; group: string; label: string; unit?: str
   { flag: 'bs-method', group: 'errors', label: 'bootstrap method', what: 'b-hist: whole histograms, the default' },
   { flag: 'bins', group: 'profile', label: 'bins', what: 'points of the profile' },
   { flag: 'zprof0', group: 'profile', label: 'zero at', unit: 'nm', what: 'the profile is 0 at this position' },
+  { flag: 'min', group: 'profile', label: 'profile from', unit: 'nm', what: 'with this or the end set, gmx-cypher passes -noauto, which gmx wham needs to use them; else it takes the range from the data' },
+  { flag: 'max', group: 'profile', label: 'profile to', unit: 'nm', what: 'the profile\'s end; gmx wham\'s own is 0, so set it with the start' },
   { flag: 'cycl', group: 'profile', label: 'periodic profile', what: 'for a cyclic coordinate, such as a dihedral' },
+  { flag: 'ac', group: 'errors', label: 'autocorrelation times', what: 'gmx wham estimates each window\'s integrated autocorrelation time and uses it in WHAM' },
 ];
 const FORM_FLAGS = new Set(WHAM_FORM.map(f => f.flag));
-const NUMERIC = new Set(['b', 'e', 'temp', 'nBootstrap', 'bins', 'zprof0']);
+const NUMERIC = new Set(['b', 'e', 'temp', 'nBootstrap', 'bins', 'zprof0', 'min', 'max']);
+const set = (v: unknown) => v !== undefined && v !== '';
 
 /** What gmx wham would refuse among the options, in words. */
 export function whamOptionProblems(options: Options, help: HelpOption[]): string[] {
@@ -106,6 +110,8 @@ export function whamOptionProblems(options: Options, help: HelpOption[]): string
   if (method !== undefined && method !== '' && values && !values.includes(String(method))) p.push('-bs-method: one of ' + values.join(', '));
   const b = Number(options.b ?? by.get('b')?.default ?? 0), e = options.e === undefined || options.e === '' ? Infinity : Number(options.e);
   if (!p.length && e <= b) p.push('-e must be after -b');
+  // With either set, -noauto: the other is gmx wham's default, 0 (T245).
+  if (!p.length && (set(options.min) || set(options.max)) && Number(set(options.max) ? options.max : 0) <= Number(set(options.min) ? options.min : 0)) p.push('-max must be above -min');
   return p;
 }
 
@@ -141,6 +147,8 @@ export function whamArgv(r: { options: Options; pull: 'pullx' | 'pullf' }, io: W
   const args = ['wham', '-it', io.tpr, r.pull === 'pullf' ? '-if' : '-ix', io.pull, '-o', io.profile, '-hist', io.hist];
   if (Number(r.options.nBootstrap) > 0) args.push('-bsres', io.bsres, '-bsprof', io.bsprof);
   for (const o of help) {
+    // gmx wham uses -min and -max only with -noauto (its -auto: determine min and max automatically).
+    if (o.flag === 'auto' && (set(r.options.min) || set(r.options.max))) { args.push('-noauto'); continue; }
     if (!FORM_FLAGS.has(o.flag)) continue;
     const v = r.options[o.flag];
     if (isDefault(o, v)) continue;
@@ -152,4 +160,62 @@ export function whamArgv(r: { options: Options; pull: 'pullx' | 'pullf' }, io: W
 /** The windows in their order along ξ (R7a): sorted by where each histogram peaks, as the overlap table sorts them. */
 export function windowsInOrder(h: Histograms): { window: number; x: number[]; y: number[] }[] {
   return neighbourOverlaps(h).order.map(w => ({ window: w, x: h.x, y: h.windows[w - 1] }));
+}
+
+/** A bin gmx wham warned about: its number (from 1) and where it is (nm). */
+export interface BinWarning { bin: number; z: number }
+
+/**
+ * gmx wham's own warnings about its bins (R5b): 2025.4's `WARNING, no data point in bin 1 (z=0.260102) !` and
+ * 2022.3's `Warning, poor sampling bin 191 (z=2.2025). Check your histograms!` (your notebook's output, T252). A bin
+ * said twice counts once.
+ */
+export function whamWarnings(log: string): { empty: BinWarning[]; poor: BinWarning[] } {
+  const read = (re: RegExp) => [...new Map([...log.matchAll(re)].map(m => [Number(m[1]), { bin: Number(m[1]), z: Number(m[2]) }])).values()].sort((a, b) => a.bin - b.bin);
+  return { empty: read(/WARNING, no data point in bin (\d+) \(z=([-\d.eE+]+)\)/g), poor: read(/Warning, poor sampling bin (\d+) \(z=([-\d.eE+]+)\)/g) };
+}
+
+/** Bins in runs of consecutive numbers, in words: "bin 177 (0.735 nm), bins 191–194 (0.773–0.781 nm)". */
+function binRuns(bins: BinWarning[]): string {
+  const runs: BinWarning[][] = [];
+  for (const b of bins) { const last = runs[runs.length - 1]; if (last && b.bin === last[last.length - 1].bin + 1) last.push(b); else runs.push([b]); }
+  return runs.map(r => (r.length === 1 ? 'bin ' + r[0].bin + ' (' + r[0].z.toFixed(3) + ' nm)' : 'bins ' + r[0].bin + '–' + r[r.length - 1].bin + ' (' + r[0].z.toFixed(3) + '–' + r[r.length - 1].z.toFixed(3) + ' nm)')).join(', ');
+}
+
+/**
+ * What gmx wham's bin warnings say, in words (R5b): between the windows' first and last centre (or, without them, the
+ * histograms' peaks), an empty bin is a gap and a poorly sampled one is named; beyond them, at the ends of the
+ * profile, they are counted.
+ */
+export function binNotes(w: { empty: BinWarning[]; poor: BinWarning[] }, [lo, hi]: [number, number], by: 'centres' | 'histogram peaks'): { level: 'error' | 'warning' | 'info'; text: string }[] {
+  const inside = (b: BinWarning) => b.z >= lo && b.z <= hi, notes: { level: 'error' | 'warning' | 'info'; text: string }[] = [];
+  const of = by === 'centres' ? 'the windows\' centres' : 'the histogram peaks';
+  const gaps = w.empty.filter(inside), poor = w.poor.filter(inside), ends = [...w.empty, ...w.poor].filter(b => !inside(b));
+  if (gaps.length) notes.push({ level: 'error', text: 'no data between ' + of + ': ' + binRuns(gaps) + ' · the profile across them is not reliable' });
+  if (poor.length) notes.push({ level: 'warning', text: 'poorly sampled, gmx wham says, between ' + of + ': ' + binRuns(poor) });
+  if (ends.length) {
+    const said = (list: BinWarning[], what: string) => { const out = list.filter(b => !inside(b)); return out.length ? [out.length + ' ' + what + ' (' + out.filter(b => b.z < lo).length + ' below, ' + out.filter(b => b.z > hi).length + ' above)'] : []; };
+    notes.push({ level: 'info', text: ends.length + ' bins beyond ' + of + ' (' + lo.toFixed(3) + '–' + hi.toFixed(3) + ' nm), at the ends of the profile: ' + [...said(w.empty, 'with no data'), ...said(w.poor, 'poorly sampled')].join(', ') });
+  }
+  return notes;
+}
+
+/**
+ * b-hist's limit (T245): gmx wham's help asks for each point to be covered by several independent histograms (e.g.
+ * 10), else the bootstrap underestimates the error. Said when a b-hist bootstrap ran with fewer over some point.
+ */
+export function bhistCaveat(h: Histograms, nBootstrap: number, method: string): string | null {
+  if (!(nBootstrap > 0) || method !== 'b-hist') return null;
+  const cover = h.x.map((_, i) => h.windows.filter(c => c[i] > 0).length).filter(n => n > 0);
+  if (!cover.length || Math.min(...cover) >= 10) return null;
+  return 'b-hist bootstrap: gmx wham\'s help asks for each point to be covered by several independent histograms (e.g. 10); here ' + Math.min(...cover) + ' to ' + Math.max(...cover) + ' of the ' + h.windows.length + ' cover each point, so the error band is likely too narrow';
+}
+
+/** Each window beside its histogram's peak (R5b), in order along ξ: its centre and k from its run input (window n is the n-th of the lists), and the peak's distance from the centre. */
+export function windowRows(h: Histograms, coords: (PullCoord | null | undefined)[]): { window: number; peak: number; centre: number | null; k: number | null; off: number | null; moving: boolean }[] {
+  const { order, peaks } = neighbourOverlaps(h);
+  return order.map(window => {
+    const c = coords[window - 1], peak = peaks[window - 1];
+    return { window, peak, centre: c ? c.init : null, k: c ? c.k : null, off: c ? peak - c.init : null, moving: !!c && c.rate !== 0 };
+  });
 }

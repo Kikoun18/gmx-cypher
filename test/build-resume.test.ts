@@ -244,6 +244,37 @@ describe('the umbrella windows', () => {
     expect(umbrellaRows(b.get(run.id)!, null, [tmp('elsewhere')])[0].refused).toMatch(/^not offered: \/.*\/9\.us is outside the allowed folders · add the base folder's folder in settings$/);
   }, 60_000);
 
+  it('the summary\'s umbrella PMF (R5b): the newest finished WHAM job in 9.us/wham/, its profile checked and read by the Matrix\'s code at its -temp; each window as the build prepared it', async () => {
+    const base = baseFolder(), b = builder();
+    writeFileSync(join(base, 'inputs/10.us.1.mdp'), readFileSync(new URL('./fixtures/build/us/10.us.1.mdp', import.meta.url), 'utf8'));
+    writeFileSync(join(base, 'inputs/pull.mdp'), '; pull.mdp\ndt                      = 0.004\nnstxout-compressed      = 10000\n');
+    expect((await b.start(UMBRELLA, ONE, opts(base)).done).systems[0].status).toBe('cluster');
+    writeFileSync(join(base, S, '8.pull/pullx.xvg'), pull());
+    writeFileSync(join(base, S, '8.pull/8.pull.xtc'), 'placeholder: the pull\'s trajectory\n');
+    const run = await b.start(UMBRELLA, ONE, opts(base)).done, rows = () => umbrellaRows(b.get(run.id)!, null);
+    expect(rows()[0].pmf).toBeNull();
+    // Each window as build.json has it: its k, the pull's frame time and distance, grompp's distance at start.
+    const rec: BuildRecord = JSON.parse(readFileSync(join(base, S, 'build.json'), 'utf8'));
+    expect(rows()[0].windows.map(w => w.built)).toEqual(rec.windows!.map(w => ({ k: w.k, time: w.time, pullx: w.pullx, start: w.start ?? null, donor: w.donor ?? null })));
+    // Two WHAM jobs as set-up leaves them (their records and profiles; the fixture's real profile), and one still running.
+    const out = join(base, S, '9.us/wham'), profile = readFileSync(RUNNER + 'test/fixtures/wham/out/profile.xvg');
+    mkdirSync(out, { recursive: true });
+    const job = (stem: string, ended: string | null, temp: string, status = 'done') => {
+      writeFileSync(join(out, stem + '_profile.xvg'), profile);
+      writeFileSync(join(out, stem + '.run.json'), JSON.stringify({ format: 'gmx-cypher run', version: 3, analysis: 'wham', record: stem + '.run.json', job: 'job-' + stem, status, complete: status !== 'running', ended,
+        options: [{ flag: 'temp', value: temp, default: '298', isDefault: false }], outputs: [{ kind: 'xvg', path: join(out, stem + '_profile.xvg'), size: profile.length, sha256: createHash('sha256').update(profile).digest('hex') }] }));
+    };
+    job('wham_9.us', '2026-12-09T10:00:00Z', '310');
+    job('wham_9.us (2)', '2026-12-09T11:00:00Z', '300');
+    job('wham_9.us (3)', null, '300', 'running');
+    expect(rows()[0].pmf).toEqual({ file: S + '/9.us/wham/wham_9.us (2)_profile.xvg', job: 'job-wham_9.us (2)', temp: 300, tempFrom: 'the WHAM job\'s -temp',
+      numbers: { min: expect.closeTo(-5.7605, 4), at: expect.closeTo(0.2763, 4), area: expect.closeTo(-0.7671, 4), points: 200 }, problem: null });
+    writeFileSync(join(out, 'wham_9.us (2)_profile.xvg'), 'changed\n');
+    expect(rows()[0].pmf).toMatchObject({ numbers: null, problem: 'wham_9.us (2)_profile.xvg changed since its job wrote it' });
+    unlinkSync(join(out, 'wham_9.us (2)_profile.xvg'));
+    expect(rows()[0].pmf).toMatchObject({ numbers: null, problem: 'wham_9.us (2)_profile.xvg is gone from ' + S + '/9.us/wham' });
+  }, 60_000);
+
   it('with submit them for me on: once every window is prepared (window 3 rebuilt first), one qq submit per window, in its own folder (R4a, T237)', async () => {
     const base = baseFolder(), log = join(tmp('qq'), 'log'), b = builder({ submit: () => ({ qq: RUNNER + 'test/fake-qq.mjs', queue: 'long' }) });
     writeFileSync(join(base, 'inputs/10.us.1.mdp'), readFileSync(new URL('./fixtures/build/us/10.us.1.mdp', import.meta.url), 'utf8'));

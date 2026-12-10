@@ -284,8 +284,10 @@ const UMBRELLA_ROW: UmbrellaRow = { name: 'hmr+fast+6/o111/hhhhhhhh', dir: 'solu
   { n: 1, at: 0.4, state: 'done', job: null }, { n: 2, at: 0.6, state: 'running', job: { key: '1523408', word: 'running' } },
   { n: 3, at: 0.8, state: 'failed', job: { key: '1523410', word: 'failed' } }, { n: 4, at: 1, state: 'queued', job: { key: '1523411', word: 'held' } },
   { n: 5, at: 1.15, state: 'queued', job: { key: '1523414', word: 'queued' } }, { n: 6, at: 1.3, state: 'prepared', job: null },
-  { n: 7, at: 1.45, state: 'prepared', job: null }, { n: 8, at: 1.6, state: 'missing', job: null }] as const).map(w => ({ ...w, tpr: w.state !== 'missing', pullf: false })),
-  wham: { root: '/base/solutions/hmr+fast+6/o111/hhhhhhhh/9.us', glob: '*/9.us.tpr', pull: 'pullf' }, refused: null };
+  { n: 7, at: 1.45, state: 'prepared', job: null }, { n: 8, at: 1.6, state: 'missing', job: null }] as const).map(w => ({ ...w, tpr: w.state !== 'missing', pullf: false,
+  // As the build recorded each (R5b): window 3 rebuilt from window 2's start; window 8 never prepared.
+  built: w.n === 8 ? null : { k: 1000, time: Math.round(w.at * 10000), pullx: w.n === 3 ? 0.6 : w.at + 0.001, start: w.n === 3 ? 0.6 : w.at + 0.001, donor: w.n === 3 ? 2 : null } })),
+  wham: { root: '/base/solutions/hmr+fast+6/o111/hhhhhhhh/9.us', glob: '*/9.us.tpr', pull: 'pullf' }, refused: null, pmf: null };
 
 describe('symbuilder · summary (R9)', () => {
   const report = {
@@ -311,9 +313,9 @@ describe('symbuilder · summary (R9)', () => {
     expect(renderToStaticMarkup(createElement(SummaryView, { runs: [] }))).toContain('no build yet');
   });
   it('each system\'s umbrella windows (R4b): a mark per window with its state in words, the count, a failed one\'s line; none without windows', () => {
-    expect(renderToStaticMarkup(createElement(SummaryReport, { report }))).not.toContain('umbrella windows');
+    expect(renderToStaticMarkup(createElement(SummaryReport, { report }))).not.toContain('PMF · umbrella');
     const html = renderToStaticMarkup(createElement(SummaryReport, { report: { ...report, umbrellaRows: [UMBRELLA_ROW], clusterRead: '2026-12-09T21:40:00Z' } }));
-    expect(html).toContain('aria-label="umbrella windows"');
+    expect(html).toContain('aria-label="PMF · umbrella"');
     expect(html).toContain('aria-label="window 1: done"');
     expect(html).toContain('aria-label="window 4: queued (held)"');
     expect(html).toContain('aria-label="window 8: missing"');
@@ -333,6 +335,22 @@ describe('symbuilder · summary (R9)', () => {
     expect(renderToStaticMarkup(createElement(SummaryReport, { report: { ...report, umbrellaRows: [pulled], clusterRead: null } }))).not.toContain('WHAM in set-up');
     const unread = renderToStaticMarkup(createElement(SummaryReport, { report: { ...report, umbrellaRows: [UMBRELLA_ROW], clusterRead: null } }));
     expect(unread).toContain('qq jobs not read since gmx-cypher started: open the cluster tab to read them; until then a window shows done, prepared or missing');
+  });
+  it('each system\'s umbrella PMF (R5b): the newest WHAM job\'s numbers by the Matrix\'s code, linked to its result, or why not; each window as the build prepared it', () => {
+    const pmf = { file: 'solutions/hmr+fast+6/o111/hhhhhhhh/9.us/wham/wham_9.us_profile.xvg', job: 'j42', temp: 300, tempFrom: 'the WHAM job\'s -temp', numbers: { min: -5.7605, at: 0.2763, area: -0.7671, points: 200 }, problem: null };
+    const at = (row: UmbrellaRow, onResult?: (job: string) => void) => renderToStaticMarkup(createElement(SummaryReport, { report: { ...report, umbrellaRows: [row], clusterRead: null }, onResult }));
+    const html = at({ ...UMBRELLA_ROW, pmf }, noop);
+    expect(html).toContain('<b>-5.76</b> kJ/mol at <b>0.28</b> nm · area <b>-0.77</b>');
+    expect(html).toContain('wham_9.us_profile.xvg · 300 K, the WHAM job&#x27;s -temp');
+    expect(html).toContain('aria-label="the WHAM result of hmr+fast+6/o111/hhhhhhhh"');
+    expect(at({ ...UMBRELLA_ROW, pmf })).not.toContain('the WHAM result of');
+    expect(at({ ...UMBRELLA_ROW, pmf: { ...pmf, numbers: null, problem: 'wham_9.us_profile.xvg changed since its job wrote it' } }, noop)).toContain('wham_9.us_profile.xvg changed since its job wrote it');
+    expect(at(UMBRELLA_ROW, noop)).toContain('no WHAM job in 9.us/wham/ yet');
+    expect(html).toContain('min, at and area after the Matrix&#x27;s PMF correction (+2kT ln r, the tail at zero), by the Matrix&#x27;s own code, at the WHAM job&#x27;s temperature');
+    // Each window as the build prepared it: centre, k, the pull's frame it starts from, and where grompp put it.
+    expect(html).toContain('its 8 windows as the build prepared them');
+    expect(html).toMatch(/<tr[^>]*><td[^>]*>3<\/td><td[^>]*>0\.800<\/td><td[^>]*>1000<\/td><td[^>]*>8000<\/td><td[^>]*>0\.600<\/td><td[^>]*>0\.600<\/td><td[^>]*>[^<]*window 2&#x27;s start/);
+    expect(html).toMatch(/<tr[^>]*><td[^>]*>8<\/td><td[^>]*>1\.600<\/td><td[^>]*>–<\/td>/);
   });
   it('each system\'s PMF (R8c, R8d): its numbers, set-up on walker 1, or why not', () => {
     const w1 = '/b/solutions/hmr+fast+6/o111/hhhhhhhh/9.multiwalker/1';

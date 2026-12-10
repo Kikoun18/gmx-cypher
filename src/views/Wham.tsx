@@ -20,8 +20,8 @@ import { Status } from '../ui/status'
 interface Found { rel: string; tpr: string; pull: string | null }
 type Pull = 'pullx' | 'pullf'
 
-const FIRST = ['b', 'temp', 'nBootstrap'], MORE = ['e', 'bs-method', 'bins', 'zprof0', 'cycl']
-const PLACEHOLDER: Record<string, string> = { b: '50 (gmx)', temp: 'from the run inputs', nBootstrap: '0', e: 'to the end', bins: '200 (gmx)', zprof0: '0', 'bs-method': 'b-hist' }
+const FIRST = ['b', 'temp', 'nBootstrap'], MORE = ['e', 'bs-method', 'bins', 'min', 'max', 'zprof0', 'cycl', 'ac'], SWITCHES = new Set(['cycl', 'ac'])
+const PLACEHOLDER: Record<string, string> = { b: '50 (gmx)', temp: 'from the run inputs', nBootstrap: '0', e: 'to the end', bins: '200 (gmx)', zprof0: '0', 'bs-method': 'b-hist', min: 'from the data', max: 'from the data' }
 
 /** gmx wham's own view (R6): the windows found under a folder by a template, which ones to use, the options, what will run. */
 export function Wham({ gmx, draft, setDraft, onStarted }: { gmx: GmxState; draft: Draft; setDraft: React.Dispatch<React.SetStateAction<Draft>>; onStarted: (id: string) => void }) {
@@ -66,9 +66,9 @@ export function Wham({ gmx, draft, setDraft, onStarted }: { gmx: GmxState; draft
   }
   const field = (flag: string) => {
     const f = WHAM_FORM.find(x => x.flag === flag)!, id = 'wham-' + flag
-    if (flag === 'cycl') return (
+    if (SWITCHES.has(flag)) return (
       <label key={flag} htmlFor={id} className="flex items-start gap-2.5 text-control">
-        <Checkbox id={id} className="mt-0.5" checked={options.cycl === true} onCheckedChange={v => setOption('cycl', v === true)} />
+        <Checkbox id={id} className="mt-0.5" checked={options[flag] === true} onCheckedChange={v => setOption(flag, v === true)} />
         <span><span className="font-bold">{f.label}</span><span className="block text-caption text-muted-foreground">{f.what}</span></span>
       </label>
     )

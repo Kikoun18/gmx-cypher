@@ -194,11 +194,18 @@ export const WINDOW_WORD: Record<WindowState, string> = { done: 'done', running:
 /** A system's built umbrella windows (R4b), as GET /api/build/runs/:id/windows and the build report give them. */
 export interface UmbrellaRow {
   name: string; dir: string
-  /** Each window: its state, and whether its run input (9.us.tpr) and its pull forces (9.us_pullf.xvg) are there, for WHAM. */
-  windows: { n: number; at: number; state: WindowState; job: { key: string; word: string } | null; tpr: boolean; pullf: boolean }[]
+  /**
+   * Each window: its state, and whether its run input (9.us.tpr) and its pull forces (9.us_pullf.xvg) are there, for
+   * WHAM; as the build prepared it (R5b, build.json): k, the pull's frame time (ps) and distance, grompp's distance at
+   * start, the window its start came from when it was rebuilt; null when it was not prepared.
+   */
+  windows: { n: number; at: number; state: WindowState; job: { key: string; word: string } | null; tpr: boolean; pullf: boolean; built: { k: number; time: number; pullx: number; start: number | null; donor: number | null } | null }[]
   /** Set-up's WHAM over these windows (R5a), and why it is not offered when the folder is outside the allowed ones. */
   wham: { root: string; glob: string; pull: 'pullf' }; refused: string | null
+  /** The newest finished WHAM job in 9.us/wham/ (R5b): its profile's numbers by the Matrix's code, or why not. */
+  pmf: UmbrellaPmf | null
 }
+export interface UmbrellaPmf { file: string; job: string; temp: number; tempFrom: string; numbers: { min: number; at: number; area: number; points: number } | null; problem: string | null }
 /** WHAM needs at least two windows, each with its run input and its pull forces. */
 export const whamReady = (row: UmbrellaRow) => row.windows.filter(w => w.tpr && w.pullf).length >= 2
 /** The windows counted by state, in words: "1 done · 2 running · 5 prepared". */
