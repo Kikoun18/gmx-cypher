@@ -1,6 +1,6 @@
 # gmx-cypher — design contract
 
-**Approved 2026-10-19** (batch 3, decisions T157–T169); **amended 2026-11-05** (batch 4: the words, T201 and T202; the mock-up's look, T218); **amended 2026-12-09** (batch 6: the umbrella windows' words, qq's failed jobs, a status's own word, T241, T246, T255). This is the one page later decisions point to. The machine-checkable parts live in `src/core/contract.ts`; where a table here and the module disagree, the module is right and this page is out of date.
+**Approved 2026-10-19** (batch 3, decisions T157–T169); **amended 2026-11-05** (batch 4: the words, T201 and T202; the mock-up's look, T218); **amended 2026-12-09** (batch 6: the umbrella windows' words, qq's failed jobs, a status's own word, T241, T246, T255); **amended 2026-12-10** (batch 6, R4–R6: a window's state, its centre and its histogram's peak, T263, T265, T268). This is the one page later decisions point to. The machine-checkable parts live in `src/core/contract.ts`; where a table here and the module disagree, the module is right and this page is out of date.
 
 Morpheus is the brief; the Matrix is the neighbour. Where gmx-cypher and the Matrix show the same thing (a chart, an export, a key, a word), gmx-cypher matches the Matrix unless this page says otherwise.
 
@@ -32,13 +32,16 @@ Morpheus is the brief; the Matrix is the neighbour. Where gmx-cypher and the Mat
 | **window** | one umbrella window: a centre (nm) and a force constant k, numbered by centre, in `9.us/<n>` | a time span (*from … to … ps*); a walker |
 | **predicted overlap** | the shared area of two neighbouring windows' Gaussians, from k and kT alone, always with *predicted* | the overlap of sampled histograms (WHAM's, *overlap* with its source named) |
 | **go on** | continue a system from what the cluster left, on a press, preparing what its build plan has after the pull | resume (a failed system); rebuild |
+| **a window's state** | *done* (its `9.us.gro`), *running*, *queued*, *failed*, *prepared* (its `9.us.tpr`), *missing*, read as T263 and T268 say | qq's letters, which the cluster tab shows as qq's own words |
+| **centre** | a window's pull reference in nm: the plan's, or its run input's (pull-coord 0's `init`) where WHAM read it | where its histogram is highest |
+| **histogram's peak** | in WHAM's result, where a window's histogram is highest, always with *histogram's* in prose | a peak rule (*first shell*, *maximum*); a centre |
 
 ## 2. Colour roles
 
 | Role | Token | Light | Dark | Used for | Never used for |
 |---|---|---|---|---|---|
 | UI state | `state` (role layer) = coral; `ring` = coral-strong (T218) | `#ff5429` · ring `#b12b01` | `#ff5429` · ring `#ff7453` | the selected toggle, the primary action and the selected item's bar (coral fill); the focus ring and the active tab's underline (coral-strong) | the reference |
-| Error | `destructive` (role layer) | `#7a1030` | `#fd2a6d` | errors, *failed* (a step, a system, a qq job: qq's `X`), armed destructive actions | anything else |
+| Error | `destructive` (role layer) | `#7a1030` | `#fd2a6d` | errors, *failed* (a step, a system, a qq job: qq's `X`, an umbrella window), armed destructive actions | anything else |
 | Group | the eight tones, `<tone>-strong` for lines and text | coral `#b12b01` … stone `#5c5550` | coral `#ff7453` … stone `#b0a79f` | a group, from the picker → record → result → compare → export; in SymBuilder, a tile's category (T218) | — |
 | Reference | ink, as an **outline** (chip border, card border, 3D ring) | `#201e1d` | `#f0eeec` | the reference everywhere | — |
 | Source | a numbered badge and a dash; hue only with *colour by result* | ink badge | ink badge | the sources in compare | — |
