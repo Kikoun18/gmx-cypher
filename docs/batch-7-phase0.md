@@ -573,3 +573,14 @@ Collected for the final report; nothing in `matrix/` changes.
 5. The +kT ln r correction (a distance in a plane) in `TRANSFORMS`, so both apps use one formula (question 11).
 6. A formula transform read as data (the grammar of question 12), beside the script kind.
 7. Batch 6's request stands: a PMF type for WHAM's profile.
+
+## 11. Your answers (2026-12-11)
+
+Given one question at a time and recorded as T269–T294 in [`decisions.md`](decisions.md). What they change in this plan:
+
+- **Three batches** (T269): 7a = R1–R2 (about 600 lines), 7b = R3–R4 (about 600), 7c = R5–R6 (about 1,150 after the two cuts below), all on `cypher-batch-7`.
+- **R2b** (T294): a trajectory's length comes from the end of its run's `.log`, so the *check* runs only `gmx dump -s` (as today) and no longer needs `gmx check`. The `.log` reader waits for sample 7.
+- **R5d** (T283), the umbrella PMF over time, is not in this batch; question 27 falls away.
+- **R6b** (T286): the distance distribution and lifetime are left for later; samples 2 and 3 are no longer needed.
+- **Samples still needed:** 1 (the one-line legend), 4 (two repeat AWH PMFs), 5 (one RDF comparison you use, and whether the S file's reference is `S_Met`), 6 (one run input's `pull-coord` lines), and a new **7**: the last 100 or so lines of an md `.log` from a run that finished and from one that was cut short, with the stage they belong to.
+

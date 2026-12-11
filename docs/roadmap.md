@@ -355,7 +355,7 @@ From [`batch-6.md`](batch-6.md): umbrella sampling in SymBuilder, from the pull 
 
 ## Batch 7
 
-From [`batch-7.md`](batch-7.md): any systems, clearer charts, free-energy methods side by side, an interaction matrix. Baseline `6884bfd` (cypher) in the-matrix `7ae82be`. The Phase 0 report is [`batch-7-phase0.md`](batch-7-phase0.md); it recommends two batches, 7a = R1–R4 and 7b = R5–R6 (question 1).
+From [`batch-7.md`](batch-7.md): any systems, clearer charts, free-energy methods side by side, an interaction matrix. Baseline `6884bfd` (cypher) in the-matrix `7ae82be`. The Phase 0 report is [`batch-7-phase0.md`](batch-7-phase0.md). Your answers (T269–T294) split it into three batches on `cypher-batch-7`: **7a** = R1–R2, **7b** = R3–R4, **7c** = R5–R6, each ending with a stop.
 
 **Why this order:**
 - **Systems first:** small, and the overview is where R5 and R6 are reached from.
@@ -366,35 +366,40 @@ From [`batch-7.md`](batch-7.md): any systems, clearer charts, free-energy method
 - [x] Baseline recorded; section 3 confirmed or corrected after batch 6; the Matrix's side read
 - [x] Every chart's title, legend and axis names in a table; design pass with screenshots
 - [x] Phase 0 report for R1–R6; samples asked for
-- [ ] Questions answered; decisions recorded; the split and order confirmed
+- [x] Questions answered; decisions recorded; the split and order confirmed (T269–T294: three batches)
 
-### Phase 1: Systems (R1, R2)
-- [ ] R1 The systems grid: cells ticked, kept when names are added
-- [ ] R2a The overview: any systems, built here or not
-- [ ] R2b The *check* tile
-- [ ] R2c From the overview to analyses
+### 7a Phase 1: Systems (R1, R2)
+- [ ] R1 The systems grid: cells ticked, kept when names are added (T270)
+- [ ] R2a The overview: any systems, built here or not (T271, T289)
+- [ ] R2b The *check* button: outputs, temperature and pull from `gmx dump`, its log (T272); the length from the run's `.log` waits for sample 7 (T294)
+- [ ] R2c From the overview to analyses: batch with only the chosen matches; the windows' template
+- [ ] 7a finish: README, contract, fresh-context review, report (`batch-7-report.md`)
 
-### Phase 2: Charts (R3, R4)
-- [ ] R3a Ticks and grid: denser by default, a setting per axis
-- [ ] R3b Axis names, titles, legends
-- [ ] R3c Exports, as question 9 decides
-- [ ] R4a WHAM result: red marks, one x axis, one pointer
-- [ ] R4b The predicted overlap card
+### 7b Phase 2: Charts (R3, R4)
+- [ ] 7b start: the plan re-checked against the code 7a left
+- [ ] R3a Ticks and grid: denser by default, a setting per axis (T275)
+- [ ] R3b Axis names, titles, legends (T273, T274, T276)
+- [ ] R3c Exports: title, the page's ticks, no band series (T277, T291–T293)
+- [ ] R4a WHAM result: red marks, one x axis, one pointer (T278)
+- [ ] R4b The predicted overlap card (T278)
+- [ ] 7b finish: README, contract, review, report (extended)
 
-### Phase 3: Free energy (R5)
-- [ ] R5a AWH, multiwalker AWH and WHAM on one graph
-- [ ] R5b Corrections and my formula
-- [ ] R5c Bands and integrals
-- [ ] R5d The umbrella PMF over time
+### 7c Phase 3: Free energy (R5)
+- [ ] 7c start: the plan re-checked against the code 7b left
+- [ ] R5a AWH, multiwalker AWH and WHAM on one graph; the free-energy card (T284)
+- [ ] R5b Corrections and my formula (T279, T280)
+- [ ] R5c Bands and integrals (T281 waits for sample 4; T282)
 
-### Phase 4: Interactions (R6)
-- [ ] R6a The matrix from the RDFs compared
-- [ ] R6b A cell: 3D, distance distribution, contact lifetime, H-bond occupancy, RDF
-- [ ] R6c Fingerprints compared
+### 7c Phase 4: Interactions (R6)
+- [ ] R6a The matrix from the RDFs compared (T285, T290; sample 5)
+- [ ] R6b A cell: its atoms ringed in 3D, its RDF, its H-bond occupancy (T287); distance and lifetime said to be not offered yet (T286)
+- [ ] R6c Fingerprints compared (T288)
 
-### Phase 5: Finish
-- [ ] README, contract, fresh-context review, report
+### 7c Phase 5: Finish
+- [ ] README, contract, fresh-context review, report (extended, with *For the Matrix*)
 
 ### Backlog (Batch 7: add to it, don't do it)
-- A check tile after each stage during a build.
+- A check after each stage during a build (T272).
+- R5d The umbrella PMF over time: N WHAM jobs with `-e` at k/N (T283).
+- Distance distribution and contact lifetime per matrix cell: `gmx mindist` per cell, or `gmx pairdist` with its `-h` and an output (T286).
 - Requests for the Matrix (section 18; the draft is the Phase 0 report's section 10).
