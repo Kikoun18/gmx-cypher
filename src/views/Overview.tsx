@@ -12,10 +12,15 @@ import { Field, FieldHint, Label } from '../ui/label'
 import { Section } from '../ui/separator'
 import { Status } from '../ui/status'
 import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group'
+import { NO_LENGTH } from '../lib/build/syscheck'
 import { CellGrid } from './CellGrid'
 
 /** What POST /api/build/overview answers (server/overview.ts): the listing, and the cluster's jobs as last read. */
 export interface OverviewAnswer extends OverviewListing { read: string | null; jobs: OverviewJob[] }
+/** What POST /api/build/overview/check answers (server/syscheck.ts): its report's place in the base folder and each system's findings. */
+export interface CheckAnswer { log: string; systems: { rel: string; findings: string[] }[] }
+/** The check as the page holds it: running, its answer, or why it gave none. */
+export interface CheckState { busy: boolean; answer: CheckAnswer | null; error: string; run: (rels: string[]) => void }
 
 // The marks in the strong inks (3:1 against the card), squares so they are not read as a status's dot.
 const MARK: Record<StageMark['state'], string> = { done: 'bg-mint-strong', started: 'bg-butter-strong', none: 'border border-muted-foreground' }
@@ -41,8 +46,17 @@ function StageMarks({ row }: { row: OverviewRow }) {
   )
 }
 
+/** A row's findings in words: what is missing (the overview's), then the check's when it has run (R2b). */
+function Findings({ row, checked }: { row: OverviewRow; checked: string[] | null }) {
+  const all = checked ?? row.findings
+  if (!all.length) return checked ? <Status inline level="ok" word="checked">nothing found</Status> : <span className="text-muted-foreground">–</span>
+  return <span className="flex flex-col gap-0.5">{all.map(f => <Status key={f} inline level="warning" word={row.findings.includes(f) ? 'missing' : 'check'}>{f}</Status>)}</span>
+}
+
 /** The rows the grid shows, in a table: system, repeat, origin, stages, cluster jobs, PMFs found, what is missing. */
-export function OverviewTable({ rows, read }: { rows: OverviewRow[]; read: string | null }) {
+export function OverviewTable({ rows, read, checked = null }: { rows: OverviewRow[]; read: string | null
+  /** The check's findings by system (R2b): the overview's, then the run inputs'; a system checked shows them in place of the overview's. */
+  checked?: Map<string, string[]> | null }) {
   return (
     <div className="flex flex-col gap-2">
       <div className="overflow-x-auto rounded-2xl border border-border bg-card">
@@ -56,7 +70,7 @@ export function OverviewTable({ rows, read }: { rows: OverviewRow[]; read: strin
               <td className="px-2.5 py-1.5"><StageMarks row={r} /></td>
               <td className="px-2.5 py-1.5">{r.jobs.length ? <span className="flex flex-col gap-1">{r.jobs.map(j => <JobMark key={j.id} id={j.id} state={j.state} where={j.window ? 'window ' + j.window : j.stage} />)}</span> : <span className="text-muted-foreground">–</span>}</td>
               <td className="px-2.5 py-1.5">{r.pmfs.length ? <span className="flex flex-col gap-0.5">{r.pmfs.map(p => <span key={p.path} title={p.path + (p.ended ? ' · ended ' + p.ended : '')}>{p.kind}</span>)}</span> : <span className="text-muted-foreground">–</span>}</td>
-              <td className="min-w-[200px] px-2.5 py-1.5">{r.findings.length ? <span className="flex flex-col gap-0.5">{r.findings.map(f => <Status key={f} inline level="warning" word="missing">{f}</Status>)}</span> : <span className="text-muted-foreground">–</span>}</td>
+              <td className="min-w-[200px] px-2.5 py-1.5"><Findings row={r} checked={checked?.get(r.rel) ?? null} /></td>
             </tr>
           ))}</tbody>
         </table>
@@ -75,12 +89,13 @@ export function OverviewTable({ rows, read }: { rows: OverviewRow[]; read: strin
 }
 
 /** The answer as the grid and the table: every cell found is shown until its box is unticked. */
-export function OverviewBody({ answer, hidden, onTick }: { answer: OverviewAnswer; hidden: Set<string>; onTick: (cells: string[], on: boolean) => void }) {
+export function OverviewBody({ answer, hidden, onTick, check = null }: { answer: OverviewAnswer; hidden: Set<string>; onTick: (cells: string[], on: boolean) => void; check?: CheckState | null }) {
   const { rows, skipped } = React.useMemo(() => overviewRows(answer, answer.jobs), [answer])
   const uniq = (xs: string[]) => [...new Set(xs)].sort((a, b) => a.localeCompare(b))
   const methods = uniq(rows.map(r => r.base)), saccharides = uniq(rows.map(r => r.saccharide)), sequences = uniq(rows.map(r => r.sequence))
   const cells = new Set(rows.map(rowCell)), ticked = new Set([...cells].filter(c => !hidden.has(c))), shown = rows.filter(r => ticked.has(rowCell(r)))
   const built = rows.filter(r => r.origin === 'built here').length
+  const checkAnswer = check?.answer ?? null, checked = React.useMemo(() => (checkAnswer ? new Map(checkAnswer.systems.map(x => [x.rel, x.findings])) : null), [checkAnswer])
   return (
     <div className="flex flex-col gap-4">
       {answer.unread.length > 0 && (
@@ -95,8 +110,14 @@ export function OverviewBody({ answer, hidden, onTick }: { answer: OverviewAnswe
         </Section>
         <CellGrid methods={methods} saccharides={saccharides} sequences={sequences} ticked={ticked} onTick={onTick} verb="show" exists={c => cells.has(c)} />
         <span className="text-caption text-muted-foreground">a cell is a method, a saccharide and a sequence, with its repeats (the method&apos;s folder with r, r1 …) · built here: its build.json is gmx-cypher&apos;s · found: built elsewhere, shown and never claimed</span>
-        <Section label="systems"><span className="text-control">{String(shown.length).padStart(2, '0')}</span></Section>
-        {shown.length ? <OverviewTable rows={shown} read={answer.read} /> : <p className="m-0 text-control text-muted-foreground">no cell is ticked in the grid</p>}
+        <Section label="systems">
+          <span className="text-control">{String(shown.length).padStart(2, '0')}</span>
+          {check && <Button size="sm" disabled={check.busy || !shown.length} onClick={() => check.run(shown.map(r => r.rel))}>{check.busy ? 'checking…' : 'check ' + shown.length + ' system' + (shown.length === 1 ? '' : 's')}</Button>}
+        </Section>
+        {check && <span className="text-caption text-muted-foreground">check: each stage&apos;s run input read by gmx dump -s (its temperature, its pull coordinate, its planned length), the report written once to the base folder&apos;s logs/ · {NO_LENGTH}</span>}
+        {check?.error && <Status level="error" word="not checked">{check.error}</Status>}
+        {check?.answer && <Status level="ok" word="checked">{check.answer.systems.length} system{check.answer.systems.length === 1 ? '' : 's'} · the report: {check.answer.log} in the base folder</Status>}
+        {shown.length ? <OverviewTable rows={shown} read={answer.read} checked={checked} /> : <p className="m-0 text-control text-muted-foreground">no cell is ticked in the grid</p>}
       </>}
     </div>
   )
@@ -108,13 +129,20 @@ export function OverviewView({ base }: { base: string | null | undefined }) {
   const [root, setRoot] = React.useState(''), [template, setTemplate] = React.useState(OVERVIEW_TEMPLATE)
   const [answer, setAnswer] = React.useState<OverviewAnswer | null>(null), [error, setError] = React.useState(''), [busy, setBusy] = React.useState(!!base)
   const [hidden, setHidden] = React.useState<Set<string>>(new Set())
+  const [asked, setAsked] = React.useState<{ root?: string; template?: string }>({})
+  const [checking, setChecking] = React.useState(false), [checkAnswer, setCheckAnswer] = React.useState<CheckAnswer | null>(null), [checkError, setCheckError] = React.useState('')
   // The answer, or why there is none; state is set only once the server answers.
   const show = React.useCallback((from: 'base' | 'other', r = '', t = '') => postJson<OverviewAnswer>('/api/build/overview', from === 'base' ? {} : { root: r, template: t })
     .then(a => { setAnswer(a); setError('') }, e => { setAnswer(null); setError((e as Error).message) }).finally(() => setBusy(false)), [])
-  const list = (from: 'base' | 'other', r = '', t = '') => { setBusy(true); setError(''); void show(from, r, t) }
+  const list = (from: 'base' | 'other', r = '', t = '') => { setBusy(true); setError(''); setCheckAnswer(null); setCheckError(''); setAsked(from === 'base' ? {} : { root: r, template: t }); void show(from, r, t) }
+  // The check (R2b) of the systems shown, over the same root and template as the listing.
+  const runCheck = (rels: string[]) => {
+    setChecking(true); setCheckError('')
+    postJson<CheckAnswer>('/api/build/overview/check', { ...asked, rels }).then(a => { setCheckAnswer(a) }, e => { setCheckAnswer(null); setCheckError((e as Error).message) }).finally(() => setChecking(false))
+  }
   React.useEffect(() => { if (base) void show('base') }, [base, show])
   const tick = (cells: string[], on: boolean) => setHidden(h => { const n = new Set(h); for (const c of cells) if (on) n.delete(c); else n.add(c); return n })
-  const choose = (v: string) => { if (v !== 'base' && v !== 'other') return; setSource(v); setAnswer(null); setError(''); setHidden(new Set()); if (v === 'base' && base) list('base') }
+  const choose = (v: string) => { if (v !== 'base' && v !== 'other') return; setSource(v); setAnswer(null); setError(''); setCheckAnswer(null); setCheckError(''); setHidden(new Set()); if (v === 'base' && base) list('base') }
   return (
     <div className="flex flex-col gap-5">
       <Section label="overview" />
@@ -140,7 +168,7 @@ export function OverviewView({ base }: { base: string | null | undefined }) {
       </div>
       <FieldHint>{source === 'base' ? (base ? base.replace(/\/+$/, '') + '/solutions/{method}/{saccharide}/{sequence}' : 'no base folder yet: set it in settings → SymBuilder, or choose a root and template') : 'a folder inside the allowed ones · the template a fixed number of folders down, with {method}, {column} (the saccharide) and {seq}, and {*} for any one folder'} · names only: nothing is written in a system&apos;s folder</FieldHint>
       {error && <Alert variant="destructive"><X /><AlertTitle>no overview</AlertTitle><AlertDescription><p className="whitespace-pre-line">{error}</p></AlertDescription></Alert>}
-      {answer && <OverviewBody answer={answer} hidden={hidden} onTick={tick} />}
+      {answer && <OverviewBody answer={answer} hidden={hidden} onTick={tick} check={{ busy: checking, answer: checkAnswer, error: checkError, run: runCheck }} />}
     </div>
   )
 }

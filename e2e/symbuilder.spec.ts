@@ -189,7 +189,7 @@ test('the umbrella windows: the predicted overlap and how it is calculated, in s
   expect(errors).toEqual([])
 })
 
-test('the overview: a system built here, its repeat and another found, a folder that is not a system; a cell unticked; another root (R2a, T271)', async ({ page }) => {
+test('the overview: a system built here, its repeat and another found, a folder that is not a system; a cell unticked; the check; another root (R2a, R2b, T271, T272)', async ({ page }) => {
   const errors: string[] = []
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
   page.on('pageerror', e => errors.push(e.message))
@@ -211,6 +211,15 @@ test('the overview: a system built here, its repeat and another found, a folder 
   await page.getByLabel('show charmm+4/o111/MMMMMMMM').click()
   await expect(rows).toHaveCount(2)
   await expect(page.getByText('2 of 3 systems · 1 built here, 2 found')).toBeVisible()
+  // The check (R2b) of the two systems shown: each stage's run input by gmx dump -s, the report in the base folder's logs/.
+  await page.getByRole('button', { name: 'check 2 systems' }).click()
+  await expect(page.getByText(/2 systems · the report: logs\/check_\d{8}_\d{4}\.log in the base folder/)).toBeVisible()
+  // The system built here has only 6.eqnpt's run input; its repeat has none.
+  await expect(rows.nth(0)).toContainText('check4.minim: no 4.minim.tpr')
+  await expect(rows.nth(0)).toContainText('check5.eqnvt: no 5.eqnvt.tpr')
+  await expect(rows.nth(0)).not.toContainText('6.eqnpt: no 6.eqnpt.tpr')
+  await expect(rows.nth(1)).toContainText('check4.minim: no 4.minim.tpr')
+  expect(readdirSync(join(baseDir, 'logs')).filter(n => /^check_\d{8}_\d{4}\.log$/.test(n))).toHaveLength(1)
   // Another root and template: the same systems, one folder further down.
   await page.getByRole('radio', { name: 'a root and template' }).click()
   await page.getByLabel('root', { exact: true }).fill(baseDir)

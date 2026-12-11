@@ -1,14 +1,16 @@
 // The overview (R2a, T271): any systems in one table, built here or found. The server lists the folders a template
 // takes, names only, inside the allowed folders, and writes nothing; the rows say which stages are done, what is
 // missing in words, the system's cluster jobs (by the input folder qq printed) and the PMFs gmx-cypher made in it.
-import { mkdirSync, readdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { stateOf } from '../src/lib/cluster';
 import { DEFAULT_PLAN } from '../src/lib/build/plan';
 import { OVERVIEW_TEMPLATE, overviewRows, overviewTemplateProblem, repeatOf, stagesText, type ListedFolder, type OverviewListing, type OverviewRow } from '../src/lib/build/overview';
+import { checkFindings, checkReport, inputsOf, NO_LENGTH, plannedText, runs, type CheckedInput } from '../src/lib/build/syscheck';
+import { parseDump } from '../src/lib/gmxText';
 import { listOverview } from '../server/overview';
-import { apiServer, cleanTmp, tmp } from './helpers';
+import { apiServer, cleanTmp, RUNNER, tmp } from './helpers';
 
 afterEach(cleanTmp);
 
@@ -143,6 +145,91 @@ describe('POST /api/build/overview (R2a)', () => {
     expect(r.json.folders.map((f: ListedFolder) => f.rel)).toEqual(['m/ha/aa', 'm/ha/bb', 'mr/ha/aa']);
     expect(await s.call('/api/build/overview', { root: out, template: '{method}/{column}/{seq}' })).toMatchObject({ status: 403 });
     expect(await s.call('/api/build/overview', { root: sol, template: '{seq}' })).toMatchObject({ status: 400, json: { error: 'the template needs {method}, {column}: a row is a method, a saccharide and a sequence' } });
+    await s.close();
+  });
+});
+
+// Real gmx dump -s heads: 2025.4's (ref-t 360 K, no pull coordinate, 20000 steps of 0.001 ps) and an umbrella window's
+// (300 K, a distance pull at 0.3 nm with k 2000, 10000 steps of 0.002 ps).
+const HEAD = parseDump(readFileSync(RUNNER + 'test/fixtures/gmx-2025.4/dump-head.txt', 'utf8'));
+const WINDOW = parseDump(readFileSync(RUNNER + 'test/fixtures/wham/dump-head.txt', 'utf8'));
+
+describe('the check (R2b, T272, T294)', () => {
+  const f = folder('m/ha/aa', {
+    plan: ['sb', 'min', 'nvt', 'npt', 'pull', 'us'], files: ['3.salted.gro', 'build.json'],
+    stages: { '4.minim': ['4.minim.tpr', '4.minim.gro'], '5.eqnvt': ['5.eqnvt.tpr', '5.eqnvt.gro'], '6.eqnpt': ['6.eqnpt.gro'], '8.pull': ['8.pull.tpr', '8.pull.gro'], '9.us': [] },
+    parts: { '9.us': { 1: ['9.us.tpr', '9.us.gro'], 2: ['9.us.tpr'], 3: [], 4: [] } },
+  });
+  const [row] = overviewRows(listing([f])).rows;
+  it('the run inputs a system holds: each stage folder\'s <folder>.tpr, each window\'s; none where it is not there', () => {
+    expect(inputsOf(f, row).map(i => i.folder + (i.part ? '/' + i.part : '') + ' ' + (i.tpr ?? '–'))).toEqual([
+      '4.minim 4.minim/4.minim.tpr', '5.eqnvt 5.eqnvt/5.eqnvt.tpr', '6.eqnpt –', '8.pull 8.pull/8.pull.tpr', '9.us/1 9.us/1/9.us.tpr', '9.us/2 9.us/2/9.us.tpr', '9.us/3 –', '9.us/4 –',
+    ]);
+  });
+  it('walkers or windows sharing a message: consecutive ones as a range', () => {
+    expect([[1], [1, 2], [1, 2, 3], [1, 2, 3, 5, 7, 8, 9, 10]].map(runs)).toEqual(['1', '1, 2', '1–3', '1–3, 5, 7–10']);
+  });
+  it('findings from real gmx dump heads: what is missing, no pull coordinate where the stage pulls, a dump that failed, ref-t that differs', () => {
+    const dumps: Record<string, Partial<CheckedInput>> = {
+      '4.minim': { dump: HEAD }, '5.eqnvt': { dump: HEAD }, '8.pull': { dump: HEAD }, '9.us/1': { dump: WINDOW }, '9.us/2': { dump: null, error: 'File input/output error' },
+    };
+    const inputs = inputsOf(f, row).map(i => ({ ...i, dump: null, ...dumps[i.folder + (i.part ? '/' + i.part : '')] }) as CheckedInput);
+    expect(checkFindings(row, inputs)).toEqual([
+      '9.us: 1 of 4 windows done',
+      '6.eqnpt: no 6.eqnpt.tpr',
+      '8.pull: its run input has no pull coordinate',
+      '9.us/2: gmx dump -s 9.us.tpr: File input/output error',
+      // Two windows with one message: one line.
+      '9.us/3, 4: no 9.us.tpr',
+      // The minimisation's 360 K is left out: it has no temperature to keep.
+      'ref-t differs: 360 K in 5.eqnvt, 8.pull; 300 K in 9.us/1',
+    ]);
+    expect(plannedText(inputs[0])).toBe('20000 steps');
+    expect(plannedText(inputs[1])).toBe('0.02 ns');
+    const text = checkReport({ day: '2026-12-11', hm: '09:41', gmx: '2025.4', root: '/data/base/solutions', template: OVERVIEW_TEMPLATE, systems: [{ rel: 'm/ha/aa', origin: 'built here', inputs, findings: checkFindings(row, inputs) }] });
+    expect(text.split('\n').slice(0, 13)).toEqual([
+      '='.repeat(96),
+      'CHECK  2026-12-11 09:41  ·  gmx 2025.4  ·  1 system',
+      'root: /data/base/solutions  ·  template: {method}/{column}/{seq}',
+      NO_LENGTH,
+      '='.repeat(96),
+      '',
+      'm/ha/aa  (built here)',
+      '  RUN INPUT                 REF-T (K)   PLANNED       PULL',
+      '  ' + '-'.repeat(94),
+      '  4.minim/4.minim.tpr       360         20000 steps   –',
+      '  5.eqnvt/5.eqnvt.tpr       360         0.02 ns       –',
+      '  6.eqnpt (none)            –           –             –',
+      '  8.pull/8.pull.tpr         360         0.02 ns       –',
+    ]);
+    expect(text).toContain('  9.us/1/9.us.tpr           300         0.02 ns       distance, init 0.3 nm, rate 0 nm/ps, k 2000\n');
+    expect(text).toContain('  findings:\n    9.us: 1 of 4 windows done\n');
+  });
+});
+
+describe('POST /api/build/overview/check (R2b, T272)', () => {
+  it('dumps the chosen systems\' run inputs and writes only its report, logs/check_<stamp>.log, never replacing one', async () => {
+    const { base, sol } = tree(), s = await apiServer();
+    file(join(sol, 'm/ha/aa/4.minim/4.minim.tpr'));
+    file(join(sol, 'm/ha/aa/9.multiwalker/1/9.multiwalker.tpr'));
+    await s.call('/api/config', { allow: [base], base });
+    const before = snapshot(base);
+    expect(await s.call('/api/build/overview/check', { rels: [] })).toMatchObject({ status: 400, json: { error: 'choose at least one system to check' } });
+    const r = await s.call('/api/build/overview/check', { rels: ['m/ha/aa', 'm/ha/bb'] });
+    expect(r.status).toBe(200);
+    expect(r.json.log).toMatch(/^logs\/check_\d{8}_\d{4}\.log$/);
+    // m/ha/bb is not a system: nothing to check there.
+    expect(r.json.systems.map((x: { rel: string }) => x.rel)).toEqual(['m/ha/aa']);
+    expect(r.json.systems[0].findings).toEqual([
+      // The fake gmx prints 2025.4's head for any run input: no pull coordinate in either walker's.
+      '9.multiwalker: 1 of 2 walkers done', '9.multiwalker, all 2 walkers: its run input has no pull coordinate',
+    ]);
+    const after = snapshot(base), made = after.filter(l => !before.includes(l)).map(l => l.split(' ')[0].slice(base.length + 1));
+    expect(made).toEqual(['logs', r.json.log]);
+    expect(readFileSync(join(base, r.json.log), 'utf8')).toContain('m/ha/aa  (built here)');
+    // A second check in the same minute: a name of its own.
+    const again = await s.call('/api/build/overview/check', { rels: ['m/ha/aa'] });
+    expect(again.json.log).not.toBe(r.json.log);
     await s.close();
   });
 });

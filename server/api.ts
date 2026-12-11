@@ -24,6 +24,7 @@ import { baseFolder, checkBuild, checkInputs as checkBuildInputs, checkLanding, 
 import { Builder, jobsExec } from './build-run';
 import { reportOf, umbrellaRows } from './build-report';
 import { listOverview } from './overview';
+import { checkSystems } from './syscheck';
 import { OVERVIEW_TEMPLATE } from '../src/lib/build/overview';
 import { stateOf } from '../src/lib/cluster';
 import { mdrunHead } from '../src/lib/build/mdrun';
@@ -290,14 +291,25 @@ export function makeApi(ctx: Ctx): Api {
     if (is(req, 'GET', url, '/api/build/runs')) return { body: builder.list() };
     // The overview (R2a): the systems a template takes under a root, the base folder's solutions/ by default; names only,
     // nothing written. Their cluster jobs are the last answered qq jobs -e's, and the jobs seen to fail since; nothing runs.
-    if (is(req, 'POST', url, '/api/build/overview')) {
-      const b = await readJson<{ root?: string; template?: string }>(req);
+    const overviewOf = (b: { root?: string; template?: string }) => {
       const root = b.root ? String(b.root) : join(baseFolder(ctx.config.base, ctx.config.allow), BASE.solutions);
       if (!b.root && !existsSync(root)) throw new HttpError(404, 'no ' + BASE.solutions + '/ in the base folder yet: build a system first');
-      const listing = listOverview(root, b.template ? String(b.template) : OVERVIEW_TEMPLATE, roots()), read = cluster.jobsRead;
+      return listOverview(root, b.template ? String(b.template) : OVERVIEW_TEMPLATE, roots());
+    };
+    if (is(req, 'POST', url, '/api/build/overview')) {
+      const listing = overviewOf(await readJson<{ root?: string; template?: string }>(req)), read = cluster.jobsRead;
       const table = read?.qq.ok ? read.qq.table.jobs : [], listed = table.map(j => ({ id: j.id, state: j.state, inputDir: j.inputDir }));
       const failed = (read?.ended ?? []).filter(e => e.word === 'failed' && !table.some(j => j.key === e.key)).map(e => ({ id: e.key, state: stateOf('X'), inputDir: e.inputDir }));
       return { body: { ...listing, read: read?.at ?? null, jobs: [...listed, ...failed] } };
+    }
+    // The check (R2b, T272): the chosen systems' run inputs by gmx dump -s, its report written once to <base>/logs/.
+    if (is(req, 'POST', url, '/api/build/overview/check')) {
+      const b = await readJson<{ root?: string; template?: string; rels?: unknown }>(req);
+      const rels = Array.isArray(b.rels) ? b.rels.map(String) : [];
+      if (!rels.length) throw new HttpError(400, 'choose at least one system to check');
+      const base = baseFolder(ctx.config.base, ctx.config.allow), listing = overviewOf(b);
+      if (!ctx.gmx.ok) throw new HttpError(409, 'no working gmx: set it in settings → gmx');
+      return { body: await checkSystems(ctx.gmx, base, listing, rels, roots()) };
     }
     // A build's reports (R9): the summary, the pull and walker reports, the termini check, read from what it left.
     const buildReport = /^\/api\/build\/runs\/([\w-]+)\/report$/.exec(url.pathname);

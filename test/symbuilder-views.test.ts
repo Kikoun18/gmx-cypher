@@ -476,6 +476,18 @@ describe('symbuilder · overview (R2a, T271)', () => {
     expect(html).toContain('out: a link out of the allowed folders');
     expect(html).toMatch(/qq jobs -e as the cluster tab last read it, at \d\d:\d\d/);
   });
+  it('the check (R2b): its findings in place of the overview\'s, the check\'s own marked so; a system with none says so; where its report is', () => {
+    const check = { busy: false, error: '', run: noop, answer: { log: 'logs/check_20261211_0941.log', systems: [
+      { rel: 'm/ha/aa', findings: ['9.multiwalker: 1 of 2 walkers done', '9.multiwalker/1: its run input has no pull coordinate'] },
+      { rel: 'mr/ha/aa', findings: [] },
+    ] } };
+    const out = renderToStaticMarkup(createElement(OverviewBody, { answer, hidden: new Set(['m/pg/aa']), onTick: noop, check }));
+    const cells = [...out.matchAll(/<tr class="border-b border-border\/60[^"]*">(.*?)<\/tr>/g)].map(m => m[1].split('<td').at(-1)!.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').replace(/^[^>]*> ?/, '').trim());
+    expect(cells).toEqual(['missing 9.multiwalker: 1 of 2 walkers done check 9.multiwalker/1: its run input has no pull coordinate', 'checked nothing found']);
+    expect(out).toContain('>check 2 systems</button>');
+    expect(out).toContain('2 systems · the report: logs/check_20261211_0941.log in the base folder');
+    expect(out).toContain('the trajectories&#x27; lengths: not read yet');
+  });
   it('a grid cell with no system has no box', () => {
     const one = renderToStaticMarkup(createElement(OverviewBody, { answer: { ...answer, folders: [sys('m/ha/aa'), sys('q/pg/bb')] }, hidden: new Set<string>(), onTick: noop }));
     expect(boxState(one, 'show m/ha/aa')).toBe('true');

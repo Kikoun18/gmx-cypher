@@ -1,0 +1,40 @@
+// The *check* (R2b, T272): the chosen systems' run inputs read by `gmx dump -s` (stopped at natoms, as set-up reads
+// them), four at a time, and the report written once to <base>/logs/check_<YYYYMMDD_HHMM>.log; a name taken gets _2,
+// _3. Nothing else is written, and nothing in a system's folder.
+
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { overviewRows, type OverviewListing } from '../src/lib/build/overview';
+import { checkFindings, checkReport, inputsOf, type CheckedInput, type CheckedSystem } from '../src/lib/build/syscheck';
+import { parseDump } from '../src/lib/gmxText';
+import { linkIn } from './build-run';
+import { dumpText } from './check';
+import { inside } from './files';
+import type { GmxState } from './gmx';
+
+const two = (n: number) => String(n).padStart(2, '0');
+
+export async function checkSystems(gmx: GmxState, base: string, listing: OverviewListing, rels: string[], roots: string[], now = new Date()): Promise<{ log: string; systems: CheckedSystem[] }> {
+  const chosen = new Set(rels), rows = overviewRows(listing).rows.filter(r => chosen.has(r.rel));
+  const todo = rows.map(r => ({ row: r, inputs: inputsOf(listing.folders.find(f => f.rel === r.rel)!, r).map(i => ({ ...i, dump: null }) as CheckedInput) }));
+  const all = todo.flatMap(t => t.inputs.filter(i => i.tpr).map(i => ({ i, path: join(listing.root, t.row.rel, i.tpr!) })));
+  for (let k = 0; k < all.length; k += 4) {
+    await Promise.all(all.slice(k, k + 4).map(async ({ i, path }) => {
+      try {
+        const real = inside(path, roots), d = parseDump(await dumpText(gmx, real, dirname(real)));
+        if (d.natoms == null) i.error = 'nothing read'; else i.dump = d;
+      } catch (e) { i.error = (e as Error).message; }
+    }));
+  }
+  const systems = todo.map(t => ({ rel: t.row.rel, origin: t.row.origin, inputs: t.inputs, findings: checkFindings(t.row, t.inputs) }));
+  const d = now, day = d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()), hm = two(d.getHours()) + ':' + two(d.getMinutes());
+  const text = checkReport({ day, hm, gmx: gmx.version ?? 'unknown', root: listing.root, template: listing.template, systems });
+  const dir = join(base, 'logs'), link = linkIn(base, dir);
+  if (link) throw new Error(link + ' is a link: nothing is written through it');
+  mkdirSync(dir, { recursive: true });
+  const stamp = day.replaceAll('-', '') + '_' + hm.replace(':', '');
+  for (let k = 1; ; k++) {
+    const name = 'check_' + stamp + (k > 1 ? '_' + k : '') + '.log';
+    try { writeFileSync(join(dir, name), text, { flag: 'wx' }); return { log: 'logs/' + name, systems }; } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e; }
+  }
+}
