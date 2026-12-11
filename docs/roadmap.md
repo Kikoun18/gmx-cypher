@@ -373,7 +373,7 @@ From [`batch-7.md`](batch-7.md): any systems, clearer charts, free-energy method
 - [x] R2a The overview: any systems, built here or not (T271, T289, T296)
 - [x] R2b The *check* button: outputs, temperature and pull from `gmx dump`, its log (T272, T297); the length from the run's `.log` waits for sample 7 (T294)
 - [x] R2c From the overview to analyses: batch with only the chosen matches; the windows' template (T298)
-- [ ] 7a finish: README, contract, fresh-context review, report (`batch-7-report.md`)
+- [x] 7a finish: README, contract, fresh-context review, report (`batch-7-report.md`; T299)
 
 ### 7b Phase 2: Charts (R3, R4)
 - [ ] 7b start: the plan re-checked against the code 7a left
