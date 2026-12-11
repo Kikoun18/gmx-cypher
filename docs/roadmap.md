@@ -352,3 +352,49 @@ From [`batch-6.md`](batch-6.md): umbrella sampling in SymBuilder, from the pull 
 - Samples still wanted for the windows: a real `8.pull/8.pull_mdout.mdp` (sample 2; R3b reads `tinit`, `dt` and `nstxout-compressed` from it), the first 40 lines of a real `pullx.xvg`, and grompp's output for one umbrella window (sample 3; the fake answers with the walker's real text, its pull table's numbers the window's).
 - Found by the batch 6 review (T260): a walker's start-frame step does not name its target, so a target changed on continue keeps the walker's old frame, and grompp is not run again. The windows now name their centre; the walkers, from batch 5, need the same.
 - Seen twice (R1b's and R3a's full Playwright runs): compare's "two RDFs of the vault, whose runs are unknown" failed under a full parallel run (R3a: a `toBeVisible` that timed out), then passed alone twice and in the next full run each time. It touches no code of this batch; it needs its own look.
+
+## Batch 7
+
+From [`batch-7.md`](batch-7.md): any systems, clearer charts, free-energy methods side by side, an interaction matrix. Baseline `6884bfd` (cypher) in the-matrix `7ae82be`. The Phase 0 report is [`batch-7-phase0.md`](batch-7-phase0.md); it recommends two batches, 7a = R1–R4 and 7b = R5–R6 (question 1).
+
+**Why this order:**
+- **Systems first:** small, and the overview is where R5 and R6 are reached from.
+- **Charts before the free-energy work:** R4 and R5 draw with the new chart rules.
+- **The interaction matrix last:** the largest piece, built on charts and compare as they then are.
+
+### Phase 0: Plan and design
+- [x] Baseline recorded; section 3 confirmed or corrected after batch 6; the Matrix's side read
+- [x] Every chart's title, legend and axis names in a table; design pass with screenshots
+- [x] Phase 0 report for R1–R6; samples asked for
+- [ ] Questions answered; decisions recorded; the split and order confirmed
+
+### Phase 1: Systems (R1, R2)
+- [ ] R1 The systems grid: cells ticked, kept when names are added
+- [ ] R2a The overview: any systems, built here or not
+- [ ] R2b The *check* tile
+- [ ] R2c From the overview to analyses
+
+### Phase 2: Charts (R3, R4)
+- [ ] R3a Ticks and grid: denser by default, a setting per axis
+- [ ] R3b Axis names, titles, legends
+- [ ] R3c Exports, as question 9 decides
+- [ ] R4a WHAM result: red marks, one x axis, one pointer
+- [ ] R4b The predicted overlap card
+
+### Phase 3: Free energy (R5)
+- [ ] R5a AWH, multiwalker AWH and WHAM on one graph
+- [ ] R5b Corrections and my formula
+- [ ] R5c Bands and integrals
+- [ ] R5d The umbrella PMF over time
+
+### Phase 4: Interactions (R6)
+- [ ] R6a The matrix from the RDFs compared
+- [ ] R6b A cell: 3D, distance distribution, contact lifetime, H-bond occupancy, RDF
+- [ ] R6c Fingerprints compared
+
+### Phase 5: Finish
+- [ ] README, contract, fresh-context review, report
+
+### Backlog (Batch 7: add to it, don't do it)
+- A check tile after each stage during a build.
+- Requests for the Matrix (section 18; the draft is the Phase 0 report's section 10).
