@@ -13,6 +13,15 @@ export function matchTrajectory(rel: string, template: string): BatchMatch | nul
   return { fields: p.fields, run, problems: p.bad?.run ? ['run: ' + p.bad.run + ' is not a run number 1–' + SLOTS.length] : [] };
 }
 
+/**
+ * The matches a preview ticks: those without a problem and, when systems are given (the overview's, R2c), only those
+ * in one of the systems' folders, given below the batch root.
+ */
+export function presetTicks(items: { rel: string; problems: string[] }[], systems: string[] | null | undefined): Set<string> {
+  const dirs = systems?.map(s => s.replace(/\/+$/, '') + '/') ?? null
+  return new Set(items.filter(i => !i.problems.length && (!dirs || dirs.some(d => i.rel.startsWith(d)))).map(i => i.rel))
+}
+
 /** A match's fields as the send dialog takes them (R6): the sequence stands in for the name, as in the Matrix. */
 export function vaultFields(m: BatchMatch): Fields {
   const f = m.fields;

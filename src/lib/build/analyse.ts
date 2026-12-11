@@ -6,10 +6,20 @@
 import { BASE, NAMES } from './plan'
 import { STEP_FOLDER } from './qq'
 
-export type AnalyseWhat = 'walkers' | 'awh'
+export type AnalyseWhat = 'walkers' | 'awh' | 'windows'
+/** Each analysis's trajectories below a system's folder, by the notebook's names; the umbrella windows' folders as the run (R2c). */
+export const ANALYSE_BELOW: Record<AnalyseWhat, string> = {
+  walkers: NAMES.walkers + '/{run}/' + NAMES.walkers + '.xtc', awh: NAMES.awh + '/' + NAMES.awh + '.xtc', windows: NAMES.us + '/{run}/' + NAMES.us + '.xtc',
+}
 export const ANALYSE: Record<AnalyseWhat, { label: string; template: string }> = {
-  walkers: { label: 'the walkers', template: '{method}/{column}/{seq}/' + NAMES.walkers + '/{run}/' + NAMES.walkers + '.xtc' },
-  awh: { label: 'awh', template: '{method}/{column}/{seq}/' + NAMES.awh + '/' + NAMES.awh + '.xtc' },
+  walkers: { label: 'the walkers', template: '{method}/{column}/{seq}/' + ANALYSE_BELOW.walkers },
+  awh: { label: 'awh', template: '{method}/{column}/{seq}/' + ANALYSE_BELOW.awh },
+  windows: { label: 'the windows', template: '{method}/{column}/{seq}/' + ANALYSE_BELOW.windows },
+}
+
+/** The overview's systems for batch (R2c): its root, and its template with the analysis's path below a system's folder. */
+export function overviewOffer(root: string, systems: string, what: AnalyseWhat): { root: string; template: string } {
+  return { root, template: systems.replace(/\/+$/, '') + '/' + ANALYSE_BELOW[what] }
 }
 
 /** The root and path template a batch over a build's systems starts from: nothing runs until set-up's run is pressed. */

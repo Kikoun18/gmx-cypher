@@ -13,6 +13,8 @@ import { Section } from '../ui/separator'
 import { Status } from '../ui/status'
 import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group'
 import { NO_LENGTH } from '../lib/build/syscheck'
+import { ANALYSE, ANALYSE_BELOW, overviewOffer, type AnalyseWhat } from '../lib/build/analyse'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
 import { CellGrid } from './CellGrid'
 
 /** What POST /api/build/overview answers (server/overview.ts): the listing, and the cluster's jobs as last read. */
@@ -89,7 +91,10 @@ export function OverviewTable({ rows, read, checked = null }: { rows: OverviewRo
 }
 
 /** The answer as the grid and the table: every cell found is shown until its box is unticked. */
-export function OverviewBody({ answer, hidden, onTick, check = null }: { answer: OverviewAnswer; hidden: Set<string>; onTick: (cells: string[], on: boolean) => void; check?: CheckState | null }) {
+export function OverviewBody({ answer, hidden, onTick, check = null, onOpen }: { answer: OverviewAnswer; hidden: Set<string>; onTick: (cells: string[], on: boolean) => void; check?: CheckState | null
+  /** R2c: batch with the systems shown and the analysis's template; nothing runs until batch's run is pressed. */
+  onOpen?: (what: AnalyseWhat, rels: string[]) => void }) {
+  const [what, setWhat] = React.useState<AnalyseWhat>('walkers')
   const { rows, skipped } = React.useMemo(() => overviewRows(answer, answer.jobs), [answer])
   const uniq = (xs: string[]) => [...new Set(xs)].sort((a, b) => a.localeCompare(b))
   const methods = uniq(rows.map(r => r.base)), saccharides = uniq(rows.map(r => r.saccharide)), sequences = uniq(rows.map(r => r.sequence))
@@ -118,13 +123,27 @@ export function OverviewBody({ answer, hidden, onTick, check = null }: { answer:
         {check?.error && <Status level="error" word="not checked">{check.error}</Status>}
         {check?.answer && <Status level="ok" word="checked">{check.answer.systems.length} system{check.answer.systems.length === 1 ? '' : 's'} · the report: {check.answer.log} in the base folder</Status>}
         {shown.length ? <OverviewTable rows={shown} read={answer.read} checked={checked} /> : <p className="m-0 text-control text-muted-foreground">no cell is ticked in the grid</p>}
+        {onOpen && <>
+          <Section label="analyse" />
+          <div className="flex flex-wrap items-end gap-3">
+            <Field>
+              <Label htmlFor="ov-analysis">trajectories</Label>
+              <Select value={what} onValueChange={v => setWhat(v as AnalyseWhat)}>
+                <SelectTrigger id="ov-analysis" size="sm" className="w-fit max-w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>{(Object.keys(ANALYSE) as AnalyseWhat[]).map(k => <SelectItem key={k} value={k}>{ANALYSE[k].label} · {ANALYSE_BELOW[k]}</SelectItem>)}</SelectContent>
+              </Select>
+            </Field>
+            <Button size="sm" disabled={!shown.length} onClick={() => onOpen(what, shown.map(r => r.rel))}>open {shown.length} system{shown.length === 1 ? '' : 's'} in batch</Button>
+          </div>
+          <span className="text-caption text-muted-foreground">batch opens with the root {answer.root} and the template {overviewOffer(answer.root, answer.template, what).template}, only these systems&apos; matches ticked · choose the recipe there · nothing runs until you press run</span>
+        </>}
       </>}
     </div>
   )
 }
 
 /** symbuilder · overview (R2a, T271): any systems in one table, the base folder's or another root's, built here or found. Read only. */
-export function OverviewView({ base }: { base: string | null | undefined }) {
+export function OverviewView({ base, onAnalyse }: { base: string | null | undefined; onAnalyse?: (root: string, template: string, systems: string[]) => void }) {
   const [source, setSource] = React.useState<'base' | 'other'>('base')
   const [root, setRoot] = React.useState(''), [template, setTemplate] = React.useState(OVERVIEW_TEMPLATE)
   const [answer, setAnswer] = React.useState<OverviewAnswer | null>(null), [error, setError] = React.useState(''), [busy, setBusy] = React.useState(!!base)
@@ -168,7 +187,8 @@ export function OverviewView({ base }: { base: string | null | undefined }) {
       </div>
       <FieldHint>{source === 'base' ? (base ? base.replace(/\/+$/, '') + '/solutions/{method}/{saccharide}/{sequence}' : 'no base folder yet: set it in settings → SymBuilder, or choose a root and template') : 'a folder inside the allowed ones · the template a fixed number of folders down, with {method}, {column} (the saccharide) and {seq}, and {*} for any one folder'} · names only: nothing is written in a system&apos;s folder</FieldHint>
       {error && <Alert variant="destructive"><X /><AlertTitle>no overview</AlertTitle><AlertDescription><p className="whitespace-pre-line">{error}</p></AlertDescription></Alert>}
-      {answer && <OverviewBody answer={answer} hidden={hidden} onTick={tick} check={{ busy: checking, answer: checkAnswer, error: checkError, run: runCheck }} />}
+      {answer && <OverviewBody answer={answer} hidden={hidden} onTick={tick} check={{ busy: checking, answer: checkAnswer, error: checkError, run: runCheck }}
+        onOpen={onAnalyse && ((what, rels) => { const o = overviewOffer(answer.root, answer.template, what); onAnalyse(o.root, o.template, rels) })} />}
     </div>
   )
 }

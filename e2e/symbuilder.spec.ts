@@ -228,3 +228,28 @@ test('the overview: a system built here, its repeat and another found, a folder 
   await expect(rows).toHaveCount(3)
   expect(errors).toEqual([])
 })
+
+test('from the overview to batch: the systems shown, the windows\' template, nothing run (R2c)', async ({ page }) => {
+  const errors: string[] = []
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
+  page.on('pageerror', e => errors.push(e.message))
+  await page.goto(url + '#symbuilder/overview')
+  await expect(page.getByRole('table', { name: 'systems' }).locator('tbody tr')).toHaveCount(3)
+  await page.getByLabel('show charmm+4/o111/MMMMMMMM').click()
+  await page.getByLabel('trajectories').click()
+  await page.getByRole('option', { name: /^the windows/ }).click()
+  await expect(page.getByText('the template {method}/{column}/{seq}/9.us/{run}/9.us.xtc, only these systems\' matches ticked')).toBeVisible()
+  await page.getByRole('button', { name: 'open 2 systems in batch' }).click()
+  await expect(page).toHaveURL(/#setup\/inputs\?mode=batch$/)
+  await expect(page.getByLabel('root', { exact: true })).toHaveValue(join(baseDir, 'solutions'))
+  await expect(page.getByLabel('path template')).toHaveValue('{method}/{column}/{seq}/9.us/{run}/9.us.xtc')
+  await expect(page.getByText('only the matches in the 2 systems chosen in the overview are ticked')).toBeVisible()
+  // The trajectories step counts its matches with the right plural (no window has a 9.us.xtc here).
+  await page.getByRole('button', { name: 'preview' }).click()
+  await expect(page.getByText('0 trajectories match · nothing runs until you press run')).toBeVisible()
+  await expect(page.getByRole('button', { name: '1 trajectories 0 matches' })).toBeVisible()
+  await expect(page.getByText(/matchs/)).toHaveCount(0)
+  // Nothing ran: no batch and no job.
+  expect(await page.evaluate(async () => (await (await fetch('/api/batches')).json()).length)).toBe(0)
+  expect(errors).toEqual([])
+})

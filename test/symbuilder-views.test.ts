@@ -488,6 +488,12 @@ describe('symbuilder · overview (R2a, T271)', () => {
     expect(out).toContain('2 systems · the report: logs/check_20261211_0941.log in the base folder');
     expect(out).toContain('the trajectories&#x27; lengths: not read yet');
   });
+  it('to batch (R2c): the trajectories to analyse, the systems shown, the template batch opens with', () => {
+    const out = renderToStaticMarkup(createElement(OverviewBody, { answer, hidden: new Set(['m/pg/aa']), onTick: noop, onOpen: noop }));
+    expect(out).toContain('>open 2 systems in batch</button>');
+    expect(out).toContain('batch opens with the root /data/base/solutions and the template {method}/{column}/{seq}/9.multiwalker/{run}/9.multiwalker.xtc, only these systems&#x27; matches ticked');
+    expect(renderToStaticMarkup(createElement(OverviewBody, { answer, hidden: new Set<string>(), onTick: noop }))).not.toContain('in batch</button>');
+  });
   it('a grid cell with no system has no box', () => {
     const one = renderToStaticMarkup(createElement(OverviewBody, { answer: { ...answer, folders: [sys('m/ha/aa'), sys('q/pg/bb')] }, hidden: new Set<string>(), onTick: noop }));
     expect(boxState(one, 'show m/ha/aa')).toBe('true');

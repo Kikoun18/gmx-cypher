@@ -16,8 +16,8 @@ import type { useBuilds } from '../builds'
 
 /** SymBuilder (R1b, R3c): its views as a second line of tabs (T204); the build being planned is kept in this browser. */
 export function SymBuilder({ route, go, gmx, gmxOk = true, base, vault, projectId, builds, onAnalyse, onPmf, onWham, onResult }: { route: Extract<Route, { view: 'symbuilder' }>; go: (r: Route) => void; gmx: string; gmxOk?: boolean; base: string | null | undefined; vault?: string | null; projectId?: string | null; builds: ReturnType<typeof useBuilds>
-  /** R10: set-up's batch mode with this root and path template. */
-  onAnalyse?: (root: string, template: string) => void; onPmf?: OnPmf; onWham?: OnWham; onResult?: OnResult }) {
+  /** R10: set-up's batch mode with this root and path template; from the overview (R2c), only these systems' matches ticked. */
+  onAnalyse?: (root: string, template: string, systems?: string[]) => void; onPmf?: OnPmf; onWham?: OnWham; onResult?: OnResult }) {
   const [draft, setDraft] = useBuildDraft(), { check, error } = useBuildCheck(draft, base), project = useProject<ProjectLike>(vault, projectId)
   const landing = useBuildLanding(draft, vault && route.sub === 'systems' ? projectId : null, base)
   return (
@@ -28,7 +28,7 @@ export function SymBuilder({ route, go, gmx, gmxOk = true, base, vault, projectI
           start: () => builds.start(draft).then(() => go({ view: 'symbuilder', sub: 'progress' })) }} />}
       {route.sub === 'summary' && <SummaryView runs={builds.runs} onAnalyse={onAnalyse} onPmf={onPmf} onWham={onWham} onResult={onResult} />}
       {route.sub === 'progress' && <ProgressView runs={builds.runs} logs={builds.logs} loadLog={builds.loadLog} onCancel={id => void builds.cancel(id)} onRetry={builds.retry} />}
-      {route.sub === 'overview' && <OverviewView base={base} />}
+      {route.sub === 'overview' && <OverviewView base={base} onAnalyse={onAnalyse} />}
       {route.sub === 'files' && <BuildFilesView draft={draft} setDraft={setDraft} check={check} error={error} base={base} />}
     </SubTabs>
   )

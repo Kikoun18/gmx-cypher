@@ -153,7 +153,7 @@ export function App() {
   const [batchPreset, setBatchPreset] = React.useState<BatchPreset | null>(null)
   // The cluster tab's last read, for home (T215).
   const [clusterRead, setClusterRead] = React.useState<ClusterSummary | null>(null)
-  const offerBatch = (root: string, recipe: string, template?: string) => { setBatchPreset({ id: Date.now(), root, recipe, ...(template ? { template } : {}) }); go({ view: 'setup', step: 'inputs', batch: true }) }
+  const offerBatch = (root: string, recipe: string, template?: string, systems?: string[]) => { setBatchPreset({ id: Date.now(), root, recipe, ...(template ? { template } : {}), ...(systems ? { systems } : {}) }); go({ view: 'setup', step: 'inputs', batch: true }) }
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
@@ -189,7 +189,7 @@ export function App() {
         )}
         <TabsContent value="home">{state && <Home state={state} jobs={jobs.jobs} cluster={clusterRead} />}</TabsContent>
         <TabsContent value="symbuilder">{route.view === 'symbuilder' && <SymBuilder route={route} go={go} gmx={state?.gmx.ok ? state.gmx.name ?? 'gmx' : 'gmx'} gmxOk={!!state?.gmx.ok} base={state?.config.base} vault={state?.config.vault} projectId={state?.config.project} builds={builds}
-          onAnalyse={(root, template) => offerBatch(root, FORM, template)}
+          onAnalyse={(root, template, systems) => offerBatch(root, FORM, template, systems)}
           onPmf={(edr, tpr, name) => { const why = 'walker 1 of ' + name; setDraft(d => ({ ...withCommand(d, 'awh'), inputs: { edr: { path: edr, why }, runInput: { path: tpr, why } }, outDir: null })); go({ view: 'setup', step: 'command', batch: false }) }}
           onWham={offer => { setDraft(d => whamFrom(d, offer)); go({ view: 'setup', step: 'command', batch: false }) }}
           onResult={openJob} />}</TabsContent>

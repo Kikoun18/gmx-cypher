@@ -12,7 +12,7 @@ import { getJson, postJson, type AppState } from '../api'
 import type { Draft } from '../draft'
 import { statusOf, type Job } from '../jobs'
 import { Status } from '../ui/status'
-import { batchSummary, sentSummary } from '../lib/batch'
+import { batchSummary, presetTicks, sentSummary } from '../lib/batch'
 import { recipeFromDraft, type Recipe } from '../lib/recipe'
 import { FIELD_LABEL } from '../../../matrix/src/lib/seq'
 
@@ -33,7 +33,13 @@ function useBatches() {
 
 export const FORM = '__form'
 /** What the cluster tab hands over (R15): a finished job's input folder as the root, and a recipe (FORM: the form). Nothing runs. */
-export interface BatchPreset { id: number; root: string; recipe: string; /** A path template (R10: a build's trajectories by the notebook's names). */ template?: string }
+export interface BatchPreset {
+  id: number; root: string; recipe: string
+  /** A path template (R10: a build's trajectories by the notebook's names). */
+  template?: string
+  /** The overview's systems (R2c), their folders below the root: only their matches are ticked while the root and template are these. */
+  systems?: string[]
+}
 
 /** One batch: its matches' states, cancel all (armed), and send all to the vault. */
 function BatchCard({ b, jobs, vault, onOpenJob }: { b: Batch; jobs: Job[]; vault: string | null; onOpenJob: (id: string) => void }) {
@@ -104,12 +110,14 @@ export function BatchView({ state, draft, jobs, onOpenJob, onMatches, preset }: 
   const batches = useBatches()
   React.useEffect(() => onMatches(items ? items.length : null), [items]) // eslint-disable-line react-hooks/exhaustive-deps -- the count, as the preview changes
   React.useEffect(() => { getJson<{ id: string; name: string }[]>('/api/recipes').then(setRecipes, () => {}) }, [])
+  // The overview's systems (R2c) tick their matches only while the root and template are the ones it gave.
+  const fromOverview = !!preset?.systems && root === preset.root && template === (preset.template ?? '')
   const recipe = async (): Promise<Recipe> => (recipeId === FORM ? recipeFromDraft(draft, 'the ' + (draft.analysis ?? 'rdf') + ' form') : getJson<Recipe>('/api/recipes/' + encodeURIComponent(recipeId)))
   const preview = async () => {
     setBusy(true); setError('')
     try {
       const r = await postJson<{ items: Item[]; unread: string[] }>('/api/batch/preview', { root, template, recipe: await recipe() })
-      setItems(r.items); setUnread(r.unread); setChosen(new Set(r.items.filter(i => !i.problems.length).map(i => i.rel)))
+      setItems(r.items); setUnread(r.unread); setChosen(presetTicks(r.items, fromOverview ? preset!.systems : null))
     } catch (e) { setError((e as Error).message); setItems(null) } finally { setBusy(false) }
   }
   const run = async () => {
@@ -149,7 +157,7 @@ export function BatchView({ state, draft, jobs, onOpenJob, onMatches, preset }: 
         <Button variant="outline" disabled={!root || !template || busy} onClick={preview}>{busy && !items ? 'looking…' : 'preview'}</Button>
         {items && state.gmx.ok && <Button size="lg" disabled={!chosen.size || busy} onClick={run}>{busy ? 'starting…' : 'run ' + chosen.size + ' of ' + items.length}</Button>}
         {items && !state.gmx.ok && <Status level="error" className="text-control">no working gmx: set it in settings to run these</Status>}
-        <span className="text-caption text-muted-foreground" aria-live="polite">{items ? items.length + ' trajectories match · nothing runs until you press run' : 'nothing runs until you have seen the preview'}</span>
+        <span className="text-caption text-muted-foreground" aria-live="polite">{items ? (items.length === 1 ? '1 trajectory matches' : items.length + ' trajectories match') + ' · nothing runs until you press run' : 'nothing runs until you have seen the preview'}{fromOverview ? ' · only the matches in the ' + preset!.systems!.length + ' system' + (preset!.systems!.length === 1 ? '' : 's') + ' chosen in the overview are ticked' : ''}</span>
       </div>
       {error && <Alert variant="destructive"><X /><AlertTitle>no batch</AlertTitle><AlertDescription><p className="whitespace-pre-line">{error}</p></AlertDescription></Alert>}
       {items && unread.length > 0 && (
