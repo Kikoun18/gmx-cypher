@@ -369,7 +369,7 @@ From [`batch-7.md`](batch-7.md): any systems, clearer charts, free-energy method
 - [x] Questions answered; decisions recorded; the split and order confirmed (T269–T294: three batches)
 
 ### 7a Phase 1: Systems (R1, R2)
-- [ ] R1 The systems grid: cells ticked, kept when names are added (T270)
+- [x] R1 The systems grid: cells ticked, kept when names are added (T270, T295)
 - [ ] R2a The overview: any systems, built here or not (T271, T289)
 - [ ] R2b The *check* button: outputs, temperature and pull from `gmx dump`, its log (T272); the length from the run's `.log` waits for sample 7 (T294)
 - [ ] R2c From the overview to analyses: batch with only the chosen matches; the windows' template

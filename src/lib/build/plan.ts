@@ -110,7 +110,7 @@ export const BASE = { solutions: 'solutions', ff: 'ff', inputs: 'inputs', saccha
 
 export interface Systems {
   methods: string[]; saccharides: string[]; sequences: string[]; repeats: number
-  /** Only these cells (`cellKey`, by the method as listed: a cell's repeats are built with it), when set: the cells a project lacks (R8a). */
+  /** Only these cells (`cellKey`, by the method as listed: a cell's repeats are built with it), when set: the cells ticked in the grid (T270), or a project lacks (R8a). */
   only?: string[]
 }
 /** One cell of a build, as `Systems.only` lists it. */
@@ -139,6 +139,33 @@ export function systemsOf(s: Systems): System[] {
     out.push({ method, saccharide: c, sequence: q, SEQUENCE: q.toUpperCase(), repeat: r, dir: [BASE.solutions, method, c, q].join('/') })
   }
   return out
+}
+
+/** Every cell of the lists, methods × saccharides × sequences, in build order (T270). */
+export const cellsOf = (s: Pick<Systems, 'methods' | 'saccharides' | 'sequences'>) => s.methods.flatMap(m => s.saccharides.flatMap(c => s.sequences.map(q => cellKey(m, c, q))))
+/** The cells ticked in the grid: `only`, or every cell without it. */
+export const tickedCells = (s: Systems) => new Set(s.only ?? cellsOf(s))
+const withoutOnly = (s: Systems): Systems => { const r = { ...s }; delete r.only; return r }
+/** These cells ticked: `only` lists them in the lists' order; with every cell ticked there is no `only`, as a plan that builds every combination. */
+function withTicked(s: Systems, on: Set<string>): Systems {
+  const all = cellsOf(s), only = all.filter(c => on.has(c))
+  return only.length === all.length ? withoutOnly(s) : { ...s, only }
+}
+/** A box in the systems grid (R1, T270): one cell, a row or a column, ticked or not. */
+export function tickCells(s: Systems, cells: string[], on: boolean): Systems {
+  const t = tickedCells(s)
+  for (const c of cells) if (on) t.add(c); else t.delete(c)
+  return withTicked(s, t)
+}
+/**
+ * The lists changed (T270): a ticked cell stays ticked, a new name's cells start unticked, a cell whose name left goes
+ * with it. Lists with no cell yet build every combination of their first names, as before.
+ */
+export const keepCells = (before: Systems, after: Systems): Systems => (!before.only && !cellsOf(before).length ? withoutOnly(after) : withTicked(after, tickedCells(before)))
+/** Ticked cells no longer in the lists (a draft from before T270) dropped, and their keys, for a word. */
+export function cleanOnly(s: Systems): { systems: Systems; dropped: string[] } {
+  const all = new Set(cellsOf(s)), dropped = (s.only ?? []).filter(c => !all.has(c))
+  return { systems: dropped.length ? withTicked(s, new Set(s.only)) : s, dropped }
 }
 
 /** Repeats named like another method listed (the notebook lists `hmr+fast+6` and `hmr+fast+6r`), in words. */

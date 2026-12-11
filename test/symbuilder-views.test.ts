@@ -22,6 +22,8 @@ import { whamFrom, type Draft } from '../src/draft';
 
 const draft: BuildDraft = { ...EMPTY_BUILD, systems: { methods: ['hmr+fast+6'], saccharides: ['o111', 'pg'], sequences: ['aaaaaaaa', 'pppppppp'], repeats: 1 } };
 const noop = () => {};
+/** A Radix checkbox's state in server markup, by its label: true, false or mixed. */
+const boxState = (html: string, label: string) => new RegExp('<button[^>]*aria-checked="(true|false|mixed)"[^>]*aria-label="' + label.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&') + '"').exec(html)?.[1];
 
 describe('symbuilder · build', () => {
   const html = renderToStaticMarkup(createElement(BuildView, { draft, setDraft: noop, gmx: 'gmx_mpi' }));
@@ -121,9 +123,32 @@ describe('symbuilder · systems from the project (R8a)', () => {
   it('a build of the cells the project lacks says so, and counts only those', () => {
     const only: BuildDraft = { ...draft, systems: { methods: ['hmr+fast+6'], saccharides: ['o111', 'pg'], sequences: ['aaaaaaaa'], repeats: 0, only: ['hmr+fast+6/pg/aaaaaaaa'] } };
     const html = renderToStaticMarkup(createElement(SystemsView, { draft: only, setDraft: noop, project }));
-    expect(html).toContain('only 1 cell of these lists, the ones the project lacks');
-    expect(html).toContain('1 cell the project lacks');
+    expect(boxState(html, 'build hmr+fast+6/pg/aaaaaaaa')).toBe('true');
+    expect(boxState(html, 'build hmr+fast+6/o111/aaaaaaaa')).toBe('false');
+    expect(html).toContain('1 of 2 cells');
     expect(html).toMatch(/>build 1 system<\/button>/);
+  });
+});
+
+describe('symbuilder · systems: the grid (R1, T270)', () => {
+  const grid: BuildDraft = { ...draft, systems: { methods: ['m1', 'm2'], saccharides: ['ha'], sequences: ['s1', 's2'], repeats: 1, only: ['m1/ha/s1', 'm2/ha/s2'] } };
+  it('a box per cell, per row and per column, ticked as only says; the count with the repeats', () => {
+    const html = renderToStaticMarkup(createElement(SystemsView, { draft: grid, setDraft: noop }));
+    expect(['m1/ha/s1', 'm1/ha/s2', 'm2/ha/s1', 'm2/ha/s2'].map(c => boxState(html, 'build ' + c))).toEqual(['true', 'false', 'false', 'true']);
+    expect(boxState(html, 'every sequence of m1 in ha')).toBe('mixed');
+    expect(boxState(html, 'every method of s2 in ha')).toBe('mixed');
+    expect(html).toContain('2 of 4 cells · 4 systems with 1 repeat');
+    expect(html).toMatch(/>build 4 systems<\/button>/);
+    expect(html).not.toContain('builds every combination again');
+  });
+  it('every cell ticked when there is no only', () => {
+    const html = renderToStaticMarkup(createElement(SystemsView, { draft: { ...grid, systems: { ...grid.systems, only: undefined } }, setDraft: noop }));
+    expect(boxState(html, 'every method of s1 in ha')).toBe('true');
+    expect(html).toContain('4 of 4 cells · 8 systems with 1 repeat');
+  });
+  it('a ticked cell no longer in the lists is dropped, with a word', () => {
+    const html = renderToStaticMarkup(createElement(SystemsView, { draft: { ...grid, systems: { ...grid.systems, only: ['m1/ha/s1', 'm9/ha/s1'] } }, setDraft: noop }));
+    expect(html).toContain('dropped m9/ha/s1: no longer in the lists');
   });
 });
 

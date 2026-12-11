@@ -1,7 +1,7 @@
 // SymBuilder's model (R3a): the build plan's frozen format first, then repeats, method switches, systems and names.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { afterPull, afterPullWords, DEFAULT_PLAN, nameProblem, planProblems, repeatClashes, repeatName, switches, systemsOf, systemsProblems, upgradePlan } from '../src/lib/build/plan';
+import { afterPull, afterPullWords, cellsOf, cleanOnly, DEFAULT_PLAN, keepCells, nameProblem, planProblems, repeatClashes, repeatName, switches, systemsOf, systemsProblems, tickCells, upgradePlan } from '../src/lib/build/plan';
 
 const V1 = JSON.parse(readFileSync(new URL('./fixtures/build/build-plan-v1.json', import.meta.url), 'utf8'));
 
@@ -57,6 +57,55 @@ describe('the stages after the pull (T247)', () => {
     expect(afterPull(on(['walkers', 'us']))).toEqual(['walkers', 'us']);
     expect(afterPull(on(['walkers', 'us'], ['us']))).toEqual(['walkers']);
     expect([[], ['walkers'], ['us'], ['walkers', 'us']].map(afterPullWords)).toEqual([null, 'the walkers', 'the umbrella windows', 'the walkers and the umbrella windows']);
+  });
+});
+
+describe('the systems grid (R1, T270): exactly the cells ticked', () => {
+  const two = { methods: ['m1', 'm2'], saccharides: ['ha'], sequences: ['s1', 's2'], repeats: 0 };
+  const dirs = (s: Parameters<typeof systemsOf>[0]) => systemsOf(s).map(x => x.dir);
+  it('systemsOf builds exactly the cells in only: m1/ha/s1 and m2/ha/s2, of four', () => {
+    expect(dirs(two)).toHaveLength(4);
+    expect(dirs({ ...two, only: ['m1/ha/s1', 'm2/ha/s2'] })).toEqual(['solutions/m1/ha/s1', 'solutions/m2/ha/s2']);
+  });
+  it('a cell\'s repeats are built with it', () => {
+    expect(dirs({ ...two, repeats: 1, only: ['m1/ha/s1'] })).toEqual(['solutions/m1/ha/s1', 'solutions/m1r/ha/s1']);
+  });
+  it('a cell outside the lists builds nothing', () => {
+    expect(dirs({ ...two, only: ['m9/ha/s1'] })).toEqual([]);
+  });
+  it('cellsOf: every cell of the lists, methods × saccharides × sequences, in build order', () => {
+    expect(cellsOf({ methods: ['m1', 'm2'], saccharides: ['ha', 'o111'], sequences: ['s1'] })).toEqual(['m1/ha/s1', 'm1/o111/s1', 'm2/ha/s1', 'm2/o111/s1']);
+  });
+  it.each([
+    ['one cell off', undefined, ['m1/ha/s2'], false, ['m1/ha/s1', 'm2/ha/s1', 'm2/ha/s2']],
+    ['a row off (m1 in ha)', undefined, ['m1/ha/s1', 'm1/ha/s2'], false, ['m2/ha/s1', 'm2/ha/s2']],
+    ['a column on (s2 in ha)', ['m1/ha/s1'], ['m1/ha/s2', 'm2/ha/s2'], true, ['m1/ha/s1', 'm1/ha/s2', 'm2/ha/s2']],
+    ['the last cell on: every cell, so no only', ['m1/ha/s1', 'm1/ha/s2', 'm2/ha/s1'], ['m2/ha/s2'], true, undefined],
+    ['every cell off', undefined, ['m1/ha/s1', 'm1/ha/s2', 'm2/ha/s1', 'm2/ha/s2'], false, []],
+  ] as const)('a box: %s', (_, only, cells, on, out) => {
+    const r = tickCells({ ...two, ...(only ? { only: [...only] } : {}) }, [...cells], on);
+    expect(r.only).toEqual(out);
+    expect('only' in r).toBe(out !== undefined);
+  });
+  it('keepCells: a name added keeps the ticks and adds its cells unticked', () => {
+    expect(keepCells({ ...two, only: ['m1/ha/s1'] }, { ...two, sequences: ['s1', 's2', 's3'] }).only).toEqual(['m1/ha/s1']);
+    // Every cell ticked (no only): the old cells stay ticked, the new method's cells start unticked.
+    expect(keepCells(two, { ...two, methods: ['m1', 'm2', 'm3'] }).only).toEqual(['m1/ha/s1', 'm1/ha/s2', 'm2/ha/s1', 'm2/ha/s2']);
+  });
+  it('keepCells: a name taken out takes its cells with it; repeats change nothing', () => {
+    expect(keepCells({ ...two, only: ['m1/ha/s1', 'm2/ha/s2'] }, { ...two, methods: ['m1'] }).only).toEqual(['m1/ha/s1']);
+    expect(keepCells({ ...two, only: ['m1/ha/s1'] }, { ...two, repeats: 2 })).toEqual({ ...two, repeats: 2, only: ['m1/ha/s1'] });
+    expect(keepCells(two, { ...two, methods: ['m1'] })).toEqual({ ...two, methods: ['m1'] });
+  });
+  it('keepCells: lists with no cell yet build every combination of their first names', () => {
+    const empty = { methods: ['m1'], saccharides: [], sequences: [], repeats: 0 };
+    expect(keepCells(empty, { ...empty, saccharides: ['ha'] })).toEqual({ ...empty, saccharides: ['ha'] });
+    expect('only' in keepCells({ ...empty, saccharides: ['ha'] }, { ...empty, saccharides: ['ha'], sequences: ['s1'] })).toBe(false);
+  });
+  it('cleanOnly drops cells no longer in the lists and names them', () => {
+    expect(cleanOnly({ ...two, only: ['m1/ha/s1', 'm9/ha/s1'] })).toEqual({ systems: { ...two, only: ['m1/ha/s1'] }, dropped: ['m9/ha/s1'] });
+    expect(cleanOnly({ ...two, only: ['m1/ha/s1'] })).toEqual({ systems: { ...two, only: ['m1/ha/s1'] }, dropped: [] });
+    expect(cleanOnly(two)).toEqual({ systems: two, dropped: [] });
   });
 });
 

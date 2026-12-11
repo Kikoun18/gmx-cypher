@@ -4,13 +4,14 @@ import type { BuildLanding } from '../buildCheck'
 import type { BuildDraft, IfExists } from '../buildDraft'
 import type { PmfLanding } from '../lib/build/landing'
 import type { AnswersCheck } from '../lib/build/pdb2gmx'
-import { nameProblem, repeatClashes, repeatName, STAGES, switches, systemsOf, type Systems } from '../lib/build/plan'
+import { cellKey, cellsOf, cleanOnly, keepCells, nameProblem, repeatClashes, repeatName, STAGES, switches, systemsOf, tickCells, tickedCells, type Systems } from '../lib/build/plan'
 import { systemsFromProject, type ProjectLike } from '../lib/build/project'
 import { orderProblems, planSystem } from '../lib/build/steps'
 import { toneSolid, toneSoft, toneText, type Tone } from '../lib/tones'
 import { TONES } from '../core'
 import { cn } from '../lib/utils'
 import { Button } from '../ui/button'
+import { Checkbox } from '../ui/checkbox'
 import { Stat } from '../ui/card'
 import { Input } from '../ui/input'
 import { pressed } from '../lib/shortcuts'
@@ -45,7 +46,7 @@ function Chips({ label, kind, items, tones, onChange }: { label: string; kind: '
 }
 
 /** The connected project's groups, columns and sequences (R8a): all of them, or only the cells with no runs. */
-function FromProject({ project, systems, set }: { project: ProjectLike | null; systems: Systems; set: (s: Systems) => void }) {
+function FromProject({ project, set }: { project: ProjectLike | null; set: (s: Systems) => void }) {
   const from = React.useMemo(() => (project ? systemsFromProject(project) : null), [project])
   if (!project || !from) return <span className="text-caption text-muted-foreground">connect a project in settings → vault, and its groups, columns and sequences can be taken from it</span>
   const lacking = from.lacking.only.length, s = from.systems
@@ -56,8 +57,38 @@ function FromProject({ project, systems, set }: { project: ProjectLike | null; s
         <Button size="sm" variant="outline" disabled={!from.cells} onClick={() => set(from.systems)}>take all from the project</Button>
         <Button size="sm" disabled={!lacking} onClick={() => set(from.lacking)}>build what the project lacks · {lacking}</Button>
       </div>
-      {systems.only && <Status inline level="info" word="note">only {systems.only.length} {systems.only.length === 1 ? 'cell' : 'cells'} of these lists, the ones the project lacks · a name added here builds every combination again</Status>}
       {from.skipped.length > 0 && <Status inline level="warning" word="check">left out: {from.skipped.slice(0, 3).join(' · ')}{from.skipped.length > 3 ? ' · and ' + (from.skipped.length - 3) + ' more' : ''}</Status>}
+    </div>
+  )
+}
+
+/** Which systems to build (R1, T270): one grid per saccharide, methods down and sequences across, a box per cell, row and column. */
+function CellGrid({ systems, onTick }: { systems: Systems; onTick: (cells: string[], on: boolean) => void }) {
+  const ticked = tickedCells(systems)
+  const box = (label: string, cells: string[]) => {
+    const n = cells.filter(c => ticked.has(c)).length, state = n === cells.length ? true : n ? 'indeterminate' as const : false
+    return <Checkbox aria-label={label} checked={state} onCheckedChange={() => onTick(cells, state !== true)} />
+  }
+  return (
+    <div className="flex flex-col gap-3">
+      {systems.saccharides.map(c => (
+        <div key={c} className="overflow-x-auto">
+          <table aria-label={'cells of ' + c} className="border-collapse text-caption">
+            <thead><tr>
+              <th className="pr-3 text-left">{c}</th>
+              {systems.sequences.map(q => <th key={q} className="px-1.5 font-normal"><span className="flex flex-col items-center gap-1"><span className="max-w-[84px] truncate" title={q}>{q}</span>{box('every method of ' + q + ' in ' + c, systems.methods.map(m => cellKey(m, c, q)))}</span></th>)}
+              <th className="pl-2 align-bottom font-normal text-muted-foreground">row</th>
+            </tr></thead>
+            <tbody>{systems.methods.map(m => (
+              <tr key={m} className="border-t border-border">
+                <td className="py-1 pr-3"><span className="block max-w-[120px] truncate" title={m}>{m}</span></td>
+                {systems.sequences.map(q => <td key={q} className="px-1.5 text-center">{box('build ' + cellKey(m, c, q), [cellKey(m, c, q)])}</td>)}
+                <td className="pl-2 text-center">{box('every sequence of ' + m + ' in ' + c, systems.sequences.map(q => cellKey(m, c, q)))}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      ))}
     </div>
   )
 }
@@ -84,13 +115,13 @@ export function SystemsView({ draft, setDraft, missing = null, answers = null, t
   build?: { blocked: string | null; start: () => Promise<void> }
 }) {
   const [starting, setStarting] = React.useState(false), [failed, setFailed] = React.useState('')
-  // A name added to a list drops `only` (the cells the project lacks): the new name has no cell listed.
-  const grows = (o: Systems, patch: Partial<Systems>) => (['methods', 'saccharides', 'sequences'] as const).some(k => patch[k]?.some(v => !o[k].includes(v)))
-  const s = draft.systems, all = React.useMemo(() => systemsOf(s), [s]), set = (patch: Partial<Systems>) => setDraft(d => {
-    const next = { ...d.systems, ...patch }
-    if (!('only' in patch) && grows(d.systems, patch)) delete next.only
-    return { ...d, systems: next }
-  })
+  // The grid's ticks (T270): kept when the lists change, a new name's cells unticked; cells a list no longer has, dropped.
+  const s = draft.systems, all = React.useMemo(() => systemsOf(s), [s])
+  const set = (patch: Partial<Systems>) => setDraft(d => ({ ...d, systems: keepCells(d.systems, { ...d.systems, ...patch }) }))
+  const tick = (cells: string[], on: boolean) => setDraft(d => ({ ...d, systems: tickCells(d.systems, cells, on) }))
+  const [dropped] = React.useState(() => cleanOnly(draft.systems).dropped)
+  React.useEffect(() => { if (dropped.length) setDraft(d => ({ ...d, systems: cleanOnly(d.systems).systems })) }, [dropped, setDraft])
+  const cells = cellsOf(s), inGrid = tickedCells(s), ticked = cells.filter(c => inGrid.has(c)).length
   const sacTone = (c: string) => TONES[Math.max(0, s.saccharides.indexOf(c)) % TONES.length]
   const plan = draft.plan
   const rows = React.useMemo(() => all.slice(0, 200).map(sys => { const steps = planSystem(plan, sys, { base: '{base}' }); return { sys, steps, problems: orderProblems(steps) } }), [all, plan])
@@ -126,11 +157,22 @@ export function SystemsView({ draft, setDraft, missing = null, answers = null, t
       <Panel aria-label="systems">
         <Head label="systems" n={all.length} />
         <Head label="from the project" />
-        <FromProject project={project} systems={s} set={v => setDraft(d => ({ ...d, systems: v }))} />
+        <FromProject project={project} set={v => setDraft(d => ({ ...d, systems: v }))} />
         <Chips label="{method}" kind="method" items={s.methods} tones={() => 'coral'} onChange={v => set({ methods: v })} />
         <Chips label="{saccharide}" kind="saccharide" items={s.saccharides} tones={i => TONES[i % TONES.length]} onChange={v => set({ saccharides: v })} />
         <Chips label="{sequence}" kind="sequence" items={s.sequences} tones={() => 'coral'} onChange={v => set({ sequences: v })} />
         <span className="text-caption text-muted-foreground">each method switches on what its name says: hmr · hydrogen masses by gromologist, fast · TIP3PF water · sequences keep your spelling in folder names, upper-case for PyMOL</span>
+        {dropped.length > 0 && <Status inline level="warning" word="check">dropped {dropped.slice(0, 3).join(', ')}{dropped.length > 3 ? ' and ' + (dropped.length - 3) + ' more' : ''}: no longer in the lists</Status>}
+        {cells.length > 0 && <>
+          <Head label="which systems to build" />
+          <div className="flex flex-wrap items-center gap-2 text-caption">
+            <span>{ticked} of {cells.length} {cells.length === 1 ? 'cell' : 'cells'} · {all.length} {all.length === 1 ? 'system' : 'systems'}{s.repeats ? ' with ' + s.repeats + (s.repeats === 1 ? ' repeat' : ' repeats') : ''}</span>
+            <span className="flex gap-2"><Button size="sm" variant="outline" disabled={ticked === cells.length} onClick={() => tick(cells, true)}>tick all</Button>
+              <Button size="sm" variant="outline" disabled={!ticked} onClick={() => tick(cells, false)}>untick all</Button></span>
+          </div>
+          <CellGrid systems={s} onTick={tick} />
+          <span className="text-caption text-muted-foreground">a name added adds its cells unticked · a cell's repeats are built with it</span>
+        </>}
         <Head label="if a folder already exists" />
         <ToggleGroup type="single" size="sm" value={draft.ifExists} onValueChange={v => v && setDraft(d => ({ ...d, ifExists: v as IfExists }))} aria-label="if a folder already exists">
           <ToggleGroupItem value="continue">continue</ToggleGroupItem><ToggleGroupItem value="skip">skip</ToggleGroupItem><ToggleGroupItem value="repeat">repeat (r, r1 …)</ToggleGroupItem>
@@ -151,11 +193,11 @@ export function SystemsView({ draft, setDraft, missing = null, answers = null, t
       <Panel aria-label="preview" className="max-[1180px]:col-span-2">
         <Head label="preview" n={all.length} />
         <div className="grid grid-cols-3 gap-2">
-          <Stat label="systems" value={all.length} hint={s.only ? s.only.length + (s.only.length === 1 ? ' cell' : ' cells') + ' the project lacks' + (s.repeats ? ' × ' + (s.repeats + 1) : '') : s.methods.length + ' × ' + s.saccharides.length + ' × ' + s.sequences.length + (s.repeats ? ' × ' + (s.repeats + 1) : '')} />
+          <Stat label="systems" value={all.length} hint={s.only ? ticked + ' of ' + cells.length + (cells.length === 1 ? ' cell' : ' cells') + (s.repeats ? ' × ' + (s.repeats + 1) : '') : s.methods.length + ' × ' + s.saccharides.length + ' × ' + s.sequences.length + (s.repeats ? ' × ' + (s.repeats + 1) : '')} />
           <Stat label="qq scripts" value={all.length * scripts} hint={scripts + ' per system'} />
           <Stat label="steps here" value={all.length * here} hint={here + ' per system'} />
         </div>
-        {!all.length && <p className="m-0 text-control text-muted-foreground">{s.only ? 'none of the cells the project lacks is in these lists' : 'add a method, a saccharide and a sequence: every combination is a system'}</p>}
+        {!all.length && <p className="m-0 text-control text-muted-foreground">{s.only ? 'no cell is ticked in the grid' : 'add a method, a saccharide and a sequence: every combination is a system'}</p>}
         {all.length > 0 && (
           <div className="overflow-hidden rounded-xl border border-border">
             <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-2 border-b border-border px-3 py-1.5 text-label uppercase text-muted-foreground"><span>system{inProject ? ' · in the project' : ''}</span><span>check</span></div>

@@ -75,6 +75,39 @@ test('plan a build: systems, the preview, a tile\'s command, tiles moved and dra
   expect(errors).toEqual([])
 })
 
+test('the systems grid: m1/ha/aa and m2/ha/pp ticked, two systems in the preview; a name added keeps them; kept over a reload (R1, T270)', async ({ page }) => {
+  const errors: string[] = []
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
+  page.on('pageerror', e => errors.push(e.message))
+  await page.goto(url + '#symbuilder/systems')
+  await page.getByLabel('leave out hmr+fast+6').click()
+  for (const [list, name] of [['method', 'm1'], ['method', 'm2'], ['saccharide', 'ha'], ['sequence', 'aa'], ['sequence', 'pp']]) {
+    await page.getByLabel('add a ' + list).fill(name); await page.keyboard.press('Enter')
+  }
+  // The first sequence's cells came with the first names (every combination); pp's were added unticked.
+  const box = (label: string) => page.getByRole('checkbox', { name: label, exact: true })
+  await expect(box('build m1/ha/aa')).toBeChecked()
+  await expect(box('build m2/ha/pp')).not.toBeChecked()
+  await box('build m2/ha/aa').click()
+  await box('build m2/ha/pp').click()
+  const preview = page.getByRole('region', { name: 'preview' })
+  await expect(page.getByRole('button', { name: 'build 2 systems' })).toBeVisible()
+  await expect(preview.getByText('m1 / ha / aa')).toBeVisible()
+  await expect(preview.getByText('m2 / ha / pp')).toBeVisible()
+  await expect(box('every sequence of m1 in ha')).toHaveAttribute('aria-checked', 'mixed')
+  // A name added keeps the two cells ticked and adds its own unticked.
+  await page.getByLabel('add a sequence').fill('ww'); await page.keyboard.press('Enter')
+  await expect(page.getByText('2 of 6 cells · 2 systems')).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'build 2 systems' })).toBeVisible()
+  // A row's box ticks every sequence of that method.
+  await box('every sequence of m1 in ha').click()
+  await expect(page.getByText('4 of 6 cells · 4 systems')).toBeVisible()
+  const axe = await new AxeBuilder({ page }).analyze()
+  expect(axe.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => v.id + ' ' + v.nodes[0].target.join(' '))).toEqual([])
+  expect(errors).toEqual([])
+})
+
 test('files: each found or missing in the base folder, an mdp read in place, the system that misses one named (R4); pdb2gmx\'s answers for MET (T230)', async ({ page }) => {
   const errors: string[] = []
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
