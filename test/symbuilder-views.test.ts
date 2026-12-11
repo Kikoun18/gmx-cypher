@@ -19,6 +19,8 @@ import { PRESETS } from '../src/lib/build/windows';
 import { WindowsTable } from '../src/views/Windows';
 import { Wham } from '../src/views/Wham';
 import { whamFrom, type Draft } from '../src/draft';
+import { OverviewBody, type OverviewAnswer } from '../src/views/Overview';
+import { stateOf } from '../src/lib/cluster';
 
 const draft: BuildDraft = { ...EMPTY_BUILD, systems: { methods: ['hmr+fast+6'], saccharides: ['o111', 'pg'], sequences: ['aaaaaaaa', 'pppppppp'], repeats: 1 } };
 const noop = () => {};
@@ -437,5 +439,47 @@ describe('WHAM in set-up from a built system (R5a, the review)', () => {
     expect(view({ min: '0.3' })).toContain('fewer options');
     expect(view({ b: '1000' })).not.toContain('profile from');
     expect(view({ b: '1000' })).toContain('more options');
+  });
+});
+
+describe('symbuilder · overview (R2a, T271)', () => {
+  const sys = (rel: string, o: Partial<import('../src/lib/build/overview').ListedFolder> = {}) => {
+    const [method, saccharide, sequence] = rel.split('/');
+    return { rel, method, saccharide, sequence, plan: null, files: ['3.salted.gro'], stages: {}, parts: {}, pmfs: [], ...o };
+  };
+  const answer: OverviewAnswer = {
+    root: '/data/base/solutions', template: '{method}/{column}/{seq}', at: 'solutions', unread: ['out: a link out of the allowed folders'], more: false, read: '2026-12-11T09:30:00Z',
+    jobs: [{ id: '1374603', state: stateOf('R'), inputDir: '/storage/x/solutions/m/ha/aa/9.multiwalker' }, { id: '1374604', state: stateOf('X'), inputDir: '/storage/x/solutions/mr/ha/aa/8.pull' }],
+    folders: [
+      sys('m/ha/aa', { plan: ['sb', 'min', 'walkers'], files: ['3.salted.gro', 'build.json'], stages: { '4.minim': ['4.minim.gro'], '9.multiwalker': [] }, parts: { '9.multiwalker': { 1: ['9.multiwalker.gro'], 2: [] } }, pmfs: [{ kind: 'multiwalker awh', path: '9.multiwalker/1/awh/awh_t5000.xvg', job: 'j1', ended: null }] }),
+      sys('mr/ha/aa', { stages: { '4.minim': ['4.minim.tpr'], '8.pull': [] } }),
+      sys('m/pg/aa'),
+      sys('x/ha/old', { files: ['notes.txt'] }),
+    ],
+  };
+  const html = renderToStaticMarkup(createElement(OverviewBody, { answer, hidden: new Set(['m/pg/aa']), onTick: noop }));
+  const rows = [...html.matchAll(/<tr class="border-b border-border\/60[^"]*">(.*?)<\/tr>/g)].map(m => m[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
+  it('a row per system shown: built here or found, its repeat, stages in words, cluster jobs, PMFs and what is missing', () => {
+    expect(rows).toEqual([
+      'm / ha / aa – built here 2 of 3 stages done running 1374603 walkers multiwalker awh missing 9.multiwalker: 1 of 2 walkers done',
+      'm / ha / aa r found 1 stage done failed 1374604 · pull – missing 4.minim: no .gro missing 8.pull: no .gro',
+    ]);
+    expect(html).toContain('aria-label="9.multiwalker: started, no .gro yet (1 of 2)"');
+    expect(html).toContain('aria-label="7.awh: not in its plan"');
+  });
+  it('the grid: a cell per system found, unticked ones left out of the table; no box where nothing was found', () => {
+    expect(boxState(html, 'show m/ha/aa')).toBe('true');
+    expect(boxState(html, 'show m/pg/aa')).toBe('false');
+    expect(boxState(html, 'every method of aa in pg')).toBe('false');
+    expect(html).toContain('2 of 3 systems · 1 built here, 2 found');
+    expect(html).toContain('x/ha/old: not a system: no build.json, no 3.salted.gro, no stage folder');
+    expect(html).toContain('out: a link out of the allowed folders');
+    expect(html).toMatch(/qq jobs -e as the cluster tab last read it, at \d\d:\d\d/);
+  });
+  it('a grid cell with no system has no box', () => {
+    const one = renderToStaticMarkup(createElement(OverviewBody, { answer: { ...answer, folders: [sys('m/ha/aa'), sys('q/pg/bb')] }, hidden: new Set<string>(), onTick: noop }));
+    expect(boxState(one, 'show m/ha/aa')).toBe('true');
+    expect(one).not.toContain('aria-label="show m/pg/bb"');
+    expect(one).toContain('no system here');
   });
 });

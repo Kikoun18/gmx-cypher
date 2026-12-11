@@ -1,0 +1,148 @@
+// The overview (R2a, T271): any systems in one table, built here or found. The server lists each folder a path
+// template takes and the names in it (no file contents, nothing written); these functions turn that listing into
+// rows: which stages are done, what is missing in words, the system's cluster jobs and the PMFs found in it.
+
+import type { JobState } from '../cluster'
+import { jobSystem } from './jobs'
+import { NAMES, STAGES, type StageId } from './plan'
+import { STEP_FOLDER } from './qq'
+
+/** The base folder's systems, as the notebook names their folders under solutions/. */
+export const OVERVIEW_TEMPLATE = '{method}/{column}/{seq}'
+/** At most this many systems are listed; the listing says when there were more. */
+export const OVERVIEW_MAX = 2000
+
+/** A PMF a gmx-cypher job wrote in a system's folder (its run record, finished): awh in 7.awh, the walkers' awh, or WHAM over the windows. */
+export interface FoundPmf { kind: 'awh' | 'multiwalker awh' | 'wham'; path: string; job: string; ended: string | null }
+
+/** One folder the template takes, as the server lists it: names only. */
+export interface ListedFolder {
+  /** Its path below the root, as the template matched it. */
+  rel: string
+  method: string; saccharide: string; sequence: string
+  /** Its build.json is gmx-cypher's (readRecord): the stages its plan has; null when it has none or another's. */
+  plan: StageId[] | null
+  /** The file names in the folder itself. */
+  files: string[]
+  /** Each stage folder there (4.minim … 9.us): its file names. */
+  stages: Record<string, string[]>
+  /** The walkers' and windows' numbered folders (9.multiwalker/1, 9.us/1 …): their file names. */
+  parts: Record<string, Record<string, string[]>>
+  pmfs: FoundPmf[]
+}
+
+export interface OverviewListing {
+  root: string; template: string
+  /** The root's last folder (solutions/ for the base folder): a cluster job's input folder ends with it and a row's path. */
+  at: string
+  folders: ListedFolder[]
+  /** What could not be looked into, in words. */
+  unread: string[]
+  /** True when more than OVERVIEW_MAX systems were there. */
+  more: boolean
+}
+
+/** A cluster job as the last answered qq jobs -e listed it. */
+export interface OverviewJob { id: string; state: JobState; inputDir: string | null }
+
+export type StageState = 'done' | 'started' | 'none'
+export interface StageMark {
+  id: StageId; folder: string; state: StageState
+  /** False when the system's own plan leaves the stage out (built here only). */
+  planned: boolean
+  /** The walkers' or windows' numbered folders, and how many of them are done. */
+  done?: number; of?: number
+}
+
+export interface OverviewRow {
+  rel: string; method: string; saccharide: string; sequence: string
+  /** The method its folder repeats (R1's grid row) and which repeat: 0 for the method itself, 1 for `r`, 2 for `r1` … */
+  base: string; repeat: number
+  origin: 'built here' | 'found'
+  stages: StageMark[]
+  findings: string[]
+  jobs: (OverviewJob & { stage: StageId; window?: number })[]
+  pmfs: FoundPmf[]
+}
+
+/** The file a stage leaves when it is done: <folder>/<folder>.gro, the solution builder's 3.salted.gro. */
+const doneFile = (folder: string) => folder + '.gro'
+const SOLUTION = [NAMES.conf, NAMES.solvated, NAMES.preSalted, NAMES.salted, NAMES.pre]
+const numbered = (parts: Record<string, string[]> | undefined) => Object.keys(parts ?? {}).filter(n => /^[1-9]\d*$/.test(n)).sort((a, b) => Number(a) - Number(b))
+
+function stageMark(f: ListedFolder, id: StageId): StageMark {
+  const folder = STEP_FOLDER[id], planned = !f.plan || f.plan.includes(id)
+  if (id === 'sb') {
+    const state = f.files.includes(NAMES.salted) ? 'done' : SOLUTION.some(n => f.files.includes(n)) ? 'started' : 'none'
+    return { id, folder: 'solution', state, planned }
+  }
+  if (!(folder in f.stages)) return { id, folder, state: 'none', planned }
+  if (id === 'walkers' || id === 'us') {
+    const ns = numbered(f.parts[folder]), done = ns.filter(n => f.parts[folder][n].includes(doneFile(folder))).length
+    return { id, folder, state: ns.length && done === ns.length ? 'done' : 'started', planned, done, of: ns.length }
+  }
+  return { id, folder, state: f.stages[folder].includes(doneFile(folder)) ? 'done' : 'started', planned }
+}
+
+/** What is missing, in words: a started stage with no .gro, the walkers or windows not all done. */
+function findingsOf(marks: StageMark[]): string[] {
+  return marks.flatMap(m => {
+    if (m.state !== 'started') return []
+    if (m.id === 'sb') return ['no ' + NAMES.salted]
+    if (m.of === 0) return [m.folder + ': no ' + (m.id === 'walkers' ? 'walker' : 'window') + ' folder']
+    if (m.of != null) return [m.folder + ': ' + m.done + ' of ' + m.of + ' ' + (m.id === 'walkers' ? 'walkers' : 'windows') + ' done']
+    return [m.folder + ': no .gro']
+  })
+}
+
+/** A method folder as R1's grid names it: `mr1` is m's repeat 2 when m is there too (repeatName), else its own method. */
+export function repeatOf(method: string, methods: Set<string>): { base: string; repeat: number } {
+  const r = /^(.+)r(\d*)$/.exec(method)
+  if (r && methods.has(r[1]) && (r[2] === '' || /^[1-9]\d*$/.test(r[2]))) return { base: r[1], repeat: r[2] === '' ? 1 : Number(r[2]) + 1 }
+  return { base: method, repeat: 0 }
+}
+
+/**
+ * The listing as rows, by method, saccharide, sequence and repeat. A folder with nothing of a system (no build.json of
+ * gmx-cypher's, none of the solution builder's files, no stage folder) is skipped, with why. A job is a row's by the
+ * input folder qq printed for it (jobSystem: the folder ends with the root's last folder, the row's path and a stage).
+ */
+export function overviewRows(l: OverviewListing, jobs: OverviewJob[] = []): { rows: OverviewRow[]; skipped: { rel: string; why: string }[] } {
+  const skipped: { rel: string; why: string }[] = [], kept = l.folders.filter(f => {
+    const any = f.plan || SOLUTION.some(n => f.files.includes(n)) || Object.keys(f.stages).length
+    if (!any) skipped.push({ rel: f.rel, why: 'not a system: no build.json, no ' + NAMES.salted + ', no stage folder' })
+    return any
+  })
+  const methods = new Set(kept.map(f => f.method))
+  const rows = kept.map((f): OverviewRow => {
+    const stages = STAGES.map(s => stageMark(f, s.id)), dir = l.at + '/' + f.rel
+    return {
+      rel: f.rel, method: f.method, saccharide: f.saccharide, sequence: f.sequence, ...repeatOf(f.method, methods),
+      origin: f.plan ? 'built here' : 'found', stages, findings: findingsOf(stages),
+      jobs: jobs.flatMap(j => { const s = jobSystem(j.inputDir, [{ dir }]); return s ? [{ ...j, stage: s.stage, ...(s.window ? { window: s.window } : {}) }] : [] }),
+      pmfs: f.pmfs,
+    }
+  })
+  rows.sort((a, b) => a.base.localeCompare(b.base) || a.saccharide.localeCompare(b.saccharide) || a.sequence.localeCompare(b.sequence) || a.repeat - b.repeat)
+  return { rows, skipped }
+}
+
+/** A row's stages in a few words: "5 of 7 stages done" for a system built here, "5 stages done" for one found. */
+export function stagesText(r: OverviewRow): string {
+  const counted = r.stages.filter(s => s.planned), done = counted.filter(s => s.state === 'done').length
+  return r.origin === 'built here' ? done + ' of ' + counted.length + ' stages done' : done + ' stage' + (done === 1 ? '' : 's') + ' done'
+}
+
+/** The cells R1's grid shows for the rows: method (the repeated one) / saccharide / sequence. */
+export const rowCell = (r: OverviewRow) => r.base + '/' + r.saccharide + '/' + r.sequence
+
+/** A template the overview walks: a fixed depth (no `**`) with {method}, {column} and {seq}; a problem in words, or null. */
+export function overviewTemplateProblem(t: string): string | null {
+  const s = t.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
+  if (!s) return 'the template is empty'
+  if (s.includes('**')) return 'the template has **: the overview walks a fixed number of folders down'
+  const missing = ['{method}', '{column}', '{seq}'].filter(k => !s.includes(k))
+  if (missing.length) return 'the template needs ' + missing.join(', ') + ': a row is a method, a saccharide and a sequence'
+  if (s.split('/').length > 8) return 'the template is deeper than 8 folders'
+  return null
+}

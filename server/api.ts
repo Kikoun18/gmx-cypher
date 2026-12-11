@@ -23,9 +23,12 @@ import { listPlans, readPlan, savePlan } from './builds';
 import { baseFolder, checkBuild, checkInputs as checkBuildInputs, checkLanding, readText } from './build-check';
 import { Builder, jobsExec } from './build-run';
 import { reportOf, umbrellaRows } from './build-report';
+import { listOverview } from './overview';
+import { OVERVIEW_TEMPLATE } from '../src/lib/build/overview';
+import { stateOf } from '../src/lib/cluster';
 import { mdrunHead } from '../src/lib/build/mdrun';
 import { DEFAULT_PROFILES, DEFAULT_QUEUE, profileOf, profileProblem, SCRIPTED_STAGES } from '../src/lib/build/qq';
-import type { Systems } from '../src/lib/build/plan';
+import { BASE, type Systems } from '../src/lib/build/plan';
 import { recipeFileProblems, type Recipe } from '../src/lib/recipe';
 import { cpus } from 'node:os';
 import { planRun, recordWritten, startRun } from './runs';
@@ -285,6 +288,17 @@ export function makeApi(ctx: Ctx): Api {
       try { const st = builder.goOn(String(b.run ?? ''), String(b.dir ?? '')); st.done.catch(() => {}); return { body: st.run }; } catch (e) { throw new HttpError(409, (e as Error).message); }
     }
     if (is(req, 'GET', url, '/api/build/runs')) return { body: builder.list() };
+    // The overview (R2a): the systems a template takes under a root, the base folder's solutions/ by default; names only,
+    // nothing written. Their cluster jobs are the last answered qq jobs -e's, and the jobs seen to fail since; nothing runs.
+    if (is(req, 'POST', url, '/api/build/overview')) {
+      const b = await readJson<{ root?: string; template?: string }>(req);
+      const root = b.root ? String(b.root) : join(baseFolder(ctx.config.base, ctx.config.allow), BASE.solutions);
+      if (!b.root && !existsSync(root)) throw new HttpError(404, 'no ' + BASE.solutions + '/ in the base folder yet: build a system first');
+      const listing = listOverview(root, b.template ? String(b.template) : OVERVIEW_TEMPLATE, roots()), read = cluster.jobsRead;
+      const table = read?.qq.ok ? read.qq.table.jobs : [], listed = table.map(j => ({ id: j.id, state: j.state, inputDir: j.inputDir }));
+      const failed = (read?.ended ?? []).filter(e => e.word === 'failed' && !table.some(j => j.key === e.key)).map(e => ({ id: e.key, state: stateOf('X'), inputDir: e.inputDir }));
+      return { body: { ...listing, read: read?.at ?? null, jobs: [...listed, ...failed] } };
+    }
     // A build's reports (R9): the summary, the pull and walker reports, the termini check, read from what it left.
     const buildReport = /^\/api\/build\/runs\/([\w-]+)\/report$/.exec(url.pathname);
     if (buildReport && req.method === 'GET') {

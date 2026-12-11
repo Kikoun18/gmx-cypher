@@ -5,8 +5,8 @@
 import { filterQuery, parseFilter, type JobFilter } from './jobFilter'
 
 export type Step = 'inputs' | 'groups' | 'command'
-/** SymBuilder's views (T204). */
-export type SymView = 'build' | 'systems' | 'files' | 'progress' | 'summary'
+/** SymBuilder's views (T204); the overview of any systems (R2a, T289). */
+export type SymView = 'build' | 'systems' | 'files' | 'progress' | 'summary' | 'overview'
 export type Route =
   | { view: 'home' }
   | { view: 'symbuilder'; sub: SymView }
@@ -18,7 +18,7 @@ export type Route =
   | { view: 'cluster'; sub?: 'scripts' }
 
 export const STEPS: readonly Step[] = ['inputs', 'groups', 'command']
-export const SYM_VIEWS: readonly SymView[] = ['build', 'systems', 'files', 'progress', 'summary']
+export const SYM_VIEWS: readonly SymView[] = ['build', 'systems', 'files', 'progress', 'summary', 'overview']
 export type Tab = 'home' | 'symbuilder' | 'analysis' | 'cluster'
 /** The tab a view sits in: set-up, results and compare are analysis's. */
 export const tabOf = (r: Route): Tab => (r.view === 'setup' || r.view === 'results' || r.view === 'compare' ? 'analysis' : r.view)

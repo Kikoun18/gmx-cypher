@@ -4,14 +4,14 @@ import type { BuildLanding } from '../buildCheck'
 import type { BuildDraft, IfExists } from '../buildDraft'
 import type { PmfLanding } from '../lib/build/landing'
 import type { AnswersCheck } from '../lib/build/pdb2gmx'
-import { cellKey, cellsOf, cleanOnly, keepCells, nameProblem, repeatClashes, repeatName, STAGES, switches, systemsOf, tickCells, tickedCells, type Systems } from '../lib/build/plan'
+import { cellsOf, cleanOnly, keepCells, nameProblem, repeatClashes, repeatName, STAGES, switches, systemsOf, tickCells, tickedCells, type Systems } from '../lib/build/plan'
 import { systemsFromProject, type ProjectLike } from '../lib/build/project'
 import { orderProblems, planSystem } from '../lib/build/steps'
 import { toneSolid, toneSoft, toneText, type Tone } from '../lib/tones'
 import { TONES } from '../core'
 import { cn } from '../lib/utils'
 import { Button } from '../ui/button'
-import { Checkbox } from '../ui/checkbox'
+import { CellGrid } from './CellGrid'
 import { Stat } from '../ui/card'
 import { Input } from '../ui/input'
 import { pressed } from '../lib/shortcuts'
@@ -58,37 +58,6 @@ function FromProject({ project, set }: { project: ProjectLike | null; set: (s: S
         <Button size="sm" disabled={!lacking} onClick={() => set(from.lacking)}>build what the project lacks · {lacking}</Button>
       </div>
       {from.skipped.length > 0 && <Status inline level="warning" word="check">left out: {from.skipped.slice(0, 3).join(' · ')}{from.skipped.length > 3 ? ' · and ' + (from.skipped.length - 3) + ' more' : ''}</Status>}
-    </div>
-  )
-}
-
-/** Which systems to build (R1, T270): one grid per saccharide, methods down and sequences across, a box per cell, row and column. */
-function CellGrid({ systems, onTick }: { systems: Systems; onTick: (cells: string[], on: boolean) => void }) {
-  const ticked = tickedCells(systems)
-  const box = (label: string, cells: string[]) => {
-    const n = cells.filter(c => ticked.has(c)).length, state = n === cells.length ? true : n ? 'indeterminate' as const : false
-    return <Checkbox aria-label={label} checked={state} onCheckedChange={() => onTick(cells, state !== true)} />
-  }
-  return (
-    <div className="flex flex-col gap-3">
-      {systems.saccharides.map(c => (
-        <div key={c} className="overflow-x-auto">
-          <table aria-label={'cells of ' + c} className="border-collapse text-caption">
-            <thead><tr>
-              <th className="pr-3 text-left">{c}</th>
-              {systems.sequences.map(q => <th key={q} className="px-1.5 font-normal"><span className="flex flex-col items-center gap-1"><span className="max-w-[84px] truncate" title={q}>{q}</span>{box('every method of ' + q + ' in ' + c, systems.methods.map(m => cellKey(m, c, q)))}</span></th>)}
-              <th className="pl-2 align-bottom font-normal text-muted-foreground">row</th>
-            </tr></thead>
-            <tbody>{systems.methods.map(m => (
-              <tr key={m} className="border-t border-border">
-                <td className="py-1 pr-3"><span className="block max-w-[120px] truncate" title={m}>{m}</span></td>
-                {systems.sequences.map(q => <td key={q} className="px-1.5 text-center">{box('build ' + cellKey(m, c, q), [cellKey(m, c, q)])}</td>)}
-                <td className="pl-2 text-center">{box('every sequence of ' + m + ' in ' + c, systems.sequences.map(q => cellKey(m, c, q)))}</td>
-              </tr>
-            ))}</tbody>
-          </table>
-        </div>
-      ))}
     </div>
   )
 }
@@ -170,7 +139,7 @@ export function SystemsView({ draft, setDraft, missing = null, answers = null, t
             <span className="flex gap-2"><Button size="sm" variant="outline" disabled={ticked === cells.length} onClick={() => tick(cells, true)}>tick all</Button>
               <Button size="sm" variant="outline" disabled={!ticked} onClick={() => tick(cells, false)}>untick all</Button></span>
           </div>
-          <CellGrid systems={s} onTick={tick} />
+          <CellGrid methods={s.methods} saccharides={s.saccharides} sequences={s.sequences} ticked={inGrid} onTick={tick} verb="build" />
           <span className="text-caption text-muted-foreground">a name added adds its cells unticked · a cell's repeats are built with it</span>
         </>}
         <Head label="if a folder already exists" />

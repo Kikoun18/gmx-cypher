@@ -31,6 +31,7 @@ describe('addresses', () => {
     ['#symbuilder/files', { view: 'symbuilder', sub: 'files' }, false],
     ['#symbuilder/progress', { view: 'symbuilder', sub: 'progress' }, false],
     ['#symbuilder/summary', { view: 'symbuilder', sub: 'summary' }, false],
+    ['#symbuilder/overview', { view: 'symbuilder', sub: 'overview' }, false],
     ['#symbuilder', { view: 'symbuilder', sub: 'build' }, true],
     ['#symbuilder/nope', { view: 'symbuilder', sub: 'build' }, true],
     ['#symbuilder/../etc', { view: 'symbuilder', sub: 'build' }, true],
@@ -88,7 +89,7 @@ describe('addresses', () => {
   });
 
   it('each view sits in one of the four tabs: set-up, results and compare in analysis', () => {
-    expect(SYM_VIEWS).toEqual(['build', 'systems', 'files', 'progress', 'summary']);
+    expect(SYM_VIEWS).toEqual(['build', 'systems', 'files', 'progress', 'summary', 'overview']);
     expect(tabOf({ view: 'home' })).toBe('home');
     expect(tabOf({ view: 'symbuilder', sub: 'files' })).toBe('symbuilder');
     expect(tabOf({ view: 'setup', step: 'groups', batch: false })).toBe('analysis');

@@ -7,6 +7,7 @@ import { useProject } from '../project'
 import { SubTabs } from '../ui/tabs'
 import { BuildView } from './Build'
 import { BuildFilesView } from './BuildFiles'
+import { OverviewView } from './Overview'
 import { SystemsView } from './Systems'
 import { ProgressView } from './Progress'
 import { SummaryView, type OnPmf, type OnResult, type OnWham } from './Summary'
@@ -27,6 +28,7 @@ export function SymBuilder({ route, go, gmx, gmxOk = true, base, vault, projectI
           start: () => builds.start(draft).then(() => go({ view: 'symbuilder', sub: 'progress' })) }} />}
       {route.sub === 'summary' && <SummaryView runs={builds.runs} onAnalyse={onAnalyse} onPmf={onPmf} onWham={onWham} onResult={onResult} />}
       {route.sub === 'progress' && <ProgressView runs={builds.runs} logs={builds.logs} loadLog={builds.loadLog} onCancel={id => void builds.cancel(id)} onRetry={builds.retry} />}
+      {route.sub === 'overview' && <OverviewView base={base} />}
       {route.sub === 'files' && <BuildFilesView draft={draft} setDraft={setDraft} check={check} error={error} base={base} />}
     </SubTabs>
   )

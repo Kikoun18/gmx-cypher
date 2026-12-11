@@ -1,0 +1,146 @@
+import * as React from 'react'
+import { RefreshCw, TriangleAlert, X } from 'lucide-react'
+import { postJson } from '../api'
+import type { JobState } from '../lib/cluster'
+import { OVERVIEW_TEMPLATE, overviewRows, rowCell, stagesText, type OverviewJob, type OverviewListing, type OverviewRow, type StageMark } from '../lib/build/overview'
+import { cn } from '../lib/utils'
+import { Alert, AlertDescription, AlertTitle } from '../ui/alert'
+import { Badge } from '../ui/badge'
+import { Button } from '../ui/button'
+import { Input } from '../ui/input'
+import { Field, FieldHint, Label } from '../ui/label'
+import { Section } from '../ui/separator'
+import { Status } from '../ui/status'
+import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group'
+import { CellGrid } from './CellGrid'
+
+/** What POST /api/build/overview answers (server/overview.ts): the listing, and the cluster's jobs as last read. */
+export interface OverviewAnswer extends OverviewListing { read: string | null; jobs: OverviewJob[] }
+
+// The marks in the strong inks (3:1 against the card), squares so they are not read as a status's dot.
+const MARK: Record<StageMark['state'], string> = { done: 'bg-mint-strong', started: 'bg-butter-strong', none: 'border border-muted-foreground' }
+const UNPLANNED = 'border border-dashed border-muted-foreground opacity-60'
+const markWord = (s: StageMark) => (!s.planned && s.state === 'none' ? 'not in its plan' : s.state === 'done' ? 'done' : s.state === 'started' ? 'started, no ' + (s.id === 'sb' ? '3.salted.gro' : '.gro') + ' yet' : 'no folder')
+const hm = (iso: string) => new Date(iso).toTimeString().slice(0, 5)
+
+/** A job's state as a mark: its hue, or for a failed job the status component's error (T241). */
+const JobMark = ({ id, state, where }: { id: string; state: JobState; where: string }) => (state.failed
+  ? <Status inline level="error" word={state.word}>{id + ' · ' + where}</Status>
+  : <span className="inline-flex items-center gap-1"><Badge tone={state.tone}>{state.word}</Badge><span className="tabular-nums">{id}</span><span className="text-muted-foreground">{where}</span></span>)
+
+/** A row's stages as eight marks, the solution builder first, each said in words to a screen reader and on hover. */
+function StageMarks({ row }: { row: OverviewRow }) {
+  return (
+    <span className="flex flex-col items-start gap-1">
+      <span className="flex gap-0.5">{row.stages.map(s => {
+        const text = s.folder + ': ' + markWord(s) + (s.of != null ? ' (' + s.done + ' of ' + s.of + ')' : '')
+        return <span key={s.id} role="img" aria-label={text} title={text} className={cn('size-3.5 rounded-[3px]', !s.planned && s.state === 'none' ? UNPLANNED : MARK[s.state])} />
+      })}</span>
+      <span className="whitespace-nowrap text-muted-foreground">{stagesText(row)}</span>
+    </span>
+  )
+}
+
+/** The rows the grid shows, in a table: system, repeat, origin, stages, cluster jobs, PMFs found, what is missing. */
+export function OverviewTable({ rows, read }: { rows: OverviewRow[]; read: string | null }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="overflow-x-auto rounded-2xl border border-border bg-card">
+        <table aria-label="systems" className="w-full text-caption">
+          <thead><tr className="border-b border-border text-left text-label uppercase text-muted-foreground">{['system', 'repeat', 'origin', 'stages', 'cluster', 'PMFs', 'findings'].map(h => <th key={h} scope="col" className="px-2.5 py-1.5 font-normal">{h}</th>)}</tr></thead>
+          <tbody>{rows.map(r => (
+            <tr key={r.rel} className="border-b border-border/60 align-top last:border-0">
+              <td className="whitespace-nowrap px-2.5 py-1.5"><b>{r.base}</b> / {r.saccharide} / {r.sequence}</td>
+              <td className="px-2.5 py-1.5 tabular-nums">{r.repeat ? r.method.slice(r.base.length) : '–'}</td>
+              <td className="px-2.5 py-1.5">{r.origin === 'built here' ? <Badge variant="secondary">built here</Badge> : <Badge>found</Badge>}</td>
+              <td className="px-2.5 py-1.5"><StageMarks row={r} /></td>
+              <td className="px-2.5 py-1.5">{r.jobs.length ? <span className="flex flex-col gap-1">{r.jobs.map(j => <JobMark key={j.id} id={j.id} state={j.state} where={j.window ? 'window ' + j.window : j.stage} />)}</span> : <span className="text-muted-foreground">–</span>}</td>
+              <td className="px-2.5 py-1.5">{r.pmfs.length ? <span className="flex flex-col gap-0.5">{r.pmfs.map(p => <span key={p.path} title={p.path + (p.ended ? ' · ended ' + p.ended : '')}>{p.kind}</span>)}</span> : <span className="text-muted-foreground">–</span>}</td>
+              <td className="min-w-[200px] px-2.5 py-1.5">{r.findings.length ? <span className="flex flex-col gap-0.5">{r.findings.map(f => <Status key={f} inline level="warning" word="missing">{f}</Status>)}</span> : <span className="text-muted-foreground">–</span>}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+      <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-muted-foreground">
+        <span>stages, in order: solution, 4.minim, 5.eqnvt, 6.eqnpt, 7.awh, 8.pull, 9.multiwalker, 9.us</span>
+        <span className="flex items-center gap-1"><span className={cn('size-3 rounded-[3px]', MARK.done)} />done (its .gro)</span>
+        <span className="flex items-center gap-1"><span className={cn('size-3 rounded-[3px]', MARK.started)} />started</span>
+        <span className="flex items-center gap-1"><span className={cn('size-3 rounded-[3px]', MARK.none)} />no folder</span>
+        <span className="flex items-center gap-1"><span className={cn('size-3 rounded-[3px]', UNPLANNED)} />not in its plan</span>
+        <span>· cluster: {read ? 'qq jobs -e as the cluster tab last read it, at ' + hm(read) : 'no qq jobs read since gmx-cypher started: open the cluster tab'}</span>
+        <span>· PMFs: set-up&apos;s finished awh and WHAM jobs in the system&apos;s folders</span>
+      </span>
+    </div>
+  )
+}
+
+/** The answer as the grid and the table: every cell found is shown until its box is unticked. */
+export function OverviewBody({ answer, hidden, onTick }: { answer: OverviewAnswer; hidden: Set<string>; onTick: (cells: string[], on: boolean) => void }) {
+  const { rows, skipped } = React.useMemo(() => overviewRows(answer, answer.jobs), [answer])
+  const uniq = (xs: string[]) => [...new Set(xs)].sort((a, b) => a.localeCompare(b))
+  const methods = uniq(rows.map(r => r.base)), saccharides = uniq(rows.map(r => r.saccharide)), sequences = uniq(rows.map(r => r.sequence))
+  const cells = new Set(rows.map(rowCell)), ticked = new Set([...cells].filter(c => !hidden.has(c))), shown = rows.filter(r => ticked.has(rowCell(r)))
+  const built = rows.filter(r => r.origin === 'built here').length
+  return (
+    <div className="flex flex-col gap-4">
+      {answer.unread.length > 0 && (
+        <Alert variant="warning"><TriangleAlert /><AlertTitle>{answer.unread.length === 1 ? 'one place was not looked into' : answer.unread.length + ' places were not looked into'}</AlertTitle>
+          <AlertDescription>{answer.unread.map(u => <p key={u} className="break-all">{u}</p>)}</AlertDescription></Alert>
+      )}
+      {answer.more && <Status level="warning" word="more">more folders than the overview lists: narrow the root or the template</Status>}
+      {skipped.length > 0 && <Status level="info" word="skipped">{skipped.length === 1 ? skipped[0].rel + ': ' + skipped[0].why : skipped.length + ' folders are not systems (no build.json, no 3.salted.gro, no stage folder): ' + skipped.map(s => s.rel).join(', ')}</Status>}
+      {!rows.length ? <p className="m-0 text-control text-muted-foreground">no system under {answer.root} by {answer.template}</p> : <>
+        <Section label="which systems to show">
+          <span className="text-caption text-muted-foreground" aria-live="polite">{shown.length} of {rows.length} systems · {built} built here, {rows.length - built} found</span>
+        </Section>
+        <CellGrid methods={methods} saccharides={saccharides} sequences={sequences} ticked={ticked} onTick={onTick} verb="show" exists={c => cells.has(c)} />
+        <span className="text-caption text-muted-foreground">a cell is a method, a saccharide and a sequence, with its repeats (the method&apos;s folder with r, r1 …) · built here: its build.json is gmx-cypher&apos;s · found: built elsewhere, shown and never claimed</span>
+        <Section label="systems"><span className="text-control">{String(shown.length).padStart(2, '0')}</span></Section>
+        {shown.length ? <OverviewTable rows={shown} read={answer.read} /> : <p className="m-0 text-control text-muted-foreground">no cell is ticked in the grid</p>}
+      </>}
+    </div>
+  )
+}
+
+/** symbuilder · overview (R2a, T271): any systems in one table, the base folder's or another root's, built here or found. Read only. */
+export function OverviewView({ base }: { base: string | null | undefined }) {
+  const [source, setSource] = React.useState<'base' | 'other'>('base')
+  const [root, setRoot] = React.useState(''), [template, setTemplate] = React.useState(OVERVIEW_TEMPLATE)
+  const [answer, setAnswer] = React.useState<OverviewAnswer | null>(null), [error, setError] = React.useState(''), [busy, setBusy] = React.useState(!!base)
+  const [hidden, setHidden] = React.useState<Set<string>>(new Set())
+  // The answer, or why there is none; state is set only once the server answers.
+  const show = React.useCallback((from: 'base' | 'other', r = '', t = '') => postJson<OverviewAnswer>('/api/build/overview', from === 'base' ? {} : { root: r, template: t })
+    .then(a => { setAnswer(a); setError('') }, e => { setAnswer(null); setError((e as Error).message) }).finally(() => setBusy(false)), [])
+  const list = (from: 'base' | 'other', r = '', t = '') => { setBusy(true); setError(''); void show(from, r, t) }
+  React.useEffect(() => { if (base) void show('base') }, [base, show])
+  const tick = (cells: string[], on: boolean) => setHidden(h => { const n = new Set(h); for (const c of cells) if (on) n.delete(c); else n.add(c); return n })
+  const choose = (v: string) => { if (v !== 'base' && v !== 'other') return; setSource(v); setAnswer(null); setError(''); setHidden(new Set()); if (v === 'base' && base) list('base') }
+  return (
+    <div className="flex flex-col gap-5">
+      <Section label="overview" />
+      <div className="flex flex-wrap items-end gap-3">
+        <Field>
+          <Label id="ov-source">systems from</Label>
+          <ToggleGroup type="single" size="sm" value={source} onValueChange={choose} aria-labelledby="ov-source">
+            <ToggleGroupItem value="base">the base folder&apos;s solutions/</ToggleGroupItem>
+            <ToggleGroupItem value="other">a root and template</ToggleGroupItem>
+          </ToggleGroup>
+        </Field>
+        {source === 'other' && <>
+          <Field className="min-w-[220px] flex-1">
+            <Label htmlFor="ov-root">root</Label>
+            <Input id="ov-root" size="sm" value={root} onChange={e => setRoot(e.target.value)} />
+          </Field>
+          <Field className="min-w-[220px] flex-1">
+            <Label htmlFor="ov-template">path template</Label>
+            <Input id="ov-template" size="sm" value={template} onChange={e => setTemplate(e.target.value)} />
+          </Field>
+        </>}
+        <Button variant="outline" size="sm" disabled={busy || (source === 'base' ? !base : !root || !template)} onClick={() => list(source, root, template)}><RefreshCw />{busy ? 'looking…' : answer ? 'list again' : 'list'}</Button>
+      </div>
+      <FieldHint>{source === 'base' ? (base ? base.replace(/\/+$/, '') + '/solutions/{method}/{saccharide}/{sequence}' : 'no base folder yet: set it in settings → SymBuilder, or choose a root and template') : 'a folder inside the allowed ones · the template a fixed number of folders down, with {method}, {column} (the saccharide) and {seq}, and {*} for any one folder'} · names only: nothing is written in a system&apos;s folder</FieldHint>
+      {error && <Alert variant="destructive"><X /><AlertTitle>no overview</AlertTitle><AlertDescription><p className="whitespace-pre-line">{error}</p></AlertDescription></Alert>}
+      {answer && <OverviewBody answer={answer} hidden={hidden} onTick={tick} />}
+    </div>
+  )
+}

@@ -7,9 +7,10 @@ import { join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import { tmp } from '../test/helpers'
+import { DEFAULT_PLAN } from '../src/lib/build/plan'
 
 const RUNNER = new URL('..', import.meta.url).pathname
-let runner: ChildProcess, url: string
+let runner: ChildProcess, url: string, baseDir: string
 
 test.beforeAll(async () => {
   // A base folder with o111's files and two mdp files: pg's, and the rest, are missing.
@@ -22,6 +23,15 @@ test.beforeAll(async () => {
   for (const f of readdirSync(menus).filter(f => f !== 'README.md')) copyFileSync(join(menus, f), join(ff, f))
   // The umbrella windows' template (R2b): the user's own, with its two # comments.
   copyFileSync(join(RUNNER, 'test/fixtures/build/us/10.us.1.mdp'), join(base, 'inputs/10.us.1.mdp'))
+  // The overview's systems (R2a): one built here (its build.json), its repeat and another found, a folder that is not a system.
+  const put = (rel: string, text = '\n') => { mkdirSync(join(base, rel, '..'), { recursive: true }); writeFileSync(join(base, rel), text) }
+  for (const f of ['3.salted.gro', '4.minim/4.minim.gro', '5.eqnvt/5.eqnvt.gro', '6.eqnpt/6.eqnpt.tpr']) put('solutions/hmr+fast+6/ha/aa/' + f)
+  put('solutions/hmr+fast+6/ha/aa/build.json', JSON.stringify({ format: 'gmx-cypher build', version: 1, runner: '0', build: 'b1', system: { dir: 'solutions/hmr+fast+6/ha/aa', method: 'hmr+fast+6', saccharide: 'ha', sequence: 'aa' },
+    plan: DEFAULT_PLAN, started: '2026-12-01T09:00:00Z', status: 'cluster', steps: [], files: {}, backups: [], folders: [], notes: [], submit: [] }))
+  for (const f of ['3.salted.gro', '4.minim/4.minim.gro']) put('solutions/hmr+fast+6r/ha/aa/' + f)
+  for (const f of ['3.salted.gro', '4.minim/4.minim.gro', '5.eqnvt/5.eqnvt.gro', '6.eqnpt/6.eqnpt.gro', '8.pull/8.pull.gro', '9.us/1/9.us.gro', '9.us/2/9.us.tpr']) put('solutions/charmm+4/o111/MMMMMMMM/' + f)
+  put('solutions/x/ha/old/notes.txt')
+  baseDir = base
   writeFileSync(join(home, 'config.json'), JSON.stringify({ allow: [allowed], base }))
   runner = spawn(process.execPath, ['--import', './server/register.mjs', 'server/main.ts', '--port', '0', '--gmx', join(RUNNER, 'test/fake-gmx.mjs')],
     { cwd: RUNNER, env: { ...process.env, GMX_CYPHER_HOME: home } })
@@ -176,5 +186,36 @@ test('the umbrella windows: the predicted overlap and how it is calculated, in s
   await expect(page.getByRole('region', { name: 'umbrella windows' })).toContainText('windows 7 and 8: 0.40 nm apart')
   const axe = await new AxeBuilder({ page }).analyze()
   expect(axe.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => v.id + ' ' + v.nodes[0].target.join(' '))).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test('the overview: a system built here, its repeat and another found, a folder that is not a system; a cell unticked; another root (R2a, T271)', async ({ page }) => {
+  const errors: string[] = []
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
+  page.on('pageerror', e => errors.push(e.message))
+  await page.goto(url + '#symbuilder/overview')
+  const table = page.getByRole('table', { name: 'systems' }), rows = table.locator('tbody tr')
+  await expect(rows).toHaveCount(3)
+  await expect(rows.nth(0)).toContainText('charmm+4 / o111 / MMMMMMMM')
+  await expect(rows.nth(0)).toContainText('found')
+  await expect(rows.nth(0)).toContainText('9.us: 1 of 2 windows done')
+  await expect(rows.nth(1)).toContainText('built here')
+  await expect(rows.nth(1)).toContainText('6.eqnpt: no .gro')
+  await expect(rows.nth(2)).toContainText('hmr+fast+6 / ha / aa')
+  await expect(rows.nth(2).getByRole('cell').nth(1)).toHaveText('r')
+  await expect(page.getByText('x/ha/old: not a system')).toBeVisible()
+  await expect(page.getByText('3 of 3 systems · 1 built here, 2 found')).toBeVisible()
+  const axe = await new AxeBuilder({ page }).analyze()
+  expect(axe.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => v.id + ' ' + v.nodes[0].target.join(' '))).toEqual([])
+  // A cell unticked leaves its system out of the table; the cell with the repeat stays.
+  await page.getByLabel('show charmm+4/o111/MMMMMMMM').click()
+  await expect(rows).toHaveCount(2)
+  await expect(page.getByText('2 of 3 systems · 1 built here, 2 found')).toBeVisible()
+  // Another root and template: the same systems, one folder further down.
+  await page.getByRole('radio', { name: 'a root and template' }).click()
+  await page.getByLabel('root', { exact: true }).fill(baseDir)
+  await page.getByLabel('path template').fill('solutions/{method}/{column}/{seq}')
+  await page.getByRole('button', { name: 'list', exact: true }).click()
+  await expect(rows).toHaveCount(3)
   expect(errors).toEqual([])
 })
