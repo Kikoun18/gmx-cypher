@@ -8,6 +8,8 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import { tmp } from '../test/helpers'
 import { DEFAULT_PLAN } from '../src/lib/build/plan'
+import { recipeFromDraft } from '../src/lib/recipe'
+import type { Group } from '../src/lib/groups'
 
 const RUNNER = new URL('..', import.meta.url).pathname
 let runner: ChildProcess, url: string, baseDir: string
@@ -250,6 +252,62 @@ test('from the overview to batch: the systems shown, the windows\' template, not
   await expect(page.getByRole('button', { name: '1 trajectories 0 matches' })).toBeVisible()
   await expect(page.getByText(/matchs/)).toHaveCount(0)
   // Nothing ran: no batch and no job.
+  expect(await page.evaluate(async () => (await (await fetch('/api/batches')).json()).length)).toBe(0)
+  expect(errors).toEqual([])
+})
+
+test('the review of 7a: a check answer that arrives after another listing is dropped; another root starts the ticks again; batch ticks only the chosen systems\' real matches', async ({ page }) => {
+  const errors: string[] = []
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
+  page.on('pageerror', e => errors.push(e.message))
+  // Real trajectories in window 1 of the system built here and of charmm+4/o111/MMMMMMMM.
+  for (const sys of ['hmr+fast+6/ha/aa', 'charmm+4/o111/MMMMMMMM']) {
+    const d = join(baseDir, 'solutions', sys, '9.us/1')
+    mkdirSync(d, { recursive: true })
+    for (const [f, t] of [['nvt.xtc', '9.us.xtc'], ['nvt.tpr', '9.us.tpr'], ['nvt.gro', '9.us.gro']]) copyFileSync(join(RUNNER, 'test/fixtures/nvt', f), join(d, t))
+  }
+  await page.goto(url + '#symbuilder/overview')
+  const rows = page.getByRole('table', { name: 'systems' }).locator('tbody tr')
+  await expect(rows).toHaveCount(3)
+  await page.getByRole('radio', { name: 'a root and template' }).click()
+  await page.getByLabel('root', { exact: true }).fill(baseDir)
+  await page.getByLabel('path template').fill('solutions/{method}/{column}/{seq}')
+  await page.getByRole('button', { name: 'list', exact: true }).click()
+  await expect(rows).toHaveCount(3)
+  await page.getByLabel('show charmm+4/o111/MMMMMMMM').click()
+  await expect(rows).toHaveCount(2)
+  // A check held back in the browser until another root is listed: its answer then belongs to a listing that is gone.
+  let release!: () => void
+  const held = new Promise<void>(r => { release = r })
+  await page.route('**/api/build/overview/check', async route => { await held; await route.continue() })
+  await page.getByRole('button', { name: 'check 2 systems' }).click()
+  await page.getByLabel('root', { exact: true }).fill(join(baseDir, 'solutions'))
+  await page.getByLabel('path template').fill('{method}/{column}/{seq}')
+  await page.getByRole('button', { name: 'list again' }).click()
+  // Another root: every system shown again.
+  await expect(rows).toHaveCount(3)
+  const answered = page.waitForResponse('**/api/build/overview/check')
+  release()
+  await answered
+  await expect(page.getByText(/the report: logs\//)).toHaveCount(0)
+  await expect(rows.nth(0)).not.toContainText('check')
+  // To batch with charmm+4/o111/MMMMMMMM unticked: only the system built here keeps its match ticked.
+  await page.getByLabel('show charmm+4/o111/MMMMMMMM').click()
+  await page.getByLabel('trajectories').click()
+  await page.getByRole('option', { name: /^the windows/ }).click()
+  const recipe = recipeFromDraft({ options: {}, groups: [
+    { role: 'reference', name: 'sulfur', tone: 'coral', steps: [{ op: 'add', rule: { kind: 'name', value: 'S1' } }] },
+    { role: 'selection', name: 'sodium', tone: 'sky', steps: [{ op: 'add', rule: { kind: 'resname', value: 'Na' } }] }] as unknown as Group[] }, 'ion pairs')
+  expect(await page.evaluate(async b => (await fetch('/api/recipes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) })).status, recipe)).toBe(200)
+  await page.getByRole('button', { name: 'open 2 systems in batch' }).click()
+  await page.getByLabel('recipe').click()
+  await page.getByRole('option', { name: 'ion pairs' }).click()
+  await page.getByRole('button', { name: 'preview' }).click()
+  await expect(page.getByText('2 trajectories match · nothing runs until you press run')).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: 'run hmr+fast+6/ha/aa/9.us/1/9.us.xtc' })).toBeChecked()
+  const other = page.getByRole('checkbox', { name: 'run charmm+4/o111/MMMMMMMM/9.us/1/9.us.xtc' })
+  await expect(other).toBeEnabled()
+  await expect(other).not.toBeChecked()
   expect(await page.evaluate(async () => (await (await fetch('/api/batches')).json()).length)).toBe(0)
   expect(errors).toEqual([])
 })

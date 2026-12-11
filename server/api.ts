@@ -84,6 +84,8 @@ export function makeApi(ctx: Ctx): Api {
   const roots = () => [...ctx.config.allow, join(ctx.home, 'uploads')];
   const batches = new Batches(ctx, roots);
   const cluster = new Cluster(() => ({ qq: ctx.config.qq ?? null, gmxEta: ctx.config.gmxEta ?? null }));
+  // The overview's check (R2b) runs one at a time (the review of 7a).
+  let checking = false;
   // SymBuilder (R5): on this very context, so the builder reads the settings /api/config changes (the review's finding 1).
   const { builder, buildJobs } = withBuilds(ctx) as Required<Pick<Ctx, 'builder' | 'buildJobs'>>;
   const checked = (r: unknown) => { const p = recipeFileProblems(r); if (p.length) throw new HttpError(400, p.join('; ')); return r as Recipe; };
@@ -309,7 +311,10 @@ export function makeApi(ctx: Ctx): Api {
       if (!rels.length) throw new HttpError(400, 'choose at least one system to check');
       const base = baseFolder(ctx.config.base, ctx.config.allow), listing = overviewOf(b);
       if (!ctx.gmx.ok) throw new HttpError(409, 'no working gmx: set it in settings → gmx');
-      return { body: await checkSystems(ctx.gmx, base, listing, rels, roots()) };
+      // One check at a time: a second tab's check waits for the first one's report.
+      if (checking) throw new HttpError(409, 'a check is running: its report comes first');
+      checking = true;
+      try { return { body: await checkSystems(ctx.gmx, base, listing, rels, roots()) }; } finally { checking = false; }
     }
     // A build's reports (R9): the summary, the pull and walker reports, the termini check, read from what it left.
     const buildReport = /^\/api\/build\/runs\/([\w-]+)\/report$/.exec(url.pathname);

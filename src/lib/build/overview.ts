@@ -74,7 +74,7 @@ function stageMark(f: ListedFolder, id: StageId): StageMark {
   const folder = STEP_FOLDER[id], planned = !f.plan || f.plan.includes(id)
   if (id === 'sb') {
     const state = f.files.includes(NAMES.salted) ? 'done' : SOLUTION.some(n => f.files.includes(n)) ? 'started' : 'none'
-    return { id, folder: 'solution', state, planned }
+    return { id, folder: 'solution builder', state, planned }
   }
   if (!(folder in f.stages)) return { id, folder, state: 'none', planned }
   if (id === 'walkers' || id === 'us') {
@@ -144,5 +144,12 @@ export function overviewTemplateProblem(t: string): string | null {
   const missing = ['{method}', '{column}', '{seq}'].filter(k => !s.includes(k))
   if (missing.length) return 'the template needs ' + missing.join(', ') + ': a row is a method, a saccharide and a sequence'
   if (s.split('/').length > 8) return 'the template is deeper than 8 folders'
+  // Tokens that touch, or many in one folder name, make matching a name take very long (the review of 7a).
+  const touching = /(\{[^/{}]*\})(\{[^/{}]*\})/.exec(s)
+  if (touching) return 'two tokens touch in ' + touching[0] + ': put a character between them'
+  for (const seg of s.split('/')) {
+    const n = (seg.match(/\{[^/{}]*\}/g) ?? []).length
+    if (n > 3) return 'a folder name in the template has ' + n + ' tokens: at most 3'
+  }
   return null
 }

@@ -117,7 +117,7 @@ export function BatchView({ state, draft, jobs, onOpenJob, onMatches, preset }: 
     setBusy(true); setError('')
     try {
       const r = await postJson<{ items: Item[]; unread: string[] }>('/api/batch/preview', { root, template, recipe: await recipe() })
-      setItems(r.items); setUnread(r.unread); setChosen(presetTicks(r.items, fromOverview ? preset!.systems : null))
+      setItems(r.items); setUnread(r.unread); setChosen(presetTicks(r.items, fromOverview ? preset!.systems : null, template))
     } catch (e) { setError((e as Error).message); setItems(null) } finally { setBusy(false) }
   }
   const run = async () => {

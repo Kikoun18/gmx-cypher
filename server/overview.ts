@@ -1,7 +1,8 @@
 // The overview's listing (R2a, T271): the folders a path template takes under a root inside the allowed folders,
 // each with the names in it, its stage folders, its walkers' and windows' folders, the PMFs set-up's finished jobs
 // wrote there, and whether its build.json is gmx-cypher's. Names only: no file is read but build.json and the run
-// records, and nothing is written.
+// records (each a file inside the allowed folders, at most 4 MB), and nothing is written. Every folder read counts
+// toward the limit, so a large tree answers.
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -10,22 +11,23 @@ import { lastFrame } from '../src/lib/build/pmf';
 import { OVERVIEW_MAX, overviewTemplateProblem, type FoundPmf, type ListedFolder, type OverviewListing } from '../src/lib/build/overview';
 import { NAMES } from '../src/lib/build/plan';
 import { STEP_FOLDER } from '../src/lib/build/qq';
-import { readRecord } from './build-run';
+import { recordOf } from './build-run';
 import { inside, real, within } from './files';
 import { HttpError } from './http';
 
-/** Folders looked into at most, so a root with a large tree under it answers. */
-const MAX_FOLDERS = 50_000;
+/** Folders read at most, and the largest build.json or run record read, so a root with a large tree under it answers. */
+const MAX_FOLDERS = 50_000, MAX_READ = 4 * 1024 * 1024;
 const STAGE_FOLDERS = Object.values(STEP_FOLDER).filter(Boolean);
 const PARTS = [NAMES.walkers, NAMES.us] as string[];
 
 interface Named { name: string; path: string; dir: boolean; file: boolean }
 
-export function listOverview(rootPath: string, template: string, roots: string[]): OverviewListing {
+export function listOverview(rootPath: string, template: string, roots: string[], limits: { folders?: number; systems?: number } = {}): OverviewListing {
   const problem = overviewTemplateProblem(template);
   if (problem) throw new HttpError(400, problem);
+  const maxFolders = limits.folders ?? MAX_FOLDERS, maxSystems = limits.systems ?? OVERVIEW_MAX;
   const root = inside(rootPath, roots), allowed = roots.map(real).filter(r => r !== null);
-  const segs = template.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').split('/'), t = segs.join('/');
+  const segs = template.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').split('/'), t = segs.join('/');
   const unread: string[] = [], folders: ListedFolder[] = [], seen = new Set<string>();
   let looked = 0, more = false;
   const at = (p: string) => relative(root, p).split('\\').join('/') || '.';
@@ -43,54 +45,76 @@ export function listOverview(rootPath: string, template: string, roots: string[]
       return [{ name: e.name, path: p, dir: st.isDirectory(), file: st.isFile() }];
     }).sort((a, b) => a.name.localeCompare(b.name));
   };
-  const files = (d: string) => names(d, false).filter(e => e.file).map(e => e.name);
+  // One more folder read; false once the limit is passed, and the listing then stops.
+  const look = () => { if (++looked > maxFolders) more = true; return !more; };
+  // A file's text when it is a file of at most MAX_READ (a link already checked by names); null, said, when not.
+  const text = (e: Named): string | null => {
+    try {
+      const st = statSync(e.path);
+      if (!st.isFile()) return null;
+      if (st.size > MAX_READ) { unread.push(at(e.path) + ': over 4 MB, not read'); return null; }
+      return readFileSync(e.path, 'utf8');
+    } catch { return null; }
+  };
   const walk = (d: string, level: number) => {
-    if (more) return;
-    if (++looked > MAX_FOLDERS) { more = true; return; }
+    if (more || !look()) return;
     if (level === segs.length) {
       const rel = at(d), m = parsePath(rel, t), r = real(d);
       if (!m.matched || !m.fields.group || !m.fields.col || !m.fields.seq || !r || seen.has(r)) return;
-      if (folders.length >= OVERVIEW_MAX) { more = true; return; }
+      if (folders.length >= maxSystems) { more = true; return; }
       seen.add(r);
-      folders.push(folderOf(d, rel, m.fields.group, m.fields.col, m.fields.seq));
+      const f = folderOf(d, rel, m.fields.group, m.fields.col, m.fields.seq);
+      // A system cut short by the limit is left out rather than shown with stages it was not read for.
+      if (f && !more) folders.push(f);
       return;
     }
     // A literal folder in the template: only that one is walked.
     const seg = segs[level], literal = !seg.includes('{') && !seg.includes('*');
     for (const e of names(d)) if (e.dir && (!literal || e.name === seg)) walk(e.path, level + 1);
   };
-  const folderOf = (d: string, rel: string, method: string, saccharide: string, sequence: string): ListedFolder => {
+  const folderOf = (d: string, rel: string, method: string, saccharide: string, sequence: string): ListedFolder | null => {
     const here = names(d), stages: ListedFolder['stages'] = {}, parts: ListedFolder['parts'] = {}, pmfs: FoundPmf[] = [];
     for (const e of here) {
       if (!e.dir || !STAGE_FOLDERS.includes(e.name)) continue;
+      if (!look()) return null;
       const listed = names(e.path, false);
       stages[e.name] = listed.filter(x => x.file).map(x => x.name);
-      pmfs.push(...pmfsIn(e.path, e.name, e.name));
+      pmfs.push(...pmfsIn(listed, e.name, e.name));
       if (!PARTS.includes(e.name)) continue;
       parts[e.name] = {};
       for (const n of listed) if (n.dir && /^[1-9]\d*$/.test(n.name)) {
-        parts[e.name][n.name] = files(n.path);
-        pmfs.push(...pmfsIn(n.path, e.name, e.name + '/' + n.name));
+        if (!look()) return null;
+        const inPart = names(n.path, false);
+        parts[e.name][n.name] = inPart.filter(x => x.file).map(x => x.name);
+        pmfs.push(...pmfsIn(inPart, e.name, e.name + '/' + n.name));
       }
     }
-    const rec = readRecord(d);
+    // build.json only as names listed it: a file, through no link out of the allowed folders, and not too large.
+    const own = here.find(e => e.name === 'build.json' && e.file), body = own ? text(own) : null, rec = body != null ? recordOf(body, d) : null;
     return {
       rel, method, saccharide, sequence, plan: rec ? rec.plan.stages.filter(s => s.on).map(s => s.id) : null,
       files: here.filter(e => e.file).map(e => e.name), stages, parts, pmfs: pmfs.sort((a, b) => a.path.localeCompare(b.path)),
     };
   };
-  // The PMFs of set-up's finished AWH and WHAM jobs in a folder's awh/ and wham/: the AWH job's last frame, WHAM's profile.
-  const pmfsIn = (d: string, stage: string, relDir: string): FoundPmf[] => ['awh', 'wham'].flatMap(sub => {
-    const out = join(d, sub);
-    return names(out, false).filter(e => e.file && e.name.endsWith('.run.json')).slice(0, 100).flatMap(e => {
-      let r;
-      try { r = JSON.parse(readFileSync(e.path, 'utf8')); } catch { return []; }
-      if (r?.format !== 'gmx-cypher run' || r.status !== 'done' || r.complete === false || !Array.isArray(r.outputs)) return [];
-      const name = sub === 'awh' && r.analysis === 'awh' ? lastFrame(r)?.name
-        : sub === 'wham' && r.analysis === 'wham' ? String(r.outputs.find((o: { path?: unknown }) => String(o.path).endsWith('_profile.xvg'))?.path ?? '').split('/').pop() : null;
-      if (!name) return [];
-      const kind: FoundPmf['kind'] = r.analysis === 'wham' ? 'wham' : stage === NAMES.walkers ? 'multiwalker awh' : 'awh';
-      return [{ kind, path: relDir + '/' + sub + '/' + name, job: String(r.job), ended: r.ended ? String(r.ended) : null }];
+  // The PMFs of set-up's finished AWH and WHAM jobs in a folder's awh/ and wham/ (those listed in it): the AWH job's
+  // last frame, WHAM's profile. A record that cannot be read as one is named, and the others still count.
+  const pmfsIn = (listed: Named[], stage: string, relDir: string): FoundPmf[] => listed.filter(x => x.dir && (x.name === 'awh' || x.name === 'wham')).flatMap(sub => {
+    if (!look()) return [];
+    return names(sub.path, false).filter(e => e.file && e.name.endsWith('.run.json')).slice(0, 100).flatMap(e => {
+      const body = text(e);
+      if (body == null) return [];
+      try {
+        const r = JSON.parse(body);
+        if (r?.format !== 'gmx-cypher run' || r.status !== 'done' || r.complete === false || !Array.isArray(r.outputs)) return [];
+        const name = sub.name === 'awh' && r.analysis === 'awh' ? lastFrame(r)?.name
+          : sub.name === 'wham' && r.analysis === 'wham' ? String(r.outputs.find((o: { path?: unknown } | null) => String(o?.path).endsWith('_profile.xvg'))?.path ?? '').split('/').pop() : null;
+        if (!name) return [];
+        const kind: FoundPmf['kind'] = r.analysis === 'wham' ? 'wham' : stage === NAMES.walkers ? 'multiwalker awh' : 'awh';
+        return [{ kind, path: relDir + '/' + sub.name + '/' + name, job: String(r.job), ended: r.ended ? String(r.ended) : null }];
+      } catch {
+        unread.push(at(e.path) + ': not a record gmx-cypher can read');
+        return [];
+      }
     });
   });
   walk(root, 0);

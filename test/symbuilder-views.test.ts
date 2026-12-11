@@ -494,6 +494,13 @@ describe('symbuilder · overview (R2a, T271)', () => {
     expect(out).toContain('batch opens with the root /data/base/solutions and the template {method}/{column}/{seq}/9.multiwalker/{run}/9.multiwalker.xtc, only these systems&#x27; matches ticked');
     expect(renderToStaticMarkup(createElement(OverviewBody, { answer, hidden: new Set<string>(), onTick: noop }))).not.toContain('in batch</button>');
   });
+  it('the review of 7a: the solution builder named as the contract names it, its empty mark in words; the limit said plainly', () => {
+    const none = renderToStaticMarkup(createElement(OverviewBody, { answer: { ...answer, more: true, folders: [sys('m/ha/aa', { files: ['notes.txt'], stages: { '4.minim': [] } })] }, hidden: new Set<string>(), onTick: noop }));
+    expect(none).toContain('aria-label="solution builder: none of its files"');
+    expect(none).toContain('stages, in order: solution builder, 4.minim,');
+    expect(none).toContain('no folder, or none of its files');
+    expect(none).toContain('more folders than the overview reads: choose a root further down, or a template with more fixed folder names');
+  });
   it('a grid cell with no system has no box', () => {
     const one = renderToStaticMarkup(createElement(OverviewBody, { answer: { ...answer, folders: [sys('m/ha/aa'), sys('q/pg/bb')] }, hidden: new Set<string>(), onTick: noop }));
     expect(boxState(one, 'show m/ha/aa')).toBe('true');

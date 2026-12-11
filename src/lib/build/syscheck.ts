@@ -67,12 +67,15 @@ export function checkFindings(row: OverviewRow, inputs: CheckedInput[]): string[
     : x.parts.length > 1 && x.parts.length === partsOf(x.folder) ? x.folder + ', all ' + x.parts.length + ' ' + (x.folder === NAMES.walkers ? 'walkers' : 'windows')
     : x.folder + '/' + runs(x.parts.map(Number))
   const out = [...row.findings, ...[...said.values()].map(x => named(x) + ': ' + x.text)]
-  const temps = new Map<string, string[]>()
+  // Each temperature with the stages at it; a stage's walkers or windows at one temperature named as above.
+  const temps = new Map<string, Map<string, { folder: string; parts: string[] }>>()
   for (const i of inputs) if (i.stage !== 'min' && i.dump?.refT?.length) {
-    const t = [...new Set(i.dump.refT)].map(num).join(', ') + ' K'
-    temps.set(t, [...(temps.get(t) ?? []), where(i)])
+    const t = [...new Set(i.dump.refT)].map(num).join(', ') + ' K', at = temps.get(t) ?? new Map<string, { folder: string; parts: string[] }>()
+    const x = at.get(i.folder) ?? { folder: i.folder, parts: [] }
+    if (i.part) x.parts.push(i.part)
+    at.set(i.folder, x); temps.set(t, at)
   }
-  if (temps.size > 1) out.push('ref-t differs: ' + [...temps].map(([t, at]) => t + ' in ' + at.join(', ')).join('; '))
+  if (temps.size > 1) out.push('ref-t differs: ' + [...temps].map(([t, at]) => t + ' in ' + [...at.values()].map(named).join(', ')).join('; '))
   return out
 }
 

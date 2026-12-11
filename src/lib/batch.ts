@@ -15,11 +15,13 @@ export function matchTrajectory(rel: string, template: string): BatchMatch | nul
 
 /**
  * The matches a preview ticks: those without a problem and, when systems are given (the overview's, R2c), only those
- * in one of the systems' folders, given below the batch root.
+ * in one of the systems' folders, given below the batch root, and as many folders down as the template (batch finds
+ * matches at any depth, and one deeper in a system's folder reads as another system).
  */
-export function presetTicks(items: { rel: string; problems: string[] }[], systems: string[] | null | undefined): Set<string> {
+export function presetTicks(items: { rel: string; problems: string[] }[], systems: string[] | null | undefined, template?: string): Set<string> {
   const dirs = systems?.map(s => s.replace(/\/+$/, '') + '/') ?? null
-  return new Set(items.filter(i => !i.problems.length && (!dirs || dirs.some(d => i.rel.startsWith(d)))).map(i => i.rel))
+  const depth = dirs && template && !template.includes('**') ? template.replace(/^\/+|\/+$/g, '').split('/').length : null
+  return new Set(items.filter(i => !i.problems.length && (!dirs || (dirs.some(d => i.rel.startsWith(d)) && (depth == null || i.rel.split('/').length === depth)))).map(i => i.rel))
 }
 
 /** A match's fields as the send dialog takes them (R6): the sequence stands in for the name, as in the Matrix. */

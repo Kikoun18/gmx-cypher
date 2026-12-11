@@ -742,8 +742,12 @@ export function jobsExec(jobs: Jobs): { exec: Exec; cancel: (id: string) => void
  * plan a build plan, its names names, its folder this one (the review's findings 5 and 7: a retry moves folders by it).
  */
 export function readRecord(root: string): BuildRecord | null {
+  try { return recordOf(readFileSync(join(root, 'build.json'), 'utf8'), root); } catch { return null; }
+}
+/** A build.json's text as a gmx-cypher build record of the system folder root, or null (the overview reads the text itself). */
+export function recordOf(text: string, root: string): BuildRecord | null {
   try {
-    const r = JSON.parse(readFileSync(join(root, 'build.json'), 'utf8')) as BuildRecord;
+    const r = JSON.parse(text) as BuildRecord;
     if (r.format !== BUILD_FORMAT || !(r.version >= 1 && r.version <= BUILD_VERSION)) return null;
     if (![r.steps, r.folders, r.backups, r.notes, r.submit].every(Array.isArray) || !r.files || typeof r.files !== 'object' || Array.isArray(r.files)) return null;
     // A build.json written before format 2 holds a version 1 plan: read as version 2 (R2a); the file is left as it is.

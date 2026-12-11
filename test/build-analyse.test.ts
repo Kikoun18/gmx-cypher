@@ -35,8 +35,14 @@ describe('from the overview to batch (R2c)', () => {
       { rel: 'm/ha/aa/9.us/1/9.us.xtc', problems: [] }, { rel: 'm/ha/aa/9.us/11/9.us.xtc', problems: ['run: 11 is not a run number 1–10'] },
       { rel: 'm/ha/aab/9.us/1/9.us.xtc', problems: [] }, { rel: 'mr/ha/aa/9.us/1/9.us.xtc', problems: [] },
     ];
-    expect([...presetTicks(items, ['m/ha/aa', 'mr/ha/aa/'])]).toEqual(['m/ha/aa/9.us/1/9.us.xtc', 'mr/ha/aa/9.us/1/9.us.xtc']);
+    const t = '{method}/{column}/{seq}/9.us/{run}/9.us.xtc';
+    expect([...presetTicks(items, ['m/ha/aa', 'mr/ha/aa/'], t)]).toEqual(['m/ha/aa/9.us/1/9.us.xtc', 'mr/ha/aa/9.us/1/9.us.xtc']);
     expect([...presetTicks(items, null)]).toEqual(['m/ha/aa/9.us/1/9.us.xtc', 'm/ha/aab/9.us/1/9.us.xtc', 'mr/ha/aa/9.us/1/9.us.xtc']);
+  });
+  it('a match deeper in a chosen system\'s folder, which the template reads as another system, is not ticked (the review of 7a)', () => {
+    // Batch finds matches at any depth: here old/x/y/... reads as method x, saccharide y.
+    const items = [{ rel: 'm/ha/aa/9.us/1/9.us.xtc', problems: [] }, { rel: 'm/ha/aa/old/x/y/z/9.us/1/9.us.xtc', problems: [] }];
+    expect([...presetTicks(items, ['m/ha/aa'], '{method}/{column}/{seq}/9.us/{run}/9.us.xtc')]).toEqual(['m/ha/aa/9.us/1/9.us.xtc']);
   });
 });
 

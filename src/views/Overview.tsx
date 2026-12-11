@@ -27,7 +27,7 @@ export interface CheckState { busy: boolean; answer: CheckAnswer | null; error: 
 // The marks in the strong inks (3:1 against the card), squares so they are not read as a status's dot.
 const MARK: Record<StageMark['state'], string> = { done: 'bg-mint-strong', started: 'bg-butter-strong', none: 'border border-muted-foreground' }
 const UNPLANNED = 'border border-dashed border-muted-foreground opacity-60'
-const markWord = (s: StageMark) => (!s.planned && s.state === 'none' ? 'not in its plan' : s.state === 'done' ? 'done' : s.state === 'started' ? 'started, no ' + (s.id === 'sb' ? '3.salted.gro' : '.gro') + ' yet' : 'no folder')
+const markWord = (s: StageMark) => (!s.planned && s.state === 'none' ? 'not in its plan' : s.state === 'done' ? 'done' : s.state === 'started' ? 'started, no ' + (s.id === 'sb' ? '3.salted.gro' : '.gro') + ' yet' : s.id === 'sb' ? 'none of its files' : 'no folder')
 const hm = (iso: string) => new Date(iso).toTimeString().slice(0, 5)
 
 /** A job's state as a mark: its hue, or for a failed job the status component's error (T241). */
@@ -78,10 +78,10 @@ export function OverviewTable({ rows, read, checked = null }: { rows: OverviewRo
         </table>
       </div>
       <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-muted-foreground">
-        <span>stages, in order: solution, 4.minim, 5.eqnvt, 6.eqnpt, 7.awh, 8.pull, 9.multiwalker, 9.us</span>
+        <span>stages, in order: solution builder, 4.minim, 5.eqnvt, 6.eqnpt, 7.awh, 8.pull, 9.multiwalker, 9.us</span>
         <span className="flex items-center gap-1"><span className={cn('size-3 rounded-[3px]', MARK.done)} />done (its .gro)</span>
         <span className="flex items-center gap-1"><span className={cn('size-3 rounded-[3px]', MARK.started)} />started</span>
-        <span className="flex items-center gap-1"><span className={cn('size-3 rounded-[3px]', MARK.none)} />no folder</span>
+        <span className="flex items-center gap-1"><span className={cn('size-3 rounded-[3px]', MARK.none)} />no folder, or none of its files</span>
         <span className="flex items-center gap-1"><span className={cn('size-3 rounded-[3px]', UNPLANNED)} />not in its plan</span>
         <span>· cluster: {read ? 'qq jobs -e as the cluster tab last read it, at ' + hm(read) : 'no qq jobs read since gmx-cypher started: open the cluster tab'}</span>
         <span>· PMFs: set-up&apos;s finished awh and WHAM jobs in the system&apos;s folders</span>
@@ -107,7 +107,7 @@ export function OverviewBody({ answer, hidden, onTick, check = null, onOpen }: {
         <Alert variant="warning"><TriangleAlert /><AlertTitle>{answer.unread.length === 1 ? 'one place was not looked into' : answer.unread.length + ' places were not looked into'}</AlertTitle>
           <AlertDescription>{answer.unread.map(u => <p key={u} className="break-all">{u}</p>)}</AlertDescription></Alert>
       )}
-      {answer.more && <Status level="warning" word="more">more folders than the overview lists: narrow the root or the template</Status>}
+      {answer.more && <Status level="warning" word="more">more folders than the overview reads: choose a root further down, or a template with more fixed folder names</Status>}
       {skipped.length > 0 && <Status level="info" word="skipped">{skipped.length === 1 ? skipped[0].rel + ': ' + skipped[0].why : skipped.length + ' folders are not systems (no build.json, no 3.salted.gro, no stage folder): ' + skipped.map(s => s.rel).join(', ')}</Status>}
       {!rows.length ? <p className="m-0 text-control text-muted-foreground">no system under {answer.root} by {answer.template}</p> : <>
         <Section label="which systems to show">
@@ -148,20 +148,39 @@ export function OverviewView({ base, onAnalyse }: { base: string | null | undefi
   const [root, setRoot] = React.useState(''), [template, setTemplate] = React.useState(OVERVIEW_TEMPLATE)
   const [answer, setAnswer] = React.useState<OverviewAnswer | null>(null), [error, setError] = React.useState(''), [busy, setBusy] = React.useState(!!base)
   const [hidden, setHidden] = React.useState<Set<string>>(new Set())
-  const [asked, setAsked] = React.useState<{ root?: string; template?: string }>({})
   const [checking, setChecking] = React.useState(false), [checkAnswer, setCheckAnswer] = React.useState<CheckAnswer | null>(null), [checkError, setCheckError] = React.useState('')
+  // Only the latest listing's and the latest check's answers are shown: one that arrives after a newer request, or
+  // after the listing it checked is gone, is dropped (the review of 7a). The ticks start again for another root or template.
+  const listings = React.useRef(0), checks = React.useRef(0), shownFor = React.useRef('')
   // The answer, or why there is none; state is set only once the server answers.
-  const show = React.useCallback((from: 'base' | 'other', r = '', t = '') => postJson<OverviewAnswer>('/api/build/overview', from === 'base' ? {} : { root: r, template: t })
-    .then(a => { setAnswer(a); setError('') }, e => { setAnswer(null); setError((e as Error).message) }).finally(() => setBusy(false)), [])
-  const list = (from: 'base' | 'other', r = '', t = '') => { setBusy(true); setError(''); setCheckAnswer(null); setCheckError(''); setAsked(from === 'base' ? {} : { root: r, template: t }); void show(from, r, t) }
-  // The check (R2b) of the systems shown, over the same root and template as the listing.
+  const show = React.useCallback((from: 'base' | 'other', r = '', t = '') => {
+    const n = ++listings.current
+    return postJson<OverviewAnswer>('/api/build/overview', from === 'base' ? {} : { root: r, template: t }).then(a => {
+      if (n !== listings.current) return
+      const key = a.root + '\n' + a.template
+      if (key !== shownFor.current) { shownFor.current = key; setHidden(new Set()) }
+      setAnswer(a); setError(''); setBusy(false)
+    }, e => { if (n === listings.current) { setAnswer(null); setError((e as Error).message); setBusy(false) } })
+  }, [])
+  // A new listing, or none: what is in flight no longer counts.
+  const forget = () => { checks.current++; setChecking(false); setCheckAnswer(null); setCheckError('') }
+  const list = (from: 'base' | 'other', r = '', t = '') => { setBusy(true); setError(''); forget(); void show(from, r, t) }
+  // The check (R2b) of the systems shown, over the root and template of the listing they came from.
   const runCheck = (rels: string[]) => {
+    if (!answer) return
+    const n = ++checks.current
     setChecking(true); setCheckError('')
-    postJson<CheckAnswer>('/api/build/overview/check', { ...asked, rels }).then(a => { setCheckAnswer(a) }, e => { setCheckAnswer(null); setCheckError((e as Error).message) }).finally(() => setChecking(false))
+    postJson<CheckAnswer>('/api/build/overview/check', { root: answer.root, template: answer.template, rels }).then(
+      a => { if (n === checks.current) { setCheckAnswer(a); setChecking(false) } },
+      e => { if (n === checks.current) { setCheckAnswer(null); setCheckError((e as Error).message); setChecking(false) } })
   }
   React.useEffect(() => { if (base) void show('base') }, [base, show])
   const tick = (cells: string[], on: boolean) => setHidden(h => { const n = new Set(h); for (const c of cells) if (on) n.delete(c); else n.add(c); return n })
-  const choose = (v: string) => { if (v !== 'base' && v !== 'other') return; setSource(v); setAnswer(null); setError(''); setCheckAnswer(null); setCheckError(''); setHidden(new Set()); if (v === 'base' && base) list('base') }
+  const choose = (v: string) => {
+    if (v !== 'base' && v !== 'other') return
+    setSource(v); setAnswer(null); setError(''); forget(); listings.current++; setBusy(false); setHidden(new Set()); shownFor.current = ''
+    if (v === 'base' && base) list('base')
+  }
   return (
     <div className="flex flex-col gap-5">
       <Section label="overview" />

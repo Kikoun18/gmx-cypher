@@ -1,7 +1,8 @@
 // The overview (R2a, T271): any systems in one table, built here or found. The server lists the folders a template
 // takes, names only, inside the allowed folders, and writes nothing; the rows say which stages are done, what is
 // missing in words, the system's cluster jobs (by the input folder qq printed) and the PMFs gmx-cypher made in it.
-import { mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { stateOf } from '../src/lib/cluster';
@@ -10,6 +11,8 @@ import { OVERVIEW_TEMPLATE, overviewRows, overviewTemplateProblem, repeatOf, sta
 import { checkFindings, checkReport, inputsOf, NO_LENGTH, plannedText, runs, type CheckedInput } from '../src/lib/build/syscheck';
 import { parseDump } from '../src/lib/gmxText';
 import { listOverview } from '../server/overview';
+import { checkSystems } from '../server/syscheck';
+import type { GmxState } from '../server/gmx';
 import { apiServer, cleanTmp, RUNNER, tmp } from './helpers';
 
 afterEach(cleanTmp);
@@ -231,5 +234,97 @@ describe('POST /api/build/overview/check (R2b, T272)', () => {
     const again = await s.call('/api/build/overview/check', { rels: ['m/ha/aa'] });
     expect(again.json.log).not.toBe(r.json.log);
     await s.close();
+  });
+});
+
+// The fresh-context review of 7a: each finding with the test that shows it.
+describe('the review of 7a: the overview and the check', () => {
+  it('build.json is read only when it is a file inside the allowed folders, and not over 4 MB', () => {
+    const { top, base, sol } = tree(), elsewhere = join(top, 'elsewhere');
+    // A found system whose build.json links to a record outside the allowed folders: still found, and the link named.
+    file(join(elsewhere, 'build.json'), readFileSync(join(sol, 'm/ha/aa/build.json'), 'utf8').replace('solutions/m/ha/aa', 'solutions/m/ha/cc').replace('"sequence":"aa"', '"sequence":"cc"'));
+    file(join(sol, 'm/ha/cc/3.salted.gro'));
+    symlinkSync(join(elsewhere, 'build.json'), join(sol, 'm/ha/cc/build.json'));
+    // A named pipe would block a read for ever; a file over 4 MB is left unread.
+    file(join(sol, 'm/ha/dd/3.salted.gro'));
+    execFileSync('mkfifo', [join(sol, 'm/ha/dd/build.json')]);
+    file(join(sol, 'm/ha/ee/3.salted.gro'));
+    file(join(sol, 'm/ha/ee/build.json'), ' '.repeat(4 * 1024 * 1024 + 1));
+    const l = listOverview(sol, OVERVIEW_TEMPLATE, [base]);
+    const byRel = Object.fromEntries(l.folders.map(f => [f.rel, f]));
+    expect([byRel['m/ha/cc'].plan, byRel['m/ha/dd'].plan, byRel['m/ha/ee'].plan]).toEqual([null, null, null]);
+    expect(byRel['m/ha/aa'].plan).not.toBeNull();
+    expect(l.unread).toEqual(expect.arrayContaining(['m/ha/cc/build.json: a link out of the allowed folders', 'm/ha/ee/build.json: over 4 MB, not read']));
+  });
+
+  it('a record gmx-cypher cannot read is named, and the rest of the overview is listed', () => {
+    const { base, sol } = tree();
+    file(join(sol, 'm/ha/aa/9.multiwalker/2/awh/bad.run.json'), JSON.stringify({ format: 'gmx-cypher run', version: 3, analysis: 'awh', record: 7, job: 'j9', status: 'done', outputs: [null] }));
+    file(join(sol, 'm/ha/aa/9.multiwalker/2/awh/big.run.json'), ' '.repeat(4 * 1024 * 1024 + 1));
+    const l = listOverview(sol, OVERVIEW_TEMPLATE, [base]);
+    expect(l.folders.map(f => f.rel)).toEqual(['m/ha/aa', 'm/ha/bb', 'mr/ha/aa']);
+    expect(l.folders[0].pmfs.map(p => p.job)).toEqual(['j1']);
+    expect(l.unread).toEqual(expect.arrayContaining(['m/ha/aa/9.multiwalker/2/awh/bad.run.json: not a record gmx-cypher can read', 'm/ha/aa/9.multiwalker/2/awh/big.run.json: over 4 MB, not read']));
+  });
+
+  it('every folder read counts toward the limit, a walker\'s and window\'s too; a system cut short is left out, and the page told', () => {
+    const { base, sol } = tree();
+    for (let n = 1; n <= 30; n++) file(join(sol, 'mr/ha/aa/9.us/' + n + '/9.us.tpr'));
+    const all = listOverview(sol, OVERVIEW_TEMPLATE, [base]);
+    expect(all.more).toBe(false);
+    // Enough for the walk and the first two systems, not for the 30 windows of the third.
+    const cut = listOverview(sol, OVERVIEW_TEMPLATE, [base], { folders: 30 });
+    expect(cut.more).toBe(true);
+    expect(cut.folders.map(f => f.rel)).toEqual(['m/ha/aa', 'm/ha/bb']);
+    // At most so many systems.
+    expect(listOverview(sol, OVERVIEW_TEMPLATE, [base], { systems: 1 })).toMatchObject({ more: true, folders: [{ rel: 'm/ha/aa' }] });
+  });
+
+  it('a template with tokens that touch, or more than 3 in one folder name, is refused; spaces around it are trimmed', () => {
+    expect(overviewTemplateProblem('{method}{column}/{seq}')).toBe('two tokens touch in {method}{column}: put a character between them');
+    expect(overviewTemplateProblem('{method}_{column}_{seq}_{*}')).toBe('a folder name in the template has 4 tokens: at most 3');
+    expect(overviewTemplateProblem('{method}_{column}_{seq}')).toBeNull();
+    const { base, sol } = tree();
+    expect(listOverview(sol, ' ' + OVERVIEW_TEMPLATE + ' ', [base]).folders.map(f => f.rel)).toEqual(['m/ha/aa', 'm/ha/bb', 'mr/ha/aa']);
+  });
+
+  it('ref-t that differs names the walkers or windows that share a temperature as one stage', () => {
+    const f8 = folder('m/ha/aa', { plan: ['sb', 'nvt', 'walkers'], files: ['3.salted.gro'], stages: { '5.eqnvt': ['5.eqnvt.tpr', '5.eqnvt.gro'], '9.multiwalker': [] },
+      parts: { '9.multiwalker': Object.fromEntries([1, 2, 3, 4].map(n => [n, ['9.multiwalker.tpr', '9.multiwalker.gro']])) } });
+    const [r8] = overviewRows(listing([f8])).rows;
+    const inputs = inputsOf(f8, r8).map(i => ({ ...i, dump: i.part === '3' ? HEAD : i.part ? WINDOW : HEAD }) as CheckedInput);
+    expect(checkFindings(r8, inputs).filter(x => x.startsWith('ref-t'))).toEqual(['ref-t differs: 360 K in 5.eqnvt, 9.multiwalker/3; 300 K in 9.multiwalker/1, 2, 4']);
+    const same = inputsOf(f8, r8).map(i => ({ ...i, dump: i.part ? WINDOW : HEAD }) as CheckedInput);
+    expect(checkFindings(r8, same).filter(x => x.startsWith('ref-t'))).toEqual(['ref-t differs: 360 K in 5.eqnvt; 300 K in 9.multiwalker, all 4 walkers']);
+  });
+});
+
+describe('the review of 7a: POST /api/build/overview/check', () => {
+  it('refuses a logs/ that is a link or a file before any run input is read, more run inputs than one check takes, and a second check at once', async () => {
+    const { base, sol } = tree(), s = await apiServer();
+    file(join(sol, 'm/ha/aa/4.minim/4.minim.tpr'));
+    await s.call('/api/config', { allow: [base], base });
+    mkdirSync(join(base, 'kept'));
+    symlinkSync(join(base, 'kept'), join(base, 'logs'));
+    expect(await s.call('/api/build/overview/check', { rels: ['m/ha/aa'] })).toMatchObject({ status: 409, json: { error: 'logs is a link: nothing is written through it' } });
+    rmSync(join(base, 'logs'));
+    file(join(base, 'logs'), 'a file');
+    expect(await s.call('/api/build/overview/check', { rels: ['m/ha/aa'] })).toMatchObject({ status: 409, json: { error: 'logs in the base folder is not a folder: the report has nowhere to go' } });
+    rmSync(join(base, 'logs'));
+    // Two checks at once: one runs, the other is refused.
+    const both = await Promise.all([s.call('/api/build/overview/check', { rels: ['m/ha/aa'] }), s.call('/api/build/overview/check', { rels: ['m/ha/aa'] })]);
+    expect(both.map(r => r.status).sort()).toEqual([200, 409]);
+    expect(both.find(r => r.status === 409)!.json.error).toBe('a check is running: its report comes first');
+    await s.close();
+  });
+
+  it('more run inputs than one check takes: refused before any is read', async () => {
+    const { base, sol } = tree();
+    file(join(sol, 'm/ha/aa/4.minim/4.minim.tpr'));
+    const l = listOverview(sol, OVERVIEW_TEMPLATE, [base]);
+    // 4.minim's and walker 2's run inputs: two for gmx dump.
+    const gmx: GmxState = { ok: true, name: 'gmx', path: 'gmx', version: '2025.4' };
+    await expect(checkSystems(gmx, base, l, ['m/ha/aa'], [base], new Date(), 1)).rejects.toThrow('2 run inputs in one check: at most 1; untick some systems in the grid');
+    expect(existsSync(join(base, 'logs'))).toBe(false);
   });
 });
