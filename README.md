@@ -65,7 +65,7 @@ Four tabs, each at an address of its own, each opening where you left it:
 
 - **home** (`#home`, and an address it doesn't know): what gmx-cypher knows now: gmx, jobs running and done, the
   cluster's last read, the connected project and its cells with no runs, each linking to its tab.
-- **symbuilder** (`#symbuilder/build`, `systems`, `files`, `progress`, `summary`): see *SymBuilder* below.
+- **symbuilder** (`#symbuilder/build`, `systems`, `files`, `progress`, `summary`, `overview`): see *SymBuilder* below.
 - **analysis**: *set-up* (`#setup/inputs`, …) and *results* (`#results`, `#result/<id>`, `#compare/…`), as before;
   every older address still opens what it opened.
 - **cluster** (`#cluster`, `#cluster/scripts`): see *The cluster view*.
@@ -85,7 +85,7 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   shows window 1's steps, which every window runs in its own folder. A build plan is saved by name (`~/.gmx-cypher/builds/<name>.json`, never overwritten unless
   you say *replace*), opened, exported and imported as JSON.
 - **systems**: the methods, saccharides and sequences (each name checked: it becomes a folder and an argument), repeats
-  (`hmr+fast+6r`, `r1`, …), what to do with a folder that exists, and the preview: every system, its check (files
+  (`hmr+fast+6r`, `r1`, …), what to do with a folder that exists, **the grid**, and the preview: every system, its check (files
   missing, a stage order that can't work), and, with a connected project, **where its PMF would land** in it. *From
   the project* takes the project's row groups, column labels and sequences; *build what the project lacks* only the
   cells with no runs. The PMF is the multiwalker one: the walkers share one bias, so `gmx awh` on walker 1's energy
@@ -93,7 +93,11 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   Matrix's own `planBatch` for that folder, named by the project's name pattern: another row, column or run, a new row
   because the project's row is named apart from its sequence, a folder pattern that reads the folder as something
   else, are said in words before anything is built. With the umbrella stage on, the windows' table is under the
-  preview, with the checks below.
+  preview, with the checks below. **The grid** (one per saccharide: methods down, sequences across) says which
+  systems are built: a box per cell, per row and per column (a minus when only some of its cells are ticked), and a
+  count with the repeats. The first lists tick every combination; after that a name added adds its cells unticked and
+  keeps the other ticks, and a cell whose name was taken out is dropped, in words. Every cell ticked saves no `only`
+  in the plan, so such a plan is the same file as before.
 - **files**: what a build reads from the **base folder** (*settings → SymBuilder*; it must be inside an allowed
   folder): each saccharide's `.gro` and `-ADD.itp`, the force field and its includes, and the mdp file of each stage
   per method, each *found* or *missing*. Click an mdp file to read it. **pdb2gmx's answers** are checked against
@@ -131,6 +135,23 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   window as the build prepared it: centre, k, the pull's frame it starts from and that frame's distance, and grompp's
   distance at the start) and the termini check; the summary is also
   written, once per build, to `<base>/logs/build_summary_<date>_<time>.log`.
+- **overview**: every system under the base folder's `solutions/{method}/{saccharide}/{sequence}`, repeats included,
+  or under another root inside the allowed folders with a path template a fixed number of folders down (`{method}`,
+  `{column}`, `{seq}`, `{*}`). Each is *built here* (its `build.json` is gmx-cypher's) or *found* (built elsewhere;
+  shown, never claimed). The table has a mark per stage (*done*: its `.gro`; *started*: its folder; dashed: not in its
+  plan), the walkers and windows done of all, the cluster's jobs as the cluster tab last read them, the PMFs set-up's
+  finished awh and WHAM jobs left in the system's folders, and what is missing. A grid like the systems one chooses
+  which systems to show. Names only: the only files read are `build.json` and set-up's run records, and nothing is
+  written. A folder that is not a system (no `build.json`, none of the solution builder's files, no stage folder) is
+  skipped, with why.
+  - **check N systems** reads each stage's run input, and each walker's and window's, with `gmx dump -s`: its
+    temperature, its pull coordinate and its planned length. It adds what it finds to the table (a run input missing,
+    one that reads nothing, no pull coordinate in a stage that pulls, a `ref-t` that differs between stages) and
+    writes its report once to `<base>/logs/check_<YYYYMMDD_HHMM>.log`. The length each trajectory reached is not read
+    yet: reading it from mdrun's `.log` waits for a sample `.log`, and the page and the report say so.
+  - **analyse** opens set-up's batch mode with the overview's root, its template followed by the walkers', AWH's or
+    the windows' trajectories (`9.multiwalker/{run}/9.multiwalker.xtc`, `7.awh/7.awh.xtc`, `9.us/{run}/9.us.xtc`),
+    and only the matches in the systems shown ticked. You choose the recipe there, preview, and press run.
 - **From a build to analysis**: the summary's *analyse the walkers in set-up* (or *awh*) opens set-up's batch mode
   with the build's `solutions/` as its root and a path template by the notebook's names
   (`{method}/{column}/{seq}/9.multiwalker/{run}/9.multiwalker.xtc`); you preview, choose, and press run.
@@ -405,6 +426,7 @@ words when it needs more than its walltime left.
 | A system rebuilt, a walker or window rebuilt | its old folder moved to `<base>/solutions/<method>/<saccharide>/failed/<sequence>_<stamp>/` with `FAILED.txt`; a walker's to `9.multiwalker/failed/<n>_<stamp>/`, a window's to `9.us/failed/<n>_<stamp>/` |
 | Builds and their steps' logs | `~/.gmx-cypher/builds/runs/<id>.json`, `~/.gmx-cypher/builds/jobs/<id>.ndjson` |
 | A build's summary | `<base>/logs/build_summary_<YYYYMMDD_HHMM>.log`, a new file each build (`_2` if the minute's is taken) |
+| The overview's check report | `<base>/logs/check_<YYYYMMDD_HHMM>.log`, a new file each check (`_2` if the minute's is taken) |
 | A sent result | `<vault>/<project folder>/_inbox/<name>` |
 | Its record's copy | `<vault>/gmx-cypher/records/<sha256 of the sent file>.run.json` |
 | Saved compare views | `<vault>/gmx-cypher/projects/<project id>/views/<name>.json` |
@@ -460,13 +482,17 @@ gmx-cypher can:
   at a time; and, only with *submit them for me* on, `qq submit -q <queue> <script>` for a build's cluster stages;
 - in SymBuilder: look up (stat) the files a build reads in the base folder, read an mdp or topology file there (at most
   256 kB, never through a link that leaves it), and read the connected project to say where results would land;
+- in the overview: list folder and file names under the base folder's `solutions/` or another root inside the allowed
+  folders (links followed only inside them), read each system's `build.json` and set-up's run records there, and, for
+  *check*, start the configured `gmx dump -s` on each run input (never through a shell, four at a time);
 - build: start the configured gmx (`pdb2gmx editconf trjconv solvate genion make_ndx grompp mdrun energy`) and the
   configured python with its two shipped scripts (`server/python/build_peptide.py`, PyMOL; `hmr.py`, gromologist),
   each argument from the build plan, never through a shell;
 - write new files: a job's outputs, under names that are free; files in its own state folder; a result you send, into
   the project's `_inbox`; its own vault space; a saved build plan in its state folder; and a system's folder, which a
   build creates (one that exists is left as it is), with every file in it new or written by that build, and its qq
-  scripts in `<base>/scripts/`, created only where none is. Retrying **moves** a folder a build created to `failed/`,
+  scripts in `<base>/scripts/`, created only where none is; the overview's check writes only its report,
+  `<base>/logs/check_*.log`, under a name that is free. Retrying **moves** a folder a build created to `failed/`,
   as does rebuilding a walker or an umbrella window that failed to prepare; nothing is deleted.
 
 It cannot, by design:

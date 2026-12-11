@@ -1,6 +1,6 @@
 # gmx-cypher — design contract
 
-**Approved 2026-10-19** (batch 3, decisions T157–T169); **amended 2026-11-05** (batch 4: the words, T201 and T202; the mock-up's look, T218); **amended 2026-12-09** (batch 6: the umbrella windows' words, qq's failed jobs, a status's own word, T241, T246, T255); **amended 2026-12-10** (batch 6, R4–R6: a window's state, its centre and its histogram's peak, T263, T265, T268). This is the one page later decisions point to. The machine-checkable parts live in `src/core/contract.ts`; where a table here and the module disagree, the module is right and this page is out of date.
+**Approved 2026-10-19** (batch 3, decisions T157–T169); **amended 2026-11-05** (batch 4: the words, T201 and T202; the mock-up's look, T218); **amended 2026-12-09** (batch 6: the umbrella windows' words, qq's failed jobs, a status's own word, T241, T246, T255); **amended 2026-12-10** (batch 6, R4–R6: a window's state, its centre and its histogram's peak, T263, T265, T268); **amended 2026-12-11** (batch 7a: the overview, the check, built here and found, T289, T296, T297). This is the one page later decisions point to. The machine-checkable parts live in `src/core/contract.ts`; where a table here and the module disagree, the module is right and this page is out of date.
 
 Morpheus is the brief; the Matrix is the neighbour. Where gmx-cypher and the Matrix show the same thing (a chart, an export, a key, a word), gmx-cypher matches the Matrix unless this page says otherwise.
 
@@ -35,6 +35,9 @@ Morpheus is the brief; the Matrix is the neighbour. Where gmx-cypher and the Mat
 | **a window's state** | *done* (its `9.us.gro`), *running*, *queued*, *failed*, *prepared* (its `9.us.tpr`), *missing*, read as T263 and T268 say | qq's letters, which the cluster tab shows as qq's own words |
 | **centre** | a window's pull reference in nm: the plan's, or its run input's (pull-coord 0's `init`) where WHAM read it | where its histogram is highest |
 | **histogram's peak** | in WHAM's result, where a window's histogram is highest, always with *histogram's* in prose | a peak rule (*first shell*, *maximum*); a centre |
+| **overview** | SymBuilder's table of systems at `#symbuilder/overview`: every system under the base folder's `solutions/`, or under another root by a path template, with its stages, cluster jobs, PMFs and what is missing | a build's *summary*; *compare*; the *preview* of systems to build |
+| **built here** / **found** | a system whose `build.json` is gmx-cypher's / one built elsewhere, shown in the overview and never claimed | *imported*, *foreign* |
+| **check** (overview) | *check N systems*: each stage's run input read by `gmx dump -s` (its temperature, pull coordinate and planned length), its report written once to `<base>/logs/check_<YYYYMMDD_HHMM>.log` | a stage in a build plan (T272); set-up's input check, which keeps its own word *checked* |
 
 ## 2. Colour roles
 
