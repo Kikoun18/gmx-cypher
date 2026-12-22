@@ -386,7 +386,7 @@ From [`batch-7.md`](batch-7.md): any systems, clearer charts, free-energy method
 - [x] 7b finish: README, contract, review, report (extended; T317–T319)
 
 ### 7c Phase 3: Free energy (R5)
-- [ ] 7c start: the plan re-checked against the code 7b left
+- [x] 7c start: the plan re-checked against the code 7b left (`batch-7-report.md` section 14)
 - [ ] R5a AWH, multiwalker AWH and WHAM on one graph; the free-energy card (T284)
 - [ ] R5b Corrections and my formula (T279, T280)
 - [ ] R5c Bands and integrals (T281 waits for sample 4; T282)

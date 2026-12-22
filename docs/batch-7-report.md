@@ -1,8 +1,8 @@
 # Batch 7 — report
 
 Batch 7 is done in three parts (T269): 7a is the systems (R1, R2), 7b the charts (R3, R4), 7c free energy and
-interactions (R5, R6). This report covers **7a and 7b**; 7c will extend it. The spec is [`batch-7.md`](batch-7.md),
-7b's task is [`batch-7b.md`](batch-7b.md), the plan and your answers are in [`batch-7-phase0.md`](batch-7-phase0.md), and
+interactions (R5, R6). This report covers **7a and 7b**, and section 14 the start of 7c. The spec is [`batch-7.md`](batch-7.md),
+7b's task is [`batch-7b.md`](batch-7b.md), 7c's first is [`batch-7c-1.md`](batch-7c-1.md), the plan and your answers are in [`batch-7-phase0.md`](batch-7-phase0.md), and
 the decisions are T269–T299 (7a) and T300–T319 (7b) in [`decisions.md`](decisions.md). Sections 11 to 13 are 7b's own:
 its start and items, its review, and the hand-over to sessions 2 and 4.
 
@@ -712,3 +712,64 @@ light lines, names centred on their axes, the title in its own case, the y label
 - A queued job of a system with the same path in another base folder stops *continue* (T319): the cluster and your computer
   write the beginning of a path differently. Session 8 could learn which beginnings are the same.
 - A job queued since the cluster tab last read qq, in a folder still without files, is not seen by *continue*.
+
+## 14. 7c, first half: the start
+
+The task is [`batch-7c-1.md`](batch-7c-1.md). Started from gmx-cypher `cc79ebd` on `cypher-batch-7`, with the-matrix at `7ae82be`.
+
+### Baseline
+
+The same cloud container as 7b's, without a real `gmx`, qq or the cluster.
+
+| Check | Result |
+|---|---|
+| `scripts/matrix-pinned.mjs` | passes, `matrix/` unchanged |
+| `npx oxlint` | 0 warnings, 0 errors |
+| `npm run build` | passes |
+| Vitest | 1695 passed, 1 skipped (needs a real `gmx`) |
+| Playwright | 28 passed (1.56.1, through a scratch config outside the repository) |
+
+### The plan checked against the code
+
+**Holds.** `quantityOf` and `unlike` (`src/core/cards.ts:29`, `:38`), `awhUnits` in the record (`src/lib/record.ts:57`), `awhAxis`
+(`src/lib/awh.ts:156`), `pmfNumbers` (`src/lib/build/pmf.ts:31`), `FoundPmf` (`src/lib/build/overview.ts:16`); in the Matrix
+`correctCurve`, `wellArea` and `runStats` (`pmf.ts:79`, `:90`, `:99`) and `ENTROPY` and `transformXY` (`seq.ts:572`, `:598`).
+`src/lib/correct.ts` doesn't exist. The four mock-ups `mock-r5-methods-*` are there. AWH and WHAM are still refused on one
+graph, for the two reasons the plan gives: the x label and the y unit.
+
+**Reference values.** A separate script, without gmx-cypher's code, gives every number of the task's section 1 to its last digit.
+
+**Moved.** `whamArgv` is at `src/lib/wham.ts:195` (the plan says 141), `awhUnits` in `server/runs.ts` at 265 and 276 (261).
+
+**New since the plan, and useful** (7b): `poorIntervals` and `centresUsed` (`src/lib/wham.ts:87`, `:282`) already know the windows' centres
+and the poor bins; `unitOf` reads both kJ/mol spellings; `Place.by` names the method in a legend; `likeOf` is the one rule
+for what a graph draws, on the page and in its exports; a chart takes marked stretches as `bands`.
+
+**No longer fits, or was not in the plan:**
+
+1. **An AWH result doesn't know its temperature or its `dim`.** Its record holds neither. WHAM's holds its temperature (`-temp`), but not
+   `dim`; the distance's `dim` decides between +2kT ln r and +kT ln r. gmx-cypher already reads the run input with `gmx dump` when
+   the job starts, so new records can keep both. Finished results need them from somewhere (question 5).
+2. **Two places would show two numbers for one PMF.** The summary always applies +2kT ln r (T229); corrections are off by default on result pages and
+   in compare (T279); neither names the overview's card. The fixture's AWH PMF is −5.653 kJ/mol with the correction, and −0.913 with
+   the tail at zero alone. As written, its minimum and area are both 0 by construction (question 6).
+3. **Multiwalker AWH is only "AWH"** to the title and the legend (`ANALYSIS.awh`, `src/lib/displayName.ts:72`). R5a must read it from the folder (`9.multiwalker`).
+4. **The overview reads only records today.** The card also has to read the PMF files, each checked against its record's SHA-256, as the
+   summary does. It writes nothing.
+5. **A dropped file must be `.xvg`.** `.dat` and `.txt`, which other programs write, are refused by name (`WANTED`, `src/decypher/Decypher.tsx:51`), so
+   question 4's file needs that too.
+6. **`seq.ts` brings more of the Matrix with it** (scripts and storage). `correct.ts` may import it, as the task allows; `correctCurve`, `wellArea` and `runStats` in
+   `pmf.ts` are enough for what R5b needs, and `pmf.ts` imports one type only.
+
+**A minimum on the edge.** Between the windows' centres, both methods' lowest points on the fixture are the first point of the range.
+That is where the range was cut, not a well. The card should say "at the edge of the range" there.
+
+### What the choices of question 1 do to the fixture's umbrella PMF
+
+At 300 K, +2kT ln r, the tail at zero:
+
+| | Points | Minimum (kJ/mol) | At (nm) | Area (kJ mol⁻¹ nm) |
+|---|---|---|---|---|
+| a. The whole profile (today) | 200, 0.257–0.795 nm | −5.760 | 0.2763 | −0.7671 |
+| b. Between the windows' centres, 0.30–0.70 nm | 148 | −2.142 | 0.3006 | −0.0941 |
+| c. The whole profile without its 10 empty bins | 190, 0.257–0.789 nm | −4.484 | 0.2763 | −0.2585 |
