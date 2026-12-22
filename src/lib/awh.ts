@@ -2,7 +2,7 @@
 // target error in their header; and its argument list. Each behaviour was checked with GROMACS 2025.4 on a real AWH
 // run (test/fixtures/awh/): `-o x.xvg` writes `x_t<time>.xvg` per stored frame (`x<bias>_t<time>.xvg` with more
 // than one bias); `-b` and `-e` narrow the frames first, then `-skip N` keeps every N-th from the first left.
-import type { HelpOption } from './gmxText';
+import { pullDim, type HelpOption } from './gmxText';
 import { isDefault, type Options } from './rdf';
 
 export interface AwhFrame { suffix: string; bias: number | null; time: number }
@@ -120,9 +120,10 @@ export function awhConvergence(frames: { time: number; x: number[]; y: number[] 
 }
 
 /** What ξ is for one bias (R7c): its unit (null when not known), what the coordinate is, and why when unknown. */
-export interface AwhUnit { bias: number; unit: 'nm' | 'deg' | 'lambda state' | null; what: string; why?: string }
+export interface AwhUnit { bias: number; unit: 'nm' | 'deg' | 'lambda state' | null; what: string; why?: string; /** The pull coordinate's dim, [1, 1, 1] for a distance in space (R5, T324). */ dim?: number[] }
 
-const GEOMETRY: Record<string, AwhUnit['unit']> = {
+/** The unit of ξ by the pull coordinate's geometry. */
+export const GEOMETRY: Record<string, AwhUnit['unit']> = {
   distance: 'nm', direction: 'nm', 'direction-periodic': 'nm', 'direction-relative': 'nm', cylinder: 'nm',
   angle: 'deg', 'angle-axis': 'deg', dihedral: 'deg',
 };
@@ -145,10 +146,11 @@ export function awhUnits(dump: string): AwhUnit[] {
     if (field['coord-provider'] !== 'pull') return { bias, unit: null, what: field['coord-provider'] ?? '', why: 'its coordinate comes from ' + (field['coord-provider'] ?? 'nothing named') + ", whose unit gmx-cypher doesn't know" };
     const k = Number(field['coord-index']), head = lines.findIndex(l => l.trim() === 'pull-coord ' + (k - 1) + ':');
     if (head < 0) return { bias, unit: null, what: 'pull coordinate ' + k, why: 'the run input has no pull coordinate ' + k };
-    let geometry = '';
-    for (let i = head + 1; i < lines.length && !/^\s*(pull-coord \d+:|awh\s*=)/.test(lines[i]); i++) { const m = /^\s*geometry\s*=\s*(\S+)/.exec(lines[i]); if (m) { geometry = m[1]; break; } }
-    const unit = GEOMETRY[geometry] ?? null, what = 'pull coordinate ' + k + ', ' + geometry;
-    return unit ? { bias, unit, what } : { bias, unit: null, what, why: 'pull coordinate ' + k + "'s geometry is " + (geometry || 'not given') + ", whose unit gmx-cypher doesn't know" };
+    let end = head + 1;
+    while (end < lines.length && !/^\s*(pull-coord \d+:|awh\s*=)/.test(lines[end])) end++;
+    const block = lines.slice(head + 1, end).join('\n'), geometry = /^\s*geometry\s*=\s*(\S+)/m.exec(block)?.[1] ?? '', dim = pullDim(block);
+    const unit = GEOMETRY[geometry] ?? null, what = 'pull coordinate ' + k + ', ' + geometry, more = dim ? { dim } : {};
+    return unit ? { bias, unit, what, ...more } : { bias, unit: null, what, ...more, why: 'pull coordinate ' + k + "'s geometry is " + (geometry || 'not given') + ", whose unit gmx-cypher doesn't know" };
   });
 }
 

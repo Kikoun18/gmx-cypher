@@ -11,7 +11,9 @@ export function parseVersion(text: string): string | null {
 export interface Dump { natoms?: number; tinit?: number; dt?: number; nsteps?: number; initStep?: number; nstxout?: number; nstxoutCompressed?: number; refT?: number[]; pull?: PullCoord }
 
 /** A run input's first pull coordinate as `gmx dump -s` prints it (R5b): an umbrella window's centre (init, nm) and k. */
-export interface PullCoord { type: string; geometry: string; start: boolean; init: number; rate: number; k: number }
+export interface PullCoord { type: string; geometry: string; start: boolean; init: number; rate: number; k: number; dim?: number[] }
+/** A pull coordinate's `dim` in its block of the dump: [1, 1, 1] for a distance in space, [1, 1, 0] in a plane; undefined when it prints none. */
+export const pullDim = (block: string): number[] | undefined => { const d = [0, 1, 2].map(i => new RegExp('^\\s*dim\\[' + i + '\\]\\s*=\\s*([01])\\s*$', 'm').exec(block)?.[1]); return d.every(v => v != null) ? d.map(Number) : undefined }
 
 /**
  * `pull-coord 0:` of `gmx dump -s`, or null. grompp has already added the start distance to init when start is true,
@@ -24,7 +26,8 @@ export function pullCoord(dump: string): PullCoord | null {
   const value = (key: string) => new RegExp('^\\s*' + key + '\\s*=\\s*(\\S+)\\s*$', 'm').exec(block)?.[1]
   const [type, geometry, start, init, rate, k] = ['type', 'geometry', 'start', 'init', 'rate', 'k'].map(value)
   if (type == null || init == null || k == null || !Number.isFinite(Number(init)) || !Number.isFinite(Number(k))) return null
-  return { type, geometry: geometry ?? '', start: start === 'true', init: Number(init), rate: Number(rate ?? 0), k: Number(k) }
+  const dim = pullDim(block)
+  return { type, geometry: geometry ?? '', start: start === 'true', init: Number(init), rate: Number(rate ?? 0), k: Number(k), ...(dim ? { dim } : {}) }
 }
 
 /** The temperatures `gmx dump -s` gives for the run input's coupling groups (`ref-t:  300`), one per group (R6). */

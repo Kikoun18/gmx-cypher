@@ -176,7 +176,9 @@ describe('the wham argument list, outputs and refusals (R6)', () => {
 describe('the windows\' centres and gmx wham\'s own warnings (R5b)', () => {
   it('a window\'s pull coordinate from gmx dump -s: the umbrella fixture\'s window 0, its centre 0.3 nm and k 2000', () => {
     const d = text('wham/dump-head.txt');
-    expect(pullCoord(d)).toEqual({ type: 'umbrella', geometry: 'distance', start: false, init: 0.3, rate: 0, k: 2000 });
+    expect(pullCoord(d)).toEqual({ type: 'umbrella', geometry: 'distance', start: false, init: 0.3, rate: 0, k: 2000, dim: [1, 1, 1] });
+    // A distance in a plane: its dim is what decides the correction (R5, T324).
+    expect(pullCoord(d.replace('dim[2]=1', 'dim[2]=0'))!.dim).toEqual([1, 1, 0]);
     expect(parseDump(d).pull).toEqual(pullCoord(d));
     // An AWH run's coordinate has no umbrella of its own; a run without pulling has none.
     expect(pullCoord(text('awh/dumps/dump-topol-2025.txt'))).toMatchObject({ type: 'external-potential', k: 0 });

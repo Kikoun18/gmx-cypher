@@ -23,9 +23,9 @@ describe('the PMF\'s numbers, the Matrix\'s own', () => {
     const rows = T20.split('\n').filter(l => /^\s*[\d.-]/.test(l)).map(l => l.trim().split(/\s+/).map(Number));
     for (const temp of [310.15, 300]) {
       const m = curveStats({ x: rows.map(r => r[0]), y: rows.map(r => r[1]), temp } as unknown as Run, ENTROPY);
-      expect(pmfNumbers(T20, temp)).toEqual({ min: m.min, at: m.at, area: m.area, points: rows.length });
+      expect(pmfNumbers(T20, temp)).toEqual({ min: m.min, at: m.at, area: m.area, points: rows.length, from: 0.3, to: 0.8, edge: true });
     }
-    expect(pmfNumbers('@ title "AWH"\n0.3 1\n0.4 0\n', 310.15)).toEqual({ error: 'fewer than four points' });
+    expect(pmfNumbers('@ title "AWH"\n0.3 1\n0.4 0\n', 310.15)).toEqual({ error: 'fewer than four points from 0.300 to 0.400 nm' });
   });
   it('the temperature from the mdp: its first ref_t, either spelling, comments left out', () => {
     expect(refT('tcoupl = v-rescale\nref_t                   = 310.15  310.15 ; K\n')).toBe(310.15);
@@ -60,9 +60,16 @@ describe('the summary\'s PMF, from a built system', () => {
     expect((await record).status).toBe('done');
     const [row] = await report();
     expect(row.pmf).toEqual({
-      file: 'solutions/hmr+fast+6/o111/hhhhhhhh/9.multiwalker/1/awh/awh_9.multiwalker_t20.xvg', time: 20, job: expect.any(String), temp: 300, tempFrom: 'ref_t of 9.multiwalker_mdout.mdp',
+      file: 'solutions/hmr+fast+6/o111/hhhhhhhh/9.multiwalker/1/awh/awh_9.multiwalker_t20.xvg', time: 20, job: expect.any(String), temp: 300, tempFrom: 'the run input',
       numbers: pmfNumbers(T20, 300), problem: null,
     });
+    // A record from before 7c has no temperature: the mdout's, as before (T324).
+    const at = join(w1, 'awh/awh_9.multiwalker.run.json'), kept = readFileSync(at, 'utf8'), { refT: read, ...older } = JSON.parse(kept);
+    expect(read).toEqual([300]);
+    writeFileSync(at, JSON.stringify(older));
+    writeFileSync(join(w1, '9.multiwalker_mdout.mdp'), 'ref_t                   = 310 310\n');
+    expect((await report())[0].pmf).toMatchObject({ temp: 310, tempFrom: 'ref_t of 9.multiwalker_mdout.mdp' });
+    writeFileSync(at, kept);
     // A file changed after its job: no numbers, said.
     writeFileSync(join(w1, 'awh/awh_9.multiwalker_t20.xvg'), T20 + '# changed by hand\n');
     expect((await report())[0].pmf).toMatchObject({ numbers: null, problem: 'awh_9.multiwalker_t20.xvg changed since its job wrote it' });

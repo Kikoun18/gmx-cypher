@@ -117,7 +117,15 @@ test('from a built system\'s pull to its WHAM result: go on in the cluster tab, 
   expect(await serious(page)).toEqual([])
   // Back to the summary: the PMF's numbers, read from the job's profile, and the link to its result.
   await page.goto(url + '#symbuilder/summary')
-  await expect(umb.getByText('-5.76')).toBeVisible()
+  // From 0.25 nm to the last window's centre (T320); another range, set in settings → charts, is read at once.
+  await expect(umb.getByText('-4.32')).toBeVisible()
+  await expect(umb.getByText("from 0.25 nm to the last window's centre, 0.7 nm · its minimum lies below the first window's centre, 0.3 nm, where few or no samples may be")).toBeVisible()
+  await page.getByRole('button', { name: 'settings' }).click()
+  await page.getByLabel('umbrella PMF from').fill('0,3')
+  await page.getByLabel('umbrella PMF from').press('Enter')
+  await page.keyboard.press('Escape')
+  await expect(umb.getByText('min -2.14 kJ/mol at 0.30 nm · area -0.09 · over 0.301–0.697 nm')).toBeVisible()
+  await expect(umb.getByText("from 0.3 nm to the last window's centre, 0.7 nm · its minimum is at the edge of the range")).toBeVisible()
   await expect(umb.getByText(/9\.us\/wham\//).first()).toBeVisible()
   expect(await serious(page)).toEqual([])
   await umb.getByRole('button', { name: 'the WHAM result of ' + NAME }).click()

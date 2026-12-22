@@ -26,6 +26,7 @@ import { reportOf, umbrellaRows } from './build-report';
 import { listOverview } from './overview';
 import { checkSystems } from './syscheck';
 import { OVERVIEW_TEMPLATE } from '../src/lib/build/overview';
+import { cleanRange } from '../src/lib/correct';
 import { stateOf } from '../src/lib/cluster';
 import { mdrunHead } from '../src/lib/build/mdrun';
 import { DEFAULT_PROFILES, DEFAULT_QUEUE, profileOf, profileProblem, SCRIPTED_STAGES } from '../src/lib/build/qq';
@@ -321,7 +322,8 @@ export function makeApi(ctx: Ctx): Api {
     if (buildReport && req.method === 'GET') {
       const r = builder.get(buildReport[1]);
       if (!r) throw new HttpError(404, 'no build ' + buildReport[1]);
-      return { body: reportOf(r, ctx.gmx.version ?? 'unknown', roots(), cluster.jobsRead) };
+      const at = (k: string) => { const v = url.searchParams.get(k); return v ? Number(v) : null; };
+      return { body: reportOf(r, ctx.gmx.version ?? 'unknown', roots(), cluster.jobsRead, cleanRange({ from: at('from'), to: at('to') })) };
     }
     // Its umbrella windows' states (R4b), for progress: the files and qq jobs as the last answered qq jobs -e listed them; nothing runs on the cluster.
     const buildWindows = /^\/api\/build\/runs\/([\w-]+)\/windows$/.exec(url.pathname);

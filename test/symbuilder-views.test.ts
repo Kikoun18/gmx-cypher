@@ -402,10 +402,15 @@ describe('symbuilder · summary (R9)', () => {
     expect(unread).toContain('qq jobs not read since gmx-cypher started: open the cluster tab to read them; until then a window shows done, prepared or missing');
   });
   it('each system\'s umbrella PMF (R5b): the newest WHAM job\'s numbers by the Matrix\'s code, linked to its result, or why not; each window as the build prepared it', () => {
-    const pmf = { file: 'solutions/hmr+fast+6/o111/hhhhhhhh/9.us/wham/wham_9.us_profile.xvg', job: 'j42', temp: 300, tempFrom: 'the WHAM job\'s -temp', numbers: { min: -5.7605, at: 0.2763, area: -0.7671, points: 200 }, problem: null };
+    const pmf = { file: 'solutions/hmr+fast+6/o111/hhhhhhhh/9.us/wham/wham_9.us_profile.xvg', job: 'j42', temp: 300, tempFrom: 'the WHAM job\'s -temp', range: "from 0.25 nm to the last window's centre, 0.7 nm", below: 0.3, numbers: { min: -4.3247, at: 0.2763, area: -0.1798, points: 164, from: 0.2574, to: 0.6974, edge: false }, problem: null };
     const at = (row: UmbrellaRow, onResult?: (job: string) => void) => renderToStaticMarkup(createElement(SummaryReport, { report: { ...report, umbrellaRows: [row], clusterRead: null }, onResult }));
     const html = at({ ...UMBRELLA_ROW, pmf }, noop);
-    expect(html).toContain('<b>-5.76</b> kJ/mol at <b>0.28</b> nm · area <b>-0.77</b>');
+    expect(html).toContain('<b>-4.32</b> kJ/mol at <b>0.28</b> nm · area <b>-0.18</b> · over 0.257–0.697 nm');
+    // Which points count and why, and what a minimum below the first window rests on (T320).
+    expect(html).toContain('from 0.25 nm to the last window&#x27;s centre, 0.7 nm');
+    expect(html).toContain('its minimum lies below the first window&#x27;s centre, 0.3 nm, where few or no samples may be');
+    expect(at({ ...UMBRELLA_ROW, pmf: { ...pmf, below: null } }, noop)).not.toContain('below the first window');
+    expect(at({ ...UMBRELLA_ROW, pmf: { ...pmf, below: null, numbers: { ...pmf.numbers, edge: true } } }, noop)).toContain('its minimum is at the edge of the range');
     expect(html).toContain('wham_9.us_profile.xvg · 300 K, the WHAM job&#x27;s -temp');
     expect(html).toContain('aria-label="the WHAM result of hmr+fast+6/o111/hhhhhhhh"');
     expect(at({ ...UMBRELLA_ROW, pmf })).not.toContain('the WHAM result of');
@@ -429,7 +434,7 @@ describe('symbuilder · summary (R9)', () => {
     expect(html([ran])).not.toContain('PMF in set-up');
     expect(html([{ ...ran, refused: 'not offered: x is outside the allowed folders' }], noop)).toContain('not offered: x is outside the allowed folders');
     const pmf = { file: 'solutions/hmr+fast+6/o111/hhhhhhhh/9.multiwalker/1/awh/awh_9.multiwalker_t20.xvg', time: 20, job: 'j1', temp: 310.15, tempFrom: 'ref_t of 9.multiwalker_mdout.mdp', problem: null };
-    const h = html([{ ...ran, pmf: { ...pmf, numbers: { min: -5.6527, at: 0.3, area: -0.9671, points: 115 } } }], noop);
+    const h = html([{ ...ran, pmf: { ...pmf, numbers: { min: -5.6527, at: 0.3, area: -0.9671, points: 115, from: 0.3, to: 0.8, edge: true } } }], noop);
     expect(h).toContain('-5.65');
     expect(h).toContain('0.30');
     expect(h).toContain('-0.97');

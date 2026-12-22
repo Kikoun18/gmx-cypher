@@ -163,8 +163,8 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
 - **A built system's PMF**: the multiwalker one (the walkers share one bias, so `gmx awh` on walker 1's energy file
   gives it). Once the walkers ran, the summary's *PMF in set-up* fills set-up's AWH command with walker 1's
   `9.multiwalker.edr` and `.tpr` (inside the allowed folders only). Its result is sent to the vault as every AWH result
-  is. The summary then shows the newest PMF's minimum, where it is and its area, by the Matrix's own code at walker
-  1's `ref_t`.
+  is. The summary then shows the newest PMF's minimum, where it is, its area and its range, by the Matrix's own code at
+  the run input's temperature (a job from before 7c: walker 1's `ref_t`).
 - The build being planned is kept in this browser.
 
 ### Umbrella windows
@@ -208,6 +208,19 @@ either or both may be on.
   WHAM job are kept, except its range (`-min`, `-max`, `-e`), which belongs to another set of windows; *more options*
   opens when one of its options is set. Nothing runs until you press run; positions (`pullx`) are one click away. Outside the allowed folders, the summary says so in place of the
   button.
+- **The umbrella PMF's numbers in the summary changed in batch 7c.** They are now taken from 0.25 nm, where the
+  project's AWH starts, to the last window's centre; the zero, the mean of the last tenth of the points, comes from
+  that range too. Before, they were taken from the whole profile, whose far end can be bins without a sample. On the
+  test set (300 K, +2kT ln r, the tail at zero):
+
+  | points that count | minimum | at | area |
+  |---|---|---|---|
+  | before: the whole profile, 0.257–0.795 nm, 200 points | −5.760 kJ/mol | 0.276 nm | −0.767 |
+  | now: 0.257–0.697 nm, 164 points | −4.325 kJ/mol | 0.276 nm | −0.180 |
+
+  The range stands beside the numbers, and so does a minimum that lies below the first window's centre or at the edge
+  of the range. Change either end in *settings → charts* (as `gmx wham`'s `-min` and `-max`, without running it again);
+  a coordinate that isn't in nm counts between its first and last window's centre. AWH's numbers are the same as before.
 
 Methods switch on what their name says: `hmr` hydrogen masses (gromologist), `fast` TIP3PF water. awh, the pull, the
 walkers and each umbrella window get a qq script and its `qq submit` line. *Settings → SymBuilder · qq scripts* chooses each stage's profile

@@ -5,6 +5,7 @@
 
 import { BOLTZMANN } from '../../../../matrix/src/lib/pmf'
 import type { JobState } from '../cluster'
+import type { PmfNumbers } from '../correct'
 import { isLow, LIMITS, pairBand, type Interval } from '../wham'
 import { mdpSettings } from './mdp'
 import { SCIENCE, type Window } from './plan'
@@ -209,7 +210,11 @@ export interface UmbrellaRow {
   /** The newest finished WHAM job in 9.us/wham/ (R5b): its profile's numbers by the Matrix's code, or why not. */
   pmf: UmbrellaPmf | null
 }
-export interface UmbrellaPmf { file: string; job: string; temp: number; tempFrom: string; numbers: { min: number; at: number; area: number; points: number } | null; problem: string | null }
+export interface UmbrellaPmf {
+  file: string; job: string; temp: number; tempFrom: string; numbers: PmfNumbers | null; problem: string | null
+  /** Which points count, in words (T320); `below`: the first window's centre, when the minimum lies below it. */
+  range: string; below: number | null
+}
 /** WHAM needs at least two windows, each with its run input and its pull forces. */
 export const whamReady = (row: UmbrellaRow) => row.windows.filter(w => w.tpr && w.pullf).length >= 2
 /** The windows counted by state, in words: "1 done · 2 running · 5 prepared". */

@@ -48,6 +48,10 @@ describe('the same scale (R11a)', () => {
     expect(CHART_PREFS.limits).toEqual({ overlap: 0.05, share: 0.005 })
     expect([at({ overlap: 0.1, share: 0 }), at({ overlap: 2, share: 'x' }), at({ overlap: -1 }), at(null)]).toEqual([{ overlap: 0.1, share: 0 }, CHART_PREFS.limits, CHART_PREFS.limits, CHART_PREFS.limits])
   })
+  it('the umbrella PMF\'s range (T320): from 0.25 nm to the last centre unless set', () => {
+    const at = (pmf: unknown) => cleanChartPrefs({ pmf }).pmf
+    expect([CHART_PREFS.pmf, at({ from: 0.3, to: 0.6 }), at({ from: 'x' })]).toEqual([{ from: 0.25, to: null }, { from: 0.3, to: 0.6 }, { from: 0.25, to: null }])
+  })
   it('draws a chart on the shared range', () => {
     const curve = { key: 'k', name: 'g', source: '', analysis: 'a', x: [0, 5, 10], y: [0.1, 0.3, 0.5], color: '#000', dash: 'none', peak: null, atoms: 1 }
     const draw = (share?: { x?: [number, number]; y?: [number, number] }) => kit.chart({ W: 400, H: 300, curves: [curve], grid: curve.x, xlabel: 'Time (ps)', ylabel: 'RMSD (nm)', hover: null, marks: 'none', pal, y: 'data', share }).geom

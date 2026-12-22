@@ -107,7 +107,7 @@ describe('a run of gmx wham (R6)', () => {
     expect(r.windows![0].tpr).toMatchObject({ path: req.windows![0].tpr, sha256: expect.stringMatching(/^[0-9a-f]{64}$/) });
     // Each window's pull coordinate as its run input holds it (R5b), for the result to set beside its histogram.
     expect(r.windows!.map(w => w.coord?.init)).toEqual([0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7]);
-    expect(r.windows![8].coord).toEqual({ type: 'umbrella', geometry: 'distance', start: false, init: 0.7, rate: 0, k: 2000 });
+    expect(r.windows![8].coord).toEqual({ type: 'umbrella', geometry: 'distance', start: false, init: 0.7, rate: 0, k: 2000, dim: [1, 1, 1] });
     expect(r.options.find(o => o.flag === 'temp')).toMatchObject({ value: '300', isDefault: false });
     expect(r.outputs.map(o => [o.path.split('/').pop(), o.kind])).toEqual([
       ['wham_us_profile.xvg', 'xvg'], ['wham_us_tpr-files.dat', 'list'], ['wham_us_pull-files.dat', 'list'], ['wham_us_bsres.xvg', 'xvg'], ['wham_us_bsprof.xvg', 'xvg'], ['wham_us_histo.xvg', 'xvg'],

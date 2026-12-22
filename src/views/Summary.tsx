@@ -1,9 +1,11 @@
 import * as React from 'react'
 import { getJson } from '../api'
 import type { BuildRun } from '../builds'
+import { useChartPrefs } from '../core/chartPrefs'
 import type { Level } from '../core/contract'
 import type { SummaryRow, WalkerMark } from '../lib/build/report'
 import { timedelta } from '../lib/build/report'
+import { rangeText, type PmfNumbers } from '../lib/correct'
 import { analyseOffer, ANALYSE } from '../lib/build/analyse'
 import { toneSoft } from '../lib/tones'
 import { cn } from '../lib/utils'
@@ -26,7 +28,7 @@ export interface BuildReport {
 /** A system's multiwalker PMF (server/build-report.ts). */
 export interface PmfRow {
   name: string; dir: string; edr: string | null; tpr: string | null; refused: string | null
-  pmf: { file: string; time: number; job: string; temp: number; tempFrom: string; numbers: { min: number; at: number; area: number; points: number } | null; problem: string | null } | null
+  pmf: { file: string; time: number; job: string; temp: number; tempFrom: string; numbers: PmfNumbers | null; problem: string | null } | null
 }
 /** Set-up on a system's walker 1: its energy file and run input, and the system's name. */
 export type OnPmf = (edr: string, tpr: string, name: string) => void
@@ -49,7 +51,7 @@ export function PmfReport({ rows, onPmf }: { rows: PmfRow[]; onPmf?: OnPmf }) {
       <Head label="PMF · multiwalker" n={rows.length} />
       <div className="overflow-x-auto rounded-2xl border border-border bg-card">
         <table className="w-full text-caption">
-          <thead><tr className="border-b border-border text-left text-label uppercase text-muted-foreground">{['system', 'min kJ/mol', 'at nm', 'area', 'from', ''].map((h, i) => <th key={i} scope="col" className="px-3 py-1.5 font-normal">{h}</th>)}</tr></thead>
+          <thead><tr className="border-b border-border text-left text-label uppercase text-muted-foreground">{['system', 'min kJ/mol', 'at nm', 'area', 'range', 'from', ''].map((h, i) => <th key={i} scope="col" className="px-3 py-1.5 font-normal">{h}</th>)}</tr></thead>
           <tbody>{rows.map(p => {
             const n = p.pmf?.numbers
             return (
@@ -58,6 +60,7 @@ export function PmfReport({ rows, onPmf }: { rows: PmfRow[]; onPmf?: OnPmf }) {
                 <td className="px-3 tabular-nums">{n ? n.min.toFixed(2) : ''}</td>
                 <td className="px-3 tabular-nums">{n ? n.at.toFixed(2) : ''}</td>
                 <td className="px-3 tabular-nums">{n ? n.area.toFixed(2) : ''}</td>
+                <td className="whitespace-nowrap px-3 tabular-nums">{n ? rangeText(n) : ''}</td>
                 <td className="px-3">{p.pmf ? (p.pmf.problem ? <Status inline level="warning" word="check">{p.pmf.problem}</Status> : <span className="text-muted-foreground">{p.pmf.file.split('/').pop()} · {p.pmf.temp} K, {p.pmf.tempFrom}</span>) : <span className="text-muted-foreground">{p.edr ? 'no PMF from set-up yet' : 'the walkers have not made 9.multiwalker/1/9.multiwalker.edr'}</span>}</td>
                 <td className="px-3 py-1 text-right">{p.edr && p.tpr && (p.refused ? <Status inline level="warning" word="check">{p.refused}</Status>
                   : onPmf && <Button size="sm" variant="outline" aria-label={'PMF of ' + p.name + ' in set-up'} onClick={() => onPmf(p.edr!, p.tpr!, p.name)}>PMF in set-up</Button>)}</td>
@@ -85,11 +88,12 @@ function UmbrellaSystem({ row: u, onWham, onResult }: { row: UmbrellaRow; onWham
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {!p ? <span className="text-muted-foreground">no WHAM job in 9.us/wham/ yet</span>
           : <>
-            {n ? <span className="tabular-nums">min <b>{n.min.toFixed(2)}</b> kJ/mol at <b>{n.at.toFixed(2)}</b> nm · area <b>{n.area.toFixed(2)}</b></span> : <Status inline level="warning" word="check">{p.problem}</Status>}
+            {n ? <span className="tabular-nums">min <b>{n.min.toFixed(2)}</b> kJ/mol at <b>{n.at.toFixed(2)}</b> nm · area <b>{n.area.toFixed(2)}</b> · over {rangeText(n)}</span> : <Status inline level="warning" word="check">{p.problem}</Status>}
             <span className="text-muted-foreground">{p.file.split('/').pop()} · {p.temp} K, {p.tempFrom}</span>
             {onResult && <Button size="sm" variant="outline" className="ml-auto" aria-label={'the WHAM result of ' + u.name} onClick={() => onResult(p.job)}>result</Button>}
           </>}
       </div>
+      {n && <span className="text-muted-foreground">{p.range}{p.below != null ? " · its minimum lies below the first window's centre, " + p.below + ' nm, where few or no samples may be' : n.edge ? ' · its minimum is at the edge of the range' : ''}</span>}
       {onWham && (!whamReady(u) ? <span className="text-muted-foreground">WHAM once two windows have 9.us_pullf.xvg: the cluster writes it as a window runs</span>
         : u.refused ? <Status inline level="warning" word="check">{u.refused}</Status>
         : <div className="flex flex-wrap items-center gap-2"><Button size="sm" variant="outline" aria-label={'WHAM of ' + u.name + ' in set-up'} onClick={() => onWham(u.wham)}>WHAM in set-up</Button>
@@ -176,7 +180,7 @@ export function SummaryReport({ report, onPmf, onWham, onResult }: { report: Bui
           <div className="overflow-hidden rounded-2xl border border-border bg-card">
             {report.umbrellaRows.map(u => <UmbrellaSystem key={u.dir} row={u} onWham={onWham} onResult={onResult} />)}
           </div>
-          <span className="text-caption text-muted-foreground">{readText(report.clusterRead)} · min, at and area after the Matrix&apos;s PMF correction (+2kT ln r, the tail at zero), by the Matrix&apos;s own code, at the WHAM job&apos;s temperature</span>
+          <span className="text-caption text-muted-foreground">{readText(report.clusterRead)} · min, at and area after the Matrix&apos;s PMF correction (+2kT ln r, the tail at zero), by the Matrix&apos;s own code, at the WHAM job&apos;s temperature · which points count: settings → charts</span>
         </section>
       )}
       <section aria-label="termini" className="flex flex-col gap-2">
@@ -196,13 +200,13 @@ export function SummaryReport({ report, onPmf, onWham, onResult }: { report: Bui
 
 /** symbuilder · summary (R9): the last build's reports, read when it opens and again when that build changes. */
 export function SummaryView({ runs, onAnalyse, onPmf, onWham, onResult }: { runs: BuildRun[]; onAnalyse?: (root: string, template: string) => void; onPmf?: OnPmf; onWham?: OnWham; onResult?: OnResult }) {
-  const run = runs[0], [read, setRead] = React.useState<{ key: string; report: BuildReport } | null>(null), [error, setError] = React.useState('')
+  const run = runs[0], [{ pmf }] = useChartPrefs(), [read, setRead] = React.useState<{ key: string; report: BuildReport } | null>(null), [error, setError] = React.useState('')
   // Read again whenever a system of it changes state, not only when the build ends (the review).
-  const key = run ? run.id + ' ' + run.status + ' ' + run.systems.map(s => s.status).join(',') + ' ' + (run.ended ?? '') : ''
+  const key = run ? run.id + ' ' + run.status + ' ' + run.systems.map(s => s.status).join(',') + ' ' + (run.ended ?? '') + ' ' + pmf.from + ' ' + pmf.to : ''
   React.useEffect(() => {
     if (!run) return
     let alive = true
-    getJson<BuildReport>('/api/build/runs/' + run.id + '/report').then(r => { if (alive) { setRead({ key, report: r }); setError('') } }, e => alive && setError((e as Error).message))
+    getJson<BuildReport>('/api/build/runs/' + run.id + '/report?from=' + pmf.from + (pmf.to != null ? '&to=' + pmf.to : '')).then(r => { if (alive) { setRead({ key, report: r }); setError('') } }, e => alive && setError((e as Error).message))
     return () => { alive = false }
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps -- read again when the build's state changes, keyed by it
   if (!run) return <p className="m-0 text-control text-muted-foreground">no build yet · its summary, pull and walker reports, umbrella windows and termini come here</p>
