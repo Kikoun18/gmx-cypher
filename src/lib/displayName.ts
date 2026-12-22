@@ -61,9 +61,20 @@ const ANALYSIS: Record<string, readonly [analysis: string, by?: string]> = {
   gyrate: ['radius of gyration'], 'gyrate-legacy': ['radius of gyration'], mindist: ['minimum distance'], density: ['density'], order: ['order parameters'],
 }
 
+/**
+ * The fields of a result's system (T312). A result may lie above the folder the pattern ends at (9.us, for windows in
+ * 9.us/<n>) or below it, and the pattern then reads its folders one off: the project's own columns say which reading
+ * is right. The folder as it is comes first, then folders missing below it (`?`, never a field's value), then those above it.
+ */
+function systemFields(cwd: string, n: Naming | null): Record<string, string | undefined> {
+  const dir = cwd.replace(/\/+$/, ''), up = (k: number) => dir.split('/').slice(0, -k).join('/')
+  const read = (d: string): Record<string, string | undefined> => Object.fromEntries(Object.entries(folderFields(d, n)).filter(([, v]) => v !== '?'))
+  return [dir, dir + '/?', dir + '/?/?', up(1), up(2)].map(read).find(f => f.col && (f.name || f.seq) && n!.columns.some(c => same(c.k, f.col!) || same(c.label, f.col!))) ?? folderFields(cwd, n)
+}
+
 /** A result's place for its charts' titles and legends (R3b): its fields as the folders write them, not a column's label. */
 export function placeOf(j: Pick<Nameable, 'kind' | 'cwd'>, n: Naming | null): Place {
-  const f = folderFields(j.cwd, n), sequence = f.name || f.seq || '', [analysis, by = ''] = ANALYSIS[j.kind] ?? [j.kind]
+  const f = systemFields(j.cwd, n), sequence = f.name || f.seq || '', [analysis, by = ''] = ANALYSIS[j.kind] ?? [j.kind]
   return { analysis, by, project: n?.name ?? '', sequence, column: (sequence && f.col) || '', method: (sequence && f.group) || '', run: (sequence && f.run) || '' }
 }
 

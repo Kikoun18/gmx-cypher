@@ -52,6 +52,14 @@ describe('a chart named from the title template (R3b, T273, T302)', () => {
     ['a file dropped on the page: the title it has today', undefined, today],
   ])('%s', (_, place, title) => expect(chartTitle(TITLE, [place], today)).toBe(title));
 
+  it.each(['{method}/{column}/{seq}/{*}/{run}', '{method}/{column}/{seq}/{*}', '{method}/{column}/{seq}'])("the project's own columns find the saccharide from any folder of the system (T312): %s", pathPattern => {
+    const n = { ...by, pathPattern }, title = (cwd: string) => chartTitle(TITLE, [placeOf(job({ kind: 'wham', cwd }), n)], today);
+    for (const end of ['', '/9.us', '/7.awh', '/9.multiwalker/1']) expect(title('/s/solutions/hmr+fast+6/o111/MMMMMMMM' + end)).toBe('PMF – umbrella – o111/MMMMMMMM');
+    // No run is made up for a folder above the runs; above the sequence there is no name to give.
+    expect(placeOf(job({ cwd: '/s/hmr/o111/MMMMMMMM/9.us' }), n)).toMatchObject({ run: '', method: 'hmr' });
+    expect(JSON.stringify(placeOf(job({ cwd: '/s/solutions/hmr/o111' }), n))).not.toContain('?');
+  });
+
   it('several systems: only what they share, the legend names the rest (T303)', () => {
     const m = at('/s/hmr/o111/MMMMMMMM/9.us/1'), p = at('/s/hmr/o111/PPPPPPPP/9.us/1'), pg = at('/s/hmr/pg/MMMMMMMM/9.us/1'), w = at('/s/hmr/o111/MMMMMMMM/9.us/1', 'wham'), a = at('/s/hmr/o111/MMMMMMMM/9.us/1', 'awh');
     expect([[m, p], [m, pg], [p, pg], [w, a], [m, undefined]].map(l => chartTitle(TITLE, l, today))).toEqual(['RDF – o111', 'RDF – MMMMMMMM', 'RDF', 'PMF – o111/MMMMMMMM', today]);
