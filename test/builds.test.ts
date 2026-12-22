@@ -32,9 +32,9 @@ describe('saved build plans', () => {
   it('lists a plan from a newer gmx-cypher with why, and will not read it', () => {
     const home = tmp('builds');
     mkdirSync(join(home, 'builds'));
-    writeFileSync(join(home, 'builds', 'later.json'), JSON.stringify({ ...DEFAULT_PLAN, name: 'later', version: 2 }));
-    expect(listPlans(home)[0].problems).toEqual(['this build plan was made by a newer gmx-cypher (version 2); this one reads version 1']);
+    writeFileSync(join(home, 'builds', 'later.json'), JSON.stringify({ ...DEFAULT_PLAN, name: 'later', version: 3 }));
+    expect(listPlans(home)[0].problems).toEqual(['this build plan was made by a newer gmx-cypher (version 3); this one reads version 2']);
     expect(() => readPlan(home, 'later')).toThrow(/newer gmx-cypher/);
-    expect(JSON.parse(readFileSync(join(home, 'builds', 'later.json'), 'utf8')).version).toBe(2);
+    expect(JSON.parse(readFileSync(join(home, 'builds', 'later.json'), 'utf8')).version).toBe(3);
   });
 });

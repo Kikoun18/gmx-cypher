@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { getJson } from '../api'
 import type { BuildRun, StepLog, SystemRun, SystemStatus } from '../builds'
 import { mdrunProgress, screenText, type MdrunProgress } from '../lib/build/mdrun'
 import type { Level } from '../core/contract'
@@ -6,6 +7,7 @@ import { cn } from '../lib/utils'
 import { Button } from '../ui/button'
 import { Stat } from '../ui/card'
 import { Status } from '../ui/status'
+import { WindowList, type UmbrellaRow } from './UmbrellaWindows'
 
 const Head = ({ label, n }: { label: string; n?: number }) => (
   <div className="flex items-center gap-2"><span className="text-label uppercase text-muted-foreground">{label}</span><span className="h-px flex-1 bg-border" />{n != null && <span className="text-control">{String(n).padStart(2, '0')}</span>}</div>
@@ -17,6 +19,9 @@ const STATE: Record<SystemStatus, { level: Level; word: string }> = {
   waiting: { level: 'info', word: 'waiting' }, building: { level: 'info', word: 'building' }, built: { level: 'ok', word: 'built' },
   cluster: { level: 'info', word: 'cluster' }, failed: { level: 'error', word: 'failed' }, skipped: { level: 'warning', word: 'skipped' }, cancelled: { level: 'warning', word: 'cancelled' },
 }
+/** What a system waiting for the cluster waits for: the server's note (the review), else, in a run saved before it, by the last stage it built (R4b). */
+const WAITS: Record<string, string> = { walkers: 'its walkers wait for the cluster', us: 'its umbrella windows wait for the cluster' }
+const waitsFor = (s: SystemRun) => (s.notes.at(-1)?.startsWith('waits') ? s.notes.at(-1)! : WAITS[s.stage ?? ''] ?? 'awh and the pull wait for the cluster')
 const when = (iso?: string) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '')
 
 function SystemRow({ s, selected, onSelect }: { s: SystemRun; selected: boolean; onSelect: () => void }) {
@@ -25,7 +30,7 @@ function SystemRow({ s, selected, onSelect }: { s: SystemRun; selected: boolean;
     <button onClick={onSelect} aria-current={selected ? 'true' : undefined} className={cn('grid w-full grid-cols-[minmax(0,1fr)_140px] items-center gap-3 border-b border-border px-4 py-2.5 text-left last:border-0', selected && 'bg-muted shadow-[inset_3px_0_0_var(--state)]')}>
       <span className="flex min-w-0 flex-col gap-0.5">
         <span className="truncate text-control"><b>{s.method} / {s.saccharide} / {s.sequence}</b>{s.stage && s.status === 'building' ? ' · ' + s.stage.toUpperCase() : ''}</span>
-        <span className="truncate text-caption text-muted-foreground">{s.status === 'building' ? s.label + ' · step ' + (s.step + 1) + ' of ' + s.steps : s.status === 'failed' ? s.error?.split('\n')[0] : s.status === 'cluster' ? s.notes.at(-1)?.startsWith('waits') ? s.notes.at(-1) : 'awh and the pull wait for qq submit' : s.steps ? s.step + ' of ' + s.steps + ' steps' : ''}</span>
+        <span className="truncate text-caption text-muted-foreground">{s.status === 'building' ? s.label + ' · step ' + (s.step + 1) + ' of ' + s.steps : s.status === 'failed' ? s.error?.split('\n')[0] : s.status === 'cluster' ? waitsFor(s) : s.steps ? s.step + ' of ' + s.steps + ' steps' : ''}</span>
       </span>
       <span className="flex flex-col items-end gap-1">
         <Status inline level={st.level} word={st.word} />
@@ -67,6 +72,16 @@ export function ProgressView({ runs, logs, loadLog, onCancel, onRetry }: {
   // mdrun's own bar, for an mdrun step (T232): what it printed, its head kept from the log's start.
   const mdrun = job && sel?.label?.startsWith('mdrun ') && logs[job] ? mdrunProgress(logs[job].text, logs[job].head ?? null) : null
   React.useEffect(() => { if (job && logs[job] == null) loadLog(job) }, [job, logs, loadLog])
+  // Its umbrella windows' states (R4b), read again when a system of the build changes state; nothing runs on the cluster.
+  const [windows, setWindows] = React.useState<{ key: string; read: string | null; rows: UmbrellaRow[] } | null>(null)
+  const key = run ? run.id + ' ' + run.status + ' ' + run.systems.map(s => s.status).join(',') : ''
+  React.useEffect(() => {
+    if (!run) return
+    let alive = true
+    getJson<{ read: string | null; rows: UmbrellaRow[] }>('/api/build/runs/' + run.id + '/windows').then(w => alive && setWindows({ key, ...w }), () => {})
+    return () => { alive = false }
+  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps -- read again when the build's state changes, keyed by it
+  const umbrella = windows?.key === key ? windows.rows.find(r => r.dir === sel?.dir) : undefined
   if (!run) return <p className="m-0 text-control text-muted-foreground">nothing is building · plan a build in <a className="underline underline-offset-[3px]" href="#symbuilder/systems">systems</a></p>
   const count = (...k: SystemStatus[]) => run.systems.filter(s => k.includes(s.status)).length
   const failed = count('failed')
@@ -110,6 +125,10 @@ export function ProgressView({ runs, logs, loadLog, onCancel, onRetry }: {
               <span className="text-caption text-muted-foreground">nothing is submitted for you: run each where qq works, from the base folder</span>
               <pre className="m-0 overflow-x-auto rounded-xl border border-border bg-background px-3 py-2 text-caption">{sel.submit.join('\n')}</pre>
               <Button size="sm" variant="outline" className="w-fit" onClick={() => void navigator.clipboard?.writeText(sel.submit.join('\n'))}>copy the submit lines</Button>
+            </>}
+            {umbrella && <>
+              <Head label="umbrella windows" n={umbrella.windows.length} />
+              <WindowList row={umbrella} read={windows!.read} />
             </>}
             {job && <>
               <Head label={'log · ' + (sel.label ?? '')} />

@@ -4,6 +4,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import type { ScriptedStage } from '../src/lib/build/qq';
 
 export interface Config {
   /** gmx name or path; null: gmx_mpi, then gmx, on PATH. */
@@ -29,7 +30,7 @@ export interface Config {
   /** How a build waits for a local mdrun's .gro (R5c): every `every` s, up to `max` s; null: 10 s, 10 min. */
   buildWait: { every: number; max: number } | null;
   /** The qq scripts of a build (R7a): each stage's profile, whether gmx-cypher submits them (T206: off), the queue; null: the notebook's. */
-  qqBuild: { profiles: Partial<Record<'min' | 'nvt' | 'npt' | 'awh' | 'pull' | 'walkers', string>>; submit: boolean; queue: string } | null;
+  qqBuild: { profiles: Partial<Record<ScriptedStage, string>>; submit: boolean; queue: string } | null;
 }
 
 export const DEFAULT_CONFIG: Config = { gmx: null, allow: [], vault: null, project: null, pmfUrl: null, concurrency: 2, hashTrajectories: false, qq: null, gmxEta: null, base: null, python: null, buildWait: null, qqBuild: null };

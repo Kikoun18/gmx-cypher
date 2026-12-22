@@ -1,17 +1,21 @@
 // SymBuilder's reports (R9), from what a build left on disk: each system's build.json (its charge before the salt,
 // its ions, its time, its warnings per stage), the pull's pullx.xvg, the walkers' folders, the topology's Protein
-// moleculetype, and its multiwalker PMF (R8c, R8d). Read only, except the build summary, written once per build into
-// <base>/logs/ (dated, never replaced).
+// moleculetype, its multiwalker PMF (R8c, R8d), and its umbrella windows' states (R4b). Read only, except the build
+// summary, written once per build into <base>/logs/ (dated, never replaced).
 
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { DEFAULT_TEMP } from '../../matrix/src/lib/seq';
-import { NAMES } from '../src/lib/build/plan';
+import { whamOffer } from '../src/lib/build/analyse';
+import { jobSystem } from '../src/lib/build/jobs';
+import { afterPull, NAMES } from '../src/lib/build/plan';
 import { lastFrame, pmfNumbers, PMF_FROM, refT, type PmfNumbers } from '../src/lib/build/pmf';
 import { molSections, pullReport, summaryText, TERMINI_HEAD, terminiFooter, terminiRow, termini, walkerMark, walkerReport, type SummaryRow, type WalkerMark } from '../src/lib/build/report';
 import { pullx } from '../src/lib/build/text';
+import { windowsInOrder, windowState, type UmbrellaPmf, type UmbrellaRow } from '../src/lib/build/windows';
 import { linkIn, readRecord, type BuildRun, type SystemRun } from './build-run';
+import type { ClusterRead } from './cluster';
 import { inside } from './files';
 
 const two = (n: number) => String(n).padStart(2, '0');
@@ -62,6 +66,31 @@ function newestPmf(base: string, w1: string): PmfRow['pmf'] {
   return 'error' in n ? { ...at, numbers: null, problem: f.name + ': ' + n.error } : { ...at, numbers: n, problem: null };
 }
 
+/**
+ * A system's umbrella PMF (R5b): the newest finished WHAM job of set-up's in `<system>/9.us/wham/`, its profile checked
+ * against the hash its record holds and read by the Matrix's code (pmfNumbers, T244) at the job's -temp, which
+ * gmx-cypher takes from the windows' run inputs unless you set it.
+ */
+function newestWham(base: string, dir: string): UmbrellaPmf | null {
+  const out = join(base, dir, NAMES.us, 'wham');
+  if (!existsSync(out) || linkIn(base, out)) return null;
+  const jobs = readdirSync(out).filter(n => n.endsWith('.run.json')).flatMap(n => {
+    try {
+      const r = JSON.parse(readFileSync(join(out, n), 'utf8')), o = Array.isArray(r.outputs) ? r.outputs.find((x: { path?: unknown }) => String(x.path).endsWith('_profile.xvg')) : null;
+      return r.format === 'gmx-cypher run' && r.analysis === 'wham' && r.status === 'done' && r.complete !== false && o ? [{ r, o }] : [];
+    } catch { return []; }
+  }).sort((a, b) => String(b.r.ended).localeCompare(String(a.r.ended)));
+  if (!jobs.length) return null;
+  const { r, o } = jobs[0], name = String(o.path).split('/').pop()!, file = join(out, name);
+  const t = Number(Array.isArray(r.options) ? r.options.find((x: { flag?: string }) => x.flag === 'temp')?.value : NaN);
+  const at = { file: relative(base, file), job: String(r.job), temp: t > 0 ? t : DEFAULT_TEMP, tempFrom: t > 0 ? 'the WHAM job\'s -temp' : 'the Matrix\'s default (no -temp in its record)' };
+  if (!existsSync(file) || linkIn(base, file)) return { ...at, numbers: null, problem: name + ' is gone from ' + relative(base, out) };
+  const bytes = readFileSync(file);
+  if (createHash('sha256').update(bytes).digest('hex') !== o.sha256) return { ...at, numbers: null, problem: name + ' changed since its job wrote it' };
+  const n = pmfNumbers(bytes.toString('utf8'), at.temp);
+  return 'error' in n ? { ...at, numbers: null, problem: name + ': ' + n.error } : { ...at, numbers: n, problem: null };
+}
+
 function pmfRow(run: BuildRun, s: SystemRun, roots: string[] | null): PmfRow {
   const w1 = join(run.base, s.dir, PMF_FROM.folder), edr = join(w1, PMF_FROM.edr), tpr = join(w1, PMF_FROM.tpr);
   const has = existsSync(edr) && existsSync(tpr) && !linkIn(run.base, edr) && !linkIn(run.base, tpr);
@@ -71,10 +100,33 @@ function pmfRow(run: BuildRun, s: SystemRun, roots: string[] | null): PmfRow {
 }
 
 /**
- * Every report of one build: the summary (text and rows), the pull report, the walker report, the termini check, and
- * each system's PMF. `roots` are the allowed folders set-up reads from: the PMF is offered only inside them.
+ * Each system's umbrella windows, for the systems whose plan has them: done by its 9.us.gro, else by its jobs in `read`
+ * (the cluster tab's last answered qq jobs -e, the read that prints each job's folder; null when there has been none
+ * since gmx-cypher started), else prepared
+ * by its 9.us.tpr. A job is a window's by the input folder qq printed for it, 9.us/<n> (jobSystem). With each, set-up's
+ * WHAM over its 9.us folder (R5a), not offered when that folder is outside `roots`, the allowed folders.
  */
-export function reportOf(run: BuildRun, gmxVersion: string, roots: string[] | null = null) {
+export function umbrellaRows(run: BuildRun, read: ClusterRead | null, roots: string[] | null = null): UmbrellaRow[] {
+  const jobs = read?.qq.ok ? read.qq.table.jobs : [], ended = read?.ended ?? [];
+  return run.systems.flatMap(s => {
+    const rec = readRecord(join(run.base, s.dir));
+    if (!rec || !afterPull(rec.plan).includes('us')) return [];
+    const of = (dir: string | null) => jobSystem(dir, [s])?.window, wham = whamOffer(run.base, s.dir);
+    let refused: string | null = null;
+    if (roots && existsSync(wham.root)) try { inside(wham.root, roots); } catch (e) { refused = 'not offered: ' + (e as Error).message + ' · add the base folder\'s folder in settings'; }
+    return [{ name: s.method + '/' + s.saccharide + '/' + s.sequence, dir: s.dir, wham, refused, pmf: newestWham(run.base, s.dir), windows: windowsInOrder(rec.plan.science.umbrella.windows).map((w, i) => {
+      const n = i + 1, d = join(run.base, s.dir, NAMES.us, String(n)), tpr = existsSync(join(d, NAMES.us + '.tpr')), b = rec.windows?.find(x => x.window === n);
+      return { n, at: w.at, tpr, pullf: existsSync(join(d, NAMES.us + '_pullf.xvg')), built: b ? { k: b.k, time: b.time, pullx: b.pullx, start: b.start ?? null, donor: b.donor ?? null } : null, ...windowState({ gro: existsSync(join(d, NAMES.us + '.gro')), tpr, jobs: jobs.filter(j => of(j.inputDir) === n), failed: ended.filter(e => e.word === 'failed' && of(e.inputDir) === n).map(e => e.key) }) };
+    }) }];
+  });
+}
+
+/**
+ * Every report of one build: the summary (text and rows), the pull report, the walker report, the termini check, each
+ * system's PMF, and its umbrella windows by `read`, the cluster's last read. `roots` are the allowed folders set-up
+ * reads from: the PMF is offered only inside them.
+ */
+export function reportOf(run: BuildRun, gmxVersion: string, roots: string[] | null = null, read: ClusterRead | null = null) {
   const at = local(run.created), rows = run.systems.map((_, i) => summaryRow(run, i)), walkers = run.systems.length ? (readRecord(join(run.base, run.systems[0].dir))?.plan.science.walkers.length ?? 8) : 8;
   const pull = run.systems.map(s => {
     const root = join(run.base, s.dir), rec = readRecord(root), r = pullRange(root);
@@ -104,6 +156,7 @@ export function reportOf(run: BuildRun, gmxVersion: string, roots: string[] | nu
     pull: pullReport(pull), pullRows: pull, walkers: walkerReport(marks, walkers), walkerRows: marks,
     termini: [TERMINI_HEAD, ...terminiLines.map(l => l.line), '', terminiFooter(odd)].join('\n') + '\n', terminiRows: terminiLines,
     pmfRows: run.systems.map(s => pmfRow(run, s, roots)),
+    umbrellaRows: umbrellaRows(run, read, roots), clusterRead: read?.at ?? null,
   };
 }
 

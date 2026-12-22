@@ -4,7 +4,7 @@
 import { toRanges } from '../core/index';
 import type { AwhUnit } from './awh';
 import type { Atom } from './atoms';
-import type { HelpOption } from './gmxText';
+import type { HelpOption, PullCoord } from './gmxText';
 import { groupAtoms, type Group } from './groups';
 import type { Slot } from './inputs';
 import type { Progress } from './progress';
@@ -47,8 +47,9 @@ export interface RunRecord {
   stdin?: string;
   /** gmx energy's statistics block, read from its output (version 3, R4); null when gmx printed none. */
   statistics?: EnergyStats | null;
-  /** gmx wham's windows (version 3, R6): each window's run input and pull file, hashed, in the order of the lists. */
-  windows?: { tpr: FileInfo; pull: FileInfo }[];
+  /** gmx wham's windows (version 3, R6): each window's run input and pull file, hashed, in the order of the lists; its
+   *  pull coordinate as gmx dump read it (R5b: centre and k; null when unread, absent in records from before). */
+  windows?: { tpr: FileInfo; pull: FileInfo; coord?: PullCoord | null }[];
   /** gmx distance's averages per selection, as it printed them (version 3, R7). */
   distances?: DistanceStat[];
   /** The lines of gmx's output a result shows (version 3, R8): the donors and acceptors gmx hbond found. */
@@ -87,7 +88,7 @@ export interface RecordParts {
   stdin?: string;
   terms?: number[];
   statistics?: EnergyStats | null;
-  windows?: { tpr: FileInfo; pull: FileInfo }[];
+  windows?: { tpr: FileInfo; pull: FileInfo; coord?: PullCoord | null }[];
   pull?: 'pullx' | 'pullf';
   distances?: DistanceStat[];
   awhUnits?: AwhUnit[];

@@ -1,0 +1,109 @@
+// The umbrella windows from the pull to the PMF (R6b): a system built with the umbrella stage on, from systems with the
+// fake tools; its pull's job seen to end in the cluster tab (your qq jobs -e sample, that job moved into the system's
+// 8.pull), go on there; the windows prepared; the fixture set's real run inputs and pull forces in their place, as the
+// cluster would leave them; WHAM in set-up from the summary, run, its result; back to the summary's numbers and link.
+import { spawn, type ChildProcess } from 'node:child_process'
+import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test, type Page } from '@playwright/test'
+import { baseFolder, tmp } from '../test/helpers'
+
+const RUNNER = new URL('..', import.meta.url).pathname, S = 'solutions/hmr+fast+6/o111/hhhhhhhh', NAME = 'hmr+fast+6/o111/hhhhhhhh'
+let runner: ChildProcess, url: string, base: string, out: string, E: string
+
+/** The sample without one job's row and the lines -e prints under it. */
+const without = (text: string, key: string) => { const l = text.split('\n'), i = l.findIndex(x => x.includes(' ' + key + ' ')); return [...l.slice(0, i), ...l.slice(i + 5)].join('\n') }
+const serious = async (page: Page) => (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).disableRules(['region']).analyze())
+  .violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => v.id + ' ' + v.nodes[0].target.join(' '))
+
+test.beforeAll(async () => {
+  base = baseFolder()
+  const home = tmp('e2e-umbrella-home')
+  // Your umbrella template, and a pull.mdp with the time step and output interval the windows' frames are read at.
+  copyFileSync(join(RUNNER, 'test/fixtures/build/us/10.us.1.mdp'), join(base, 'inputs/10.us.1.mdp'))
+  writeFileSync(join(base, 'inputs/pull.mdp'), '; pull.mdp\ndt                      = 0.004\nnstxout-compressed      = 10000\n')
+  // qq jobs -e: your sample, its running job 1523408 submitted from this system's 8.pull.
+  out = join(tmp('e2e-umbrella-qq'), 'out.txt')
+  const l = readFileSync(join(RUNNER, 'test/fixtures/cluster-tools/qq-jobs-e.txt'), 'utf8').split('\n'), i = l.findIndex(x => x.includes(' 1523408 '))
+  l[i + 2] = l[i + 2].replace(/Input directory: \S+/, 'Input directory: /storage/brno/you/innit_tests/' + S + '/8.pull')
+  E = l.join('\n')
+  writeFileSync(out, E)
+  writeFileSync(join(home, 'config.json'), JSON.stringify({ allow: [dirname(base)], base, python: join(RUNNER, 'test/fake-python.mjs'), buildWait: { every: 1, max: 10 }, qq: join(RUNNER, 'test/fake-qq.mjs'), gmxEta: join(RUNNER, 'test/fake-gmx-eta.mjs') }))
+  runner = spawn(process.execPath, ['--import', './server/register.mjs', 'server/main.ts', '--port', '0', '--gmx', join(RUNNER, 'test/fake-gmx.mjs')],
+    { cwd: RUNNER, env: { ...process.env, GMX_CYPHER_HOME: home, FAKE_QQ_OUT: out } })
+  url = await new Promise<string>((resolve, reject) => {
+    let log = ''
+    runner.stdout!.on('data', d => { log += d; const m = /(http:\/\/127\.0\.0\.1:\d+\/\?token=[\w-]+)/.exec(log); if (m) resolve(m[1]) })
+    runner.stderr!.on('data', d => (log += d))
+    runner.on('exit', code => reject(new Error('runner exited ' + code + ': ' + log)))
+  })
+})
+test.afterAll(() => { runner?.kill() })
+
+test('from a built system\'s pull to its WHAM result: go on in the cluster tab, the windows prepared, WHAM in set-up, the result, the summary\'s numbers (R6b)', async ({ page }) => {
+  test.setTimeout(180_000)
+  const errors: string[] = []
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
+  page.on('pageerror', e => errors.push(e.message))
+  // Built from systems with the umbrella stage on: it waits for the cluster after npt, as every build does.
+  await page.goto(url + '#symbuilder/systems')
+  await page.getByLabel('add a saccharide').fill('o111'); await page.keyboard.press('Enter')
+  await page.getByLabel('add a sequence').fill('hhhhhhhh'); await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: 'umbrella', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'umbrella windows' })).toBeVisible()
+  // Nine windows, as the fixture set has: the plan's eight and one more, 0.40 nm past the last.
+  await page.getByRole('tab', { name: 'build', exact: true }).click()
+  await page.getByRole('region', { name: 'umbrella', exact: true }).getByRole('button', { name: /^umbrella windows/ }).click()
+  const inspector = page.getByRole('complementary', { name: /the selected tile: umbrella windows/ })
+  await inspector.getByRole('button', { name: '+ window' }).click()
+  await expect(inspector.getByLabel('window 9: centre, nm')).toHaveValue('3.5')
+  await page.getByRole('tab', { name: /^systems/ }).click()
+  await page.getByRole('button', { name: 'build 1 system' }).click()
+  await expect(page).toHaveURL(/#symbuilder\/progress$/)
+  await expect(page.getByRole('button', { name: /hmr\+fast\+6 \/ o111 \/ hhhhhhhh/ }).getByText('cluster', { exact: true })).toBeVisible({ timeout: 30_000 })
+  // The cluster ran the pull, from 0.24 to 3.80 nm: its distances and trajectory are in 8.pull.
+  writeFileSync(join(base, S, '8.pull/pullx.xvg'), Array.from({ length: 15001 }, (_, i) => (2 * i).toFixed(1) + '\t' + (0.24 + (3.8 - 0.24) * i / 15000).toFixed(4)).join('\n') + '\n')
+  writeFileSync(join(base, S, '8.pull/8.pull.xtc'), 'placeholder: the pull\'s trajectory\n')
+  // The cluster tab: the pull's job is the system's; once it is gone from qq, go on prepares the windows.
+  await page.goto(url + '#cluster')
+  await expect(page.getByRole('table').getByText(S.split('/').slice(1).join(' / ') + ' · pull')).toBeVisible()
+  writeFileSync(out, without(E, '1523408'))
+  await page.getByRole('button', { name: 'refresh' }).click()
+  const ended = page.getByRole('list', { name: 'ended jobs' }).getByRole('listitem').filter({ hasText: '1523408' })
+  await ended.getByRole('button', { name: 'go on: prepare the umbrella windows' }).click()
+  await expect(ended.getByText('the umbrella windows are being prepared: see symbuilder · progress')).toBeVisible()
+  // Each window prepared here (its frame, its mdp, grompp), then the system waits for the cluster again.
+  const win = (n: number, f: string) => join(base, S, '9.us', String(n), f)
+  await expect.poll(() => [1, 2, 3, 4, 5, 6, 7, 8, 9].every(n => existsSync(win(n, '9.us.tpr'))), { timeout: 60_000 }).toBe(true)
+  await expect.poll(() => page.evaluate(async () => (await (await fetch('/api/build/runs')).json())[0].status), { timeout: 30_000 }).not.toBe('running')
+  // The cluster ran the windows: the fixture set's real run inputs (centres 0.30 to 0.70 nm, k 2000) and pull forces.
+  for (let n = 1; n <= 9; n++) {
+    const f = join(RUNNER, 'test/fixtures/wham/win0' + (n - 1))
+    copyFileSync(join(f, 'umbrella.tpr'), win(n, '9.us.tpr')); copyFileSync(join(f, 'umbrella_pullf.xvg'), win(n, '9.us_pullf.xvg'))
+    writeFileSync(win(n, '9.us.gro'), 'placeholder: the window ran\n')
+  }
+  // The summary: WHAM in set-up, its windows found in 9.us/<n>/, run.
+  await page.goto(url + '#symbuilder/summary')
+  const umb = page.getByRole('region', { name: 'PMF · umbrella' })
+  await expect(umb.getByText('no WHAM job in 9.us/wham/ yet')).toBeVisible()
+  await umb.getByRole('button', { name: 'WHAM of ' + NAME + ' in set-up' }).click()
+  await expect(page).toHaveURL(/#setup\/command$/)
+  await expect(page.getByText('9/9.us.tpr').first()).toBeVisible()
+  await page.getByRole('button', { name: 'run', exact: true }).click()
+  await expect(page).toHaveURL(/#results\//)
+  // The result: each window's centre and k from its run input, beside its histogram's peak.
+  const each = page.getByRole('table').filter({ hasText: 'peak − centre' })
+  await expect(each.getByRole('row')).toHaveCount(10)
+  await expect(each.getByRole('row').nth(1)).toContainText('0.300')
+  await expect(each.getByRole('row').nth(9)).toContainText('0.700')
+  expect(await serious(page)).toEqual([])
+  // Back to the summary: the PMF's numbers, read from the job's profile, and the link to its result.
+  await page.goto(url + '#symbuilder/summary')
+  await expect(umb.getByText('-5.76')).toBeVisible()
+  await expect(umb.getByText(/9\.us\/wham\//).first()).toBeVisible()
+  expect(await serious(page)).toEqual([])
+  await umb.getByRole('button', { name: 'the WHAM result of ' + NAME }).click()
+  await expect(page).toHaveURL(/#results\//)
+  expect(errors).toEqual([])
+})

@@ -1,6 +1,6 @@
 # gmx-cypher — design contract
 
-**Approved 2026-10-19** (batch 3, decisions T157–T169); **amended 2026-11-05** (batch 4: the words, T201 and T202; the mock-up's look, T218). This is the one page later decisions point to. The machine-checkable parts live in `src/core/contract.ts`; where a table here and the module disagree, the module is right and this page is out of date.
+**Approved 2026-10-19** (batch 3, decisions T157–T169); **amended 2026-11-05** (batch 4: the words, T201 and T202; the mock-up's look, T218); **amended 2026-12-09** (batch 6: the umbrella windows' words, qq's failed jobs, a status's own word, T241, T246, T255); **amended 2026-12-10** (batch 6, R4–R6: a window's state, its centre and its histogram's peak, T263, T265, T268). This is the one page later decisions point to. The machine-checkable parts live in `src/core/contract.ts`; where a table here and the module disagree, the module is right and this page is out of date.
 
 Morpheus is the brief; the Matrix is the neighbour. Where gmx-cypher and the Matrix show the same thing (a chart, an export, a key, a word), gmx-cypher matches the Matrix unless this page says otherwise.
 
@@ -23,19 +23,25 @@ Morpheus is the brief; the Matrix is the neighbour. Where gmx-cypher and the Mat
 | **recipe** | a saved analysis: its groups, command and options | a build plan |
 | **system** | one method × saccharide × sequence, and its folder `solutions/{method}/{saccharide}/{sequence}/` | a job; a project row |
 | **build** → **built** | making systems (verb and noun) | a run; a job |
-| **stage** | one of the notebook's processes: solution builder · minimisation · nvt · npt · awh · pull · multiwalker | a step |
+| **stage** | one of the notebook's processes: solution builder · minimisation · nvt · npt · awh · pull · multiwalker · umbrella | a step |
 | **step** | one tile's work in a build (pdb2gmx, add water, …) | a stage; a job |
 | **build plan** | a saved stack of tiles, with the science values | a recipe |
 | **build record** | a system's `build.json`: every step, every file it wrote or replaced | a record |
 | **repeat** | a method again with `r`, `r1`, … in a new folder tree | a run (*repeated runs* → *repeats*) |
 | **qq script** | the script a heavy stage gets for the cluster; its **submit line** | a job script |
+| **window** | one umbrella window: a centre (nm) and a force constant k, numbered by centre, in `9.us/<n>` | a time span (*from … to … ps*); a walker |
+| **predicted overlap** | the shared area of two neighbouring windows' Gaussians, from k and kT alone, always with *predicted* | the overlap of sampled histograms (WHAM's, *overlap* with its source named) |
+| **go on** | continue a system from what the cluster left, on a press, preparing what its build plan has after the pull | resume (a failed system); rebuild |
+| **a window's state** | *done* (its `9.us.gro`), *running*, *queued*, *failed*, *prepared* (its `9.us.tpr`), *missing*, read as T263 and T268 say | qq's letters, which the cluster tab shows as qq's own words |
+| **centre** | a window's pull reference in nm: the plan's, or its run input's (pull-coord 0's `init`) where WHAM read it | where its histogram is highest |
+| **histogram's peak** | in WHAM's result, where a window's histogram is highest, always with *histogram's* in prose | a peak rule (*first shell*, *maximum*); a centre |
 
 ## 2. Colour roles
 
 | Role | Token | Light | Dark | Used for | Never used for |
 |---|---|---|---|---|---|
 | UI state | `state` (role layer) = coral; `ring` = coral-strong (T218) | `#ff5429` · ring `#b12b01` | `#ff5429` · ring `#ff7453` | the selected toggle, the primary action and the selected item's bar (coral fill); the focus ring and the active tab's underline (coral-strong) | the reference |
-| Error | `destructive` (role layer) | `#7a1030` | `#fd2a6d` | errors, *failed*, armed destructive actions | anything else |
+| Error | `destructive` (role layer) | `#7a1030` | `#fd2a6d` | errors, *failed* (a step, a system, a qq job: qq's `X`, an umbrella window), armed destructive actions | anything else |
 | Group | the eight tones, `<tone>-strong` for lines and text | coral `#b12b01` … stone `#5c5550` | coral `#ff7453` … stone `#b0a79f` | a group, from the picker → record → result → compare → export; in SymBuilder, a tile's category (T218) | — |
 | Reference | ink, as an **outline** (chip border, card border, 3D ring) | `#201e1d` | `#f0eeec` | the reference everywhere | — |
 | Source | a numbered badge and a dash; hue only with *colour by result* | ink badge | ink badge | the sources in compare | — |
@@ -53,7 +59,7 @@ Morpheus is the brief; the Matrix is the neighbour. Where gmx-cypher and the Mat
 
 - **mononoki** for all text, numbers and controls (400 and 700).
 - **Archivo 800** for the app's name, page titles and card titles, as the Matrix (T160). Nowhere else: not for labels, numbers, buttons or chart text.
-- Labels may be upper-case letter-spaced; **data names and units keep their case** ("r (nm)", "water_O", "kJ/mol").
+- Labels may be upper-case letter-spaced; **data names and units keep their case** ("r (nm)", "water_O", "kJ/mol", "σ", "k").
 
 ## 3. Gestures and keys
 
@@ -98,6 +104,8 @@ The registry is `KEYS` (and `FIXED_KEYS`) in `contract.ts`; `lib/shortcuts.ts` r
 | info | sky | note | `sky-strong` | worth knowing; nothing to do | "68 of 3242 atoms lie outside the box, as recorded"; "the first 400 records only" |
 | warning | butter | check | `butter-strong` | a result may mislead; look before trusting it | "no atom groups: no record of the job that wrote this file"; "interrupted" |
 | error | red | error / failed | `destructive` | nothing ran or nothing can be read; says how to fix it | "no working gmx: set its path in settings → gmx" |
+
+A status may name its finding in a word of its own in place of the level's (*missing*, *not run*, *failed*; *low* for a predicted overlap below 0.05 in the build tool's narrow table, where the systems table says *check*); its dot and tone stay the level's.
 
 Dot, word, then the text, all in the level's tone (each `-strong` tone is at least 4.5:1 on every ground, tested); an optional *why?* opens the long explanation (HoverCard on hover and focus, or a Dialog). Announced with `aria-live="polite"`. Colour is never the only signal.
 

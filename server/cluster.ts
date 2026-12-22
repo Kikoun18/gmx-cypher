@@ -46,6 +46,13 @@ function failure(label: string, r: { code: number | null; stdout: string; stderr
 export class Cluster {
   private reading: { finished: boolean; read: Promise<ClusterRead> } | null = null;
   last: ClusterRead | null = null;
+  /**
+   * The newest read of the running list (qq jobs -e) that qq answered: the one that prints each job's folder. The
+   * umbrella windows' states come from it, with the jobs seen to end so far, so a read that failed or one of the
+   * finished list (no folders) does not turn running windows into prepared ones (R4b, review).
+   */
+  private listed: ClusterRead | null = null;
+  get jobsRead(): ClusterRead | null { return this.listed && { ...this.listed, ended: this.ended }; }
   /** The last list read, each job's input folder as -e printed it, and the jobs seen to end (R15). */
   private before: QqJob[] | null = null;
   private dirs = new Map<string, string>();
@@ -61,19 +68,23 @@ export class Cluster {
     // A read of the other list (show finished) is waited for first: one command at a time.
     if (this.reading) return this.reading.finished === finished ? this.reading.read : this.reading.read.catch(() => null).then(() => this.read(finished, maxAge));
     if (this.last && this.last.finished === finished && Date.now() - Date.parse(this.last.at) < maxAge) return Promise.resolve(this.last);
-    const read = this.run(finished).then(r => (this.last = this.track(r))).finally(() => { this.reading = null; });
+    const read = this.run(finished).then(r => {
+      this.last = this.track(r);
+      if (r.qq.ok && !r.finished) this.listed = this.last;
+      return this.last;
+    }).finally(() => { this.reading = null; });
     this.reading = { finished, read };
     return read;
   }
 
-  /** A read against the one before (R15): the jobs that ended between them are kept; "finished" once a list says so. */
+  /** A read against the one before (R15): the jobs that ended between them are kept; "finished" or "failed" once a list says so (T241). */
   private track(r: ClusterRead): ClusterRead {
     if (r.qq.ok) {
       const jobs = r.qq.table.jobs;
       for (const j of jobs) if (j.inputDir) this.dirs.set(j.key, j.inputDir);
       if (this.before) for (const e of endedBetween(this.before, jobs, this.dirs)) if (!this.ended.some(x => x.key === e.key)) this.ended.unshift({ ...e, at: r.at });
-      const done = new Set(jobs.filter(j => j.state.letter === 'F').map(j => j.key));
-      this.ended = this.ended.map(e => (done.has(e.key) ? { ...e, word: 'finished' } : e));
+      const said = new Map(jobs.map(j => [j.key, j.state.letter === 'F' ? 'finished' as const : j.state.failed ? 'failed' as const : null]));
+      this.ended = this.ended.map(e => { const word = said.get(e.key); return word ? { ...e, word } : e; });
       this.before = jobs;
     }
     return { ...r, ended: this.ended };

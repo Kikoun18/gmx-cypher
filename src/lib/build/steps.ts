@@ -6,6 +6,7 @@
 
 import { BASE, NAMES, switches, type BuildPlan, type StageId, type System, type Tile, type TileType } from './plan'
 import { PROFILES, qqScript, type Profile } from './qq'
+import { windowsInOrder } from './windows'
 
 /** gmx and python are started (fixed lists, T205); the rest are file operations the server does itself. */
 export type Program = 'gmx' | 'python' | 'copy' | 'rename' | 'write' | 'read' | 'wait'
@@ -23,7 +24,7 @@ export interface Step {
   /** What a write step writes (R5b): the text it computes, from `text.ts`. */
   make?: Make
 }
-export type Make = 'moleculetype' | 'merge' | 'topology' | 'water-tip3f' | 'water-sol' | 'carb' | 'hmr'
+export type Make = 'moleculetype' | 'merge' | 'topology' | 'water-tip3f' | 'water-sol' | 'carb' | 'hmr' | 'us-mdp'
 
 /** Joined and normalised: `a/7.awh/../6.eqnpt` is `a/6.eqnpt`. */
 const join = (...p: string[]) => p.filter(Boolean).join('/').split('/').reduce<string[]>((out, x) => (x === '..' && out.length && out[out.length - 1] !== '..' ? out.slice(0, -1) : x === '.' ? out : [...out, x]), []).join('/')
@@ -45,9 +46,9 @@ export function planSystem(plan: BuildPlan, sys: System, o: { base: string; prof
     add({ stage, tile: stage === 'awh' ? 'awh' : 'pull', label: 'make_ndx', program: 'gmx', cwd, argv: ['make_ndx', '-f', gro, '-o', ndx, '-quiet'], stdin: 'q\n', reads: [join(cwd, gro)], writes: [join(cwd, ndx)] })
     add({ stage, tile: stage === 'awh' ? 'awh' : 'pull', label: '[ CARB ] appended', program: 'write', make: 'carb', cwd, argv: [ndx], reads: [join(d, c + '.gro')], replaces: [join(cwd, ndx)] })
   }
-  const script = (stage: StageId, cwd: string) => {
-    const s = qqScript(stage, sys, o.profiles?.[stage] ?? profile, sc.walkers.length)
-    if (s) add({ stage, tile: stage === 'awh' ? 'awh' : stage === 'pull' ? 'pull' : stage === 'walkers' ? 'walkers' : 'md', label: 'qq script', program: 'copy', cwd, argv: [s.file, s.file.split('/').pop()!], writes: [s.file, join(cwd, s.file.split('/').pop()!)], where: 'cluster' })
+  const script = (stage: StageId, cwd: string, window?: number) => {
+    const s = qqScript(stage, sys, o.profiles?.[stage] ?? profile, sc.walkers.length, undefined, window)
+    if (s) add({ stage, tile: stage === 'awh' || stage === 'pull' || stage === 'walkers' || stage === 'us' ? stage : 'md', label: 'qq script' + (window ? ' for window ' + window : ''), program: 'copy', cwd, argv: [s.file, s.file.split('/').pop()!], writes: [s.file, join(cwd, s.file.split('/').pop()!)], where: 'cluster' })
   }
   const water = (to: 'TIP3F' | 'SOL') => fast && add({ stage: 'sb', tile: 'solvate', label: 'water named ' + to, program: 'write', make: to === 'TIP3F' ? 'water-tip3f' : 'water-sol', cwd: d, argv: [q + '.top'], reads: [join(d, q + '.top')], replaces: [join(d, q + '.top')] })
   const npt = '../' + NAMES.npt + '/' + NAMES.npt + '.gro'
@@ -123,6 +124,23 @@ export function planSystem(plan: BuildPlan, sys: System, o: { base: string; prof
             reads: [join(cwd, 'start.gro')], writes: [join(cwd, NAMES.walkers + '.tpr'), join(cwd, NAMES.walkers + '_mdout.mdp')] })
         })
         return script('walkers', join(d, NAMES.walkers))
+      }
+      case 'us': {
+        // Window n in 9.us/<n>, numbered by centre (T250): the walkers' start frame with its own value {uN}, its mdp
+        // from the template (T236), grompp with the walkers' arguments. The start frame's label names the centre, as the
+        // mdp's does: a centre changed takes the frame again (T260). Then each window's qq script (R4a, T237), once every
+        // window is prepared: a failed one is rebuilt before any script is written or submitted.
+        const pullDir = '../../' + NAMES.pull + '/', tpl = join(BASE.inputs, sc.mdp.us), n = NAMES.us
+        windowsInOrder(sc.umbrella.windows).forEach((w, i) => {
+          const cwd = join(d, n, String(i + 1)), at = (f: string) => join(cwd, f)
+          add({ stage, tile: 'us', label: 'window ' + (i + 1) + ': its start frame, nearest ' + w.at + ' nm', program: 'gmx', cwd, argv: ['trjconv', '-f', pullDir + NAMES.pull + '.xtc', '-s', pullDir + NAMES.pull + '.tpr', '-o', 'start.gro', '-dump', '{u' + (i + 1) + '}', '-pbc', 'whole', '-n', pullDir + 'index.ndx', '-quiet'], stdin: 'System\n',
+            reads: [join(d, NAMES.pull, NAMES.pull + '.xtc'), join(d, NAMES.pull, 'pullx.xvg')], writes: [at('start.gro')], resolves: ['u' + (i + 1)] })
+          add({ stage, tile: 'us', label: 'window ' + (i + 1) + ': ' + n + '.mdp, centre ' + w.at + ' nm, k ' + w.k, program: 'write', make: 'us-mdp', cwd, argv: [n + '.mdp'], reads: [tpl], writes: [at(n + '.mdp')] })
+          add({ stage, tile: 'us', label: 'window ' + (i + 1) + ': grompp', program: 'gmx', cwd, argv: ['grompp', '-f', n + '.mdp', '-p', '../../' + q + '.top', '-n', pullDir + 'index.ndx', '-c', 'start.gro', '-r', 'start.gro', '-o', n + '.tpr', '-po', n + '_mdout.mdp', '-maxwarn', String(sc.maxwarn), '-quiet'],
+            reads: [join(d, q + '.top'), at('start.gro'), at(n + '.mdp')], writes: [at(n + '.tpr'), at(n + '_mdout.mdp')] })
+        })
+        windowsInOrder(sc.umbrella.windows).forEach((_, i) => script('us', join(d, n, String(i + 1)), i + 1))
+        return
       }
     }
   }

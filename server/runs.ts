@@ -18,7 +18,7 @@ import type { Slot } from '../src/lib/inputs';
 import { DEFAULT_TEMPLATE, freeStem, renderStem } from '../src/lib/names';
 import { writeNdx } from '../src/lib/ndx';
 import { structureMismatch } from '../src/lib/checks';
-import { frameEstimate } from '../src/lib/gmxText';
+import { frameEstimate, type Dump, type PullCoord } from '../src/lib/gmxText';
 import { runEstimate, type Options } from '../src/lib/rdf';
 import { buildRecord, type FileInfo, type Output, type RunRecord } from '../src/lib/record';
 import { structFormat } from '../../matrix/src/lib/structFile';
@@ -59,6 +59,8 @@ export interface Plan {
   writes: { name: string; text: string }[]
   /** gmx wham's windows, as real paths. */
   windows?: { tpr: string; pull: string }[]
+  /** Each window's pull coordinate, read with gmx dump (R5b); null where it could not be read. */
+  coords?: (PullCoord | null)[]
 }
 
 /** What a job sets in gmx's environment: GROMACS backs up an existing output unless GMX_MAXBACKUP is 0 or -1 (then 2025.4 overwrites; checked), which cluster shells often set (review finding 6). */
@@ -123,9 +125,11 @@ export async function planRun(ctx: Ctx, req: RunRequest, roots: string[]): Promi
   // gmx density's electrons file (-ei, R16a) is read by gmx: inside the allowed folders, like every input (review).
   if (typeof options.ei === 'string' && options.ei.trim()) options = { ...options, ei: inside(options.ei.trim(), roots) };
   const notes: string[] = [], tempProblems: string[] = [];
-  if (windows && (options.temp === undefined || options.temp === '')) {
+  // Each window's run input, read once with gmx dump (R5b): its centre and k for the result, its temperature for -temp.
+  const dumps = windows ? await mapLimit(windows, 4, w => dumpRunInput(ctx.gmx, w.tpr, folder).catch((): Dump => ({}))) : null;
+  if (dumps && (options.temp === undefined || options.temp === '')) {
     // gmx wham doesn't read the temperature from the run inputs (it assumes 298 K): gmx-cypher does, and passes it.
-    const temps = [...new Set((await mapLimit(windows, 4, w => dumpRunInput(ctx.gmx, w.tpr, folder))).flatMap(d => d.refT ?? []))];
+    const temps = [...new Set(dumps.flatMap(d => d.refT ?? []))];
     if (temps.length === 1) { options = { ...options, temp: String(temps[0]) }; notes.push('temperature ' + temps[0] + ' K, from the run inputs (gmx wham would assume 298 K)'); }
     else tempProblems.push(temps.length ? 'the run inputs have different temperatures (' + temps.join(', ') + ' K): set the temperature' : 'no temperature in the run inputs: set the temperature');
   }
@@ -153,7 +157,7 @@ export async function planRun(ctx: Ctx, req: RunRequest, roots: string[]): Promi
   // gmx wham reads its windows from two lists, written beside the outputs, with the windows' real paths.
   const writes = windows ? [{ name: stem + '_tpr-files.dat', text: listFile(windows.map(w => w.tpr)) }, { name: stem + '_pull-files.dat', text: listFile(windows.map(w => w.pull)) }] : [];
   if (windows) names = whamOutputNames(stem, Number(options.nBootstrap) > 0);
-  return { tool: cmd.tool, gmxTool: found.tool, cwd, outDir, stem, names, io, file: ctx.gmx.path!, argv, env: JOB_ENV, problems, stdin, options, notes, writes, ...(windows ? { windows } : {}) };
+  return { tool: cmd.tool, gmxTool: found.tool, cwd, outDir, stem, names, io, file: ctx.gmx.path!, argv, env: JOB_ENV, problems, stdin, options, notes, writes, ...(windows ? { windows, coords: dumps!.map(d => d.pull ?? null) } : {}) };
 }
 
 /** `f` over `items`, at most `limit` at a time, the results in order. */
@@ -252,7 +256,7 @@ export async function startRun(ctx: Ctx, req: RunRequest, roots: string[]): Prom
   const estimate = d && cmd.groups ? runEstimate(frameEstimate(d, inputs.trajectory!.path), req.options || {}) : null;
   const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith('GMX'))) as Record<string, string>, ...plan.env };
   const help = await toolHelp(ctx.gmx, plan.gmxTool);
-  const windows = plan.windows ? await Promise.all(plan.windows.map(async w => ({ tpr: await fileInfo(w.tpr, true), pull: await fileInfo(w.pull, true) }))) : null;
+  const windows = plan.windows ? await Promise.all(plan.windows.map(async (w, i) => ({ tpr: await fileInfo(w.tpr, true), pull: await fileInfo(w.pull, true), coord: plan.coords?.[i] ?? null }))) : null;
   // What gmx awh's ξ is (R7c): read once from the run input, kept in the record so it never needs the run input again.
   const awhUnitsRead = plan.tool === 'awh' ? awhUnits(await dumpText(ctx.gmx, inside(req.inputs.runInput!, roots), plan.cwd)) : null;
   // The record holds the job's log, read from its file (R12a): at the start nothing yet, at the end all of it.

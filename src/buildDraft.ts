@@ -2,7 +2,7 @@
 // draft is: a convenience, never data. A saved build plan lives on the server (R3a).
 
 import * as React from 'react'
-import { DEFAULT_PLAN, planProblems, type BuildPlan, type Systems } from './lib/build/plan'
+import { DEFAULT_PLAN, planProblems, upgradePlan, type BuildPlan, type Systems } from './lib/build/plan'
 
 export type IfExists = 'continue' | 'skip' | 'repeat'
 export interface BuildDraft {
@@ -20,8 +20,8 @@ export const EMPTY_BUILD: BuildDraft = { plan: DEFAULT_PLAN, systems: { methods:
 /** The draft as this browser keeps it, read once (cluster · scripts shows its first system's scripts). */
 export function readBuildDraft(): BuildDraft {
   try {
-    const d = { ...EMPTY_BUILD, ...JSON.parse(localStorage.getItem(KEY) || '{}') } as BuildDraft
-    return planProblems(d.plan).length ? { ...d, plan: DEFAULT_PLAN } : d
+    const d = { ...EMPTY_BUILD, ...JSON.parse(localStorage.getItem(KEY) || '{}') } as BuildDraft, plan = upgradePlan(d.plan) as BuildPlan
+    return planProblems(plan).length ? { ...d, plan: DEFAULT_PLAN } : { ...d, plan }
   } catch { return EMPTY_BUILD }
 }
 

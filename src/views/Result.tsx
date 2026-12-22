@@ -14,7 +14,7 @@ import { Section } from '../ui/separator'
 import { getJson } from '../api'
 import { estimateOf, type Job } from '../jobs'
 import { awhAxis, awhTargetError, type AwhConvergence } from '../lib/awh'
-import { neighbourOverlaps, overlapNotes, parseBootstrap, parseHistograms, windowsInOrder } from '../lib/wham'
+import { bhistCaveat, binNotes, centresUsed, neighbourOverlaps, overlapNotes, parseBootstrap, parseHistograms, whamWarnings, windowRows, windowsInOrder } from '../lib/wham'
 import { COMMANDS } from '../lib/commands'
 import { driftLarger, type EnergyRow } from '../lib/energy'
 import { curveStats } from '../lib/curves'
@@ -266,12 +266,15 @@ function useNamed(id: string, name: string | null) {
 /**
  * gmx wham's result (R6): the profile with its bootstrap band, the histograms of the windows, and the overlap of each
  * pair of neighbours (sorted by where each histogram peaks), as numbers: gaps are named, no other verdict (question 29).
+ * R5b: gmx wham's own warnings about its bins, b-hist's limit, and each window's centre and k beside its peak.
  */
 function WhamChart({ job, record }: { job: Job; record: RunRecord }) {
   const file = (end: string) => record.outputs.map(o => o.path.split('/').pop()!).find(n => n.endsWith(end)) ?? null
   const histo = useOutput(job.id, 'xvg'), profile = useNamed(job.id, file('_profile.xvg')), bsres = useNamed(job.id, file('_bsres.xvg'))
   const labels = (record.windows ?? []).map(w => w.tpr.path.split('/').slice(-2, -1)[0] || w.tpr.path.split('/').pop()!)
-  const label = (n: number) => n + (labels[n - 1] ? ' (' + labels[n - 1] + ')' : '')
+  // A window's folder beside its number, unless the folder is the number (a built system's 9.us/<n>).
+  const label = (n: number) => n + (labels[n - 1] && labels[n - 1] !== String(n) ? ' (' + labels[n - 1] + ')' : '')
+  const option = (flag: string) => record.options.find(o => o.flag === flag)?.value
   const h = React.useMemo(() => (histo ? parseHistograms(histo) : null), [histo])
   const ov = React.useMemo(() => (h ? neighbourOverlaps(h) : null), [h])
   if (histo == null || profile == null || bsres == null) return <p className="m-0 text-caption text-muted-foreground" aria-live="polite">reading the profile and the histograms…</p>
@@ -281,14 +284,36 @@ function WhamChart({ job, record }: { job: Job; record: RunRecord }) {
   // The windows along the ramp in their order along ξ (R7a), as the overlap table sorts them, not in column order.
   const ordered = windowsInOrder(h!), colors = rampColors(ordered.length, TOKENS_BY_THEME)
   const hist: Series[] = ordered.map((w, k) => ({ label: 'window ' + label(w.window), points: w.x.map((x, i) => [x, w.y[i]] as [number, number]), tone: 'coral', colors: colors[k] }))
+  // Where the windows are: their centres from the run inputs (R5b), else, in a record from before, the histograms' peaks.
+  const coords = (record.windows ?? []).map(w => w.coord), rows = windowRows(h!, coords), where = centresUsed(rows, coords)
+  const bins = binNotes(whamWarnings(record.log ?? ''), [Math.min(...where.at), Math.max(...where.at)], where.by)
+  const caveat = bhistCaveat(h!, Number(option('nBootstrap') ?? 0), String(option('bs-method') ?? 'b-hist'))
   return (
     <div className="flex flex-col gap-3">
       <SeriesChart series={[{ label: 'profile', points: prof, tone: 'coral', ...(errors ? { err: errors } : {}) }]} xlabel="ξ (nm)" ylabel="E (kJ/mol)" height={260} y="data" rule={0}
         exp={chartExport(job, record, outName(job, record, '_profile.xvg'), [{ text: profile, col: 1, name: 'profile' }, ...(errors ? [{ text: bsres, col: 2, name: 'σ (bootstrap)' }] : [])], 'ξ (nm)', 'E (kJ/mol)')} />
-      <p className="m-0 text-caption text-muted-foreground">{errors ? 'the band: ± one standard deviation over ' + (record.options.find(o => o.flag === 'nBootstrap')?.value ?? '') + ' bootstraps' : 'no error estimate: run with bootstraps for one'} · the profile is not sent to the vault: the Matrix would read it as a histogram</p>
+      <p className="m-0 text-caption text-muted-foreground">{errors ? 'the band: ± one standard deviation over ' + (option('nBootstrap') ?? '') + ' bootstraps' : 'no error estimate: run with bootstraps for one'} · the profile is not sent to the vault: the Matrix would read it as a histogram</p>
+      {caveat && <Status level="warning" word="check" className="text-control">{caveat}</Status>}
+      {bins.map(n => (n.level === 'info' ? <p key={n.text} className="m-0 text-control text-muted-foreground">{n.text}</p> : <Status key={n.text} level={n.level} className="text-control">{n.text}</Status>))}
       <Section label={'Histograms · ' + h!.windows.length + ' windows'} />
       <SeriesChart series={hist} xlabel="ξ (nm)" ylabel="count" height={220} y="zero" rule={null} ramp={{ first: hist[0].label, last: hist[hist.length - 1].label }}
         exp={chartExport(job, record, outName(job, record), ordered.map((w, k) => ({ text: histo, col: w.window, name: hist[k].label })), 'ξ (nm)', 'count')} />
+      <Section label="Each window: its centre and its histogram's peak" />
+      <table className="text-control" aria-label="each window's centre and its histogram's peak">
+        <thead><tr className="text-left text-label uppercase text-muted-foreground">{['window', 'centre nm', 'k kJ mol⁻¹ nm⁻²', 'peak nm', 'peak − centre nm'].map(c => <th key={c} className="py-1 pr-4 font-normal">{c}</th>)}</tr></thead>
+        <tbody>
+          {rows.map(r => (
+            <tr key={r.window} className="border-t border-border tabular-nums">
+              <td className="py-0.5 pr-4">{label(r.window)}</td>
+              <td className="pr-4">{r.centre == null ? '–' : r.centre.toFixed(3) + (r.moving ? ' at t = 0, moving' : '')}</td>
+              <td className="pr-4">{r.k == null ? '–' : r.k}</td>
+              <td className="pr-4">{r.peak.toFixed(3)}</td>
+              <td className="pr-4">{r.off == null ? '–' : (r.off >= 0 ? '+' : '−') + Math.abs(r.off).toFixed(3)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="m-0 text-caption text-muted-foreground">{where.caption}</p>
       <Section label="Overlap of neighbouring windows" />
       <table className="text-control" aria-label="overlap of neighbouring windows">
         <thead><tr className="text-left text-label uppercase text-muted-foreground"><th className="py-1 pr-4 font-normal">windows</th><th className="pr-4 font-normal">peaks at</th><th className="font-normal">overlap</th></tr></thead>
