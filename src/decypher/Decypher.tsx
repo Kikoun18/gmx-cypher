@@ -27,7 +27,7 @@ import { modName } from '../lib/platform'
 import { DisplayMenu, DisplayRow, StyleRow } from '../ui/display-menu'
 import { ResultPage } from '../ui/result-page'
 import { ChartPanel, ExportMenu, Swatch } from '../core/Chart'
-import type { ChartExport } from '../core/chartState'
+import { charts, type ChartExport } from '../core/chartState'
 import { curvesCsv, groupNotes } from '../lib/csv'
 import { unlike } from '../core/cards'
 import { download as downloadBlob, renderBatch } from '../../../matrix/src/lib/export'
@@ -35,7 +35,7 @@ import { graphData } from '../core/export'
 import { useChartPrefs } from '../core/chartPrefs'
 import { fileName, useExportPrefs } from '../core/exportPrefs'
 import { chartTitle, type Naming } from '../lib/displayName'
-import { fileBase } from '../../../matrix/src/lib/exportPrefs'
+import { exportLayout, fileBase } from '../../../matrix/src/lib/exportPrefs'
 import { CurveTable, GroupChips, Renames, StructurePanel, type StructureHandle } from './panels'
 import type { LoadedFile } from './parse'
 import { useAnalyses, type Item } from './sources'
@@ -215,9 +215,9 @@ export function AnalysisCard({ members, on, tone, mol, pal, view, selected, tone
           <div className="flex min-w-0 flex-col gap-2">
             <div className="flex items-center justify-end gap-1">
               {scale && <Button variant="ghost" size="sm" onClick={scale.toggle} title={scale.own ? 'back to the scale the other charts share' : 'this chart on its own scale'}>{scale.own ? 'same scale' : 'own scale'}</Button>}
-              {rdf && marks}{curves.length > 0 && <ExportMenu exp={exp} curves={curvesIn} xlabel={a.xlabel} ylabel={a.ylabel} {...chartOf(a, view.marks)} share={scale?.share} pins={pins} />}
+              {rdf && marks}{curves.length > 0 && <ExportMenu exp={exp} ticksAs={a.id} curves={curvesIn} xlabel={a.xlabel} ylabel={a.ylabel} {...chartOf(a, view.marks)} share={scale?.share} pins={pins} />}
             </div>
-            <ChartPanel className="h-[300px] flex-none" curves={curves} grid={a.x} xlabel={a.xlabel} ylabel={a.ylabel} pal={pal} {...chartOf(a, view.marks)} share={scale?.share} pins={pins} onPins={onPins} title={charted === title ? undefined : charted} at={atomX} onAt={paint ? setChartX : undefined}
+            <ChartPanel className="h-[300px] flex-none" ticksAs={a.id} curves={curves} grid={a.x} xlabel={a.xlabel} ylabel={a.ylabel} pal={pal} {...chartOf(a, view.marks)} share={scale?.share} pins={pins} onPins={onPins} title={charted === title ? undefined : charted} at={atomX} onAt={paint ? setChartX : undefined}
               empty={curves.length ? null : rdf ? { title: 'Pick an atom group', hint: 'Click atoms in the structure or a chip below. ' + modName() + '-click adds more groups to the plot.' } : { title: 'Pick a curve', hint: 'Click a chip below. ' + modName() + '-click adds more.' }} />
             <CurveTable curves={curves} stats={rdf ? 'peaks' : 'series'} onRemove={n => onSelect(selected.filter(x => x !== n))} onHover={c => { setHot(c?.key ?? null); setHover(c?.name ?? null) }} styles={view.styles} onStyle={onStyle} />
           </div>
@@ -303,9 +303,9 @@ function CompareView({ shown, focus, setFocus, mols, pal, view, patch, selected,
           <span className="flex-1" />
           <Seg label="color by" value={view.colorBy} options={['group', 'job'] as const} labels={{ job: 'result' }} onChange={v => patch({ colorBy: v })} />
           {!focus.plot && marks}
-          {curves.length > 0 && <ExportMenu exp={exp} curves={curvesIn} xlabel={focus.xlabel} ylabel={focus.ylabel} {...chartOf(focus, view.marks)} pins={view.pins.one} />}
+          {curves.length > 0 && <ExportMenu exp={exp} ticksAs="one" curves={curvesIn} xlabel={focus.xlabel} ylabel={focus.ylabel} {...chartOf(focus, view.marks)} pins={view.pins.one} />}
         </div>
-        <ChartPanel className="mx-4 mb-1.5 mt-3.5 flex-1" curves={curves} grid={focus.x} xlabel={focus.xlabel} ylabel={focus.ylabel} pal={pal} {...chartOf(focus, view.marks)} title={charted === today ? undefined : charted} pins={view.pins.one} onPins={p => patch(v => ({ pins: { ...v.pins, one: p } }))}
+        <ChartPanel className="mx-4 mb-1.5 mt-3.5 flex-1" ticksAs="one" curves={curves} grid={focus.x} xlabel={focus.xlabel} ylabel={focus.ylabel} pal={pal} {...chartOf(focus, view.marks)} title={charted === today ? undefined : charted} pins={view.pins.one} onPins={p => patch(v => ({ pins: { ...v.pins, one: p } }))}
           empty={curves.length ? null : { title: 'Pick an atom group', hint: 'Each group you pick is drawn for every result that has it: the same atoms of the same structure, else the same name.' }} />
         <div className="border-t border-border px-4 pb-3.5 pt-2.5">
           <CurveTable curves={curves} stats={focus.plot ? 'series' : 'peaks'} onRemove={n => onSelect(selected.filter(x => x !== n))} onHover={c => { setHot(c?.key ?? null); setHover(c?.name ?? null) }}
@@ -457,12 +457,13 @@ function ExportDialog({ open, onOpenChange, analyses, structs, view, theme, tone
       const pal = PALETTES[prefs.theme === 'dark' ? 'dark' : 'light'], taken = new Set<string>(), ext = prefs.layout === 'pdf' ? 'pdf' : prefs.format
       // Each card drawn as its chart is: a result that is not an RDF by its own range and rule; the shared y (R11a) kept.
       const shares = view.mode === 'each' ? cardShares(cards, selectedOf, pal, tones, view) : {}
-      const fig = (title: string, file: string, a: Analysis, curves: Curve[], share?: Share, pins?: Pins) => ({ data: graphData({ title, file, xlabel: a.xlabel, ylabel: a.ylabel, curves, ...chartOf(a, view.marks), share, pins }, prefs.theme), name: fileName(prefs.name, { file, command: a.command ?? 'rdf' }, ext, taken) })
-      const gs = cards.map(c => fig((titles[c.lead.id] ?? '').trim() || chartTitle(template, c.members.map(m => m.place), cardTitle(c.members)), c.lead.label, c.lead,
+      const fig = (title: string, file: string, on: string, a: Analysis, curves: Curve[], share?: Share, pins?: Pins) => ({ data: graphData({ title, file, xlabel: a.xlabel, ylabel: a.ylabel, curves, ...chartOf(a, view.marks), share, pins,
+        steps: charts.steps.get(on) ?? { x: steps[kit.unitOf(a.xlabel)], y: steps[kit.unitOf(a.ylabel)] } }, prefs.theme, exportLayout(prefs)), name: fileName(prefs.name, { file, command: a.command ?? 'rdf' }, ext, taken) })
+      const gs = cards.map(c => fig((titles[c.lead.id] ?? '').trim() || chartTitle(template, c.members.map(m => m.place), cardTitle(c.members)), c.lead.label, c.lead.id, c.lead,
         cardCurves(c.members, c.on, selectedOf(c.lead), tones, view, pal), shares[c.lead.id], view.pins[c.lead.id]))
       if (withCompare && picked.length > 1) {
         const focus = picked.find(a => a.id === compare?.focus) ?? picked[0]
-        gs.push(fig(chartTitle(template, picked.map(a => a.place), 'One graph · ' + plural(picked.length, 'RDF')), 'one-graph_' + picked.length + '-RDFs', focus,
+        gs.push(fig(chartTitle(template, picked.map(a => a.place), 'One graph · ' + plural(picked.length, 'RDF')), 'one-graph_' + picked.length + '-RDFs', 'one', focus,
           kit.styleCurves(kit.withLegend(kit.buildCurves({ focus, plotted: [focus, ...picked.filter(a => a !== focus)], selected: compare?.selected ?? selectedOf(focus), colorBy: view.colorBy, pal, tones })), view.styles, pal), undefined, view.pins.one))
       }
       const out = await renderBatch(gs.filter(g => g.data.series.length), prefs, fileName(prefs.name, { file: (name.trim() || exportName(picked)).replace(/\.html?$/i, ''), command: 'rdf' }, 'x').replace(/\.x$/, ''))

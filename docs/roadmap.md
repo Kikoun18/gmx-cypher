@@ -380,7 +380,7 @@ From [`batch-7.md`](batch-7.md): any systems, clearer charts, free-energy method
 - [x] G1 *continue* stops, with nothing written, before it would rewrite the run input of a stage, walker or window that already ran
 - [x] R3a Ticks and grid: denser by default, a setting per axis (T275)
 - [x] R3b Axis names, titles, legends (T273, T274, T276)
-- [ ] R3c Exports: title, the page's ticks, no band series (T277, T291–T293)
+- [x] R3c Exports: title, the page's ticks, no band series (T277, T291–T293)
 - [ ] R4a WHAM result: red marks, one x axis, one pointer (T278)
 - [ ] R4b The predicted overlap card (T278)
 - [ ] 7b finish: README, contract, review, report (extended)

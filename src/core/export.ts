@@ -1,8 +1,8 @@
 // Every chart exports (R6a): the core's curves as the Matrix's GraphData, drawn by its own graphScene into SVG, PDF and
 // PNG (imported, so gmx-cypher's figures are the Matrix's, question 13); a result as the (de)Cypher HTML page.
 
-import { grey, renderExport, type GraphData } from '../../../matrix/src/lib/export'
-import type { ExportPrefs } from '../../../matrix/src/lib/exportPrefs'
+import { graphScene, grey, renderExport, type GraphData } from '../../../matrix/src/lib/export'
+import { exportLayout, type ExportPrefs, type SceneOpts } from '../../../matrix/src/lib/exportPrefs'
 import { fmtValue } from '../../../matrix/src/lib/seq'
 import { kit, type Series } from './index'
 import type { Analysis, Curve, Marks, Pins, Plot } from './kit'
@@ -12,23 +12,22 @@ export interface Figure { title: string; sub?: string; file: string; xlabel: str
   /** The y range shared with other charts (R11a); the Matrix's figures take no x range, so a shared x stays on the page. */
   share?: { x?: [number, number]; y?: [number, number] }
   /** Marks and lines put on the chart (R11c), as the Matrix's pins: on their curve, named in the legend. */
-  pins?: Pins }
+  pins?: Pins
+  /** The steps between the ticks of its chart on the page; one not drawn there: those set in settings, if any. */
+  steps?: { x?: number; y?: number } }
 
 /**
- * A figure as the Matrix's graph: each curve a series in its colour (grey for print) and dash, an error band as
- * ± σ beside it; the peaks pinned as marks; g = 1 a reference line (the Matrix draws 0 itself); from 0 when asked.
+ * A figure as the Matrix's graph: each curve a series in its colour (grey for print) and dash; the peaks pinned as
+ * marks; g = 1 a reference line (the Matrix draws 0 itself); from 0 when asked; the page's ticks (T293). The Matrix
+ * draws no band: an error band is left out, and the note says so (T291). `layout`: the size it will be drawn at.
  */
-export function graphData(f: Figure, theme: ExportPrefs['theme']): GraphData {
+export function graphData(f: Figure, theme: ExportPrefs['theme'], layout: SceneOpts = {}): GraphData {
   // Print: a curve's own grey (an ordered curve's, R7a), else the Matrix's grey of its colour.
   const ink = (c: Curve) => (theme === 'print' ? c.print ?? grey(c.color) : c.color), rule = f.rule === undefined ? 1 : f.rule, marks = f.marks ?? 'none'
   const name = (c: Curve) => { const n = kit.curveName(c); return n.name + (n.source ? ' · ' + n.source : '') }, digits = f.xDigits ?? kit.xDigitsOf(f.curves[0]?.x ?? [])
-  const series = f.curves.flatMap(c => {
-    // Its own width (R11b); in print, half a pixel heavier.
-    const s = { x: c.x, y: c.y, label: name(c), color: ink(c), width: (c.width ?? 2) + (theme === 'print' ? 0.5 : 0), dash: c.dash === 'none' ? undefined : c.dash }
-    if (!c.err) return [s]
-    const band = (sign: 1 | -1) => ({ x: c.x, y: c.y.map((v, i) => v + sign * (c.err![i] || 0)), label: name(c) + (sign > 0 ? ' + σ' : ' − σ'), color: s.color, width: 1, dash: '2 3' })
-    return [s, band(1), band(-1)]
-  })
+  // Its own width (R11b); in print, half a pixel heavier.
+  const series = f.curves.map(c => ({ x: c.x, y: c.y, label: name(c), color: ink(c), width: (c.width ?? 2) + (theme === 'print' ? 0.5 : 0), dash: c.dash === 'none' ? undefined : c.dash }))
+  const band = f.curves.find(c => c.err)
   // Each peak rule a pin, as the Matrix writes them: its y value on the plot, and in the legend `curve · rule: y at x = r`;
   // one pin when both rules fall on the same point.
   const pins = f.curves.flatMap(c => {
@@ -37,22 +36,31 @@ export function graphData(f: Figure, theme: ExportPrefs['theme']): GraphData {
     if (max && shell && max.r.toFixed(digits) === shell.r.toFixed(digits)) return [pin(max, 'maximum = first shell')]
     return [...(max ? [pin(max, 'maximum')] : []), ...(shell ? [pin(shell, 'first shell')] : [])]
   })
-  let hi = -Infinity
-  for (const c of f.curves) c.y.forEach((v, i) => { hi = Math.max(hi, v + (c.err?.[i] || 0)) })
+  let x0 = Infinity, x1 = -Infinity, lo = Infinity, hi = -Infinity, whole = true
+  for (const c of f.curves) c.y.forEach((v, i) => { if (v % 1) whole = false; x0 = Math.min(x0, c.x[i]); x1 = Math.max(x1, c.x[i]); lo = Math.min(lo, v); hi = Math.max(hi, v) })
   const zero = (f.y ?? 'zero') === 'zero', sy = f.share?.y, pad = sy ? (sy[1] - sy[0]) * 0.06 || Math.abs(sy[1]) * 0.06 || 1 : 0
   if (sy) hi = sy[1]
-  return {
-    file: f.file, title: f.title, ...(f.sub ? { sub: f.sub } : {}), xLabel: f.xlabel, yLabel: f.ylabel, series,
+  const g: GraphData = {
+    file: f.file, title: f.title, ...(f.sub ? { sub: f.sub } : {}), xLabel: f.xlabel, yLabel: f.ylabel, series, ...(band ? { note: '± σ' + (band.errFrom ? ' from ' + band.errFrom : '') + ': not drawn in this format' } : {}),
     ...(zero ? { domain: { lo: 0, hi: Math.max(Number.isFinite(hi) ? hi : 0, rule != null && rule > 0 ? rule : 0) * 1.12 || 1 } } : sy ? { domain: { lo: sy[0] - pad, hi: sy[1] + pad } } : {}),
     pins: {
       marks: [...pins, ...(f.pins?.points ?? []).flatMap(p => { const c = f.curves.find(x => x.key === p.key); return c && p.i < c.x.length ? [{ x: c.x[p.i], y: c.y[p.i], color: ink(c), label: p.label ?? fmtValue(c.y[p.i]), curve: name(c) }] : [] })],
       lines: [...(rule != null && rule !== 0 ? [{ axis: 'y' as const, v: rule, label: rule === 1 ? 'g = 1' : 'y = ' + rule }] : []), ...(f.pins?.lines ?? []).map(l => ({ axis: l.axis, v: l.v, label: l.label ?? (l.axis === 'x' ? 'x = ' : 'y = ') + l.v }))],
     },
   }
+  if (!Number.isFinite(x0) || !Number.isFinite(lo)) return g
+  // The ticks on the figure's own ranges and size, as graphScene lays it out: 102 px beside the plot, up to 260 more for a
+  // legend at its right; 420 px high, or what a height asked for leaves; a y range of its own is the data's and 8 % on each side.
+  const w = (layout.w ?? 820) - 102 - (layout.legend?.at === 'right' ? 260 : 0), h = layout.h ? Math.max(80, 420 + layout.h - graphScene(g, { ...layout, h: 0 }).h) : 420
+  const room = (hi - lo) * 0.08 || 1, [y0, y1] = g.domain ? [g.domain.lo, g.domain.hi] : [lo - room, hi + room]
+  const set = (label: string, whole: boolean, step?: number) => ({ label, whole, steps: step ? { [kit.unitOf(label)]: step } : {} })
+  const xt = kit.axisOf(x0, x1, w, { ...kit.X_AXIS, ...set(f.xlabel, kit.xDigitsOf(f.curves[0].x) === 0, f.steps?.x) }), yt = kit.axisOf(y0, y1, h, { ...kit.Y_AXIS, ...set(f.ylabel, whole, f.steps?.y) })
+  // The Matrix writes every y label, so its step is that of the labels.
+  return { ...g, xTicks: xt.ticks.map(v => ({ v, label: xt.shown.includes(v) ? v.toFixed(xt.decimals) : '' })), yStep: +(yt.step * yt.every).toPrecision(12) }
 }
 
 /** A figure as a file in a format, laid out by the export settings: through the Matrix's renderExport. */
-export const figureFile = (f: Figure, format: 'svg' | 'pdf' | 'png', p: ExportPrefs) => renderExport({ graph: graphData(f, p.theme) }, format, p)
+export const figureFile = (f: Figure, format: 'svg' | 'pdf' | 'png', p: ExportPrefs) => renderExport({ graph: graphData(f, p.theme, exportLayout(p)) }, format, p)
 
 /**
  * A result's chart as an analysis for the HTML page (any result, R6a): its curves as groups without atoms, drawn as
@@ -71,7 +79,7 @@ export function resultAnalysis(o: { id: string; title: string; sub: string; xlab
   const plot: Plot | undefined = o.y || o.rule !== undefined ? { y: o.y ?? 'zero', rule: o.rule === undefined ? 1 : o.rule, ...(o.xDigits != null ? { xDigits: o.xDigits } : {}) } : undefined
   return {
     id: o.id, kind: 'job', title: o.title, label: o.title, sub: o.sub, x, xlabel: o.xlabel, ylabel: o.ylabel, ref: null,
-    sels: o.series.map(s => ({ name: s.label, atoms: [], tone: s.tone, y: s.points.map(p => p[1]), peak: s.peak ?? null, shell: s.shell ?? null, ...(s.colors ? { colors: s.colors } : {}) })),
+    sels: o.series.map(s => ({ name: s.label, atoms: [], tone: s.tone, y: s.points.map(p => p[1]), ...(s.err ? { err: s.err } : {}), peak: s.peak ?? null, shell: s.shell ?? null, ...(s.colors ? { colors: s.colors } : {}) })),
     struct: null, structNote: 'a result without a structure', ...(plot ? { plot } : {}),
   }
 }

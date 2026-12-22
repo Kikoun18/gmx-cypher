@@ -36,7 +36,7 @@ export interface Group { name: string; atoms: number[]; tone: Tone; label?: stri
 /** A group's curve, with both peak rules (R3d): `peak` is the maximum, `shell` the first shell (none if g(r) never rises above 1). */
 /** Ramp colours of an ordered curve (R7a), per theme, in place of its tone's. */
 export interface Colors { light: string; dark: string; print?: string }
-export interface Sel extends Group { y: number[]; peak: Peak | null; shell?: Peak | null; colors?: Colors }
+export interface Sel extends Group { y: number[]; err?: number[]; peak: Peak | null; shell?: Peak | null; colors?: Colors }
 /** Which peak marks a chart draws (R3d): the maximum filled, the first shell hollow. */
 export type Marks = 'both' | 'maximum' | 'first shell' | 'none'
 
@@ -138,8 +138,8 @@ export interface Curve {
   label?: string
   /** Its result's place; and, among several curves, its name in their legend: the fewest fields that tell them apart (R3b). */
   place?: Place; legend?: string
-  /** ± per point, drawn as a band in the curve's colour (WHAM's bootstrap error). */
-  err?: number[]
+  /** ± per point, drawn as a band in the curve's colour (WHAM's bootstrap error); and what it is from ("200 bootstraps"). */
+  err?: number[]; errFrom?: string
   /** Its grey in print (an ordered curve's even grey, R7a); else the Matrix greys its colour. */
   print?: string
 }
@@ -148,11 +148,13 @@ export interface Curve {
 export type VNode = [string, Record<string, unknown>, ...(VNode | string)[]]
 /** Where a chart drew: margins, plot size, the x and y domains, the grid the pointer snaps to, and the digits its x values and readings need. */
 export interface ChartGeom { m: { l: number; r: number; t: number; b: number }; iw: number; ih: number; x0: number; x1: number; y0: number; y1: number; grid: number[]; xDigits: number; yDigits: number
+  /** The steps between its ticks, for its SVG, PDF and PNG (T293). */
+  steps: { x: number; y: number }
   /** Why a tick step from settings is not used here (R3a), in words; null when each is. */
   refused: string | null }
 
 /** One job as an export carries it: atoms as ranges, y values rounded, its selection when exported. */
-export interface ExportAnalysis { id: string; title: string; label: string; sub: string; x: number[]; xlabel: string; ylabel: string; ref: { name: string; atoms: string; tone: Tone; label?: string } | null; sels: { name: string; atoms: string; tone: Tone; y: number[]; peak: Peak | null; shell?: Peak | null; colors?: Colors; label?: string }[]; struct: string | null; structNote: string; selected: string[]; tone: Tone; plot?: Plot; paint?: Analysis['paint']; pairs?: Analysis['pairs']; command?: string
+export interface ExportAnalysis { id: string; title: string; label: string; sub: string; x: number[]; xlabel: string; ylabel: string; ref: { name: string; atoms: string; tone: Tone; label?: string } | null; sels: { name: string; atoms: string; tone: Tone; y: number[]; err?: number[]; peak: Peak | null; shell?: Peak | null; colors?: Colors; label?: string }[]; struct: string | null; structNote: string; selected: string[]; tone: Tone; plot?: Plot; paint?: Analysis['paint']; pairs?: Analysis['pairs']; command?: string
   lines?: (Omit<Line, 'segs'> & { segs: { at: string; v: [number, number, number] }[] })[]; fit?: { name: string; atoms: string }
   /** Its place, for the legends; and the title of the chart of the card it leads (R3b). */
   place?: Place; chart?: string }
@@ -1005,7 +1007,7 @@ export function decypherKit(data: KitData) {
           dash = DASH[look.groupDash]
         }
         const width = o.colorBy === 'group' && look.width !== 2 ? { width: look.width } : {}
-        out.push({ key: an.id + '|' + gg.name + '|' + name, name, source: an.label, analysis: an.id, x: an.x, y: gg.y, color, dash, ...width, peak: gg.peak, shell: gg.shell ?? null, atoms: gg.atoms.length, tone: o.colorBy === 'job' ? look.tone : g0.tone, ...(g0.label ? { label: g0.label } : {}), ...(an.place ? { place: an.place } : {}) })
+        out.push({ key: an.id + '|' + gg.name + '|' + name, name, source: an.label, analysis: an.id, x: an.x, y: gg.y, color, dash, ...width, peak: gg.peak, shell: gg.shell ?? null, atoms: gg.atoms.length, tone: o.colorBy === 'job' ? look.tone : g0.tone, ...(gg.err ? { err: gg.err } : {}), ...(g0.label ? { label: g0.label } : {}), ...(an.place ? { place: an.place } : {}) })
       })
     })
     return out
@@ -1042,15 +1044,16 @@ export function decypherKit(data: KitData) {
   const unitOf = (label: string) => (/\(([^()]*)\)(?:\s*·.*)?$/.exec(label)?.[1] ?? label).trim()
   /**
    * An axis `px` long, its label naming its unit: ticks about `per` px apart, or as set for the unit, and `shown`, those
-   * whose labels are written: none meets its neighbour (`room`, the px a label of that many characters takes).
+   * whose labels are written, each `every`th: none meets its neighbour (`room`, the px a label of that many characters takes).
    */
+  const X_AXIS = { per: 45, room: (chars: number) => chars * 6.6 + 16 }, Y_AXIS = { per: 28, room: () => 14 }
   function axisOf(min: number, max: number, px: number, o: { per: number; label: string; whole: boolean; steps?: Record<string, number>; room: (chars: number) => number }) {
     const unit = unitOf(o.label), set = o.steps?.[unit], refused = set ? stepRefused(min, max, set, unit) : null, step = refused ? undefined : set
     const need = (a: ReturnType<typeof niceTicks>) => o.room(Math.max(...a.ticks.map(t => t.toFixed(a.decimals).length), 1)), gap = (a: ReturnType<typeof niceTicks>) => (a.step / (max - min || 1)) * px
     let n = Math.max(3, Math.round(px / o.per)), a = niceTicks(min, max, n, { step, whole: o.whole })
     while (!step && gap(a) < need(a) && n > 1) a = niceTicks(min, max, --n, { whole: o.whole })
     const every = [1, 2, 4, 5, 10, 20, 50, 100].find(k => gap(a) * k >= need(a)) ?? 200
-    return { ...a, shown: a.ticks.filter(t => Math.round(t / a.step) % every === 0), refused }
+    return { ...a, every, shown: a.ticks.filter(t => Math.round(t / a.step) % every === 0), refused }
   }
   /** The index of the x nearest r (x ascending, evenly spaced or not: atom numbers, residues). */
   function nearest(x: number[], r: number): number {
@@ -1236,10 +1239,10 @@ export function decypherKit(data: KitData) {
     if ((o.y || 'zero') === 'zero') { y0 = 0; y1 = Math.max(hi, rule != null && rule > 0 ? rule : 0) * 1.12 || 1 }
     else { const pad = (hi - lo) * 0.06 || Math.abs(hi) * 0.06 || 1; y0 = lo - pad; y1 = hi + pad * (o.marks === 'none' ? 1 : 2) }
     // The tick labels between the turned y name and the axis: wide ones take a little more than the 48 px.
-    const yt = axisOf(y0, y1, ih, { per: 28, label: o.ylabel, whole: o.curves.length > 0 && whole, steps: o.steps, room: () => 14 })
+    const yt = axisOf(y0, y1, ih, { ...Y_AXIS, label: o.ylabel, whole: o.curves.length > 0 && whole, steps: o.steps })
     m.l = Math.max(m.l, Math.ceil(28 + 6.2 * Math.max(0, ...yt.shown.map(t => t.toFixed(yt.decimals).length))))
     const iw = Math.max(20, W - m.l - m.r), sx = (v: number) => m.l + ((v - x0) / (x1 - x0 || 1)) * iw, sy = (v: number) => m.t + ih - ((v - y0) / (y1 - y0 || 1)) * ih
-    const xt = axisOf(x0, x1, iw, { per: 45, label: o.xlabel, whole: o.curves.length > 0 && xDigitsOf(grid) === 0, steps: o.steps, room: n => n * 6.6 + 16 })
+    const xt = axisOf(x0, x1, iw, { ...X_AXIS, label: o.xlabel, whole: o.curves.length > 0 && xDigitsOf(grid) === 0, steps: o.steps })
     const xDigits = o.xDigits ?? xDigitsOf(grid)
     const yDigits = Math.max(2, yt.decimals + 1)
     const F = 'mononoki, ui-monospace, monospace', BG = th.card, ease = 'cubic-bezier(.2,.7,.2,1)'
@@ -1316,7 +1319,7 @@ export function decypherKit(data: KitData) {
     }
     return {
       tree: ['svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': (o.title ? o.title + ': ' : '') + o.ylabel + ' against ' + o.xlabel, style: { display: 'block', overflow: 'visible' } }, ...k],
-      geom: { m, iw, ih, x0, x1, y0, y1, grid, xDigits, yDigits, refused: [xt.refused, yt.refused].filter(Boolean).join(' · ') || null },
+      geom: { m, iw, ih, x0, x1, y0, y1, grid, xDigits, yDigits, steps: { x: xt.step, y: yt.step }, refused: [xt.refused, yt.refused].filter(Boolean).join(' · ') || null },
     }
   }
 
@@ -1330,7 +1333,7 @@ export function decypherKit(data: KitData) {
     const analyses: Analysis[] = data.analyses.map(a => ({
       id: a.id, kind: 'job', title: a.title, label: a.label, sub: a.sub, x: a.x, xlabel: a.xlabel, ylabel: a.ylabel,
       ref: a.ref ? { name: a.ref.name, atoms: fromRanges(a.ref.atoms), tone: a.ref.tone, ...(a.ref.label ? { label: a.ref.label } : {}) } : null,
-      sels: a.sels.map(s => ({ name: s.name, atoms: fromRanges(s.atoms), tone: s.tone, y: s.y, peak: s.peak, shell: s.shell ?? null, ...(s.colors ? { colors: s.colors } : {}), ...(s.label ? { label: s.label } : {}) })), struct: a.struct, structNote: a.structNote, ...(a.plot ? { plot: a.plot } : {}), ...(a.paint ? { paint: a.paint } : {}), ...(a.pairs ? { pairs: a.pairs } : {}), ...(a.command ? { command: a.command } : {}),
+      sels: a.sels.map(s => ({ name: s.name, atoms: fromRanges(s.atoms), tone: s.tone, y: s.y, ...(s.err ? { err: s.err } : {}), peak: s.peak, shell: s.shell ?? null, ...(s.colors ? { colors: s.colors } : {}), ...(s.label ? { label: s.label } : {}) })), struct: a.struct, structNote: a.structNote, ...(a.plot ? { plot: a.plot } : {}), ...(a.paint ? { paint: a.paint } : {}), ...(a.pairs ? { pairs: a.pairs } : {}), ...(a.command ? { command: a.command } : {}),
       ...(a.lines ? { lines: a.lines.map(l => ({ ...l, segs: l.segs.map(g => ({ at: fromRanges(g.at), v: g.v })) })) } : {}), ...(a.fit ? { fit: { name: a.fit.name, atoms: fromRanges(a.fit.atoms) } } : {}), ...(a.place ? { place: a.place } : {}),
     }))
     const tones: Record<string, Tone> = {}
@@ -1565,7 +1568,7 @@ export function decypherKit(data: KitData) {
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => redraws.forEach(f => f()))
   }
 
-  return { withLabels, shownName, renames, cleanPins, contrast, cleanStyles, styleCurves, sameLooks, sharedDomain, sharedScales, rampAt, paintOf, structureNote, legendPick, pickGroups, clickScope, pans, scopeAtoms, TONES, DASH, DASH_NAMES, REPS, RESTS, SOLV, palette, toRanges, fromRanges, parseStructure, mix, buildMol, structureView, matchGroup, rdfLooks, buildCurves, looseName, sameButReference, morphWhy, pickRefs, refLabels, niceTicks, cleanSteps, unitOf, xDigitsOf, valAt, hoverRows, hoverX, readoutTitle, legendNames, resultNames, withLegend, curveName, chart, mount }
+  return { withLabels, shownName, renames, cleanPins, contrast, cleanStyles, styleCurves, sameLooks, sharedDomain, sharedScales, rampAt, paintOf, structureNote, legendPick, pickGroups, clickScope, pans, scopeAtoms, TONES, DASH, DASH_NAMES, REPS, RESTS, SOLV, palette, toRanges, fromRanges, parseStructure, mix, buildMol, structureView, matchGroup, rdfLooks, buildCurves, looseName, sameButReference, morphWhy, pickRefs, refLabels, niceTicks, axisOf, X_AXIS, Y_AXIS, cleanSteps, unitOf, xDigitsOf, valAt, hoverRows, hoverX, readoutTitle, legendNames, resultNames, withLegend, curveName, chart, mount }
 }
 
 export type Kit = ReturnType<typeof decypherKit>

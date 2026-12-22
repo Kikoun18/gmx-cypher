@@ -212,7 +212,17 @@ Manual checks in Chromium:
 
 ## 8. For the Matrix
 
-Nothing from 7a. The chart requests (titles, legends, ticks, bands) come with 7b.
+Nothing from 7a. From 7b (R3c), what `GraphData` and `graphScene` would need so that SVG, PDF and PNG show what the page shows:
+
+| Request | Today |
+|---|---|
+| A **band** for a series (± per point), left out of the legend | A figure's note says the band is not drawn (T291). |
+| **No legend** when a figure asks for none | One curve still has a legend line under the plot (T292). |
+| **Minor lines** halfway between the ticks | Only the ticks' lines. |
+| **Axis names** centred on their axes, the y name turned, at the text size | The y name is small at the top left, the x name small at the bottom right. |
+| The **title in its own case** | "RDF – o111/MMMMMMMM" is printed "RDF – O111/MMMMMMMM". |
+| **y labels** with the decimals of their step, or given like `xTicks` | "0" and "−2.5" on one axis, where the page writes "0.0" and "−2.5". |
+| `xTicks` clipped to the plot | gmx-cypher sends only those inside it. |
 
 ## 9. Review
 
@@ -398,3 +408,10 @@ CSV columns and file names are as they were. In compare, the list of sources and
 pattern reads the last folders of a path, so a job in `9.us` or `7.awh` was read one folder off. `placeOf` now lets the
 project's columns decide. The job's name in the list ("o111 · hmr+fast+6 · wham") and the file-name fields have had the
 same fault since T162; they are unchanged until you decide.
+
+### R3c: the exports
+
+`graphData` (`src/core/export.ts`) sends the page's ticks: a drawn chart keeps its steps under its name (`charts.steps` in
+`src/core/chartState.ts`), and `axisOf` fits them to the figure's range and size. The two ± σ lines are gone; the note
+says "± σ from 10 bootstraps: not drawn in this format". The HTML export has the shaded band again, which it had lost,
+and says what it is. What the Matrix would need for the rest is in section 8. T313.

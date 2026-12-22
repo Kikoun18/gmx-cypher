@@ -25,9 +25,9 @@ export function readStructure(name: string, text: string): Struct {
 }
 
 /** One curve of a result as its view states it: label, points as read, tone, dash, and what the chart marks on it. */
-export interface Series { label: string; points: [number, number][]; tone: Tone; dash?: number; dim?: boolean; err?: number[]; peak?: Peak | null; shell?: Peak | null; colors?: Colors }
+export interface Series { label: string; points: [number, number][]; tone: Tone; dash?: number; dim?: boolean; err?: number[]; errFrom?: string; peak?: Peak | null; shell?: Peak | null; colors?: Colors }
 /** A result's series as the core's curves (R5c): x and y exactly as read, each in its tone's strong ink and its dash. */
 export const curvesOf = (series: Series[], pal: Palette): Curve[] => series.map((s, i) => ({
   key: String(i), name: s.label, source: '', analysis: '', x: s.points.map(p => p[0]), y: s.points.map(p => p[1]), color: s.colors ? s.colors[pal.dark ? 'dark' : 'light'] : pal.hues[s.tone].strong, ...(s.colors?.print ? { print: s.colors.print } : {}),
-  dash: DASH[(s.dash ?? 0) % DASH.length], peak: s.peak ?? null, shell: s.shell ?? null, atoms: 0, dim: s.dim, ...(s.err ? { err: s.err } : {}),
+  dash: DASH[(s.dash ?? 0) % DASH.length], peak: s.peak ?? null, shell: s.shell ?? null, atoms: 0, dim: s.dim, ...(s.err ? { err: s.err, errFrom: s.errFrom } : {}),
 }))

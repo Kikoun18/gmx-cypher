@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { exportData, exportHtml } from '../src/decypher/export'
+import { resultAnalysis } from '../src/core/export'
 import { fromFiles } from '../src/decypher/parse'
 import { themeTokens } from '../src/core/tokens'
 import type { Place } from '../src/core/kit'
@@ -30,4 +31,14 @@ test('an exported chart has its title, turned y name, minor lines and shortest l
   await expect(page.locator('.dc-compare .dc-curve b')).toHaveText(['MMMMMMMM', 'PPPPPPPP'])
   await expect(page.locator('.dc-card:not(.dc-compare)').first().locator('.dc-trow b')).toHaveText(h.sels.slice(0, 2).map(g => g.name))
   expect(errors).toEqual([])
+})
+
+test('an exported WHAM profile keeps its error band, shaded, and says what it is; its legend names no σ', async ({ page }) => {
+  const w = resultAnalysis({ id: 'w', title: 'wham', sub: 'the band: ± σ from 10 bootstraps', xlabel: 'ξ (nm)', ylabel: 'E (kJ/mol)', y: 'data', rule: 0, series: [{ label: 'profile', points: [[0.3, 0], [0.5, -4], [0.7, 2]], tone: 'coral', err: [0.5, 1, 0.5] }] })!
+  const file = join(tmp('e2e-export-html'), 'wham.html')
+  writeFileSync(file, exportHtml(exportData({ analyses: [w], structs: {}, selected: () => ['profile'], tones: {}, compare: null, view: { rep: 'ball & stick', rest: 'grey', labels: true, hydrogens: true, arrange: 'side by side' }, theme: 'light', tokens, structures: false, by: 'gmx-cypher' })))
+  await page.goto('file://' + file)
+  await expect(page.locator('.dc-chart > svg path[fill-opacity="0.18"]')).toHaveCount(1)
+  await expect(page.getByText('the band: ± σ from 10 bootstraps')).toBeVisible()
+  await expect(page.locator('body')).not.toContainText('+ σ')
 })

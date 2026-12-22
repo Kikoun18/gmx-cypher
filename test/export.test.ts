@@ -76,13 +76,58 @@ describe('SVG, PDF and PNG through the Matrix (graphScene, by import)', () => {
     expect(pdf).toMatch(/trailer[^]*startxref\s+\d+\s+%%EOF\s*$/)
   })
 
-  it("WHAM's error band goes along as ± one standard deviation, thin and dashed in the curve's colour", () => {
-    const c = curvesOf([{ label: 'profile', points: [[0, 0], [1, 2]], tone: 'coral', err: [0.5, 1] }], light)
-    const g = graphData({ title: 'p', file: 'p', xlabel: 'ξ (nm)', ylabel: 'E (kJ/mol)', curves: c, y: 'data', rule: 0 }, 'light')
-    expect(g.series.map(s => [s.label, s.y])).toEqual([['profile', [0, 2]], ['profile + σ', [0.5, 3]], ['profile − σ', [-0.5, 1]]])
-    expect(g.series[1]).toMatchObject({ color: c[0].color, width: 1, dash: '2 3' })
+  // T291: the Matrix draws no band, and one is never a legend entry (T274).
+  const banded: Series[] = [{ label: 'profile', points: [[0, 0], [1, 2]], tone: 'coral', err: [0.5, 1], errFrom: '10 bootstraps' }]
+  it("WHAM's error band is left out, and the note says so: one series, one legend line, the range the curve's own", () => {
+    const at = (series: Series[]) => graphData({ title: 'p', file: 'p', xlabel: 'ξ (nm)', ylabel: 'E (kJ/mol)', curves: curvesOf(series, light), y: 'data', rule: 0 }, 'light')
+    const g = at(banded)
+    expect(g.series.map(s => [s.label, s.y])).toEqual([['profile', [0, 2]]])
+    expect(g.note).toBe('± σ from 10 bootstraps: not drawn in this format')
+    expect(toSVG(graphScene(g))).toContain('± σ from 10 bootstraps: not drawn in this format')
     expect(g.domain).toBeUndefined()
-    expect(g.pins!.lines).toEqual([])
+    expect(at([{ ...banded[0], err: undefined }]).note).toBeUndefined()
+  })
+  it('the HTML export keeps the band: σ is in its data and on its curve', () => {
+    const a = resultAnalysis({ id: 'w', title: 'wham', sub: '', xlabel: 'ξ (nm)', ylabel: 'E (kJ/mol)', series: banded, y: 'data', rule: 0 })!
+    const d = exportData({ analyses: [a], structs: {}, selected: () => ['profile'], tones: {}, compare: null, view: { rep: 'ball & stick', rest: 'grey', labels: true, hydrogens: true, arrange: 'side by side' }, theme: 'light', tokens: TOKENS, structures: false, by: 'x' })
+    expect(d.analyses[0].sels[0].err).toEqual([0.5, 1])
+    expect(kit.buildCurves({ focus: a, plotted: [a], selected: ['profile'], colorBy: 'group', pal: light, tones: {} })[0].err).toEqual([0.5, 1])
+  })
+
+  describe("the page's ticks (T293)", () => {
+    const line = (x: number[], y: number[]) => curvesOf([{ label: 'c', points: x.map((v, i) => [v, y[i]] as [number, number]), tone: 'coral' }], light)
+    const at = (o: object, layout = {}) => graphData({ title: 't', file: 'f', xlabel: 'r (nm)', ylabel: 'E (kJ/mol)', curves: line([0.03, 1.72], [-10, 2]), y: 'data', rule: 0, ...o }, 'light', layout)
+    const grid = (g: ReturnType<typeof at>, layout = {}) => (toSVG(graphScene(g, layout)).match(/>[^<]*<\/text>/g) ?? []).map(t => t.slice(1, -7))
+    it("its x ticks at its step, inside the figure's own range, written as on the page; its y step", () => {
+      const g = at({ steps: { x: 0.1, y: 2.5 } })
+      expect(g.xTicks!.map(t => t.v)).toEqual([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7])
+      expect(g.xTicks!.slice(-3).map(t => t.label)).toEqual(['1.5', '1.6', '1.7'])
+      expect(g.yStep).toBe(2.5)
+      expect(grid(g)).toEqual(expect.arrayContaining(['-10', '-7.5', '-5', '-2.5', '0', '0.1', '1.7']))
+    })
+    it("the page's steps are the chart's own: what it drew is what the figure gets", () => {
+      const curves = line([0.03, 1.72], [-10, 2]), drawn = (W: number) => kit.chart({ W, H: 300, curves, grid: curves[0].x, xlabel: 'r (nm)', ylabel: 'E (kJ/mol)', hover: null, marks: 'none', pal: light, y: 'data', rule: 0 }).geom.steps
+      expect([drawn(1000), drawn(300)]).toEqual([{ x: 0.1, y: 2 }, { x: 0.5, y: 2 }])
+      expect(at({ steps: drawn(300) }).xTicks!.map(t => t.label)).toEqual(['0.5', '1.0', '1.5'])
+    })
+    it('labels that would meet are left out, their lines kept; the y step is a multiple, as the Matrix writes every y label', () => {
+      const g = at({ steps: { x: 0.01, y: 0.1 } }), labels = g.xTicks!.filter(t => t.label)
+      expect(g.xTicks).toHaveLength(170)
+      expect(labels.length).toBeGreaterThan(5)
+      expect(718 * (labels[1].v - labels[0].v) / 1.69).toBeGreaterThan(4 * 6.6)
+      expect([g.yStep! / 0.1 % 1 < 1e-9, 420 / (13.92 / g.yStep!) >= 14]).toEqual([true, true])
+      // A figure of a set, smaller size takes fewer labels still.
+      const small = { w: 300, h: 300 }, s = at({ steps: { x: 0.1, y: 1 } }, small)
+      expect(s.xTicks!.filter(t => t.label).length).toBeLessThan(s.xTicks!.length)
+      expect(s.yStep).toBeGreaterThan(1)
+    })
+    it("a step that doesn't suit the figure's range, or a chart not on the page: about as many as the page would have", () => {
+      for (const steps of [undefined, { x: 0.001, y: 0.01 }, { x: 5, y: 50 }]) {
+        const g = at({ steps })
+        expect(g.xTicks!.map(t => t.v).slice(0, 3)).toEqual([0.1, 0.2, 0.3])
+        expect(g.yStep).toBe(1)
+      }
+    })
   })
 })
 

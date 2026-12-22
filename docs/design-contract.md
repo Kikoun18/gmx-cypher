@@ -73,6 +73,7 @@ Every chart is drawn by `kit.chart` (`src/core/kit.ts`), on the page and in the 
 - **Names:** the title over the plot at its left edge, the x name centred under its axis, the y name centred beside its axis and turned to read upwards: mononoki, body size (13 px), foreground (T276). A peak label never sits on the title.
 - **Title:** from settings → export's template, `{analysis} – {column}/{sequence}` by default, a free energy with its method: "PMF – AWH – o111/MMMMMMMM" (T273, T302, T309). Several results: what they share (T303).
 - **Legend:** for more than one curve only; each named by the fewest fields that tell them apart (`legendNames`: T274, T310). An error band is never in it.
+- **Exports:** the HTML export draws the same chart. SVG, PDF and PNG are the Matrix's figures: they get the title, the page's ticks, and a note in words for what they can't show, such as an error band (T277, T291–T293, T313).
 
 ## 3. Gestures and keys
 
@@ -151,6 +152,7 @@ A compare card follows the same order (`RESULT_ORDER` in `contract.ts`). The act
 | The reference drawn in ink | Playwright, computed style (R4a) |
 | Ticks: their steps, whole numbers, labels that never meet, a refused step (§2b) | `core-chart.test.ts` (R3a) |
 | Titles, axis names and legend names (§2b), and the same in the HTML export opened from disk | `display-name.test.ts`, `core-chart.test.ts`, `e2e/export-html.spec.ts` (R3b) |
+| A figure's ticks are the page's; an error band is a note there and a band in the HTML export (§2b) | `export.test.ts`, `e2e/export-html.spec.ts` (R3c) |
 | One copy of tones, dashes, ticks, ranges, structure parsing | `core.test.ts`, TypeScript scanner (R5a, R5b) |
 | No two curves identical, 1 to 14 curves | `core.test.ts` (R5) |
 | Ramps monotonic and ≥ 3:1, n = 2…50, both themes | `core.test.ts` (R7a) |

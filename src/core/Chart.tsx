@@ -5,7 +5,7 @@
 import * as React from 'react'
 import { Download } from 'lucide-react'
 import { download, renderBatch } from '../../../matrix/src/lib/export'
-import { formatHints } from '../../../matrix/src/lib/exportPrefs'
+import { exportLayout, formatHints } from '../../../matrix/src/lib/exportPrefs'
 import { nearestIndex, roundToAxis } from '../../../matrix/src/lib/interact'
 import { chartKey } from './gestures'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '../ui/select'
@@ -86,9 +86,11 @@ function PinList({ pins, curves, geom, onPins }: { pins: Pins; curves: Curve[]; 
  * line, with Shift a horizontal one; focused, ← → step along a curve (Shift: ten), ↑ ↓ change curve, Enter marks,
  * Esc hides the cursor.
  */
-export function ChartPanel({ curves, grid, xlabel, ylabel, pal, marks, y, rule, xDigits, share, pins: held, onPins, height, className, empty, at = null, onAt, title, aside }: ChartOptions & {
+export function ChartPanel({ curves, grid, xlabel, ylabel, pal, marks, y, rule, xDigits, share, pins: held, onPins, height, className, empty, at = null, onAt, title, aside, ticksAs }: ChartOptions & {
   /** Its title (R3b), drawn over the plot; `aside`, the px its export menu takes at the title's right. */
   title?: string; aside?: number
+  /** The name its tick steps are kept under while it is drawn, for its figures (T293). */
+  ticksAs?: string
   curves: Curve[]; grid: number[]; xlabel: string; ylabel: string; pal: Palette; marks: Marks; height?: number; className?: string; empty?: { title: string; hint: string } | null
   /** An x pointed at elsewhere (a structure's atom, R10b), read out while the pointer is not on the chart; and the x under the pointer, told back. */
   at?: number | null; onAt?: (x: number | null) => void
@@ -115,6 +117,7 @@ export function ChartPanel({ curves, grid, xlabel, ylabel, pal, marks, y, rule, 
   const drawn = React.useMemo(() => (near && curves.length > 1 ? curves.map(c => (c.key === near ? { ...c, hot: true, dim: false } : { ...c, dim: true })) : curves), [curves, near])
   const out = React.useMemo(() => (size.w && size.h ? kit.chart({ W: size.w, H: size.h, curves: drawn, grid, xlabel, ylabel, hover, marks, pal, animate: true, y, rule, id, xDigits, share, pins, steps, title, aside }) : null), [size, drawn, grid, xlabel, ylabel, hover, marks, pal, y, rule, id, xDigits, share, pins, steps, title, aside])
   const geom: ChartGeom | null = out?.geom ?? null
+  React.useEffect(() => { if (ticksAs && geom && curves.length) { charts.steps.set(ticksAs, geom.steps); return () => { charts.steps.delete(ticksAs) } } }, [ticksAs, geom, curves.length])
   const xv = geom && hover != null ? geom.m.l + ((hover - geom.x0) / (geom.x1 - geom.x0 || 1)) * geom.iw : 0
   // Data ↔ pixels on this chart's axes.
   const px = (x: number) => geom!.m.l + ((x - geom!.x0) / (geom!.x1 - geom!.x0 || 1)) * geom!.iw, py = (y: number) => geom!.m.t + geom!.ih - ((y - geom!.y0) / (geom!.y1 - geom!.y0 || 1)) * geom!.ih
@@ -203,8 +206,8 @@ export function ChartPanel({ curves, grid, xlabel, ylabel, pal, marks, y, rule, 
  * A chart's export menu (R6a): SVG, PDF and PNG through the Matrix's figures, in the export theme's palette; CSV at
  * gmx's own precision; the interactive HTML page when the chart can be one (else why not).
  */
-export function ExportMenu({ exp, curves, xlabel, ylabel, marks, className, ...o }: ChartOptions & {
-  exp: ChartExport; curves: (pal: Palette) => Curve[]; xlabel: string; ylabel: string; marks: Marks; className?: string
+export function ExportMenu({ exp, curves, xlabel, ylabel, marks, className, ticksAs, ...o }: ChartOptions & {
+  ticksAs: string; exp: ChartExport; curves: (pal: Palette) => Curve[]; xlabel: string; ylabel: string; marks: Marks; className?: string
 }) {
   const [busy, setBusy] = React.useState(false), [prefs] = useExportPrefs(), hints = formatHints(prefs, '')
   const trigger = React.useRef<HTMLButtonElement>(null)
@@ -217,7 +220,7 @@ export function ExportMenu({ exp, curves, xlabel, ylabel, marks, className, ...o
       else if (f === 'html') { if (exp.html) download(new Blob([await exp.html()], { type: 'text/html;charset=utf-8' }), name('html')) }
       else if (f === 'svg' || f === 'pdf' || f === 'png') {
         const pal = PALETTES[prefs.theme === 'dark' ? 'dark' : 'light']
-        download(await figureFile({ title: exp.title, sub: exp.sub, file: exp.file, xlabel, ylabel, curves: curves(pal), marks, ...o }, f, prefs), name(f))
+        download(await figureFile({ title: exp.title, sub: exp.sub, file: exp.file, xlabel, ylabel, curves: curves(pal), marks, ...o, steps: charts.steps.get(ticksAs) }, f, prefs), name(f))
       }
     } finally { setBusy(false) }
   }
@@ -251,7 +254,7 @@ export function ExportAll({ figures, file, fields }: { figures: Map<string, Page
       const taken = new Set<string>(), name = (f: PageFigure, ext: string) => fileName(prefs.name, { ...f.exp.fields, file: f.exp.file }, ext, taken)
       if (what === 'csv') { for (const f of list) { const g = f.figure(PALETTES.light); download(new Blob([withNotes(await f.exp.csv(), g.pins ? pinNotes(g.pins, g.curves) : [])], { type: 'text/csv;charset=utf-8' }), name(f, 'csv')) } return }
       const pal = PALETTES[prefs.theme === 'dark' ? 'dark' : 'light'], ext = prefs.layout === 'pdf' ? 'pdf' : prefs.format
-      const out = await renderBatch(list.map(f => ({ data: graphData(f.figure(pal), prefs.theme), name: name(f, ext) })), prefs, fileName(prefs.name, { ...fields, file }, 'x').replace(/\.x$/, ''))
+      const out = await renderBatch(list.map(f => ({ data: graphData(f.figure(pal), prefs.theme, exportLayout(prefs)), name: name(f, ext) })), prefs, fileName(prefs.name, { ...fields, file }, 'x').replace(/\.x$/, ''))
       out.forEach(f => download(f.blob, f.name))
     } finally { setBusy(false) }
   }
@@ -271,7 +274,8 @@ export function ExportAll({ figures, file, fields }: { figures: Map<string, Page
 async function resultHtml(given: ChartExport, series: Series[], xlabel: string, ylabel: string, o: Pick<ChartOptions, 'y' | 'rule' | 'xDigits'>, pins: Pins, named: Record<string, string>) {
   const { exportData, exportHtml, fontData } = await import('../decypher/export')
   const { steps, title: template } = chartPrefs()
-  const a = { ...kit.withLabels(resultAnalysis({ id: 'result', title: given.title, sub: given.sub ?? '', xlabel, ylabel, series, y: o.y ?? 'zero', rule: o.rule === undefined ? 1 : o.rule, xDigits: o.xDigits })!, named), place: given.place }
+  const from = series.find(s => s.err)?.errFrom, sub = [given.sub, from && 'the band: ± σ from ' + from].filter(Boolean).join(' · ')
+  const a = { ...kit.withLabels(resultAnalysis({ id: 'result', title: given.title, sub, xlabel, ylabel, series, y: o.y ?? 'zero', rule: o.rule === undefined ? 1 : o.rule, xDigits: o.xDigits })!, named), place: given.place }
   const theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
   const d = exportData({ analyses: [a], structs: {}, selected: () => a.sels.map(g => g.name), tones: {}, compare: null, view: { rep: 'ball & stick', rest: 'grey', labels: true, hydrogens: true, arrange: 'side by side', pins: resultPins(pins, series) }, theme, tokens: TOKENS_BY_THEME, structures: false, by: 'gmx-cypher', header: chartTitle(template, [given.place], given.title), steps, template })
   return exportHtml(d, await fontData())
@@ -297,7 +301,7 @@ export function SeriesChart({ series, xlabel, ylabel, marks = 'none', height = 2
   const figures = React.useContext(FiguresContext), fid = React.useId()
   React.useEffect(() => {
     if (!figures || !exp) return
-    figures.set(fid, { exp, figure: p => ({ title: exp.title, sub: exp.sub, file: exp.file, xlabel, ylabel, curves: labelled(p), marks, ...o, pins }) })
+    figures.set(fid, { exp, figure: p => ({ title: exp.title, sub: exp.sub, file: exp.file, xlabel, ylabel, curves: labelled(p), marks, ...o, pins, steps: charts.steps.get(fid) }) })
     return () => { figures.delete(fid) }
   })
   const { y, rule, xDigits } = o
@@ -305,8 +309,8 @@ export function SeriesChart({ series, xlabel, ylabel, marks = 'none', height = 2
     [given, exp, series, xlabel, ylabel, y, rule, xDigits, pins, named])
   return (
     <figure className="relative m-0 flex flex-col gap-2">
-      {full && <ExportMenu className="absolute right-0 top-0 z-[1]" exp={full} curves={labelled} xlabel={xlabel} ylabel={ylabel} marks={marks} {...o} pins={pins} />}
-      <ChartPanel curves={curves} grid={curves[0]?.x ?? []} xlabel={xlabel} ylabel={ylabel} pal={pal} marks={marks} height={height} {...o} pins={pins} onPins={setPins} title={exp && exp.title !== exp.heading ? exp.title : undefined} aside={exp ? 96 : 0} />
+      {full && <ExportMenu className="absolute right-0 top-0 z-[1]" exp={full} ticksAs={fid} curves={labelled} xlabel={xlabel} ylabel={ylabel} marks={marks} {...o} pins={pins} />}
+      <ChartPanel curves={curves} grid={curves[0]?.x ?? []} xlabel={xlabel} ylabel={ylabel} pal={pal} marks={marks} height={height} {...o} ticksAs={fid} pins={pins} onPins={setPins} title={exp && exp.title !== exp.heading ? exp.title : undefined} aside={exp ? 96 : 0} />
       {ramp && curves.length > 1 && (
         <figcaption className="flex flex-wrap items-center gap-x-3 text-caption text-muted-foreground">
           <span>{ramp.first}</span>
