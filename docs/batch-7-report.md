@@ -217,6 +217,7 @@ Nothing from 7a. From 7b (R3c), what `GraphData` and `graphScene` would need so 
 | Request | Today |
 |---|---|
 | A **band** for a series (± per point), left out of the legend | A figure's note says the band is not drawn (T291). |
+| **Marked stretches** of x: from, to, a word, red and hatched or grey | The note says them: "marked on the page: low overlap between windows 1 and 2; no samples in 9 bins; …" (T291, T315). |
 | **No legend** when a figure asks for none | One curve still has a legend line under the plot (T292). |
 | **Minor lines** halfway between the ticks | Only the ticks' lines. |
 | **Axis names** centred on their axes, the y name turned, at the text size | The y name is small at the top left, the x name small at the bottom right. |
@@ -415,3 +416,17 @@ same fault since T162; you chose to have them read the same way (T314).
 `src/core/chartState.ts`), and `axisOf` fits them to the figure's range and size. The two ± σ lines are gone; the note
 says "± σ from 10 bootstraps: not drawn in this format". The HTML export has the shaded band again, which it had lost,
 and says what it is. What the Matrix would need for the rest is in section 8. T313.
+
+### R4a: the WHAM result
+
+`poorIntervals` (`src/lib/wham.ts`) finds the poor stretches from the histograms, gmx's *no data* lines, where the
+windows stand and the two thresholds. The charts, the overlap table, the notes under the profile and the exports all
+read it. `kit.chart` draws them (`bands`), hatched, each with its word; `readoutTitle` says them. The profile and the
+histograms share the x range, the left edge and the pointer (`Twins` in `src/core/Chart.tsx`). Settings → charts has the two
+thresholds, 0.05 and 0.5 %. Under the table, "no threshold is applied" is now "low below 0.05 (settings → charts)". T315.
+
+What it says about your WHAM results changes, their numbers don't: a test pins the fixture's overlaps and peaks as they were before.
+On the fixture nothing is red. Its ten empty bins lie in the grey ends.
+
+The bins gmx names *poor* (only in the last 5 % of the profile) are no longer quoted as gmx's words: the same rule now
+covers every bin. With a share set below 0.5 %, fewer are called poor than gmx names; its own lines are still in the log.

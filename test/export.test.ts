@@ -10,6 +10,7 @@ import { exportData, exportHtml } from '../src/decypher/export'
 import { csvMeta, xvgCsv } from '../src/lib/csv'
 import { peaks, resultSeries } from '../src/lib/rdf'
 import type { RunRecord } from '../src/lib/record'
+import type { Interval } from '../src/lib/wham'
 import { RUNNER } from './helpers'
 
 // Every chart exports (R6a): figures through the Matrix's own pipeline, data as CSV at gmx's own precision, any result as HTML.
@@ -86,6 +87,14 @@ describe('SVG, PDF and PNG through the Matrix (graphScene, by import)', () => {
     expect(toSVG(graphScene(g))).toContain('± σ from 10 bootstraps: not drawn in this format')
     expect(g.domain).toBeUndefined()
     expect(at([{ ...banded[0], err: undefined }]).note).toBeUndefined()
+  })
+  it("the stretches marked on the page (R4a): not in the figure, its note says them in words; the HTML export carries them", () => {
+    const bands: Interval[] = [{ from: -1, to: 0.3, word: 'beyond the windows', more: 'below 0.300 nm', quiet: true }, { from: 0.4, to: 0.5, word: 'low overlap 0.031', more: 'windows 5 and 6' }, { from: 0.6, to: 0.62, word: 'no samples', bins: 1 }]
+    const g = (series: Series[]) => graphData({ title: 'p', file: 'p', xlabel: 'ξ (nm)', ylabel: 'E (kJ/mol)', curves: curvesOf(series, light), y: 'data', rule: 0, bands }, 'light')
+    expect(g([{ ...banded[0], err: undefined }]).note).toBe('marked on the page: low overlap between windows 5 and 6; no samples in 1 bin; beyond the windows, below 0.300 nm')
+    // Two sentences don't fit one line of a figure: σ's goes under the title.
+    expect([g(banded).sub, g(banded).note]).toEqual(['± σ from 10 bootstraps: not drawn in this format', expect.stringMatching(/^marked on the page: /)])
+    expect(resultAnalysis({ id: 'w', title: 'wham', sub: '', xlabel: 'ξ (nm)', ylabel: 'E (kJ/mol)', series: banded, y: 'data', rule: 0, bands })!.plot).toEqual({ y: 'data', rule: 0, bands })
   })
   it('the HTML export keeps the band: σ is in its data and on its curve', () => {
     const a = resultAnalysis({ id: 'w', title: 'wham', sub: '', xlabel: 'ξ (nm)', ylabel: 'E (kJ/mol)', series: banded, y: 'data', rule: 0 })!

@@ -34,7 +34,7 @@
           "light": "#7a1030",
           "dark": "#fd2a6d"
         },
-        "usage": "Errors, failed and armed destructive actions only. At least 0.10 apart in OKLab from every tone, ring and primary."
+        "usage": "Errors, failed and armed destructive actions; on charts, insufficient sampling only (T278). At least 0.10 apart in OKLab from every tone, ring and primary."
       },
       {
         "name": "destructive-foreground",

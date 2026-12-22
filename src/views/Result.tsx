@@ -4,7 +4,8 @@ import { Alert, AlertDescription, AlertTitle } from '../ui/alert'
 import { Button } from '../ui/button'
 import { Stat } from '../ui/card'
 import { TONES, type Series } from '../core/index'
-import { ExportAll, SeriesChart } from '../core/Chart'
+import { ExportAll, SeriesChart, Twins } from '../core/Chart'
+import { useChartPrefs } from '../core/chartPrefs'
 import { FiguresContext, LabelsContext, type ChartExport, type PageFigure } from '../core/chartState'
 import { labelsOf, setLabel, useLabels } from '../lib/labels'
 import { LabelInput } from '../ui/label-input'
@@ -14,7 +15,7 @@ import { Section } from '../ui/separator'
 import { getJson } from '../api'
 import { estimateOf, type Job } from '../jobs'
 import { awhAxis, awhTargetError, type AwhConvergence } from '../lib/awh'
-import { bhistCaveat, binNotes, centresUsed, neighbourOverlaps, overlapNotes, parseBootstrap, parseHistograms, whamWarnings, windowRows, windowsInOrder } from '../lib/wham'
+import { bhistCaveat, binNotes, centresUsed, neighbourOverlaps, overlapNotes, parseBootstrap, parseHistograms, poorIntervals, whamWarnings, windowRows, windowsInOrder } from '../lib/wham'
 import { COMMANDS } from '../lib/commands'
 import { driftLarger, type EnergyRow } from '../lib/energy'
 import { curveStats } from '../lib/curves'
@@ -267,10 +268,12 @@ function useNamed(id: string, name: string | null) {
 
 /**
  * gmx wham's result (R6): the profile with its bootstrap band, the histograms of the windows, and the overlap of each
- * pair of neighbours (sorted by where each histogram peaks), as numbers: gaps are named, no other verdict (question 29).
- * R5b: gmx wham's own warnings about its bins, b-hist's limit, and each window's centre and k beside its peak.
+ * pair of neighbours (sorted by where each histogram peaks). R4a: both charts on one x range under one pointer, with
+ * where the sampling is poor marked on both, by the thresholds in settings → charts, and what lies beyond the windows.
+ * R5b: b-hist's limit, and each window's centre and k beside its peak.
  */
 function WhamChart({ job, record }: { job: Job; record: RunRecord }) {
+  const [{ limits }] = useChartPrefs()
   const file = (end: string) => record.outputs.map(o => o.path.split('/').pop()!).find(n => n.endsWith(end)) ?? null
   const histo = useOutput(job.id, 'xvg'), profile = useNamed(job.id, file('_profile.xvg')), bsres = useNamed(job.id, file('_bsres.xvg'))
   const labels = (record.windows ?? []).map(w => w.tpr.path.split('/').slice(-2, -1)[0] || w.tpr.path.split('/').pop()!)
@@ -288,17 +291,19 @@ function WhamChart({ job, record }: { job: Job; record: RunRecord }) {
   const hist: Series[] = ordered.map((w, k) => ({ label: 'window ' + label(w.window), points: w.x.map((x, i) => [x, w.y[i]] as [number, number]), tone: 'coral', colors: colors[k] }))
   // Where the windows are: their centres from the run inputs (R5b), else, in a record from before, the histograms' peaks.
   const coords = (record.windows ?? []).map(w => w.coord), rows = windowRows(h!, coords), where = centresUsed(rows, coords)
-  const bins = binNotes(whamWarnings(record.log ?? ''), [Math.min(...where.at), Math.max(...where.at)], where.by)
+  const poor = poorIntervals(h!, where.at, whamWarnings(record.log ?? '').empty, limits), bins = binNotes(poor, [Math.min(...where.at), Math.max(...where.at)], where.by)
   const caveat = bhistCaveat(h!, Number(option('nBootstrap') ?? 0), String(option('bs-method') ?? 'b-hist'))
+  // Both charts on one x range: the profile's bins and the histograms' together.
+  const x = [...prof.map(p => p[0]), ...h!.x], shared = { bands: poor.intervals, share: { x: [Math.min(...x), Math.max(...x)] as [number, number] } }
   return (
-    <div className="flex flex-col gap-3">
-      <SeriesChart series={[{ label: 'profile', points: prof, tone: 'coral', ...(errors ? { err: errors, errFrom: (option('nBootstrap') ?? '') + ' bootstraps' } : {}) }]} xlabel="ξ (nm)" ylabel="E (kJ/mol)" height={260} y="data" rule={0}
+    <Twins><div className="flex flex-col gap-3">
+      <SeriesChart {...shared} series={[{ label: 'profile', points: prof, tone: 'coral', ...(errors ? { err: errors, errFrom: (option('nBootstrap') ?? '') + ' bootstraps' } : {}) }]} xlabel="ξ (nm)" ylabel="E (kJ/mol)" height={260} y="data" rule={0}
         exp={chartExport(job, record, outName(job, record, '_profile.xvg'), [{ text: profile, col: 1, name: 'profile' }, ...(errors ? [{ text: bsres, col: 2, name: 'σ (bootstrap)' }] : [])], 'ξ (nm)', 'E (kJ/mol)')} />
       <p className="m-0 text-caption text-muted-foreground">{errors ? 'the band: ± one standard deviation over ' + (option('nBootstrap') ?? '') + ' bootstraps' : 'no error estimate: run with bootstraps for one'} · the profile is not sent to the vault: the Matrix would read it as a histogram</p>
       {caveat && <Status level="warning" word="check" className="text-control">{caveat}</Status>}
       {bins.map(n => (n.level === 'info' ? <p key={n.text} className="m-0 text-control text-muted-foreground">{n.text}</p> : <Status key={n.text} level={n.level} className="text-control">{n.text}</Status>))}
       <Section label={'Histograms · ' + h!.windows.length + ' windows'} />
-      <SeriesChart series={hist} xlabel="ξ (nm)" ylabel="count" height={220} y="zero" rule={null} ramp={{ first: hist[0].label, last: hist[hist.length - 1].label }}
+      <SeriesChart {...shared} series={hist} xlabel="ξ (nm)" ylabel="count" height={220} y="zero" rule={null} ramp={{ first: hist[0].label, last: hist[hist.length - 1].label }}
         exp={chartExport(job, record, outName(job, record), ordered.map((w, k) => ({ text: histo, col: w.window, name: hist[k].label })), 'ξ (nm)', 'count', '', 'histograms')} />
       <Section label="Each window: its centre and its histogram's peak" />
       <table className="text-control" aria-label="each window's centre and its histogram's peak">
@@ -324,14 +329,14 @@ function WhamChart({ job, record }: { job: Job; record: RunRecord }) {
             <tr key={p.a + '-' + p.b} className="border-t border-border">
               <td className="py-0.5 pr-4">{label(p.a)} – {label(p.b)}</td>
               <td className="pr-4 text-muted-foreground">{ov!.peaks[p.a - 1].toFixed(3)} – {ov!.peaks[p.b - 1].toFixed(3)} nm</td>
-              <td className="font-bold">{p.overlap === 0 ? <Status inline level="error" word={p.overlap.toFixed(3)} /> : p.overlap.toFixed(3)}</td>
+              <td className="font-bold">{poor.low.some(l => l.a === p.a && l.b === p.b) ? <Status inline level="error" word={p.overlap.toFixed(3)}>low</Status> : p.overlap.toFixed(3)}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      {overlapNotes(ov!.pairs).map(n => (n.includes('do not overlap') ? <Status key={n} level="error" className="text-control">{n}</Status> : <p key={n} className="m-0 text-control text-muted-foreground">{n}</p>))}
-      <p className="m-0 text-caption text-muted-foreground">overlap: the share two neighbours' normalised histograms have in common, 0 to 1 · no threshold is applied</p>
-    </div>
+      {overlapNotes(ov!.pairs, limits.overlap).map(n => (n.low ? <Status key={n.text} level="error" word="low" className="text-control">{n.text}</Status> : <p key={n.text} className="m-0 text-control text-muted-foreground">{n.text}</p>))}
+      <p className="m-0 text-caption text-muted-foreground">overlap: the share two neighbours' normalised histograms have in common, 0 to 1 · low below {limits.overlap} (settings → charts)</p>
+    </div></Twins>
   )
 }
 

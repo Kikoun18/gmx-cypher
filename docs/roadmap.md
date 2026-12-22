@@ -381,7 +381,7 @@ From [`batch-7.md`](batch-7.md): any systems, clearer charts, free-energy method
 - [x] R3a Ticks and grid: denser by default, a setting per axis (T275)
 - [x] R3b Axis names, titles, legends (T273, T274, T276)
 - [x] R3c Exports: title, the page's ticks, no band series (T277, T291–T293)
-- [ ] R4a WHAM result: red marks, one x axis, one pointer (T278)
+- [x] R4a WHAM result: red marks, one x axis, one pointer (T278, T300, T301, T303, T315)
 - [ ] R4b The predicted overlap card (T278)
 - [ ] 7b finish: README, contract, review, report (extended)
 

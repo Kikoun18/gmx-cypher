@@ -41,7 +41,12 @@ describe('the same scale (R11a)', () => {
     const o = { analyses: [], structs: {}, selected: () => [], tones: {}, compare: null, view: { rep: 'ball & stick' as const, rest: 'grey' as const, labels: true, hydrogens: true, arrange: 'side by side' as const }, theme: 'light' as const, tokens: TOKENS, structures: false, by: 'x' }
     expect(exportData({ ...o, steps: { nm: 0.25 } }).steps).toEqual({ nm: 0.25 })
     expect('steps' in exportData({ ...o, steps: {} })).toBe(false)
-    expect([cleanChartPrefs({ steps: { nm: 0.25, ps: 'x' }, title: ' ' }), cleanChartPrefs({ title: '{sequence}' }), cleanChartPrefs('junk')]).toEqual([{ ...CHART_PREFS, steps: { nm: 0.25 } }, { steps: {}, title: '{sequence}' }, CHART_PREFS])
+    expect([cleanChartPrefs({ steps: { nm: 0.25, ps: 'x' }, title: ' ' }), cleanChartPrefs({ title: '{sequence}' }), cleanChartPrefs('junk')]).toEqual([{ ...CHART_PREFS, steps: { nm: 0.25 } }, { ...CHART_PREFS, title: '{sequence}' }, CHART_PREFS])
+  })
+  it('the sampling thresholds (T278, T300): 0.05 and 0.5 % unless set to a share from 0 to 1', () => {
+    const at = (limits: unknown) => cleanChartPrefs({ limits }).limits
+    expect(CHART_PREFS.limits).toEqual({ overlap: 0.05, share: 0.005 })
+    expect([at({ overlap: 0.1, share: 0 }), at({ overlap: 2, share: 'x' }), at({ overlap: -1 }), at(null)]).toEqual([{ overlap: 0.1, share: 0 }, CHART_PREFS.limits, CHART_PREFS.limits, CHART_PREFS.limits])
   })
   it('draws a chart on the shared range', () => {
     const curve = { key: 'k', name: 'g', source: '', analysis: 'a', x: [0, 5, 10], y: [0.1, 0.3, 0.5], color: '#000', dash: 'none', peak: null, atoms: 1 }

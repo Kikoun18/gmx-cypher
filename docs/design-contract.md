@@ -44,7 +44,7 @@ Morpheus is the brief; the Matrix is the neighbour. Where gmx-cypher and the Mat
 | Role | Token | Light | Dark | Used for | Never used for |
 |---|---|---|---|---|---|
 | UI state | `state` (role layer) = coral; `ring` = coral-strong (T218) | `#ff5429` · ring `#b12b01` | `#ff5429` · ring `#ff7453` | the selected toggle, the primary action and the selected item's bar (coral fill); the focus ring and the active tab's underline (coral-strong) | the reference |
-| Error | `destructive` (role layer) | `#7a1030` | `#fd2a6d` | errors, *failed* (a step, a system, a qq job: qq's `X`, an umbrella window), armed destructive actions | anything else |
+| Error | `destructive` (role layer) | `#7a1030` | `#fd2a6d` | errors, *failed* (a step, a system, a qq job: qq's `X`, an umbrella window), armed destructive actions; on charts, **insufficient sampling only** (T278) | anything else |
 | Group | the eight tones, `<tone>-strong` for lines and text | coral `#b12b01` … stone `#5c5550` | coral `#ff7453` … stone `#b0a79f` | a group, from the picker → record → result → compare → export; in SymBuilder, a tile's category (T218) | — |
 | Reference | ink, as an **outline** (chip border, card border, 3D ring) | `#201e1d` | `#f0eeec` | the reference everywhere | — |
 | Source | a numbered badge and a dash; hue only with *colour by result* | ink badge | ink badge | the sources in compare | — |
@@ -72,8 +72,10 @@ Every chart is drawn by `kit.chart` (`src/core/kit.ts`), on the page and in the 
 - **Grid:** a line in `border` at each tick, and a light one (40 % of it) halfway between.
 - **Names:** the title over the plot at its left edge, the x name centred under its axis, the y name centred beside its axis and turned to read upwards: mononoki, body size (13 px), foreground (T276). A peak label never sits on the title.
 - **Title:** from settings → export's template, `{analysis} – {column}/{sequence}` by default, a free energy with its method: "PMF – AWH – o111/MMMMMMMM" (T273, T302, T309). Several results: what they share (T303).
+- **Poor sampling:** a stretch hatched in `destructive`, its word at the top of the plot: a low overlap over the middle half between its two windows, a run of bins with "no samples", or one "under 0.5 % of the mean". What lies beyond the first and last window is a quiet grey, "beyond the windows". The readout says them too, so colour is never alone. The thresholds are in settings → charts (T278, T300, T301, T303, T315).
+- **Charts one above the other** of one x (WHAM's profile and histograms) share the x range, the left edge and the pointer (T278).
 - **Legend:** for more than one curve only; each named by the fewest fields that tell them apart (`legendNames`: T274, T310). An error band is never in it.
-- **Exports:** the HTML export draws the same chart. SVG, PDF and PNG are the Matrix's figures: they get the title, the page's ticks, and a note in words for what they can't show, such as an error band (T277, T291–T293, T313).
+- **Exports:** the HTML export draws the same chart. SVG, PDF and PNG are the Matrix's figures: they get the title, the page's ticks, and a note in words for what they can't show: an error band, the marked stretches (T277, T291–T293, T313).
 
 ## 3. Gestures and keys
 
@@ -148,7 +150,9 @@ A compare card follows the same order (`RESULT_ORDER` in `contract.ts`). The act
 | Phrases never shown ("each job", "peak" alone, "run again") | the same scanner, reading the list from `contract.ts` (R3b) |
 | Every role has a token; no UI-state token is a data tone; `destructive` apart from every tone, `ring` and `primary` | `tokens.test.ts`, `contrast.test.ts` (R4a) |
 | No hex outside `tokens.json` and the role layer | source scan (R4b) |
-| `destructive` classes only in the status component and destructive buttons | source scan (R4a) |
+| `destructive` classes only in the status component and destructive buttons; on charts, only in the kit's marks for poor sampling | source scan (R4a) |
+| Poor stretches: where, their words, never overlapping, ≥ 3:1 in both themes; the same in the HTML export, in words in SVG, PDF and PNG (§2b) | `wham.test.ts`, `core-chart.test.ts`, `export.test.ts`, `e2e/export-html.spec.ts` (7b R4a) |
+| WHAM's two charts share x, left edge and pointer (§2b) | `e2e/umbrella.spec.ts` (7b R4a) |
 | The reference drawn in ink | Playwright, computed style (R4a) |
 | Ticks: their steps, whole numbers, labels that never meet, a refused step (§2b) | `core-chart.test.ts` (R3a) |
 | Titles, axis names and legend names (§2b), and the same in the HTML export opened from disk | `display-name.test.ts`, `core-chart.test.ts`, `e2e/export-html.spec.ts` (R3b) |

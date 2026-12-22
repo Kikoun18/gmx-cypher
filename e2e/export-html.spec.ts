@@ -34,11 +34,18 @@ test('an exported chart has its title, turned y name, minor lines and shortest l
 })
 
 test('an exported WHAM profile keeps its error band, shaded, and says what it is; its legend names no σ', async ({ page }) => {
-  const w = resultAnalysis({ id: 'w', title: 'wham', sub: 'the band: ± σ from 10 bootstraps', xlabel: 'ξ (nm)', ylabel: 'E (kJ/mol)', y: 'data', rule: 0, series: [{ label: 'profile', points: [[0.3, 0], [0.5, -4], [0.7, 2]], tone: 'coral', err: [0.5, 1, 0.5] }] })!
+  const w = resultAnalysis({ id: 'w', title: 'wham', sub: 'the band: ± σ from 10 bootstraps', xlabel: 'ξ (nm)', ylabel: 'E (kJ/mol)', y: 'data', rule: 0, bands: [{ from: 0.4, to: 0.6, word: 'low overlap 0.031', more: 'windows 5 and 6' }], series: [{ label: 'profile', points: [[0.3, 0], [0.5, -4], [0.7, 2]], tone: 'coral', err: [0.5, 1, 0.5] }] })!
   const file = join(tmp('e2e-export-html'), 'wham.html')
   writeFileSync(file, exportHtml(exportData({ analyses: [w], structs: {}, selected: () => ['profile'], tones: {}, compare: null, view: { rep: 'ball & stick', rest: 'grey', labels: true, hydrogens: true, arrange: 'side by side' }, theme: 'light', tokens, structures: false, by: 'gmx-cypher' })))
   await page.goto('file://' + file)
   await expect(page.locator('.dc-chart > svg path[fill-opacity="0.18"]')).toHaveCount(1)
   await expect(page.getByText('the band: ± σ from 10 bootstraps')).toBeVisible()
   await expect(page.locator('body')).not.toContainText('+ σ')
+  // A stretch marked on the page (R4a) is in it too: hatched, with its word, and in the readout under the pointer.
+  const hatch = page.locator('.dc-chart > svg rect[fill^="url("]')
+  await expect(hatch).toHaveCount(1)
+  expect(await page.locator('.dc-chart > svg pattern').evaluate(p => [p.getAttribute('patternUnits'), p.getAttribute('patternTransform')])).toEqual(['userSpaceOnUse', 'rotate(45)'])
+  await expect(page.locator('.dc-chart > svg text', { hasText: 'low overlap 0.031' })).toBeVisible()
+  await hatch.hover()
+  await expect(page.locator('.dc-hover')).toContainText('low overlap 0.031, windows 5 and 6')
 })

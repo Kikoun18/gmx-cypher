@@ -55,7 +55,7 @@ export const STATUS: Record<Level, { word: string; token: string; when: string }
   error: { word: 'error', token: 'destructive', when: 'nothing ran or nothing can be read; it says how to fix it' },
 }
 
-/** The only files whose classes may colour text or a ground `destructive` (R4a, R9c): the status component and destructive buttons. */
+/** The only files whose classes may colour text or a ground `destructive` (R4a, R9c): the status component and destructive buttons. On charts the kit draws it for insufficient sampling only (T278). */
 export const DESTRUCTIVE_FILES = ['src/ui/status.tsx', 'src/ui/button.tsx']
 
 

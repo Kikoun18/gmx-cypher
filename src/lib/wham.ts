@@ -53,14 +53,63 @@ export function neighbourOverlaps(h: Histograms): { order: number[]; peaks: numb
   return { order, peaks, pairs };
 }
 
+/** Where sampling is called poor (T278, T300): a neighbouring pair's overlap below `overlap`; a bin's count below `share` of the mean count. */
+export interface Limits { overlap: number; share: number }
+export const LIMITS: Limits = { overlap: 0.05, share: 0.005 };
+/** Whether a pair is low: below the threshold, or a gap, whatever the threshold. */
+const isLow = (p: Overlap, limit: number) => p.overlap === 0 || p.overlap < limit;
+
+/** What the overlaps say in words: a gap by its windows; the pairs below the threshold (T278), more than two in one line; without any, the lowest. */
+export function overlapNotes(pairs: Overlap[], limit: number): { low: boolean; text: string }[] {
+  const widen = ': a window between them, or a smaller k, widens it', low = pairs.filter(p => p.overlap > 0 && isLow(p, limit));
+  const notes = [
+    ...pairs.filter(p => p.overlap === 0).map(p => 'windows ' + p.a + ' and ' + p.b + ' do not overlap at all: WHAM across a gap is not reliable'),
+    ...(low.length > 2 ? [low.length + ' of ' + pairs.length + ' pairs overlap less than ' + limit + ', marked in the table: windows ' + low.map(p => p.a + '–' + p.b).join(', ') + widen]
+      : low.map(p => 'windows ' + p.a + ' and ' + p.b + ' overlap ' + p.overlap.toFixed(3) + ', below ' + limit + widen)),
+  ].map(text => ({ low: true, text }));
+  if (notes.length || !pairs.length) return notes;
+  const least = pairs.reduce((m, p) => (p.overlap < m.overlap ? p : m));
+  return [{ low: false, text: 'lowest overlap: windows ' + least.a + ' and ' + least.b + ', ' + least.overlap.toFixed(3) }];
+}
+
+/** A stretch of x a chart marks, with its word: red where the sampling is poor, or `quiet`, grey. `more`: which windows; `bins`: how many it holds. */
+export interface Interval { from: number; to: number; word: string; more?: string; bins?: number; quiet?: boolean }
+
 /**
- * What the overlaps say in words. A gap (no shared bin) is named, because WHAM across it is not reliable; otherwise
- * the numbers stand without a verdict until a threshold is chosen (question 29): the lowest pair is named.
+ * Where a WHAM is poorly sampled (T278, T300, T301), for its charts, table, notes and exports alike: each low pair of
+ * neighbours over the middle half between its two windows; each run of bins between the first and the last window with
+ * no sample (in the histograms, or as gmx wham says), or under a share of the mean count, summed over all windows
+ * (GROMACS's rule, which gmx wham applies to the last 5 % of the bins alone); and, quiet, what lies beyond the windows.
+ * `at`: where each window stands, in order along ξ (its centre, else its histogram's peak: `centresUsed`).
  */
-export function overlapNotes(pairs: Overlap[]): string[] {
-  const notes = pairs.filter(p => p.overlap === 0).map(p => 'windows ' + p.a + ' and ' + p.b + ' do not overlap at all: WHAM across a gap is not reliable');
-  const low = pairs.reduce<Overlap | null>((m, p) => (!m || p.overlap < m.overlap ? p : m), null);
-  return low ? [...notes, 'lowest overlap: windows ' + low.a + ' and ' + low.b + ', ' + low.overlap.toFixed(3)] : notes;
+export function poorIntervals(h: Histograms, at: number[], gmxEmpty: BinWarning[], limits: Limits): { intervals: Interval[]; low: Overlap[]; empty: BinWarning[]; poor: BinWarning[] } {
+  const n = h.x.length, w = n > 1 ? (h.x[n - 1] - h.x[0]) / (n - 1) : 0, lo = Math.min(...at), hi = Math.max(...at);
+  const count = h.x.map((_, i) => h.windows.reduce((s, c) => s + c[i], 0)), mean = count.reduce((s, v) => s + v, 0) / (n || 1), said = new Set(gmxEmpty.map(b => b.bin));
+  const bins = (is: (i: number) => boolean) => h.x.flatMap((z, bin) => (is(bin) ? [{ bin, z }] : []));
+  const none = (i: number) => count[i] === 0 || said.has(i), empty = bins(none), poor = bins(i => !none(i) && count[i] < limits.share * mean);
+  const { pairs } = neighbourOverlaps(h), low = pairs.filter(p => isLow(p, limits.overlap));
+  const between = low.map((p): Interval => {
+    const k = pairs.indexOf(p), mid = (at[k] + at[k + 1]) / 2, half = Math.max(Math.abs(at[k + 1] - at[k]) / 4, w / 2);
+    return { from: mid - half, to: mid + half, word: 'low overlap ' + p.overlap.toFixed(3), more: 'windows ' + p.a + ' and ' + p.b };
+  });
+  const runs = (list: BinWarning[], word: string) => list.filter(b => b.z >= lo && b.z <= hi).reduce<(Interval & { bins: number })[]>((l, { bin, z }, i, all) => {
+    const run = l[l.length - 1];
+    if (run && all[i - 1].bin === bin - 1) Object.assign(run, { to: z + w / 2, bins: run.bins + 1 }); else l.push({ from: z - w / 2, to: z + w / 2, word, bins: 1 });
+    return l;
+  }, []);
+  const beyond = [{ from: h.x[0] - w / 2, to: lo, more: 'below ' + lo.toFixed(3) + ' nm' }, { from: hi, to: h.x[n - 1] + w / 2, more: 'above ' + hi.toFixed(3) + ' nm' }].filter(b => b.to > b.from).map(b => ({ ...b, word: 'beyond the windows', quiet: true }));
+  return { intervals: [...between, ...[...runs(empty, 'no samples'), ...runs(poor, 'under ' + +(limits.share * 100).toPrecision(3) + ' % of the mean')].sort((a, b) => a.from - b.from), ...beyond], low, empty, poor };
+}
+
+/** The marked stretches in words, for a figure that can't draw them (T291). Undefined for none. */
+export function poorNote(intervals: Interval[]): string | undefined {
+  const pairs = intervals.filter(i => !i.quiet && i.more), beyond = intervals.filter(i => i.quiet), counted = intervals.filter(i => i.bins);
+  const bins = (word: string) => { const n = counted.reduce((s, i) => s + (i.word === word ? i.bins! : 0), 0); return word + ' in ' + n + (n === 1 ? ' bin' : ' bins'); };
+  const said = [
+    ...(pairs.length ? ['low overlap between ' + (pairs.length > 2 ? pairs.length + ' pairs of windows' : pairs.map(i => i.more).join(', '))] : []),
+    ...[...new Set(counted.map(i => i.word))].map(bins), ...(beyond.length ? [beyond[0].word + ', ' + beyond.map(i => i.more).join(' and ')] : []),
+  ];
+  return said.length ? 'marked on the page: ' + said.join('; ') : undefined;
 }
 
 /** gmx wham's -bsres file (xydy): each point of the profile with its standard deviation over the bootstraps. */
@@ -162,7 +211,7 @@ export function windowsInOrder(h: Histograms): { window: number; x: number[]; y:
   return neighbourOverlaps(h).order.map(w => ({ window: w, x: h.x, y: h.windows[w - 1] }));
 }
 
-/** A bin gmx wham warned about: its number (from 1) and where it is (nm). */
+/** A bin of the histograms: its number, from 0 as gmx wham counts, and where it is (nm). */
 export interface BinWarning { bin: number; z: number }
 
 /**
@@ -183,7 +232,7 @@ function binRuns(bins: BinWarning[]): string {
 }
 
 /**
- * What gmx wham's bin warnings say, in words (R5b): between the windows' first and last centre (or, without them, the
+ * What the poorly sampled bins say, in words (R5b, R4a): between the windows' first and last centre (or, without them, the
  * histograms' peaks), an empty bin is a gap and a poorly sampled one is named; beyond them, at the ends of the
  * profile, they are counted.
  */
@@ -192,7 +241,7 @@ export function binNotes(w: { empty: BinWarning[]; poor: BinWarning[] }, [lo, hi
   const of = by === 'centres' ? 'the windows\' centres' : 'the histogram peaks';
   const gaps = w.empty.filter(inside), poor = w.poor.filter(inside), ends = [...w.empty, ...w.poor].filter(b => !inside(b));
   if (gaps.length) notes.push({ level: 'error', text: 'no data between ' + of + ': ' + binRuns(gaps) + ' · the profile across them is not reliable' });
-  if (poor.length) notes.push({ level: 'warning', text: 'poorly sampled, gmx wham says, between ' + of + ': ' + binRuns(poor) });
+  if (poor.length) notes.push({ level: 'warning', text: 'poorly sampled between ' + of + ': ' + binRuns(poor) });
   if (ends.length) {
     const said = (list: BinWarning[], what: string) => { const out = list.filter(b => !inside(b)); return out.length ? [out.length + ' ' + what + ' (' + out.filter(b => b.z < lo).length + ' below, ' + out.filter(b => b.z > hi).length + ' above)'] : []; };
     notes.push({ level: 'info', text: ends.length + ' bins beyond ' + of + ' (' + lo.toFixed(3) + '–' + hi.toFixed(3) + ' nm), at the ends of the profile: ' + [...said(w.empty, 'with no data'), ...said(w.poor, 'poorly sampled')].join(', ') });

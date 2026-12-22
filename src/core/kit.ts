@@ -4,6 +4,8 @@
 // import (the tones' order, the Matrix's dashes) it is given as data (KitData), and the export writes that data
 // beside it. Ported from the RDF Explorer design (v3): rdf-lib.js's structure builder, its canvas drawing and its chart.
 
+import type { Interval } from '../lib/wham'
+
 export type Tone = 'coral' | 'sky' | 'mint' | 'butter' | 'lilac' | 'aqua' | 'rose' | 'stone'
 /** The styles this renderer draws, by the one set of names (question 17); lines and cartoon it does not. */
 export type Rep = 'ball & stick' | 'sticks' | 'spheres'
@@ -81,11 +83,11 @@ export interface Line { group: string; kind: 'com' | 'cog' | 'pairs' | 'closest'
 /** A structure's painted atoms (R10b): each atom's value by its GROMACS number, the range, and what the values are. */
 export interface Paint { values: Map<number, number>; min: number; max: number; label: string; unit: string }
 /** A chart's y range (from 0, or the data's own), its dashed rule (g = 1, 0, none) and its x digits. */
-export interface Plot { y: 'zero' | 'data'; rule: number | null; xDigits?: number }
+export interface Plot { y: 'zero' | 'data'; rule: number | null; xDigits?: number; /** Stretches marked on it (R4a). */ bands?: Interval[] }
 
 export interface Hue { base: string; fg: string; soft: string; strong: string }
 export interface Palette {
-  dark: boolean; bg: string; fg: string; card: string; secondary: string; muted: string; border: string; input: string; ring: string
+  dark: boolean; bg: string; fg: string; card: string; secondary: string; muted: string; border: string; input: string; ring: string; destructive: string
   bond: string; edge: string; hl: number; neutral: Record<string, string>; hues: Record<Tone, Hue>
   /** The sequential ramp's stops, lowest first (R7a), for values painted on a structure (R10b). */
   ramp: string[]
@@ -199,7 +201,7 @@ export function decypherKit(data: KitData) {
     const hues = {} as Record<Tone, Hue>
     for (const k of TONES) hues[k] = { base: t[k], fg: t[k + '-foreground'], soft: t[k + '-soft'], strong: t[k + '-strong'] }
     const neutral = { C: t['atom-c'], H: t['atom-h'], O: t['atom-o'], N: t['atom-n'], S: t['atom-s'], P: t['atom-p'], X: t['atom-x'] }
-    return { dark, bg: t.background, fg: t.foreground, card: t.card, secondary: t.secondary, muted: t['muted-foreground'], border: t.border, input: t.input, ring: t.ring, bond: t.bond, edge: t.edge, hl: dark ? HL.dark : HL.light, neutral, hues, ramp: [0, 1, 2, 3].map(i => t['ramp-' + i]) }
+    return { dark, bg: t.background, fg: t.foreground, card: t.card, secondary: t.secondary, muted: t['muted-foreground'], border: t.border, input: t.input, ring: t.ring, destructive: t.destructive, bond: t.bond, edge: t.edge, hl: dark ? HL.dark : HL.light, neutral, hues, ramp: [0, 1, 2, 3].map(i => t['ramp-' + i]) }
   }
   /** The ramp's colour at t from 0 (the lowest value) to 1 (the highest), between its stops. */
   function rampAt(pal: Palette, t: number): string {
@@ -1076,10 +1078,10 @@ export function decypherKit(data: KitData) {
     if (t < 0 || t > 1 || X.length < 2) return null
     return X[nearest(X, geom.x0 + t * (geom.x1 - geom.x0))]
   }
-  /** The readout's heading: `g(r) at r = 0.374 nm`, the unit from the x label's parentheses, x at its own precision. */
-  function readoutTitle(geom: ChartGeom, xlabel: string, ylabel: string, x: number) {
-    const u = /^(.*?)\s*\(([^()]*)\)(?:\s*·.*)?$/.exec(xlabel)
-    return ylabel + ' at ' + ((u ? u[1] : xlabel) || 'x') + ' = ' + x.toFixed(geom.xDigits) + (u ? ' ' + u[2] : '')
+  /** The readout's heading: `g(r) at r = 0.374 nm`, the unit from the x label's parentheses, x at its own precision; then the marked stretches x is in (R4a). */
+  function readoutTitle(geom: ChartGeom, xlabel: string, ylabel: string, x: number, bands: Interval[] = []) {
+    const u = /^(.*?)\s*\(([^()]*)\)(?:\s*·.*)?$/.exec(xlabel), marked = bands.filter(b => x >= b.from && x <= b.to).map(b => ' · ' + b.word + (b.more ? ', ' + b.more : ''))
+    return ylabel + ' at ' + ((u ? u[1] : xlabel) || 'x') + ' = ' + x.toFixed(geom.xDigits) + (u ? ' ' + u[2] : '') + marked.join('')
   }
   /** The decimals a number is written with (at most 6): 0.374 → 3, 12 → 0. */
   const decimalsOf = (v: number) => { const t = String(+v.toFixed(6)), i = t.indexOf('.'); return i < 0 ? 0 : t.length - i - 1 }
@@ -1223,7 +1225,9 @@ export function decypherKit(data: KitData) {
     /** Tick steps set per unit (R3a: { nm: 0.25 }); an axis in any other unit is on auto. */
     steps?: Record<string, number>
     /** Its title (R3b), above the plot; `aside`, the px at its right end something else takes. */
-    title?: string; aside?: number }): { tree: VNode; geom: ChartGeom } {
+    title?: string; aside?: number
+    /** Stretches of x to mark, each with its word (R4a); and the least left margin, for charts one above the other. */
+    bands?: Interval[]; left?: number }): { tree: VNode; geom: ChartGeom } {
     const th = o.pal, W = o.W, H = o.H, m = { l: 48, r: 20, t: 26, b: 42 }, rule = o.rule === undefined ? 1 : o.rule, clip = o.id || 'dc-plot'
     const ih = Math.max(20, H - m.t - m.b)
     const grid = o.curves.length ? o.curves[0].x : o.grid
@@ -1240,7 +1244,7 @@ export function decypherKit(data: KitData) {
     else { const pad = (hi - lo) * 0.06 || Math.abs(hi) * 0.06 || 1; y0 = lo - pad; y1 = hi + pad * (o.marks === 'none' ? 1 : 2) }
     // The tick labels between the turned y name and the axis: wide ones take a little more than the 48 px.
     const yt = axisOf(y0, y1, ih, { ...Y_AXIS, label: o.ylabel, whole: o.curves.length > 0 && whole, steps: o.steps })
-    m.l = Math.max(m.l, Math.ceil(28 + 6.2 * Math.max(0, ...yt.shown.map(t => t.toFixed(yt.decimals).length))))
+    m.l = Math.max(m.l, o.left ?? 0, Math.ceil(28 + 6.2 * Math.max(0, ...yt.shown.map(t => t.toFixed(yt.decimals).length))))
     const iw = Math.max(20, W - m.l - m.r), sx = (v: number) => m.l + ((v - x0) / (x1 - x0 || 1)) * iw, sy = (v: number) => m.t + ih - ((v - y0) / (y1 - y0 || 1)) * ih
     const xt = axisOf(x0, x1, iw, { ...X_AXIS, label: o.xlabel, whole: o.curves.length > 0 && xDigitsOf(grid) === 0, steps: o.steps })
     const xDigits = o.xDigits ?? xDigitsOf(grid)
@@ -1257,13 +1261,25 @@ export function decypherKit(data: KitData) {
     yt.minor.forEach(t => k.push(['line', { key: 'my' + t, x1: m.l, x2: m.l + iw, y1: sy(t), y2: sy(t), stroke: th.border, strokeWidth: 1, strokeOpacity: 0.4 }]))
     xt.ticks.forEach(t => k.push(['line', { key: 'gx' + t, x1: sx(t), x2: sx(t), y1: m.t, y2: m.t + ih, stroke: th.border, strokeWidth: 1 }]))
     yt.ticks.forEach(t => k.push(['line', { key: 'gy' + t, x1: m.l, x2: m.l + iw, y1: sy(t), y2: sy(t), stroke: th.border, strokeWidth: 1 }]))
+    // The marked stretches (R4a), under the curves: hatched in `destructive` where the sampling is poor, denser for bins, which can lie in a low pair's; a quiet grey beyond the windows; at least 2 px wide.
+    const bands = (o.bands ?? []).flatMap(b => { const a = Math.max(m.l, sx(b.from)), w = Math.min(m.l + iw, sx(b.to)) - a; return w > 0 ? [{ ...b, a, w: Math.max(2, w) }] : [] }), hatch = clip + '-hatch'
+    if (bands.some(b => !b.quiet)) k.push(['defs', { key: 'hatch' }, ['pattern', { id: hatch, width: 6, height: 6, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, ['line', { x1: 1, x2: 1, y1: 0, y2: 6, stroke: th.destructive, strokeWidth: 1 }]]])
+    bands.forEach((b, i) => { const at = { x: b.a, y: m.t, width: b.w, height: ih }; k.push(['rect', { key: 'b' + i, ...at, fill: b.quiet ? th.muted : th.destructive, fillOpacity: b.bins ? 0.3 : 0.12 }], ...(b.quiet ? [] : [['rect', { key: 'bh' + i, ...at, fill: 'url(#' + hatch + ')' }] as VNode])) })
     if (o.curves.length && rule != null && rule >= y0 && rule <= y1) k.push(['line', { key: 'rule', x1: m.l, x2: m.l + iw, y1: sy(rule), y2: sy(rule), stroke: th.input, strokeWidth: 1, strokeDasharray: '3 3' }])
     k.push(['path', { key: 'ax', d: 'M' + m.l + ',' + m.t + 'V' + (m.t + ih) + 'H' + (m.l + iw), fill: 'none', stroke: th.fg, strokeWidth: 1.5 }])
     xt.shown.forEach(t => k.push(['text', { key: 'tx' + t, x: sx(t), y: m.t + ih + 16, textAnchor: 'middle', style: cap }, t.toFixed(xt.decimals)]))
     yt.shown.forEach(t => k.push(['text', { key: 'ty' + t, x: m.l - 8, y: sy(t) + 4, textAnchor: 'end', style: cap }, t.toFixed(yt.decimals)]))
     k.push(name('xl', o.xlabel, iw, { x: m.l + iw / 2, y: H - 5, textAnchor: 'middle' }))
     // Peak labels never overlap, nor sit on the title: one that would is moved up a line or two, else left out (its dot stays, the hover reads it).
-    const placed: { x0: number; x1: number; y0: number; y1: number }[] = o.title ? [{ x0: m.l, x1: m.l + cut(o.title, W - m.l - (o.aside ?? 0)).length * 7.3, y0: 0, y1: 17 }] : []
+    const placed: { x0: number; x1: number; y0: number; y1: number; word?: string }[] = o.title ? [{ x0: m.l, x1: m.l + cut(o.title, W - m.l - (o.aside ?? 0)).length * 7.3, y0: 0, y1: 17 }] : []
+    // Each stretch's word (R4a) at the top of the plot, over the curves: once for neighbours it would run into, on the first of three lines with room, else left to the readout.
+    const words = [...bands].sort((a, b) => Number(!!a.quiet) - Number(!!b.quiet)).flatMap((b, i): VNode[] => {
+      const w = b.word.length * 6.2, x = Math.max(m.l + 3, Math.min(m.l + iw - w - 3, b.a + (b.w - w) / 2)), near = placed.filter(q => x < q.x1 + 10 && x + w + 10 > q.x0)
+      const y = [12, 25, 38].map(d => m.t + d).find(y => near.every(q => y - 10 >= q.y1 || y + 3 <= q.y0))
+      if (y == null || near.some(q => q.word === b.word)) return []
+      placed.push({ x0: x, x1: x + w, y0: y - 10, y1: y + 3, word: b.word })
+      return [['text', { key: 'bw' + i, x, y, style: { fontFamily: F, fontSize: '11px', fill: b.quiet ? th.muted : th.destructive, stroke: BG, strokeWidth: '3px', paintOrder: 'stroke', strokeLinejoin: 'round' } }, b.word]]
+    })
     const labelAt = (x: number, y: number, text: string): number | null => {
       const w = text.length * 6.6 + 2
       for (let up = 0; up < 3; up++) {
@@ -1297,6 +1313,7 @@ export function decypherKit(data: KitData) {
       }
       k.push(['g', { key: 'c' + c.key, opacity: c.dim ? 0.4 : 1, style: { transition: 'opacity 140ms ease' } }, ...g])
     })
+    k.push(...words)
     // Marks and lines (R11c): a line dashed in the muted ink with its label, a point a dot in its curve's colour with its label, or its value.
     const pinText = { fontFamily: F, fontSize: '10px', fill: th.muted }
     for (const l of o.pins?.lines ?? []) {
@@ -1368,7 +1385,7 @@ export function decypherKit(data: KitData) {
       for (const [k, v] of Object.entries(attrs)) {
         if (v == null || k === 'key') continue
         if (k === 'style') { for (const [sk, sv] of Object.entries(v as Record<string, string>)) if (sv != null) e.style.setProperty(sk.replace(/[A-Z]/g, c => '-' + c.toLowerCase()), String(sv)) }
-        else e.setAttribute(k === 'viewBox' || k.startsWith('aria-') ? k : k.replace(/[A-Z]/g, c => '-' + c.toLowerCase()), String(v))
+        else e.setAttribute(/^(viewBox|pattern[A-Z]|aria-)/.test(k) ? k : k.replace(/[A-Z]/g, c => '-' + c.toLowerCase()), String(v))
       }
       kids.forEach(c => e.appendChild(svg(c)))
       return e
@@ -1385,7 +1402,7 @@ export function decypherKit(data: KitData) {
       const render = () => {
         const W = box.clientWidth, H = box.clientHeight
         if (!W || !H) return
-        const g = get(), out = chart({ W, H, curves: g.curves, grid: g.grid, xlabel: g.xlabel, ylabel: g.ylabel, hover, marks: 'both', pal: pal(), id, share: g.share, pins: g.pins, steps, title: g.title, ...(g.plot ? { y: g.plot.y, rule: g.plot.rule, xDigits: g.plot.xDigits } : { xDigits: 3 }) })
+        const g = get(), out = chart({ W, H, curves: g.curves, grid: g.grid, xlabel: g.xlabel, ylabel: g.ylabel, hover, marks: 'both', pal: pal(), id, share: g.share, pins: g.pins, steps, title: g.title, ...(g.plot ? { y: g.plot.y, rule: g.plot.rule, xDigits: g.plot.xDigits, bands: g.plot.bands } : { xDigits: 3 }) })
         geom = out.geom
         box.replaceChildren(svg(out.tree))
         if (hover == null || !g.curves.length) { card.hidden = true; return }
@@ -1393,7 +1410,7 @@ export function decypherKit(data: KitData) {
         card.hidden = false
         card.style.left = Math.max(0, xv + 294 > W ? xv - 294 : xv + 14) + 'px'
         card.style.top = geom.m.t + 4 + 'px'
-        card.replaceChildren(h('div', { class: 'dc-cap' }, readoutTitle(geom, g.xlabel, g.ylabel, hover)),
+        card.replaceChildren(h('div', { class: 'dc-cap' }, readoutTitle(geom, g.xlabel, g.ylabel, hover, g.plot?.bands)),
           ...hoverRows(g.curves, hover).slice(0, 14).map(({ curve: c, v }) => h('div', { class: 'dc-hrow' }, swatch(c.color, c.dash), h('b', { style: { color: c.color } }, curveName(c).name), h('span', { class: 'dc-cap' }, curveName(c).source), h('span', null, v.toFixed(geom!.yDigits)))),
           ...(g.curves.length > 14 ? [h('div', { class: 'dc-cap' }, '+ ' + (g.curves.length - 14) + ' more')] : []))
       }

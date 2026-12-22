@@ -7,7 +7,7 @@ import { curvesOf, kit, TONES, type Series } from '../src/core/index'
 import type { Place, VNode } from '../src/core/kit'
 import { themeTokens } from '../src/core/tokens'
 import { resultSeries } from '../src/lib/rdf'
-import { parseHistograms } from '../src/lib/wham'
+import { parseHistograms, type Interval } from '../src/lib/wham'
 import { RUNNER } from './helpers'
 
 // Every chart drawn by the core (R5c): result views and (de)Cypher alike, the numbers unchanged on the way.
@@ -274,4 +274,61 @@ describe('legend names (R3b, T274): the fewest fields that tell the curves apart
     ['one curve → none', [c('water', at('o111', 'M'))], []],
   ])('%s', (_, curves, out) => expect(names(...curves)).toEqual(out))
   it("a renamed group by its label", () => expect(kit.legendNames([{ ...c('SOL'), label: 'water' }, c('NA')])).toEqual(['water', 'NA']))
+})
+
+describe('stretches marked on a chart (R4a, T278, T301)', () => {
+  const c = one([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5]), at = (geom: { m: { l: number }; iw: number }, v: number) => geom.m.l + (v / 10) * geom.iw
+  const draw = (bands: Interval[], o = {}) => kit.chart({ ...base, W: 800, curves: [c], grid: c.x, y: 'zero', rule: null, id: 'plot-1', bands, ...o })
+  const rects = (t: VNode) => nodes(t, 'rect').filter(r => r[1].fillOpacity != null), words = (t: VNode) => nodes(t, 'text').filter(x => String(x[1].key).startsWith('bw'))
+  const low: Interval = { from: 4, to: 6, word: 'low overlap 0.006', more: 'windows 1 and 2' }, beyond: Interval = { from: 9, to: 12, word: 'beyond the windows', quiet: true }
+
+  it('a poor stretch is hatched in the destructive role with its word over it; beyond the windows is grey, not hatched', () => {
+    const { tree, geom } = draw([beyond, low]), [grey, , ...rest] = rects(tree)
+    expect(grey[1]).toMatchObject({ fill: pal.muted, x: at(geom, 9) })
+    // Cut at the plot's edge, as the curves are.
+    expect((grey[1].x as number) + (grey[1].width as number)).toBeCloseTo(geom.m.l + geom.iw, 6)
+    expect(rects(tree).filter(r => r[1].fill === pal.destructive).map(r => [r[1].x, (r[1].x as number) + (r[1].width as number)])).toEqual([[at(geom, 4), at(geom, 6)]])
+    expect(rest).toEqual([])
+    expect(nodes(tree, 'rect').filter(r => r[1].fill === 'url(#plot-1-hatch)')).toHaveLength(1)
+    expect(nodes(nodes(tree, 'pattern')[0], 'line')[0][1].stroke).toBe(pal.destructive)
+    expect(words(tree).map(w => [w[2], (w[1].style as { fill: string }).fill])).toEqual([['low overlap 0.006', pal.destructive], ['beyond the windows', pal.muted]])
+    // Under the curve: the numbers stay readable.
+    const order = JSON.stringify(tree)
+    expect(order.indexOf('url(#plot-1-hatch)')).toBeLessThan(order.indexOf('"key":"p"'))
+  })
+
+  it('a chart without stretches has no hatch, and one outside the plot draws nothing', () => {
+    for (const bands of [[], [{ ...low, from: 20, to: 30 }]] as Interval[][]) { const { tree } = draw(bands); expect([rects(tree).length, words(tree).length, nodes(tree, 'pattern').length]).toEqual([0, 0, 0]) }
+    expect(nodes(kit.chart({ ...base, curves: [c], grid: c.x }).tree, 'pattern')).toHaveLength(0)
+  })
+
+  it('words stay on the plot, apart from each other; neighbours of one word share it; a bin narrower than 2 px is still seen', () => {
+    const many: Interval[] = [low, ...[3, 4, 4.5, 5, 5.5].map(v => ({ from: v, to: v + 0.01, word: 'no samples' })), { from: 0, to: 0.2, word: 'low overlap 0.01' }]
+    const { tree, geom } = draw(many), w = words(tree).map(t => ({ text: String(t[2]), x: t[1].x as number, y: t[1].y as number }))
+    // Three have room of their own; those at 4.5 and 5.5 would run into the one before.
+    expect(w.filter(t => t.text === 'no samples')).toHaveLength(3)
+    expect(w.every(t => t.x >= geom.m.l && t.x + t.text.length * 6.2 <= geom.m.l + geom.iw)).toBe(true)
+    expect(w.every((a, i) => w.slice(i + 1).every(b => a.y !== b.y || a.x + a.text.length * 6.2 + 10 <= b.x || b.x + b.text.length * 6.2 + 10 <= a.x))).toBe(true)
+    expect(rects(tree).every(r => (r[1].width as number) >= 2)).toBe(true)
+  })
+
+  it("the readout says the stretches at the pointer, with the windows a low overlap is between", () => {
+    const { geom } = draw([])
+    expect(kit.readoutTitle(geom, 'ξ (nm)', 'E (kJ/mol)', 5, [low, { from: 4.9, to: 5.1, word: 'no samples' }, beyond])).toBe('E (kJ/mol) at ξ = 5 nm · low overlap 0.006, windows 1 and 2 · no samples')
+    expect(kit.readoutTitle(geom, 'ξ (nm)', 'E (kJ/mol)', 7, [low, beyond])).toBe('E (kJ/mol) at ξ = 7 nm')
+  })
+
+  it('the hatch and its words are at least 3:1 against the card in both themes', () => {
+    for (const theme of ['light', 'dark'] as const) {
+      const p = kit.palette(theme === 'dark', TOKENS[theme]), { tree } = kit.chart({ ...base, pal: p, curves: [c], grid: c.x, bands: [low], id: 'q' }), l = nodes(nodes(tree, 'pattern')[0], 'line')[0][1]
+      expect([kit.contrast(l.stroke as string, p.card) >= 3, l.strokeOpacity]).toEqual([true, undefined])
+    }
+  })
+
+  it('charts one above the other start at one x: a chart takes at least the left margin given', () => {
+    const wide = kit.chart({ ...base, curves: [one([0, 1], [-1000000, 5])], grid: [0, 1], y: 'data', rule: 0 }).geom.m.l
+    expect(wide).toBeGreaterThan(48)
+    expect(kit.chart({ ...base, curves: [c], grid: c.x, left: wide }).geom.m.l).toBe(wide)
+    expect(kit.chart({ ...base, curves: [c], grid: c.x, left: 10 }).geom.m.l).toBe(48)
+  })
 })

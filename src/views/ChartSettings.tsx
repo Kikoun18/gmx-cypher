@@ -1,32 +1,39 @@
-// Settings → charts (R3a): how every chart of the page and of its HTML export is drawn, kept in this browser.
+// Settings → charts (R3a, R4a): how every chart of the page and of its HTML export is drawn, and where sampling is
+// called poor; kept in this browser.
 
 import * as React from 'react'
 import { pressed } from '../lib/shortcuts'
+import { LIMITS } from '../lib/wham'
 import { STEP_UNITS, useChartPrefs } from '../core/chartPrefs'
 import { Input } from '../ui/input'
 import { Field, FieldHint, Label } from '../ui/label'
 
-/** A tick step, typed freely and kept when it is left (Enter or elsewhere): empty, or no number above 0, is auto. */
-function StepField({ unit, step, onStep }: { unit: string; step: number | undefined; onStep: (v: number | undefined) => void }) {
-  const [text, setText] = React.useState(step == null ? '' : String(step)), [was, setWas] = React.useState(step), id = 'step-' + unit.replace(/\W/g, '-')
-  if (was !== step) { setWas(step); setText(step == null ? '' : String(step)) }
-  const keep = () => { const v = Number(text.trim().replace(',', '.')), next = Number.isFinite(v) && v > 0 ? v : undefined; if (next !== step) onStep(next); setText(next == null ? '' : String(next)) }
+/** A number typed freely and kept when it is left (Enter or elsewhere): one `ok` refuses, or none, is as if none were set. */
+function NumberField({ id, label, unit, value, unset, ok, onValue }: { id: string; label: string; unit?: string; value: number | undefined; unset: string; ok: (v: number) => boolean; onValue: (v: number | undefined) => void }) {
+  const said = value == null ? '' : String(value), [text, setText] = React.useState(said), [was, setWas] = React.useState(value)
+  if (was !== value) { setWas(value); setText(said) }
+  const keep = () => { const t = text.trim().replace(',', '.'), v = Number(t), next = t && Number.isFinite(v) && ok(v) ? v : undefined; if (next !== value) onValue(next); setText(said) }
   return (
     <Field>
-      <Label htmlFor={id}>tick step · <span className="normal-case">{unit}</span></Label>
-      <Input id={id} size="sm" inputMode="decimal" value={text} placeholder="auto" onChange={e => setText(e.target.value)} onBlur={keep} onKeyDown={e => pressed(e, 'enter') && keep()} />
+      <Label htmlFor={id}>{label}{unit && <> · <span className="normal-case">{unit}</span></>}</Label>
+      <Input id={id} size="sm" inputMode="decimal" value={text} placeholder={unset} onChange={e => setText(e.target.value)} onBlur={keep} onKeyDown={e => pressed(e, 'enter') && keep()} />
     </Field>
   )
 }
 
 export function ChartSettings() {
-  const [{ steps }, set] = useChartPrefs()
+  const [{ steps, limits }, set] = useChartPrefs(), share = (v: number) => v >= 0 && v <= 1
   return (
     <>
       <div className="grid grid-cols-4 gap-x-4 gap-y-3 max-[640px]:grid-cols-2">
-        {STEP_UNITS.map(u => <StepField key={u} unit={u} step={steps[u]} onStep={v => { const { [u]: _, ...rest } = steps; set({ steps: v == null ? rest : { ...rest, [u]: v } }) }} />)}
+        {STEP_UNITS.map(u => <NumberField key={u} id={'step-' + u.replace(/\W/g, '-')} label="tick step" unit={u} value={steps[u]} unset="auto" ok={v => v > 0} onValue={v => { const { [u]: _, ...rest } = steps; set({ steps: v == null ? rest : { ...rest, [u]: v } }) }} />)}
       </div>
       <FieldHint>empty: auto, in steps of 1, 2, 2.5 or 5 · a step that would draw over 200 ticks on an axis, or fewer than two, is not used there, and the chart says so · kept in this browser, for the page and its HTML export</FieldHint>
+      <div className="grid grid-cols-4 gap-x-4 gap-y-3 max-[640px]:grid-cols-2">
+        <NumberField id="limit-overlap" label="low overlap" unit="below" value={limits.overlap} unset={String(LIMITS.overlap)} ok={share} onValue={v => set({ limits: { ...limits, overlap: v ?? LIMITS.overlap } })} />
+        <NumberField id="limit-share" label="poor bin" unit="below, %" value={+(limits.share * 100).toPrecision(6)} unset={String(LIMITS.share * 100)} ok={v => share(v / 100)} onValue={v => set({ limits: { ...limits, share: v == null ? LIMITS.share : v / 100 } })} />
+      </div>
+      <FieldHint>marked red on a WHAM result: two neighbouring windows whose overlap (0 to 1) is lower, and a bin between the windows whose count, summed over them all, is a lower share of the mean count (gmx wham's own rule, {LIMITS.share * 100} %), or that has no sample · no number changes</FieldHint>
     </>
   )
 }
