@@ -5,11 +5,10 @@
 
 import { BOLTZMANN } from '../../../../matrix/src/lib/pmf'
 import type { JobState } from '../cluster'
+import { LIMITS, pairBand, type Interval } from '../wham'
 import { mdpSettings } from './mdp'
 import { SCIENCE, type Window } from './plan'
 
-/** The pairs named in the preview: an estimated overlap below this (the build goes on). */
-export const LOW_OVERLAP = 0.05
 /** The temperature the windows are read at while the template's ref_t is not known: yours. */
 export const UMBRELLA_TEMP = 310.15
 
@@ -52,19 +51,30 @@ export const windowsInOrder = (windows: Window[]) => [...windows].sort((a, b) =>
 
 export interface WindowRow {
   n: number; at: number; k: number; sigma: number
-  /** To the next window: its distance, nm, and in the pair's mean σ; the predicted overlap; below LOW_OVERLAP. */
+  /** To the next window: its distance, nm, and in the pair's mean σ; the predicted overlap; below the threshold. */
   next: { d: number; inSigma: number; overlap: number; low: boolean } | null
 }
-/** Each window in order of centre, with its width and what it shares with the next. */
-export function windowRows(windows: Window[], temp: number): WindowRow[] {
+/** Each window in order of centre, with its width and what it shares with the next; low below `limit`, the threshold of settings → charts (T303). */
+export function windowRows(windows: Window[], temp: number, limit = LIMITS.overlap): WindowRow[] {
   const w = windowsInOrder(windows)
   return w.map((x, i) => {
     const s = sigma(x.k, temp), y = w[i + 1]
     if (!y) return { n: i + 1, at: x.at, k: x.k, sigma: s, next: null }
     const d = y.at - x.at, o = overlap(x, y, temp)
-    return { n: i + 1, at: x.at, k: x.k, sigma: s, next: { d, inSigma: d / ((s + sigma(y.k, temp)) / 2), overlap: o, low: o < LOW_OVERLAP } }
+    return { n: i + 1, at: x.at, k: x.k, sigma: s, next: { d, inSigma: d / ((s + sigma(y.k, temp)) / 2), overlap: o, low: o < limit } }
   })
 }
+
+/** Each window's predicted distribution on a flat profile (R4b), nm⁻¹: its Gaussian. All on one grid, 4 σ beyond the first and the last, 8 points to the narrowest σ, at most 2000. */
+export function predictedCurves(windows: Window[], temp: number): { n: number; at: number; x: number[]; y: number[] }[] {
+  const w = windowsInOrder(windows).map(v => ({ at: v.at, s: sigma(v.k, temp) })), x0 = Math.min(...w.map(v => v.at - 4 * v.s)), x1 = Math.max(...w.map(v => v.at + 4 * v.s))
+  if (!w.length) return []
+  const n = Math.min(2000, Math.ceil((8 * (x1 - x0)) / Math.min(...w.map(v => v.s))) + 1), x = Array.from({ length: n }, (_, i) => x0 + ((x1 - x0) * i) / (n - 1))
+  return w.map((v, i) => ({ n: i + 1, at: v.at, x, y: x.map(z => Math.exp(-((z - v.at) ** 2) / (2 * v.s ** 2)) / (v.s * Math.sqrt(2 * Math.PI))) }))
+}
+/** The pairs predicted low, as the stretches a chart marks (T303). */
+export const predictedLow = (windows: Window[], temp: number, limit = LIMITS.overlap): Interval[] =>
+  windowRows(windows, temp, limit).flatMap(r => (r.next?.low ? [{ ...pairBand(r.at, r.at + r.next.d), word: 'predicted ' + overlapText(r.next.overlap), more: 'windows ' + r.n + ' and ' + (r.n + 1) }] : []))
 
 /** A centre as the page writes it: two decimals, up to four when it has them (0.40, 0.425), never rounded to two (batch 6 review, finding 6). */
 export function centreText(at: number): string {
@@ -77,17 +87,17 @@ export const overlapText = (o: number) => (o >= 0.001 ? o.toFixed(3) : o.toPreci
 
 const WIDEN = ' · a window between them, or a smaller k, widens it'
 /**
- * Neighbours whose predicted overlap is below LOW_OVERLAP, in words: said, and the build goes on (T234). One line a
+ * Neighbours whose predicted overlap is below the threshold, in words: said, and the build goes on (T234). One line a
  * pair, or, for more than two, one line naming them all (the table marks each).
  */
-export function lowPairs(windows: Window[], temp: number): string[] {
-  const low = windowRows(windows, temp).filter(r => r.next?.low)
-  if (low.length > 2) return [low.length + ' of ' + (windows.length - 1) + ' pairs predicted below ' + LOW_OVERLAP + ', marked in the table: windows ' + low.map(r => r.n + '–' + (r.n + 1)).join(', ') + WIDEN]
-  return low.map(r => 'windows ' + r.n + ' and ' + (r.n + 1) + ': ' + r.next!.d.toFixed(2) + ' nm apart (' + r.next!.inSigma.toFixed(1) + ' σ), predicted overlap ' + overlapText(r.next!.overlap) + ', below ' + LOW_OVERLAP + WIDEN)
+export function lowPairs(windows: Window[], temp: number, limit = LIMITS.overlap): string[] {
+  const low = windowRows(windows, temp, limit).filter(r => r.next?.low)
+  if (low.length > 2) return [low.length + ' of ' + (windows.length - 1) + ' pairs predicted below ' + limit + ', marked in the table: windows ' + low.map(r => r.n + '–' + (r.n + 1)).join(', ') + WIDEN]
+  return low.map(r => 'windows ' + r.n + ' and ' + (r.n + 1) + ': ' + r.next!.d.toFixed(2) + ' nm apart (' + r.next!.inSigma.toFixed(1) + ' σ), predicted overlap ' + overlapText(r.next!.overlap) + ', below ' + limit + WIDEN)
 }
 
 /** How the predicted overlap is calculated, in words, with the numbers of a pair of each kind among the windows. */
-export function overlapHow(windows: Window[], temp: number, tempFrom: string): string[] {
+export function overlapHow(windows: Window[], temp: number, tempFrom: string, limit = LIMITS.overlap): string[] {
   const kT = BOLTZMANN * temp, rows = windowRows(windows, temp), ks = [...new Set(rows.map(r => r.k))]
   const out = [
     'σ = √(kT/k) is a window\'s width on a flat profile: kT = ' + BOLTZMANN + ' kJ mol⁻¹ K⁻¹ × ' + temp + ' K = ' + kT.toFixed(3) + ' kJ/mol (' + tempFrom + ')',
@@ -98,7 +108,7 @@ export function overlapHow(windows: Window[], temp: number, tempFrom: string): s
   if (one) out.push('windows ' + one.n + ' and ' + (one.n + 1) + ', one k: erfc(d / (2√2 σ)) = erfc(' + one.next!.d.toFixed(3) + ' / (2√2 × ' + one.sigma.toFixed(4) + ')) = erfc('
     + (one.next!.d / (2 * Math.SQRT2 * one.sigma)).toFixed(3) + ') = ' + overlapText(one.next!.overlap))
   if (two) out.push('windows ' + two.n + ' and ' + (two.n + 1) + ', two k: the two Gaussians cross twice, and the shared area is summed between and beyond the crossings = ' + overlapText(two.next!.overlap))
-  out.push('an estimate for a flat profile: where the PMF slopes, a window\'s histogram moves off its centre, and WHAM\'s own histograms show the real overlap · pairs below ' + LOW_OVERLAP + ' are named, and the build goes on')
+  out.push('an estimate for a flat profile: where the PMF slopes, a window\'s histogram moves off its centre, and WHAM\'s own histograms show the real overlap · pairs below ' + limit + ' are named, and the build goes on')
   return out
 }
 

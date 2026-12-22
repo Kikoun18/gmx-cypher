@@ -430,3 +430,14 @@ On the fixture nothing is red. Its ten empty bins lie in the grey ends.
 
 The bins gmx names *poor* (only in the last 5 % of the profile) are no longer quoted as gmx's words: the same rule now
 covers every bin. With a share set below 0.5 %, fewer are called poor than gmx names; its own lines are still in the log.
+
+### R4b: the predicted overlap
+
+`predictedCurves` and `predictedLow` (`src/lib/build/windows.ts`) give the curves and the low pairs, as plain data. A test
+adds up the area two curves share and finds the overlap the table shows, for one k and for two. The card is in
+`src/views/Windows.tsx`, under the windows' table in systems and in the build tool. It is drawn by `kit.chart` through a
+new `ChartPicture` (`src/core/Chart.tsx`), and a press opens it larger. The threshold is no longer a constant: the table, the card, the
+lines under them and *how the predicted overlap is calculated* all use the one in settings → charts. T316.
+
+With the walkers' distances every pair is low, so the card has seven red bands, with the curves clear between them.
+With 0.40 to 1.10 nm it has none.

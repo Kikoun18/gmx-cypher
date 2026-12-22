@@ -176,6 +176,17 @@ test('the umbrella windows: the predicted overlap and how it is calculated, in s
   // Window 8 moved to 1.40 nm: the pair 7 and 8 is low, and the windows stay numbered by centre.
   await inspector.getByLabel('window 8: centre, nm').fill('1.4'); await inspector.getByLabel('window 8: centre, nm').blur()
   await expect(inspector).toContainText('1 pair is below 0.05')
+  // The same as a picture (R4b): small, that pair red with its word; a press opens it larger, Esc closes it.
+  const card = inspector.getByRole('button', { name: /^predicted overlap · for a flat PMF.*open larger: 8 windows, 1 low pair$/ })
+  await expect(card.locator('svg text', { hasText: /^low$/ })).toBeVisible()
+  await expect(card.locator('svg rect[fill^="url("]')).toHaveCount(1)
+  await card.click()
+  const large = page.getByRole('dialog', { name: 'Predicted overlap, for a flat PMF' })
+  await expect(large.locator('svg text', { hasText: 'predicted 0.000082' })).toBeVisible()
+  await large.locator('svg rect[fill^="url("]').hover()
+  await expect(large.locator('[data-slot="readout"]')).toContainText('predicted 0.000082, windows 7 and 8')
+  await page.keyboard.press('Escape'); if (await large.count()) await page.keyboard.press('Escape')
+  await expect(large).toHaveCount(0)
   await inspector.getByLabel('window 1: centre, nm').fill('0.5'); await inspector.getByLabel('window 1: centre, nm').blur()
   await expect(inspector.getByText('a centre is a distance above 0 nm that no other window has: "0.5"')).toBeVisible()
   await expect(inspector.getByLabel('window 1: centre, nm')).toHaveValue('0.4')

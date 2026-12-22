@@ -74,6 +74,8 @@ export function overlapNotes(pairs: Overlap[], limit: number): { low: boolean; t
 
 /** A stretch of x a chart marks, with its word: red where the sampling is poor, or `quiet`, grey. `more`: which windows; `bins`: how many it holds. */
 export interface Interval { from: number; to: number; word: string; more?: string; bins?: number; quiet?: boolean }
+/** The stretch that marks a low pair, measured or predicted: the middle half between where its two windows stand (T303), at least `least` wide. */
+export const pairBand = (a: number, b: number, least = 0) => { const half = Math.max(Math.abs(b - a) / 4, least / 2); return { from: (a + b) / 2 - half, to: (a + b) / 2 + half }; };
 
 /**
  * Where a WHAM is poorly sampled (T278, T300, T301), for its charts, table, notes and exports alike: each low pair of
@@ -89,8 +91,8 @@ export function poorIntervals(h: Histograms, at: number[], gmxEmpty: BinWarning[
   const none = (i: number) => count[i] === 0 || said.has(i), empty = bins(none), poor = bins(i => !none(i) && count[i] < limits.share * mean);
   const { pairs } = neighbourOverlaps(h), low = pairs.filter(p => isLow(p, limits.overlap));
   const between = low.map((p): Interval => {
-    const k = pairs.indexOf(p), mid = (at[k] + at[k + 1]) / 2, half = Math.max(Math.abs(at[k + 1] - at[k]) / 4, w / 2);
-    return { from: mid - half, to: mid + half, word: 'low overlap ' + p.overlap.toFixed(3), more: 'windows ' + p.a + ' and ' + p.b };
+    const k = pairs.indexOf(p);
+    return { ...pairBand(at[k], at[k + 1], w), word: 'low overlap ' + p.overlap.toFixed(3), more: 'windows ' + p.a + ' and ' + p.b };
   });
   const runs = (list: BinWarning[], word: string) => list.filter(b => b.z >= lo && b.z <= hi).reduce<(Interval & { bins: number })[]>((l, { bin, z }, i, all) => {
     const run = l[l.length - 1];

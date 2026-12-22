@@ -90,6 +90,25 @@ function PinList({ pins, curves, geom, onPins }: { pins: Pins; curves: Curve[]; 
   )
 }
 
+/** A box and its size, followed. */
+function useSize() {
+  const box = React.useRef<HTMLDivElement>(null), [size, setSize] = React.useState({ w: 0, h: 0 })
+  React.useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setSize(s => (s.w === el.clientWidth && s.h === el.clientHeight ? s : { w: el.clientWidth, h: el.clientHeight })))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  return [box, size] as const
+}
+
+/** A chart as a picture, without gestures or readout (R4b): for a card that opens it larger, which names it. */
+export function ChartPicture({ height, ...o }: { height: number } & Pick<Parameters<typeof kit.chart>[0], 'curves' | 'xlabel' | 'ylabel' | 'pal' | 'y' | 'rule' | 'bands'>) {
+  const [box, size] = useSize(), id = 'plot-' + React.useId().replace(/[^\w-]/g, ''), [{ steps }] = useChartPrefs()
+  return <div ref={box} aria-hidden style={{ height }}>{size.w > 0 && toReact(kit.chart({ ...o, W: size.w, H: size.h, grid: o.curves[0]?.x ?? [], hover: null, marks: 'none', id, steps }).tree, 0)}</div>
+}
+
 /**
  * The chart, filling its box (or `height` tall); under the pointer, a rule, a dot on each curve and their values. The
  * gestures are the Matrix's (R8a): a click marks the nearest point (again: unmarks it), ⌘/Ctrl-click draws a vertical
@@ -109,22 +128,14 @@ export function ChartPanel({ curves, grid, xlabel, ylabel, pal, marks, y, rule, 
   /** Keeping the marks and lines (R11c) where the chart's exports read them; without it the chart keeps its own. */
   onPins?: (p: Pins) => void
 }) {
-  const box = React.useRef<HTMLDivElement>(null)
+  const [box, size] = useSize()
   const id = 'plot-' + React.useId().replace(/[^\w-]/g, '')
-  const [size, setSize] = React.useState({ w: 0, h: 0 })
   const [over, setHover] = React.useState<number | null>(null), [near, setNear] = React.useState<string | null>(null), hover = over ?? at
   const told = React.useRef(onAt)
   React.useLayoutEffect(() => { told.current = onAt })
   React.useEffect(() => { told.current?.(over) }, [over])
   const [own, setOwn] = React.useState<Pins>(NO_PINS), [said, setSaid] = React.useState('')
   const pins = held ?? own, setPins = onPins ?? setOwn, [{ steps }] = useChartPrefs()
-  React.useLayoutEffect(() => {
-    const el = box.current
-    if (!el) return
-    const ro = new ResizeObserver(() => setSize(s => (s.w === el.clientWidth && s.h === el.clientHeight ? s : { w: el.clientWidth, h: el.clientHeight })))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
   // The curve nearest the pointer is drawn over the others, which dim (Morpheus's 40 %, R7a).
   const drawn = React.useMemo(() => (near && curves.length > 1 ? curves.map(c => (c.key === near ? { ...c, hot: true, dim: false } : { ...c, dim: true })) : curves), [curves, near])
   const out = React.useMemo(() => (size.w && size.h ? kit.chart({ W: size.w, H: size.h, curves: drawn, grid, xlabel, ylabel, hover, marks, pal, animate: true, y, rule, id, xDigits, share, pins, steps, title, aside, bands, left }) : null), [size, drawn, grid, xlabel, ylabel, hover, marks, pal, y, rule, id, xDigits, share, pins, steps, title, aside, bands, left])

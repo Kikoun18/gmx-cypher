@@ -82,6 +82,9 @@ describe('symbuilder · the umbrella windows (R2b): the predicted overlap, and h
     expect(h).toContain('>+ window</button>');
     expect(h).toContain("<option value=\"1\">0.40 to 1.10 nm, 0.10 apart, k 1000</option>");
     expect(h).toContain('1 pair is below 0.05');
+    // The same as a picture (R4b): small, for a flat PMF, opened larger by a press; the low pair red, with its word.
+    expect(h).toMatch(/<button[^>]*aria-haspopup="dialog"[^>]*><span[^>]*><span>predicted overlap · for a flat PMF<\/span><span[^>]*>open<span class="sr-only"> larger: 8 windows, 1 low pair</);
+    expect(h).toMatch(/data-level="error"[^>]*><span[^>]*><\/span><b class="font-bold">low<\/b><span class="min-w-0">0\.003</);
     expect(h).toContain('<summary class="cursor-pointer select-none text-muted-foreground hover:text-foreground">how the predicted overlap is calculated</summary>');
     expect(h).toContain('kT = 0.008314463 kJ mol⁻¹ K⁻¹ × 310.15 K = 2.579 kJ/mol (ref_t of inputs/10.us.1.mdp)');
     expect(h).toContain('windows 1 and 2, one k: erfc(d / (2√2 σ)) = erfc(0.100 / (2√2 × 0.0508)) = erfc(0.696) = 0.325');
@@ -96,6 +99,7 @@ describe('symbuilder · the umbrella windows (R2b): the predicted overlap, and h
     expect(h).toContain('7 pairs are below 0.05');
     expect(h).not.toContain('centre, nm"');
     const at = (s: string) => h.indexOf(s);
+    expect(h).toContain(' larger: 8 windows, 7 low pairs<');
     expect(h.match(/>0\.051</g)).toHaveLength(8);
     expect(at('window 8 at 3 nm is past')).toBeLessThan(at('7 of 7 pairs predicted below 0.05, marked in the table'));
     expect(at('marked in the table')).toBeLessThan(at('500 ns per window'));

@@ -33,7 +33,7 @@ export function ChartSettings() {
         <NumberField id="limit-overlap" label="low overlap" unit="below" value={limits.overlap} unset={String(LIMITS.overlap)} ok={share} onValue={v => set({ limits: { ...limits, overlap: v ?? LIMITS.overlap } })} />
         <NumberField id="limit-share" label="poor bin" unit="below, %" value={+(limits.share * 100).toPrecision(6)} unset={String(LIMITS.share * 100)} ok={v => share(v / 100)} onValue={v => set({ limits: { ...limits, share: v == null ? LIMITS.share : v / 100 } })} />
       </div>
-      <FieldHint>marked red on a WHAM result: two neighbouring windows whose overlap (0 to 1) is lower, and a bin between the windows whose count, summed over them all, is a lower share of the mean count (gmx wham's own rule, {LIMITS.share * 100} %), or that has no sample · no number changes</FieldHint>
+      <FieldHint>marked red: two neighbouring windows whose overlap (0 to 1) is lower, on a WHAM result and in the predicted overlap of a plan; on a WHAM result, a bin between the windows whose count, summed over them all, is a lower share of the mean count (gmx wham's own rule, {LIMITS.share * 100} %), or that has no sample · no number changes</FieldHint>
     </>
   )
 }
