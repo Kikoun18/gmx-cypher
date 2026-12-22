@@ -99,7 +99,7 @@ export function ProgressView({ runs, logs, loadLog, onCancel, onRetry }: {
         <Stat label="failed" value={failed} hint={count('skipped', 'cancelled') + ' skipped or cancelled'} />
       </div>
       {run.status === 'interrupted' && <Status level="warning" word="check">gmx-cypher stopped while this build ran: what was building is marked cancelled; its folder is as it was left</Status>}
-      {failed > 0 && <Status level="error" word="failed">{failed === 1 ? 'one system' : failed + ' systems'} stopped at a step: the system, its stage and GROMACS's own text are below</Status>}
+      {failed > 0 && <Status level="error" word="failed">{failed === 1 ? 'one system' : failed + ' systems'} stopped{run.systems.some(s => s.status === 'failed' && s.steps) ? ' at a step: the system, its stage and GROMACS\'s own text are below' : ' before the first step: why is below'}</Status>}
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] items-start gap-5 max-[1100px]:grid-cols-1">
         <div className="flex flex-col gap-2">
           <Head label="systems" n={run.systems.length} />
@@ -110,7 +110,8 @@ export function ProgressView({ runs, logs, loadLog, onCancel, onRetry }: {
             <div className="flex items-center justify-between gap-3"><b className="text-heading">{sel.sequence}</b><Status inline level={STATE[sel.status].level} word={STATE[sel.status].word} /></div>
             <span className="text-caption text-muted-foreground">{sel.dir} · its record is build.json in that folder</span>
             {sel.error && <Status level="error" word="error"><span className="whitespace-pre-wrap">{sel.error}</span></Status>}
-            {(sel.status === 'failed' || sel.status === 'cancelled') && onRetry && run.status !== 'running' && (sel.retried
+            {/* One that stopped before its first step left its folder as it was (G1): there is nothing to resume, and a rebuild would move its runs. */}
+            {((sel.status === 'failed' && sel.steps > 0) || sel.status === 'cancelled') && onRetry && run.status !== 'running' && (sel.retried
               ? <span className="text-caption text-muted-foreground">retried in a later build</span>
               : <div className="flex flex-wrap items-center gap-2">
                 <Button size="sm" onClick={() => { setRetryError(''); onRetry(run.id, sel.dir, 'resume').catch(e => setRetryError((e as Error).message)) }}>resume at the step that stopped</Button>

@@ -5,7 +5,7 @@
 // with groups claims its stem with its index; one without claims it with its record.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { atomTable, type Atom } from '../src/lib/atoms';
 import { allNames, COMMANDS, commandOf, roleProblems, rolesOf, type CommandDef, type InputSlot, type OutputNames, type RunIo } from '../src/lib/commands';
 import { awhFrames, awhNames, awhUnits, framesWritten, type AwhFrame } from '../src/lib/awh';
@@ -133,6 +133,10 @@ export async function planRun(ctx: Ctx, req: RunRequest, roots: string[]): Promi
     if (temps.length === 1) { options = { ...options, temp: String(temps[0]) }; notes.push('temperature ' + temps[0] + ' K, from the run inputs (gmx wham would assume 298 K)'); }
     else tempProblems.push(temps.length ? 'the run inputs have different temperatures (' + temps.join(', ') + ' K): set the temperature' : 'no temperature in the run inputs: set the temperature');
   }
+  // A run input written after its window ran (G1): gmx wham would take a centre and k the run did not have. A note only,
+  // and for more than a minute: copying a window's files can write its run input last.
+  const newer = (windows ?? []).filter(w => statSync(w.tpr).mtimeMs > statSync(w.pull).mtimeMs + 60_000).map(w => relative(folder, w.tpr)), of = req.pull === 'pullf' ? 'forces' : 'positions';
+  if (newer.length) notes.push(newer.join(', ') + (newer.length === 1 ? ': its run input is newer than its pull ' : ': their run inputs are newer than their pull ') + of + ': check that they belong together');
   let argv: string[];
   try { argv = cmd.argv({ options, selections: (req.groups?.length || 1) - 1, pull: req.pull ?? 'pullx' }, io, help); }
   catch (e) { throw new HttpError(400, (e as Error).message); }

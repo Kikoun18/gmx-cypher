@@ -1,4 +1,4 @@
-import { cpSync, existsSync, readdirSync, readFileSync } from 'node:fs';
+import { cpSync, existsSync, readdirSync, readFileSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { recordProblems } from '../src/lib/record';
@@ -65,6 +65,20 @@ describe('planning gmx wham (R6)', () => {
     const plan = await planRun(s.ctx, req, roots);
     expect([plan.notes, plan.argv.slice(-4)]).toEqual([[], ['-temp', '310', '-b', '2']]);
     expect(plan.coords).toHaveLength(9);
+    await s.close();
+  });
+
+  it('a run input written after its pull file is noted, never refused (G1)', async () => {
+    const { s, req, roots } = await setup(), t = Date.now() / 1000 - 3600, w = req.windows!;
+    // Each pull file an hour old, its run input written before its run; two of them an hour later, one 10 s later (a copy's order).
+    w.forEach((x, i) => { utimesSync(x.pull, t, t); const at = i === 3 || i === 5 ? t + 3600 : i === 6 ? t + 10 : t - 3600; utimesSync(x.tpr, at, at); });
+    const plan = await planRun(s.ctx, req, roots);
+    expect(plan.problems).toEqual([]);
+    expect(plan.notes.slice(1)).toEqual(['win03/umbrella.tpr, win05/umbrella.tpr: their run inputs are newer than their pull positions: check that they belong together']);
+    utimesSync(w[5].tpr, t - 3600, t - 3600);
+    expect((await planRun(s.ctx, { ...req, windows: w.map(x => ({ ...x, pull: x.pull.replace('pullx', 'pullf') })), pull: 'pullf' }, roots)).notes.slice(1)).toEqual([]);
+    const f = w[3].pull.replace('pullx', 'pullf'); utimesSync(f, t, t);
+    expect((await planRun(s.ctx, { ...req, windows: w.map(x => ({ ...x, pull: x.pull.replace('pullx', 'pullf') })), pull: 'pullf' }, roots)).notes.slice(1)).toEqual(['win03/umbrella.tpr: its run input is newer than its pull forces: check that they belong together']);
     await s.close();
   });
 

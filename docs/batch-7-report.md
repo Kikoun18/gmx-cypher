@@ -349,3 +349,28 @@ is `src/views/Result.tsx:271-334` (the plan says 278–331).
 | The predicted overlap's 0.05 is a constant, `LOW_OVERLAP`, and also written out in `Windows.tsx` and the words of `windows.ts`. | R4: one threshold setting (T278) for the WHAM result and the predicted overlap, their words included. |
 | Turning the walkers on after the windows were prepared moves the windows' step numbers, so *continue* prepares every window again, with the same centres. | G1 stops this too, once a window has run. A way to add the walkers then is for session 8. |
 | gmx numbers its bins from 0 ("bin 1" is the histogram's second point); a comment in `src/lib/wham.ts` says from 1. | R4a corrects the comment; no number on the page uses it. |
+
+### G1: *continue* stops where a cluster job already ran
+
+A continued system is looked at before its first step (`inTheWay` in `server/build-run.ts`). When a step it is about to
+run would write a run input, a start frame or an mdp file into a folder that holds a job's files, or whose job waits or
+runs, it stops there. The words name each folder, what it holds, what it was prepared for and what the plan now asks,
+and then what still works. T304–T307.
+
+| Case, with results in some folders | Before | Now |
+|---|---|---|
+| a window added between, or one removed | later windows' run inputs replaced beside finished jobs | stopped, every file's SHA-256 as before |
+| one k changed | that window and every later one prepared again | stopped |
+| a window added above all the others | prepared; with *submit* on, every window submitted again | prepared; a folder that holds a job's files or a job is not submitted again |
+| a qq file alone, or an empty folder whose job is queued | prepared again | stopped |
+| a walker added, with a qq file in `9.multiwalker/` | every walker prepared again | stopped |
+| windows prepared and not submitted | continued | continued |
+
+Limits, and what later sessions should know:
+- A job queued since the cluster tab last read qq, in a folder with no file of qq's yet. gmx-cypher does not run qq for this check.
+- With *submit them for me* off, the submit lines of windows that already ran are still printed after a window is added last.
+- Walkers turned on after windows ran, and a recorded `start.gro` that was deleted, stop too: both would prepare every later window again. The words name the missing file. A way to add walkers then is session 8's.
+
+Checked: `test/build-held.test.ts` (15 tests), one test in `test/wham-run.test.ts`, two checks of the screens in
+`test/symbuilder-views.test.ts`; progress with a stopped system and systems in Chromium, light and dark, at 1280 and
+1024 px, with nothing in the console. **Not run:** real `gmx`, qq, the cluster, your own systems.

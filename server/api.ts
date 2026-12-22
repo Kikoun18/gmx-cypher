@@ -41,7 +41,7 @@ import type { Fields } from '../src/lib/landing';
 import type { RunRecord } from '../src/lib/record';
 import { saveConfig, type Config } from './state';
 
-export interface Ctx { home: string; version: string; config: Config; gmx: GmxState; jobs: Jobs; /** SymBuilder's builds and their own job list (R5, T217). */ builder?: Builder; buildJobs?: Jobs }
+export interface Ctx { home: string; version: string; config: Config; gmx: GmxState; jobs: Jobs; /** SymBuilder's builds and their own job list (R5, T217). */ builder?: Builder; buildJobs?: Jobs; /** The cluster tab's reads, which a build looks at (G1). */ cluster?: Cluster }
 
 /** A job as lists and events send it: its log stays on disk, read with GET /api/jobs/:id/log (R12a). */
 const summary = (j: Job) => j;
@@ -83,7 +83,7 @@ export function makeApi(ctx: Ctx): Api {
   // Uploaded inputs are used like picked ones, so the uploads folder counts as allowed.
   const roots = () => [...ctx.config.allow, join(ctx.home, 'uploads')];
   const batches = new Batches(ctx, roots);
-  const cluster = new Cluster(() => ({ qq: ctx.config.qq ?? null, gmxEta: ctx.config.gmxEta ?? null }));
+  const cluster = ctx.cluster ??= new Cluster(() => ({ qq: ctx.config.qq ?? null, gmxEta: ctx.config.gmxEta ?? null }));
   // The overview's check (R2b) runs one at a time (the review of 7a).
   let checking = false;
   // SymBuilder (R5): on this very context, so the builder reads the settings /api/config changes (the review's finding 1).
@@ -497,6 +497,7 @@ export function newBuilder(ctx: Ctx, buildJobs: Jobs): Builder {
     profiles: () => Object.fromEntries(SCRIPTED_STAGES.map(st => [st, profileOf(ctx.config.qqBuild?.profiles?.[st] ?? DEFAULT_PROFILES[st])!])),
     submit: () => (ctx.config.qqBuild?.submit ? { qq: ctx.config.qq ?? 'qq', queue: ctx.config.qqBuild.queue } : null),
     queue: () => ctx.config.qqBuild?.queue ?? DEFAULT_QUEUE,
+    jobs: () => ctx.cluster?.jobsRead ?? null,
     wait: () => ({ every: (ctx.config.buildWait?.every ?? 10) * 1000, max: (ctx.config.buildWait?.max ?? 600) * 1000 }),
   });
 }

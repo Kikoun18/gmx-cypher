@@ -63,6 +63,9 @@ describe('symbuilder · systems', () => {
   });
   it('invites a first system when none is set', () => {
     expect(renderToStaticMarkup(createElement(SystemsView, { draft: EMPTY_BUILD, setDraft: noop }))).toContain('every combination is a system');
+    // Continue writes its files again and stops where a run already is (G1): the caption no longer says that nothing is overwritten.
+    expect(html).not.toContain('nothing is overwritten');
+    expect(html).toContain('it stops first, with nothing written, where one of them prepares a folder in which a cluster job already ran, runs or waits');
   });
 });
 
@@ -270,6 +273,14 @@ describe('symbuilder · progress (R5c)', () => {
   const run = (systems: object[], status = 'running') => ({ id: 'b1', created: '2026-11-06T10:00:00Z', status, plan: 'peptide × saccharide', base: '/storage/brno/you/02_evomd/innit_tests', ifExists: 'continue', onFailure: 'next', systems }) as never;
   const sys = (o: object) => ({ dir: 'solutions/hmr+fast+6/o111/hhhhhhhh', method: 'hmr+fast+6', saccharide: 'o111', sequence: 'hhhhhhhh', status: 'waiting', step: 0, steps: 54, notes: [], submit: [], ...o });
   const view = (runs: never[], logs = {}) => renderToStaticMarkup(createElement(ProgressView, { runs, logs, loadLog: noop, onCancel: noop }));
+  it('a system stopped before its first step, where a run already is (G1): its words, line by line, and nothing to resume or rebuild', () => {
+    const error = 'stopped before its first step, and nothing was changed: the plan writes a new run input where a cluster job already ran, runs or waits\n9.us/4 holds 9.us.gro';
+    const html = (steps: number) => renderToStaticMarkup(createElement(ProgressView, { runs: [run([sys({ status: 'failed', steps, error })], 'failed')], logs: {}, loadLog: noop, onCancel: noop, onRetry: async () => {} }));
+    expect(html(0)).toContain(error);
+    expect(html(0)).not.toContain('rebuild it anew');
+    expect(html(0)).not.toContain('GROMACS&#x27;s own text');
+    expect(html(54)).toContain('rebuild it anew');
+  });
   it('says when nothing is building, and where to start one', () => {
     expect(view([])).toContain('nothing is building · plan a build in <a');
   });

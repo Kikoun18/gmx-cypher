@@ -19,7 +19,7 @@ import type { ClusterRead } from './cluster';
 import { inside } from './files';
 
 const two = (n: number) => String(n).padStart(2, '0');
-const local = (iso: string) => { const d = new Date(iso); return { d, day: d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()), hm: two(d.getHours()) + ':' + two(d.getMinutes()) }; };
+export const local = (iso: string) => { const d = new Date(iso); return { d, day: d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()), hm: two(d.getHours()) + ':' + two(d.getMinutes()) }; };
 
 /** A system's line of the summary: OK for built or waiting for the cluster, RETRIED once a later build took it again. */
 function summaryRow(run: BuildRun, i: number): SummaryRow {
