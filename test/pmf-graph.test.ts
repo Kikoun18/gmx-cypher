@@ -2,6 +2,8 @@
 // the correction, the range and the differences, all in words, the same on the page and in every export.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { graphScene, toSVG } from '../../matrix/src/lib/export';
+import type { SceneOpts } from '../../matrix/src/lib/exportPrefs';
 import { graphData } from '../src/core/export';
 import { kit } from '../src/core/index';
 import type { Analysis, Pins, Place } from '../src/core/kit';
@@ -148,11 +150,12 @@ describe('every export says the correction, the zero and the range (R5a)', () =>
     expect([one.ids, one.focus, one.selected, one.drawn!.map(x => x.sel.label)]).toEqual([['a2'], 'a2', ['− AWH'], ['umbrella − AWH']]);
   });
 
-  it('SVG, PDF and PNG: under the title, or in the note where the title is off', () => {
+  it('SVG, PDF and PNG: under the title; where it has none, or is too narrow, in lines under the legend, never cut', () => {
     const g = graph({ how: '2kT' }), curves = kit.withLegend(kit.buildCurves({ focus: g.focus, plotted: g.plotted, selected: g.selected, colorBy: 'job', pal: kit.palette(false, TOKENS.light), tones: {} }));
     const f = { title: 't', said: g.pmf!.brief, file: 'f', xlabel: g.focus.xlabel, ylabel: g.focus.ylabel, curves, y: 'data' as const, rule: 0, bands: g.focus.plot!.bands };
     expect(graphData(f, 'light')).toMatchObject({ sub: g.pmf!.brief, note: expect.stringContaining('marked on the page') });
-    const off = graphData(f, 'light', { title: false });
-    expect(off.note).toContain(g.pmf!.brief);
+    // 85 mm at the default text size is 241 wide. Read back from the drawing: every word of it, and the marks' sentence.
+    const drawn = (layout: SceneOpts) => (toSVG(graphScene(graphData(f, 'light', layout), layout)).match(/>[^<]*<\/text>/g) ?? []).map(t => t.slice(1, -7)).join(' ');
+    for (const layout of [{}, { title: false }, { w: 241 }, { w: 241, title: false }]) { expect(drawn(layout)).toContain(g.pmf!.brief); expect(drawn(layout)).toMatch(/marked on the page|not drawn here/) }
   });
 });
