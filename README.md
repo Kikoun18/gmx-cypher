@@ -120,7 +120,10 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   the build stops, as you choose. A failed system can be *resumed at the step that stopped* (in its folder, nothing
   before it rewritten, except a position-restraint include an earlier version wrote from `ff/`, which leads nowhere
   and is corrected) or *rebuilt anew* (its folder moved to `failed/` first, with `FAILED.txt`). A folder that
-  exists is continued if a gmx-cypher build made it, skipped, or built beside as the next repeat, as you choose. A
+  exists is continued if a gmx-cypher build made it, skipped, or built beside as the next repeat, as you choose.
+  A continued system stops first, with nothing written, when a step it would run prepares a folder in which a cluster
+  job already ran, runs or waits: a window added between others, one removed, or a changed k would put another run input
+  beside a finished run. The line names each folder and what still works. A
   walker whose preparation fails is moved to `9.multiwalker/failed/` and prepared again, once, from the start of the
   nearest working walker, as your notebook's retry does; an umbrella window, the same way, in `9.us/failed/`. A system
   with umbrella windows lists each one: its centre and its state (done once its `9.us.gro` exists; running, queued or
@@ -174,8 +177,9 @@ either or both may be on.
   n is the n-th by centre, in `9.us/<n>`.
 - **The predicted overlap** of each pair of neighbours is shown in the build tool and in systems, with *how the
   predicted overlap is calculated*: kT from your template's `ref_t` (310.15 K until it is read), σ = √(kT/k), and the
-  shared area of the two Gaussians, one pair worked through. It assumes a flat profile. A pair below 0.05 is marked
-  and said; the build goes on.
+  shared area of the two Gaussians, one pair worked through. It assumes a flat profile. A card under the table draws
+  each window's Gaussian; press it to open it larger. A pair below the threshold (*settings → charts*, 0.05) is red in
+  the table and the picture, and said; the build goes on.
 - **Checks before anything runs**: a centre past 0.49 × the smallest box edge of a system's `6.eqnpt.gro` stops the
   build (grompp would refuse that window); a `#` comment in the template is a note, since each window's mdp writes it
   as `;`; a template that sets no `pull-coord1-k` or `pull-coord1-init` is refused.
@@ -188,7 +192,8 @@ either or both may be on.
   window's centre, k, frame time, its distance in `pullx.xvg`, and grompp's distance at start and reference are in the
   system's `build.json`. A window whose grompp fails is set aside in `9.us/failed/` and prepared once more from the
   start of the nearest working window. Continued with a centre changed, that window takes its frame again, nearest the
-  new centre; the windows before it keep theirs. A resume after you put the template right writes the failed window's
+  new centre; the windows before it keep theirs. Once a window or a later one has a cluster job, the build stops
+  instead; a window added above all the others still works. A resume after you put the template right writes the failed window's
   mdp again from it.
 - **What it submits**: one qq job per window. Once every window is prepared (a failed one rebuilt first), each gets
   its own script, `<base>/scripts/us/<method>_us_<sequence>_<n>.sh` (kept if it exists), copied into `9.us/<n>/`:
@@ -264,6 +269,10 @@ it, each group's atom count there, and any problem; nothing runs until you press
   *open in set-up*, *export*), the charts with their numbers, the settings and the groups as gmx counted them, then,
   folded, the files, the command and the log. A finished RDF shows both peak rules, named: the **maximum** (a filled
   dot) and the **first shell** (hollow: the highest point of the first stretch where g(r) is above 1). The log shows its last 64 kB, with *show all*.
+- **Charts**: titled by what they show and of which system ("RDF – o111/MMMMMMMM", "PMF – umbrella – o111/MMMMMMMM");
+  the template is in *settings → export*: `{analysis} – {column}/{sequence}`, with `{project}`, `{method}` and `{run}` if
+  you want them. A tick about every 45 px, in steps of 1, 2, 2.5 or 5, with a light line halfway; *settings → charts*
+  sets a step for nm, deg, ps or kJ/mol. Several curves have a legend that names each by what tells it apart.
 - **Labels**: a group can be given a label (its name in charts, compare, CSVs and exports); the record, the index, the
   `.xvg` and anything sent keep gmx's names.
 - **Run diff**: with two jobs selected, *diff* shows only what differs between their records (options with their
@@ -319,13 +328,15 @@ greys out the one your gmx doesn't have, with the reason. Times are in ps and fi
 
 - **`gmx wham`**: umbrella windows found with a folder template; the temperature read from the run inputs. The profile
   with its bootstrap band, the histograms along a ramp in their order along ξ, and the overlap of each pair of
-  neighbouring windows, gaps named. Vault: the histograms, typed Histogram; the profile stays here until the Matrix
+  neighbouring windows; the two charts share one x range and one pointer. **Hatched red, with its word**, on both: two
+  neighbouring windows that overlap less than 0.05, and bins between the windows with no samples or with under 0.5 % of
+  the mean count (GROMACS's own rule, which gmx wham applies to the last 5 % of the bins alone). Both thresholds are in
+  *settings → charts*. What lies beyond the first and last window is grey. The marks change no number. Vault: the histograms, typed Histogram; the profile stays here until the Matrix
   has a PMF type for it (asked in `docs/batch-6-report.md`, *For the Matrix*). Each window's
   centre and k, read from its run input (`gmx dump -s`, pull-coord 0), stand beside its histogram's peak; a window
-  whose centre could not be read is named, and its histogram's peak stands in for it. gmx wham's
-  own warnings about its bins are read from its output (2025.4's *no data point in bin*, 2022.3's *poor sampling
-  bin*): between the windows' centres they are named, as gaps or as poorly sampled bins; beyond them, at the ends of
-  the profile, they are counted. With a b-hist bootstrap, the result says when fewer than 10 histograms cover a point,
+  whose centre could not be read is named, and its histogram's peak stands in for it. The marked bins between the
+  windows' centres are also named under the profile, by number and place; those beyond, at its ends, are counted. A bin
+  is empty when the histogram file has no count in it or gmx wham says *no data point in bin*. With a b-hist bootstrap, the result says when fewer than 10 histograms cover a point,
   as gmx wham's help asks for. *More options* has the profile's range (`-min`, `-max`, passed with `-noauto`, which
   gmx wham needs to use them) and `-ac`.
 
@@ -339,6 +350,8 @@ structure) and *files* (dropped or picked, never kept).
 - **Each result**: a card per result with its structure beside its chart. RDF cards plot groups (click a group's atom
   or chip; ⌘/Ctrl-click adds); RMSF is painted on the structure; H-bond pairs, distance and mindist lines are drawn on
   it; `gmx rms` names its fit group. RDFs whose groups match can be morphed into one card (*morph with…*).
+- **Names**: a graph of several results is titled by what they share, and its legend names the rest: "MMMMMMMM" and
+  "PPPPPPPP" for two sequences of one saccharide, "o111/MMMMMMMM" and "pg/PPPPPPPP" for two saccharides.
 - **Same scale** (x, y, or both) makes like charts share their axes; a card can keep its own.
 - **Line styles**: each curve's dash, width and shade, from its legend; kept with the view.
 - **Marks and lines**: click a chart to mark the nearest point, ⌘/Ctrl-click for a vertical line, ⌘/Ctrl-Shift-click
@@ -358,6 +371,11 @@ Every chart has *export*: **SVG, PDF and PNG** drawn by the Matrix's own figure 
 groups' labels and atoms, and the marks), and **HTML** (the interactive page, offline, carrying its data and the code
 that draws it: *(de)Cypher*). **E** exports the chart you hover or focus. A result page's *export* takes all its charts;
 compare's *export* takes every card's chart and the one graph.
+
+A file has its chart's title and tick steps. The HTML page draws all the page does. SVG, PDF and PNG can't draw an error
+band or the red marks yet, so they say them in words, under the title or below the plot: "± σ from 10 bootstraps: not
+drawn in this format", "marked on the page: low overlap between windows 1 and 2; no samples in 9 bins". They also keep a
+legend for one curve and have no light lines between the ticks.
 
 *Settings → export* (the Matrix's own export preferences): the default format, the size and text size, the theme (light,
 dark or print), where the legend goes, the PNG resolution, several charts as one PDF of pages, a file each or one grid,
@@ -494,7 +512,9 @@ gmx-cypher can:
 - write new files: a job's outputs, under names that are free; files in its own state folder; a result you send, into
   the project's `_inbox`; its own vault space; a saved build plan in its state folder; and a system's folder, which a
   build creates (one that exists is left as it is), with every file in it new or written by that build, and its qq
-  scripts in `<base>/scripts/`, created only where none is; the overview's check writes only its report,
+  scripts in `<base>/scripts/`, created only where none is; a build that continues puts no run input, start
+  frame or mdp file into a folder that holds a cluster job's files, or whose job waited or ran when the cluster tab last
+  read qq: it stops before its first step; the overview's check writes only its report,
   `<base>/logs/check_*.log`, under a name that is free. Retrying **moves** a folder a build created to `failed/`,
   as does rebuilding a walker or an umbrella window that failed to prepare; nothing is deleted.
 
