@@ -18,6 +18,7 @@ import { HttpError, readJson, sendFile, type Api } from './http';
 import { Jobs, type Job } from './jobs';
 import { Batches, checkRunInputs, findTrajectories, sendAll } from './batch';
 import { Cluster } from './cluster';
+import { readPmf } from './pmf';
 import { listRecipes, readRecipe, saveRecipe } from './recipes';
 import { listPlans, readPlan, savePlan } from './builds';
 import { baseFolder, checkBuild, checkInputs as checkBuildInputs, checkLanding, readText } from './build-check';
@@ -317,6 +318,8 @@ export function makeApi(ctx: Ctx): Api {
       checking = true;
       try { return { body: await checkSystems(ctx.gmx, base, listing, rels, roots()) }; } finally { checking = false; }
     }
+    // A free energy's record and files (R5a), for the overview's card and compare; gmx dump -s only for what an older record lacks.
+    if (is(req, 'POST', url, '/api/pmf')) return { body: await readPmf(ctx.gmx, String((await readJson<{ record?: string }>(req)).record ?? ''), roots()) };
     // A build's reports (R9): the summary, the pull and walker reports, the termini check, read from what it left.
     const buildReport = /^\/api\/build\/runs\/([\w-]+)\/report$/.exec(url.pathname);
     if (buildReport && req.method === 'GET') {

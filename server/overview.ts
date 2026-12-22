@@ -10,6 +10,7 @@ import { parsePath } from '../../matrix/src/lib/seq';
 import { lastFrame } from '../src/lib/build/pmf';
 import { OVERVIEW_MAX, overviewTemplateProblem, type FoundPmf, type ListedFolder, type OverviewListing } from '../src/lib/build/overview';
 import { NAMES } from '../src/lib/build/plan';
+import { methodKind } from '../src/lib/displayName';
 import { STEP_FOLDER } from '../src/lib/build/qq';
 import { recordOf } from './build-run';
 import { inside, real, within } from './files';
@@ -79,14 +80,14 @@ export function listOverview(rootPath: string, template: string, roots: string[]
       if (!look()) return null;
       const listed = names(e.path, false);
       stages[e.name] = listed.filter(x => x.file).map(x => x.name);
-      pmfs.push(...pmfsIn(listed, e.name, e.name));
+      pmfs.push(...pmfsIn(listed, e.name));
       if (!PARTS.includes(e.name)) continue;
       parts[e.name] = {};
       for (const n of listed) if (n.dir && /^[1-9]\d*$/.test(n.name)) {
         if (!look()) return null;
         const inPart = names(n.path, false);
         parts[e.name][n.name] = inPart.filter(x => x.file).map(x => x.name);
-        pmfs.push(...pmfsIn(inPart, e.name, e.name + '/' + n.name));
+        pmfs.push(...pmfsIn(inPart, e.name + '/' + n.name));
       }
     }
     // build.json only as names listed it: a file, through no link out of the allowed folders, and not too large.
@@ -98,7 +99,7 @@ export function listOverview(rootPath: string, template: string, roots: string[]
   };
   // The PMFs of set-up's finished AWH and WHAM jobs in a folder's awh/ and wham/ (those listed in it): the AWH job's
   // last frame, WHAM's profile. A record that cannot be read as one is named, and the others still count.
-  const pmfsIn = (listed: Named[], stage: string, relDir: string): FoundPmf[] => listed.filter(x => x.dir && (x.name === 'awh' || x.name === 'wham')).flatMap(sub => {
+  const pmfsIn = (listed: Named[], relDir: string): FoundPmf[] => listed.filter(x => x.dir && (x.name === 'awh' || x.name === 'wham')).flatMap(sub => {
     if (!look()) return [];
     return names(sub.path, false).filter(e => e.file && e.name.endsWith('.run.json')).slice(0, 100).flatMap(e => {
       const body = text(e);
@@ -109,8 +110,8 @@ export function listOverview(rootPath: string, template: string, roots: string[]
         const name = sub.name === 'awh' && r.analysis === 'awh' ? lastFrame(r)?.name
           : sub.name === 'wham' && r.analysis === 'wham' ? String(r.outputs.find((o: { path?: unknown } | null) => String(o?.path).endsWith('_profile.xvg'))?.path ?? '').split('/').pop() : null;
         if (!name) return [];
-        const kind: FoundPmf['kind'] = r.analysis === 'wham' ? 'wham' : stage === NAMES.walkers ? 'multiwalker awh' : 'awh';
-        return [{ kind, path: relDir + '/' + sub.name + '/' + name, job: String(r.job), ended: r.ended ? String(r.ended) : null }];
+        const dir = relDir + '/' + sub.name + '/';
+        return [{ kind: methodKind(r.analysis, dir), path: dir + name, record: dir + e.name, job: String(r.job), ended: r.ended ? String(r.ended) : null }];
       } catch {
         unread.push(at(e.path) + ': not a record gmx-cypher can read');
         return [];

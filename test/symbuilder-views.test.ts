@@ -471,7 +471,7 @@ describe('symbuilder · overview (R2a, T271)', () => {
     root: '/data/base/solutions', template: '{method}/{column}/{seq}', at: 'solutions', unread: ['out: a link out of the allowed folders'], more: false, read: '2026-12-11T09:30:00Z',
     jobs: [{ id: '1374603', state: stateOf('R'), inputDir: '/storage/x/solutions/m/ha/aa/9.multiwalker' }, { id: '1374604', state: stateOf('X'), inputDir: '/storage/x/solutions/mr/ha/aa/8.pull' }],
     folders: [
-      sys('m/ha/aa', { plan: ['sb', 'min', 'walkers'], files: ['3.salted.gro', 'build.json'], stages: { '4.minim': ['4.minim.gro'], '9.multiwalker': [] }, parts: { '9.multiwalker': { 1: ['9.multiwalker.gro'], 2: [] } }, pmfs: [{ kind: 'multiwalker awh', path: '9.multiwalker/1/awh/awh_t5000.xvg', job: 'j1', ended: null }] }),
+      sys('m/ha/aa', { plan: ['sb', 'min', 'walkers'], files: ['3.salted.gro', 'build.json'], stages: { '4.minim': ['4.minim.gro'], '9.multiwalker': [] }, parts: { '9.multiwalker': { 1: ['9.multiwalker.gro'], 2: [] } }, pmfs: [{ kind: 'multiwalker awh', path: '9.multiwalker/1/awh/awh_t5000.xvg', record: '9.multiwalker/1/awh/awh.run.json', job: 'j1', ended: null }, { kind: 'multiwalker awh', path: '9.multiwalker/1/awh/awh_2_t5000.xvg', record: '9.multiwalker/1/awh/awh_2.run.json', job: 'j2', ended: null }] }),
       sys('mr/ha/aa', { stages: { '4.minim': ['4.minim.tpr'], '8.pull': [] } }),
       sys('m/pg/aa'),
       sys('x/ha/old', { files: ['notes.txt'] }),
@@ -481,11 +481,13 @@ describe('symbuilder · overview (R2a, T271)', () => {
   const rows = [...html.matchAll(/<tr class="border-b border-border\/60[^"]*">(.*?)<\/tr>/g)].map(m => m[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
   it('a row per system shown: built here or found, its repeat, stages in words, cluster jobs, PMFs and what is missing', () => {
     expect(rows).toEqual([
-      'm / ha / aa – built here 2 of 3 stages done running 1374603 walkers multiwalker awh missing 9.multiwalker: 1 of 2 walkers done',
+      'm / ha / aa – built here 2 of 3 stages done running 1374603 walkers multiwalker AWH 2 free energy missing 9.multiwalker: 1 of 2 walkers done',
       'm / ha / aa r found 1 stage done failed 1374604 · pull – missing 4.minim: no .gro missing 8.pull: no .gro',
     ]);
     expect(html).toContain('aria-label="9.multiwalker: started, no .gro yet (1 of 2)"');
     expect(html).toContain('aria-label="7.awh: not in its plan"');
+    // Its free-energy card (R5a), closed until pressed: nothing is read before.
+    expect(html).toMatch(/aria-expanded="false"[^>]*aria-label="free energy of m\/ha\/aa"|aria-label="free energy of m\/ha\/aa"[^>]*aria-expanded="false"/);
   });
   it('the grid: a cell per system found, unticked ones left out of the table; no box where nothing was found', () => {
     expect(boxState(html, 'show m/ha/aa')).toBe('true');

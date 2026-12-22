@@ -3,6 +3,7 @@
 // rows: which stages are done, what is missing in words, the system's cluster jobs and the PMFs found in it.
 
 import type { JobState } from '../cluster'
+import type { PmfKind } from '../displayName'
 import { jobSystem } from './jobs'
 import { NAMES, STAGES, type StageId } from './plan'
 import { STEP_FOLDER } from './qq'
@@ -13,7 +14,7 @@ export const OVERVIEW_TEMPLATE = '{method}/{column}/{seq}'
 export const OVERVIEW_MAX = 2000
 
 /** A PMF a gmx-cypher job wrote in a system's folder (its run record, finished): awh in 7.awh, the walkers' awh, or WHAM over the windows. */
-export interface FoundPmf { kind: 'awh' | 'multiwalker awh' | 'wham'; path: string; job: string; ended: string | null }
+export interface FoundPmf { kind: PmfKind; path: string; /** Its job's record, as `path` below the system's folder. */ record: string; job: string; ended: string | null }
 
 /** One folder the template takes, as the server lists it: names only. */
 export interface ListedFolder {

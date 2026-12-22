@@ -33,7 +33,7 @@ describe('overviewRows (R2a, T271)', () => {
         plan: ['sb', 'min', 'nvt', 'npt', 'pull', 'walkers'], files: ['01.conf.gro', '2.solvated.gro', '3.salted.gro', 'build.json'],
         stages: { '4.minim': ['4.minim.gro', '4.minim.tpr'], '5.eqnvt': ['5.eqnvt.gro'], '6.eqnpt': ['6.eqnpt.gro'], '8.pull': ['8.pull.gro'], '9.multiwalker': [] },
         parts: { '9.multiwalker': { 1: ['9.multiwalker.gro'], 2: ['9.multiwalker.tpr'], failed: [] } },
-        pmfs: [{ kind: 'multiwalker awh', path: '9.multiwalker/1/awh/awh_t5000.xvg', job: 'j1', ended: '2026-12-01T10:00:00Z' }],
+        pmfs: [{ kind: 'multiwalker awh', path: '9.multiwalker/1/awh/awh_t5000.xvg', record: '9.multiwalker/1/awh/awh.run.json', job: 'j1', ended: '2026-12-01T10:00:00Z' }],
       }),
       folder('hmr+fast+6r/ha/WRWYCR', { files: ['3.salted.gro'], stages: { '4.minim': ['4.minim.gro'], '5.eqnvt': ['5.eqnvt.tpr'] } }),
       folder('charmm+4/o111/MMMMMMMM', {
@@ -119,7 +119,7 @@ describe('listOverview (R2a): names only, inside the allowed folders, nothing wr
     expect(built).toMatchObject({ method: 'm', saccharide: 'ha', sequence: 'aa', plan: DEFAULT_PLAN.stages.filter(s => s.on).map(s => s.id), files: ['3.salted.gro', 'build.json'] });
     expect(built.stages).toEqual({ '4.minim': ['4.minim.gro'], '9.multiwalker': [] });
     expect(built.parts).toEqual({ '9.multiwalker': { 1: ['9.multiwalker.gro'], 2: ['9.multiwalker.tpr'] } });
-    expect(built.pmfs).toEqual([{ kind: 'multiwalker awh', path: '9.multiwalker/1/awh/awh_t5000.xvg', job: 'j1', ended: '2026-12-02T10:00:00Z' }]);
+    expect(built.pmfs).toEqual([{ kind: 'multiwalker awh', path: '9.multiwalker/1/awh/awh_t5000.xvg', record: '9.multiwalker/1/awh/awh.run.json', job: 'j1', ended: '2026-12-02T10:00:00Z' }]);
     expect(notes).toMatchObject({ plan: null, files: ['notes.txt'], stages: {} });
     expect(found).toMatchObject({ plan: null, pmfs: [{ kind: 'wham', path: '9.us/wham/wham_profile.xvg', job: 'j3' }], parts: { '9.us': { 1: ['9.us.gro'] } } });
     expect(snapshot(base)).toEqual(before);

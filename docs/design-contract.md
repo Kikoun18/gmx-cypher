@@ -36,6 +36,9 @@ Morpheus is the brief; the Matrix is the neighbour. Where gmx-cypher and the Mat
 | **centre** | a window's pull reference in nm: the plan's, or its run input's (pull-coord 0's `init`) where WHAM read it | where its histogram is highest |
 | **histogram's peak** | in WHAM's result, where a window's histogram is highest, always with *histogram's* in prose | a peak rule (*first shell*, *maximum*); a centre |
 | **overview** | SymBuilder's table of systems at `#symbuilder/overview`: every system under the base folder's `solutions/`, or under another root by a path template, with its stages, cluster jobs, PMFs and what is missing | a build's *summary*; *compare*; the *preview* of systems to build |
+| **AWH** · **multiwalker AWH** · **umbrella** | the three ways a free energy is computed, by one name each on every page, in titles, legends and exports (T284, T327) | *awh*, *wham* or *walkers* for a PMF; *WHAM* is the command and its result |
+| **range** (of a PMF) | the points its minimum, area and zero are taken from, always written beside them | the axis; a trajectory's time span |
+| **area** (of a PMF) | the area below zero over its range, as the Matrix's `wellArea` | an integral between two lines |
 | **built here** / **found** | a system whose `build.json` is gmx-cypher's / one built elsewhere, shown in the overview and never claimed | *imported*, *foreign* |
 | **check** (overview) | *check N systems*: each stage's run input read by `gmx dump -s` (its temperature, pull coordinate and planned length), its report written once to `<base>/logs/check_<YYYYMMDD_HHMM>.log`. Its own findings carry the word *check*, and a system with none says *checked: nothing found* | a stage in a build plan (T272) |
 

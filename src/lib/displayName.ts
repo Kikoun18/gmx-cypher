@@ -67,15 +67,23 @@ export function displayNames(jobs: Nameable[], n: Naming | null, time = localTim
   return names
 }
 
-/** What each gmx command's result shows, for a chart's title (T273); a free energy is named after the quantity, with how it was computed (T302). */
-const ANALYSIS: Record<string, readonly [analysis: string, by?: string]> = {
-  rdf: ['RDF'], awh: ['PMF', 'AWH'], wham: ['PMF', 'umbrella'], energy: ['energy'], distance: ['distance'], hbond: ['H-bonds'], 'hbond-legacy': ['H-bonds'], rms: ['RMSD'], rmsf: ['RMSF'],
-  gyrate: ['radius of gyration'], 'gyrate-legacy': ['radius of gyration'], mindist: ['minimum distance'], density: ['density'], order: ['order parameters'],
+/** The methods of a free energy by the code's names, and the one name each has on every page and in every export (T284). */
+export const METHODS = { awh: 'AWH', 'multiwalker awh': 'multiwalker AWH', wham: 'umbrella' } as const
+export type PmfKind = keyof typeof METHODS
+/** Which method a command's PMF is by: gmx awh in the walkers' folder is the multiwalker one. */
+export const methodKind = (command: string, folder: string): PmfKind => (command === 'wham' ? 'wham' : /(^|\/)9\.multiwalker(\/|$)/.test(folder) ? 'multiwalker awh' : 'awh')
+
+/** What each gmx command's result shows, for a chart's title (T273). */
+const ANALYSIS: Record<string, string> = {
+  rdf: 'RDF', awh: 'PMF', wham: 'PMF', energy: 'energy', distance: 'distance', hbond: 'H-bonds', 'hbond-legacy': 'H-bonds', rms: 'RMSD', rmsf: 'RMSF',
+  gyrate: 'radius of gyration', 'gyrate-legacy': 'radius of gyration', mindist: 'minimum distance', density: 'density', order: 'order parameters',
 }
 
 /** A result's place for its charts' titles and legends (R3b): its fields as the folders write them, not a column's label; no system unless its saccharide is a column of the project (T317). */
 export function placeOf(j: Pick<Nameable, 'kind' | 'cwd'>, n: Naming | null): Place {
-  const f = systemFields(j.cwd, n) ?? {}, sequence = f.name || f.seq || '', [analysis, by = ''] = ANALYSIS[j.kind] ?? [j.kind]
+  const f = systemFields(j.cwd, n) ?? {}, sequence = f.name || f.seq || '', analysis = ANALYSIS[j.kind] ?? j.kind
+  // A free energy is named after the quantity, with how it was computed (T302).
+  const by = analysis === 'PMF' ? METHODS[methodKind(j.kind, j.cwd)] : ''
   return { analysis, by, project: n?.name ?? '', sequence, column: (sequence && f.col) || '', method: (sequence && f.group) || '', run: (sequence && f.run) || '' }
 }
 

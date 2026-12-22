@@ -3,6 +3,7 @@ import { RefreshCw, TriangleAlert, X } from 'lucide-react'
 import { postJson } from '../api'
 import type { JobState } from '../lib/cluster'
 import { OVERVIEW_TEMPLATE, overviewRows, rowCell, stagesText, type OverviewJob, type OverviewListing, type OverviewRow, type StageMark } from '../lib/build/overview'
+import { METHODS, type PmfKind } from '../lib/displayName'
 import { cn } from '../lib/utils'
 import { Alert, AlertDescription, AlertTitle } from '../ui/alert'
 import { Badge } from '../ui/badge'
@@ -16,6 +17,7 @@ import { NO_LENGTH } from '../lib/build/syscheck'
 import { ANALYSE, ANALYSE_BELOW, overviewOffer, type AnalyseWhat } from '../lib/build/analyse'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
 import { CellGrid } from './CellGrid'
+import { FreeEnergyCard } from './FreeEnergy'
 
 /** What POST /api/build/overview answers (server/overview.ts): the listing, and the cluster's jobs as last read. */
 export interface OverviewAnswer extends OverviewListing { read: string | null; jobs: OverviewJob[] }
@@ -56,25 +58,31 @@ function Findings({ row, checked }: { row: OverviewRow; checked: string[] | null
 }
 
 /** The rows the grid shows, in a table: system, repeat, origin, stages, cluster jobs, PMFs found, what is missing. */
-export function OverviewTable({ rows, read, checked = null }: { rows: OverviewRow[]; read: string | null
+export function OverviewTable({ rows, root, read, checked = null }: { rows: OverviewRow[]; /** The folder the rows' paths are below. */ root: string; read: string | null
   /** The check's findings by system (R2b): the overview's, then the run inputs'; a system checked shows them in place of the overview's. */
   checked?: Map<string, string[]> | null }) {
+  // One system's free-energy card (R5a), under its row.
+  const [open, setOpen] = React.useState<string | null>(null)
   return (
     <div className="flex flex-col gap-2">
       <div className="overflow-x-auto rounded-2xl border border-border bg-card">
         <table aria-label="systems" className="w-full text-caption">
           <thead><tr className="border-b border-border text-left text-label uppercase text-muted-foreground">{['system', 'repeat', 'origin', 'stages', 'cluster', 'PMFs', 'findings'].map(h => <th key={h} scope="col" className="px-2.5 py-1.5 font-normal">{h}</th>)}</tr></thead>
-          <tbody>{rows.map(r => (
-            <tr key={r.rel} className="border-b border-border/60 align-top last:border-0">
+          <tbody>{rows.map(r => (<React.Fragment key={r.rel}>
+            <tr className="border-b border-border/60 align-top last:border-0">
               <td className="whitespace-nowrap px-2.5 py-1.5"><b>{r.base}</b> / {r.saccharide} / {r.sequence}</td>
               <td className="px-2.5 py-1.5 tabular-nums">{r.repeat ? r.method.slice(r.base.length) : '–'}</td>
               <td className="px-2.5 py-1.5">{r.origin === 'built here' ? <Badge variant="secondary">built here</Badge> : <Badge>found</Badge>}</td>
               <td className="px-2.5 py-1.5"><StageMarks row={r} /></td>
               <td className="px-2.5 py-1.5">{r.jobs.length ? <span className="flex flex-col gap-1">{r.jobs.map(j => <JobMark key={j.id} id={j.id} state={j.state} where={j.window ? 'window ' + j.window : j.stage} />)}</span> : <span className="text-muted-foreground">–</span>}</td>
-              <td className="px-2.5 py-1.5">{r.pmfs.length ? <span className="flex flex-col gap-0.5">{r.pmfs.map(p => <span key={p.path} title={p.path + (p.ended ? ' · ended ' + p.ended : '')}>{p.kind}</span>)}</span> : <span className="text-muted-foreground">–</span>}</td>
+              <td className="px-2.5 py-1.5">{r.pmfs.length ? <span className="flex flex-col items-start gap-0.5">
+                {(Object.keys(METHODS) as PmfKind[]).flatMap(k => { const of = r.pmfs.filter(p => p.kind === k); return of.length ? [<span key={k} className="whitespace-nowrap" title={of.map(p => p.path).join(' · ')}>{METHODS[k]}{of.length > 1 ? ' ' + of.length : ''}</span>] : [] })}
+                <Button size="sm" variant="outline" className="mt-0.5" aria-expanded={open === r.rel} aria-label={'free energy of ' + r.rel} onClick={() => setOpen(o => (o === r.rel ? null : r.rel))}>free energy</Button>
+              </span> : <span className="text-muted-foreground">–</span>}</td>
               <td className="min-w-[200px] px-2.5 py-1.5"><Findings row={r} checked={checked?.get(r.rel) ?? null} /></td>
             </tr>
-          ))}</tbody>
+            {open === r.rel && <tr className="border-b border-border bg-muted/40 last:border-0"><td colSpan={7} className="px-3 py-3"><FreeEnergyCard name={r.rel} folder={root + '/' + r.rel} found={r.pmfs} /></td></tr>}
+          </React.Fragment>))}</tbody>
         </table>
       </div>
       <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-muted-foreground">
@@ -122,7 +130,7 @@ export function OverviewBody({ answer, hidden, onTick, check = null, onOpen }: {
         {check && <span className="text-caption text-muted-foreground">check: each stage&apos;s run input read by gmx dump -s (its temperature, its pull coordinate, its planned length), the report written once to the base folder&apos;s logs/ · {NO_LENGTH}</span>}
         {check?.error && <Status level="error" word="not checked">{check.error}</Status>}
         {check?.answer && <Status level="ok" word="checked">{check.answer.systems.length} system{check.answer.systems.length === 1 ? '' : 's'} · the report: {check.answer.log} in the base folder</Status>}
-        {shown.length ? <OverviewTable rows={shown} read={answer.read} checked={checked} /> : <p className="m-0 text-control text-muted-foreground">no cell is ticked in the grid</p>}
+        {shown.length ? <OverviewTable rows={shown} root={answer.root} read={answer.read} checked={checked} /> : <p className="m-0 text-control text-muted-foreground">no cell is ticked in the grid</p>}
         {onOpen && <>
           <Section label="analyse" />
           <div className="flex flex-wrap items-end gap-3">

@@ -157,6 +157,17 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   - **analyse** opens set-up's batch mode with the overview's root, its template followed by the walkers', AWH's or
     the windows' trajectories (`9.multiwalker/{run}/9.multiwalker.xtc`, `7.awh/7.awh.xtc`, `9.us/{run}/9.us.xtc`),
     and only the matches in the systems shown ticked. You choose the recipe there, preview, and press run.
+  - **free energy** (under *PMFs*) opens a system's card: the newest PMF of each method (*AWH*, *multiwalker AWH*,
+    *umbrella*, the names used on every page and in every export), the older ones a press away. Each has when it was
+    made, its temperature and where that comes from, its range, minimum, where the minimum is, its area and what its
+    band means. The numbers are over each method's own range, as in the summary, or all over the range the chosen ones
+    share; +2kT ln r is on for a distance in space and can be switched off; the mean of the last tenth of the points is
+    at zero either way. The card says when a minimum lies at the edge of its range, below the first window or in a
+    stretch the WHAM result marks, and when the temperatures differ.
+
+    A PMF's files are read when the card opens, each checked against its job's record. An AWH record made before batch
+    7c has no temperature and an umbrella record no `dim`: `gmx dump -s` reads them from that job's own run input, if
+    it is still the same file; when it is gone the card says so and you type the temperature.
 - **From a build to analysis**: the summary's *analyse the walkers in set-up* (or *awh*) opens set-up's batch mode
   with the build's `solutions/` as its root and a path template by the notebook's names
   (`{method}/{column}/{seq}/9.multiwalker/{run}/9.multiwalker.xtc`); you preview, choose, and press run.
@@ -523,7 +534,8 @@ gmx-cypher can:
 - in the overview: list folder and file names under the base folder's `solutions/` or another root inside the allowed
   folders (links followed only inside them), read each system's `build.json` and set-up's run records there (files of
   at most 4 MB), and, for *check*, start the configured `gmx dump -s` on each run input (never through a shell, four at
-  a time, at most 2,000 in one check, one check at a time);
+  a time, at most 2,000 in one check, one check at a time); and, for a *free energy* card, read a PMF's record and
+  files, and start `gmx dump -s` on the run input that record names, when the record is from before batch 7c;
 - build: start the configured gmx (`pdb2gmx editconf trjconv solvate genion make_ndx grompp mdrun energy`) and the
   configured python with its two shipped scripts (`server/python/build_peptide.py`, PyMOL; `hmr.py`, gromologist),
   each argument from the build plan, never through a shell;

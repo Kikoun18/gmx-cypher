@@ -53,3 +53,15 @@ export function numbersOf({ x, y }: Curve, unit = 'nm'): PmfNumbers | { error: s
   const s = runStats(y)
   return { min: s.min, at: x[s.at], edge: s.at === 0 || s.at === last, area: wellArea(x, y), points: x.length, from: x[0], to: x[last] }
 }
+
+/** The mean of the last tenth of the points at zero, as the Matrix's correction puts it. */
+export function tailAtZero(c: Curve): Curve {
+  const n = Math.max(1, Math.round(0.1 * c.y.length)), tail = c.y.slice(-n).reduce((s, v) => s + v, 0) / n
+  return { x: c.x, y: c.y.map(v => v - tail) }
+}
+
+/** The range every one of them has points in; null when they share none. */
+export function sharedRange(ranges: { from: number; to: number }[]): { from: number; to: number } | null {
+  const from = Math.max(...ranges.map(r => r.from)), to = Math.min(...ranges.map(r => r.to))
+  return from < to ? { from, to } : null
+}
