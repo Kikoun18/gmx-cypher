@@ -300,3 +300,52 @@ fd93e3c Batch 7 Phase 0: spec, report, roadmap, and the mock-ups
 
 `matrix/` is unchanged: the-matrix shows no change under `matrix/`, its last commit there is still `0b4a7da`, and
 `npm test` runs `scripts/matrix-pinned.mjs` first, which passes.
+
+## 11. 7b: the start
+
+The task is [`batch-7b.md`](batch-7b.md). Started from gmx-cypher `0ae3c65` on `cypher-batch-7`, with the-matrix at `7ae82be`.
+
+### Baseline
+
+Node 22.24.0, in a cloud container without a real `gmx`, qq or the cluster.
+
+| Check | Result |
+|---|---|
+| `scripts/matrix-pinned.mjs` | passes, `matrix/` unchanged |
+| `npx oxlint` | 0 warnings, 0 errors |
+| `npm run build` | passes, 2 warnings (3Dmol's `eval`; a chunk over 700 kB) |
+| Vitest | 1600 passed, 1 skipped (needs a real `gmx`) |
+| Playwright | 25 passed (1.56.1, the container's Chromium through a scratch config outside the repository) |
+
+### The plan checked against the code
+
+**Holds.** Every file and function that section 6 of the Phase 0 report names for R3 and R4 is there under its name, the
+table of charts in its section 4 is right, and the eight test files the plan extends exist. `chartTitle`,
+`legendNames`, `poorIntervals` and `predictedCurves` do not exist yet.
+
+**Moved.** Two references: `WindowsTable` starts at `src/views/Windows.tsx:35` (the plan says 36), and the WHAM result
+is `src/views/Result.tsx:271-334` (the plan says 278–331).
+
+**Reproduced** in a scratch test outside the repository, with the repository's own fakes:
+- G1, a window added between: eight windows prepared, a finished run in folders 4 and 5, a window at 0.9 nm added.
+  Folder 4 then has the run input for 0.9 nm beside the run made at 1.0 nm, and both are called *done*.
+- G1, one k changed: that window and every later one are prepared again (2 to 9 of 9).
+- G1, a window added above all others: no earlier run input is written again.
+- G1, the same with *submit them for me* on: all 11 windows are submitted, the ten earlier ones again.
+- The WHAM fixture: overlaps 0.360–0.530; the 10 empty bins as `batch-7b.md` lists them, −2.854 in the profile at each;
+  the lowest point −9.44 kJ/mol at 0.789 nm on one sample; without windows 2 and 3 the overlap is 0.006 and nine
+  empty bins lie between the centres.
+
+**No longer fits, or was not in the plan:**
+
+| Found | What follows |
+|---|---|
+| On the fixture, GROMACS's rule (under 0.5 % of the mean count) marks nothing beyond the empty bins: the mean is 8.1 samples a bin, so the limit is 0.04 of a sample. It can mark a bin that has samples only when the mean is above 200. | Said with question 1. The rule is tested on constructed counts as well as the fixture. |
+| The HTML export drops the bootstrap's band today: `ExportAnalysis` and `buildCurves` carry no σ, though T291 counts on it there. | R3c carries it. |
+| `niceTicks` counts decimals from the step's power of ten, so a step of 0.25 would be labelled with one decimal. | R3a counts them for steps of 2.5 too. |
+| The Matrix draws every `xTicks` entry without checking it against its own x range, which has no shared range. | R3c sends only the ticks inside the export's range. |
+| The Matrix prints a figure's title in capitals: "RDF – o111/hhhhhhhh" reads "RDF – O111/HHHHHHHH" in SVG, PDF and PNG. It does so today. | *For the Matrix*. |
+| `nameFields` gives no method or group, which T274's legend names use; compare's results carry only a title and a label. | R3b reads the pattern's group from the path (batch already takes it as the method), and compare's results carry their fields. A dropped file has none and keeps its label. |
+| The predicted overlap's 0.05 is a constant, `LOW_OVERLAP`, and also written out in `Windows.tsx` and the words of `windows.ts`. | R4: one threshold setting (T278) for the WHAM result and the predicted overlap, their words included. |
+| Turning the walkers on after the windows were prepared moves the windows' step numbers, so *continue* prepares every window again, with the same centres. | G1 stops this too, once a window has run. A way to add the walkers then is for session 8. |
+| gmx numbers its bins from 0 ("bin 1" is the histogram's second point); a comment in `src/lib/wham.ts` says from 1. | R4a corrects the comment; no number on the page uses it. |
