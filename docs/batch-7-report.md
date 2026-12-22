@@ -1,9 +1,10 @@
 # Batch 7 — report
 
 Batch 7 is done in three parts (T269): 7a is the systems (R1, R2), 7b the charts (R3, R4), 7c free energy and
-interactions (R5, R6). This report covers **7a**; 7b and 7c will extend it. The spec is [`batch-7.md`](batch-7.md),
-the plan and your answers are in [`batch-7-phase0.md`](batch-7-phase0.md), and the decisions are T269–T299 in
-[`decisions.md`](decisions.md).
+interactions (R5, R6). This report covers **7a and 7b**; 7c will extend it. The spec is [`batch-7.md`](batch-7.md),
+7b's task is [`batch-7b.md`](batch-7b.md), the plan and your answers are in [`batch-7-phase0.md`](batch-7-phase0.md), and
+the decisions are T269–T299 (7a) and T300–T319 (7b) in [`decisions.md`](decisions.md). Sections 11 to 13 are 7b's own:
+its start and items, its review, and the hand-over to sessions 2 and 4.
 
 ## 1. Summary
 
@@ -17,7 +18,21 @@ the plan and your answers are in [`batch-7-phase0.md`](batch-7-phase0.md), and t
 | README and contract | done | `934d6f1` | 0 | 0 | 1591, 1 skipped | T289 |
 | The review's findings | done: 7 bugs or security findings fixed; of 3 places where code and decisions disagreed, 2 fixed and 1 left as T296 decided; test gaps closed | `59ec9e9` | +129 −55 | +168 −2 | 1600, 1 skipped | T299 |
 
-Vitest went from 1556 passed (1 skipped) at the baseline to 1600 passed (1 skipped); Playwright from 21 to 25 passed.
+7b:
+
+| Item | Status | Commit | Code lines (src, server) | Test lines (test, e2e) | Tests passing after it | Decisions |
+|---|---|---|---|---|---|---|
+| The start | done | `06b4c74`, `4c4be24` | 0 | 0 | 1600, 1 skipped | T300–T303 |
+| G1 *continue* beside finished jobs | done | `f350b89` | +85 −19 | +237 −1 | 1617, 1 skipped | T304–T307 |
+| R3a Ticks and grid | done, 69 % over its budget | `7a3c319` | +135 −36 | +72 −1 | 1625, 1 skipped | T275, T308 |
+| R3b Titles, axis names, legends | done; two later fixes: the title's saccharide, the job names and file-name fields | `42aa579`, `b53d3db`, `a4e1a3f` | +281 −135 | +133 −5 | 1650, then 1653 and 1659, 1 skipped | T273, T274, T302, T303, T309–T312, T314 |
+| R3c The exports | done; what the Matrix's figure code can't draw is said in words | `832afc3` | +72 −56 | +62 −6 | 1658, 1 skipped | T291, T292, T313 |
+| R4a The WHAM result | done | `c4a1d77` | +163 −67 | +172 −8 | 1674, 1 skipped | T276, T278, T300, T301, T315 |
+| R4b The predicted overlap | done | `21df704` | +96 −36 | +56 −2 | 1679, 1 skipped | T277, T316 |
+| README | done | `ae97c27` | 0 | 0 | 1679, 1 skipped | – |
+| The review's findings | done: 10 of 13 fixed with a test, 2 fixed in part, 1 recorded | `d6afa57` | +93 −54 | +121 −7 | 1695, 1 skipped | T317–T319 |
+
+In 7a, Vitest went from 1556 passed (1 skipped) at the baseline to 1600 passed (1 skipped); Playwright from 21 to 25 passed.
 Criterion A (section 16) is met, with one part left: the *check* does not yet read how far each trajectory got.
 
 - **R1.** Under the systems lists there is now one grid per saccharide (methods down, sequences across). You tick
@@ -137,8 +152,47 @@ interactions; 7b and 7c re-check those against the code at their start (T269).
 
 ## 4. Charts
 
-None of the charts changed in 7a. The Phase 0 table of every chart (section 4 there) is finished in 7b, with what
-each export format shows.
+None of the charts changed in 7a. In 7b every one of them got the new ticks, grid, names and title. This is the Phase 0
+table (its section 4), finished. "{system}" stands for the template's `{column}/{sequence}`, such as o111/MMMMMMMM; a
+job outside the connected project keeps its job's title instead, over its exports only.
+
+| Chart (`src/views/Result.tsx` unless named) | Title | Legend, for several curves | x name | y name |
+|---|---|---|---|---|
+| RDF | RDF – {system} | the group | r (nm) | g(r) |
+| RDF's n(r) | RDF – cumulative number – {system} | the group | r (nm) | n(r) |
+| energy, a chart per term | energy – *term* – {system} | – | time (ps) | the term's unit |
+| AWH's PMF, frames along a ramp | PMF – AWH – {system} | the ramp's ends, in time | ξ, from the run input | PMF (kJ/mol) |
+| AWH's convergence | PMF – AWH – convergence – {system} | the two differences | time (ps) | ΔPMF (kJ/mol) |
+| WHAM's profile | PMF – umbrella – {system} | – | ξ (nm) | E (kJ/mol) |
+| WHAM's histograms, along a ramp | PMF – umbrella – histograms – {system} | the ramp's ends, by window | ξ (nm) | count |
+| distance, and its histogram | distance – {system}; distance – *what* – {system} | the group | as gmx labels it | as gmx labels it |
+| H-bonds over time | H-bonds – {system} | what gmx counts | time (ps) | H-bonds |
+| H-bond distances and angles | H-bonds – *what* – {system} | as gmx names them | as gmx labels it | as gmx labels it |
+| RMSD and similar | RMSD – {system} | the group | time (ps) | as gmx labels it |
+| RMSF | RMSF – {system} | – | atom or residue | RMSF (nm) |
+| gyrate | radius of gyration – {system} | Rg and its axes | time (ps) | radius (nm) |
+| mindist | minimum distance – {system} | the group | time (ps) | minimum distance to *group* (nm) |
+| mindist's contacts | minimum distance – contacts – {system} | the group | time (ps) | atom pairs |
+| density | density – {system} | the group | as gmx labels it | as gmx labels it |
+| order | order parameters – {system} | – | carbon (gmx's number) | S_CD |
+| compare's cards (`src/decypher/Decypher.tsx`) | as the result's own | its chips and table | gmx's labels | gmx's labels |
+| compare's one graph | what the results share | the fewest fields that tell them apart | gmx's labels | gmx's labels |
+| the predicted overlap (`src/views/Windows.tsx`, R4b) | its card's and window's heading | the ramp's ends, by window | ξ (nm) | P(ξ) (nm⁻¹) |
+
+What each format shows of a chart:
+
+| | On the page | HTML | SVG, PDF, PNG | CSV |
+|---|---|---|---|---|
+| Title | yes | yes | yes, in the Matrix's capitals | no: its `#` lines name the job |
+| Ticks and their steps | yes | yes, the page's settings | the same steps, on the figure's own size | – |
+| Light lines between the ticks | yes | yes | no | – |
+| y name turned, x name centred | yes | yes | at the top left and the bottom right | the column's name |
+| No legend for one curve | yes | its chip and table stay | a legend line stays | – |
+| Error band | shaded | shaded | a sentence | a column, σ |
+| Poor sampling, beyond the windows | hatched or grey, with its word | the same | a sentence | no |
+| The pointer's readout | yes | yes | – | – |
+
+The predicted overlap has no export (T316).
 
 ## 5. Screenshots
 
@@ -152,6 +206,15 @@ All in `docs/img/batch-7/`, taken from the built page in Chromium with synthetic
 | R2c batch opened from the overview | `r2c-batch-light-1280.png` | — |
 
 The R2c screen is batch's existing page with the new caption, so one shot shows it.
+
+7b, at 1280 px, from the repository's own fixtures:
+
+| Screen | Light | Dark |
+|---|---|---|
+| R3 an RDF: title, ticks, light lines, axis names, legend | `r3-rdf-light-1280.png` | `r3-rdf-dark-1280.png` |
+| R3 compare's one graph, two sequences | `r3-compare-light-1280.png` | `r3-compare-dark-1280.png` |
+| R4a the WHAM result, windows 2 and 3 left out so that something is poor | `r4a-wham-light-1280.png` | `r4a-wham-dark-1280.png` |
+| R4b the predicted overlap, open | `r4b-overlap-light-1280.png` | `r4b-overlap-dark-1280.png` |
 
 ## 6. Tests
 
@@ -186,6 +249,33 @@ New tests:
 
 Every commit was checked on its own (lint, build, Vitest) in a scratch worktree: all six pass lint and build, and Vitest gives 1572, 1582, 1587, 1591, 1591 and 1600 passed (1 skipped each).
 
+**7b** (each commit checked on its own in a scratch worktree: lint, build, Vitest):
+
+| | Baseline (`0ae3c65`) | After 7b |
+|---|---|---|
+| oxlint | 0 warnings, 0 errors | 0 warnings, 0 errors |
+| `npm run build` | passes | passes |
+| Vitest | 1600 passed, 1 skipped | 1695 passed, 1 skipped |
+| Playwright | 25 passed | 28 passed |
+
+New tests of 7b:
+- `test/build-held.test.ts` (new): every case of G1's table, each with the SHA-256 of every file before and after.
+- `test/core-chart.test.ts`: the ticks, the steps refused, the labels that never meet, the axis names, the legend's names,
+  the marks and their words.
+- `test/display-name.test.ts`: the title template, its empty fields, several systems, a job in any folder of its system.
+- `test/export.test.ts`: the page's ticks in a figure, the σ sentence, the marks' sentence, the HTML page's band.
+- `test/wham.test.ts`: the poor stretches on the fixture and on constructed counts, the two thresholds, and **every overlap
+  and peak of the fixture as before**.
+- `test/build-windows.test.ts`: the predicted curves' shared areas equal the table's overlaps.
+- `test/cards.test.ts`, `test/decypher-export.test.ts`: which results one graph takes, on the page and in its exports.
+- Playwright: the exported HTML page beside the page it came from (`e2e/export-html.spec.ts`), the WHAM result's two
+  charts under one pointer, the overlap card opened and closed, and one graph of unlike results
+  (`e2e/compare-kinds.spec.ts`): the page draws the first alone, and neither the HTML nor the PDF draws them together.
+
+One older Playwright test, "two RDFs of the vault" (`e2e/decypher.spec.ts`), failed once when it ran at the same time as
+the unit tests. Alone it passed 3 of 3, and the whole suite passed again after it. It waits for a structure to load, so
+a busy machine can make it fail; it is not changed here.
+
 **Real tools: not run.** No real `gmx` is in this container. The check ran against the fake gmx, which answers
 `gmx dump` with real 2025.4 text, and its parser is tested on real dump heads.
 
@@ -199,6 +289,15 @@ Manual checks in Chromium:
 | R2c: one system unticked in the overview, the windows chosen, batch opened with the recipe "ion pairs": the unticked system's 3 matches unticked, the other system's 3 ticked, no console errors | passed |
 | The check on your built systems, with a real gmx | **not run** (needs your machine) |
 | The cluster column against a live `qq jobs -e` | **not run** (needs the cluster) |
+| G1: progress with a stopped system, and systems, light and dark, 1024 and 1280 px, no console errors | passed |
+| R3: every chart of the table in section 4 that the fixtures can make, and compare's one graph, the same | passed |
+| R3c: an SVG, PDF, PNG and HTML export of the RDF, AWH and WHAM results, looked at beside the page | passed |
+| R4a: the WHAM result whole, and with windows 2 and 3 left out; the threshold fields typed (a decimal comma, a number out of range, a word) | passed |
+| R4b: the card with the walkers' distances and with 0.40–1.10 nm, small and open; Esc closes it | passed |
+| G1 on your own systems, with qq | **not run** (needs your machine and the cluster) |
+| R3 and R4 on your own results, with a real gmx | **not run** (needs your machine) |
+| The review's fixes: an RDF, the WHAM result and compare's one graph, light and dark, 1024 and 1280 px; the SVGs at 85 mm; the HTML page from disk; no console errors | passed |
+| A chart sent to a real Matrix vault | **not run**; nothing about sending changed |
 
 ## 7. Writes and programs (as the README now says)
 
@@ -209,6 +308,11 @@ Manual checks in Chromium:
 | The check's program | the configured `gmx dump -s <run input>`, in the run input's folder, never through a shell, stopped at `natoms`, four at a time, at most 2,000 in one check, one check at a time | the program is not new (set-up's input check runs it); starting it from the overview is |
 | The grid | the plan's `only`, in the browser's draft and a saved build plan (`~/.gmx-cypher/builds/<name>.json`), as before | no new place |
 | Batch from the overview | nothing until *run*; then batch's jobs, as before | no |
+
+7b writes nowhere new and starts no new program, nor an old one with other arguments. It writes less: *continue* stops
+before its first step where it would have replaced a run input, start frame or mdp file beside a cluster job, and *submit
+them for me* leaves such a folder out. The browser keeps one new entry, `gmx-cypher-charts`: the tick steps, the title
+template and the two thresholds.
 
 ## 8. For the Matrix
 
@@ -224,6 +328,9 @@ Nothing from 7a. From 7b (R3c), what `GraphData` and `graphScene` would need so 
 | The **title in its own case** | "RDF – o111/MMMMMMMM" is printed "RDF – O111/MMMMMMMM". |
 | **y labels** with the decimals of their step, or given like `xTicks` | "0" and "−2.5" on one axis, where the page writes "0.0" and "−2.5". |
 | `xTicks` clipped to the plot | gmx-cypher sends only those inside it. |
+| A **note that wraps** | It is one line, and runs out of a narrow figure. gmx-cypher says it shorter (T318). |
+| A **title that fits** a narrow figure | It is 24 px at every width, and cut: at 85 mm, "PMF – UMB…". |
+| More than **16 names** in the legend | It stops at 16 curves and doesn't say so. |
 
 ## 9. Review
 
@@ -311,6 +418,91 @@ fd93e3c Batch 7 Phase 0: spec, report, roadmap, and the mock-ups
 
 `matrix/` is unchanged: the-matrix shows no change under `matrix/`, its last commit there is still `0b4a7da`, and
 `npm test` runs `scripts/matrix-pinned.mjs` first, which passes.
+
+7b, `git log --oneline 0ae3c65..d6afa57`, then this report's commit:
+
+```
+d6afa57 Batch 7b review: its findings, each fixed with a test or recorded
+ae97c27 Batch 7b: README: continue, charts, WHAM's marks, the predicted overlap, exports
+21df704 R4b: the predicted overlap as a picture, small and open
+c4a1d77 R4a: the WHAM result marks where its sampling is poor, on one x axis
+a4e1a3f R3b: job names and file-name fields find the system from any of its folders
+832afc3 R3c: exports take the page's ticks, and an error band is a note, not two lines
+b53d3db R3b: a title finds the saccharide from any folder of the system
+42aa579 R3b: titles from a template, axis names on their axes, the shortest legend names
+7a3c319 R3a: about twice as many ticks, light lines between them, a step per unit
+f350b89 G1: continue stops, with nothing written, where a cluster job already ran
+4c4be24 7b start: your answers as T300-T303
+06b4c74 7b start: the task, the baseline, and the plan checked against the code
+```
+
+`git diff --stat 0ae3c65..d6afa57`, without `docs/img/`:
+
+```
+ README.md                     |  47 ++++++++++----
+ docs/batch-7-report.md        | 143 ++++++++++++++++++++++++++++++++++++++++++-
+ docs/batch-7b.md              | 199 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ docs/decisions.md             |  20 ++++++
+ docs/design-contract.md       |  25 +++++++-
+ docs/roadmap.md               |  15 ++---
+ e2e/compare-kinds.spec.ts     |  24 ++++++++
+ e2e/decypher.spec.ts          |   3 +-
+ e2e/export-html.spec.ts       |  58 ++++++++++++++++++
+ e2e/symbuilder.spec.ts        |  11 ++++
+ e2e/umbrella.spec.ts          |  17 ++++++
+ server/api.ts                 |   5 +-
+ server/build-report.ts        |   2 +-
+ server/build-run.ts           |  88 +++++++++++++++++++++++----
+ server/runs.ts                |   6 +-
+ src/App.tsx                   |   2 +-
+ src/core/Chart.tsx            | 112 ++++++++++++++++++++++------------
+ src/core/browserPrefs.ts      |  18 ++++++
+ src/core/cards.ts             |   7 +++
+ src/core/chartPrefs.ts        |  17 ++++++
+ src/core/chartState.ts        |   9 +--
+ src/core/contract.ts          |   2 +-
+ src/core/export.ts            |  62 ++++++++++++-------
+ src/core/exportPrefs.ts       |  17 +-----
+ src/core/index.ts             |   4 +-
+ src/core/kit.ts               | 230 ++++++++++++++++++++++++++++++++++++++++++++++++++++-----------------
+ src/core/theme.ts             |   3 +-
+ src/decypher/Decypher.tsx     |  93 ++++++++++++++++------------
+ src/decypher/export.ts        |  23 +++++--
+ src/decypher/panels.tsx       |  13 ++--
+ src/decypher/sources.ts       |  17 ++++--
+ src/jobs.ts                   |   9 ++-
+ src/lib/build/retry.ts        |   7 +++
+ src/lib/build/windows.ts      |  36 +++++++----
+ src/lib/displayName.ts        |  56 ++++++++++++++++-
+ src/lib/wham.ts               |  72 +++++++++++++++++++---
+ src/roles.json                |   2 +-
+ src/views/ChartSettings.tsx   |  39 ++++++++++++
+ src/views/ExportSettings.tsx  |  12 +++-
+ src/views/Progress.tsx        |   5 +-
+ src/views/Result.tsx          |  73 ++++++++++++----------
+ src/views/Settings.tsx        |   3 +
+ src/views/Systems.tsx         |   2 +-
+ src/views/Windows.tsx         |  56 ++++++++++++++---
+ test/build-held.test.ts       | 239 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ test/build-windows.test.ts    |  45 +++++++++++++-
+ test/cards.test.ts            |   7 ++-
+ test/contract.test.ts         |   5 ++
+ test/core-chart.test.ts       | 187 +++++++++++++++++++++++++++++++++++++++++++++++++++++++-
+ test/core.test.ts             |   2 +-
+ test/decypher-export.test.ts  |  11 ++++
+ test/decypher-morph.test.ts   |   3 +
+ test/display-name.test.ts     |  45 +++++++++++++-
+ test/export.test.ts           |  89 ++++++++++++++++++++++++---
+ test/fake-gmx-build.mjs       |   2 +
+ test/graph-settings.test.ts   |  12 ++++
+ test/symbuilder-views.test.ts |  15 +++++
+ test/wham-run.test.ts         |  16 ++++-
+ test/wham.test.ts             |  74 ++++++++++++++++++++--
+ 59 files changed, 2083 insertions(+), 333 deletions(-)
+```
+
+`matrix/` is unchanged in 7b too: the-matrix, at `7ae82be`, shows no change under `matrix/`, and
+`scripts/matrix-pinned.mjs` passed at every commit.
 
 ## 11. 7b: the start
 
@@ -441,3 +633,82 @@ lines under them and *how the predicted overlap is calculated* all use the one i
 
 With the walkers' distances every pair is low, so the card has seven red bands, with the curves clear between them.
 With 0.40 to 1.10 nm it has none.
+
+## 12. The review of 7b
+
+A fresh-context reviewer read 7b's diff, the code around it and the documents. It compared the old code with the new on 69
+`.xvg` files, the WHAM fixture and 1002 sets of windows: **no number changed**. It found 13 points. Each fix has a test that
+failed first.
+
+| # | Finding | What was done |
+|---|---|---|
+| 1 | The page refuses to draw an RDF with an RMSF on one graph, but SVG, PDF, PNG and HTML drew them together. (Older than 7b.) | Fixed: one rule (`likeOf`) for the page, the dialog and every export (T318). |
+| 2 | Two saccharides' runs were "run a" and "run b" in the legend, under a title that no longer named the saccharide. | Fixed: what the title leaves out is always in the legend (T317). The folder's method is still named only when needed: see below. |
+| 3 | A result outside the project got a title from any folders, such as "RDF – me/projects", also in the HTML file. | Fixed: it keeps its own title (T317). |
+| 4 | A system with a start frame rebuilt from its neighbour's could never be continued after its windows had run. | Fixed (T319). |
+| 5 | The sentences about σ and the marks were cut in a narrow figure, and σ's was missing without a title. | Fixed: said shorter (T318). |
+| 6 | A step set for kJ/mol missed axes written kJ mol^{-1}. | Fixed. |
+| 7 | A queued job of another base folder's system with the same name stops *continue*, and a `.DS_Store` did as well. | Hidden files and unfinished copies: fixed. The job still stops it, but the line now names its folder; recorded for session 8 (T319). |
+| 8 | A folder submitted a moment ago could be submitted again before the cluster tab reads qq. | Recorded. By qq's manual, `qq submit` puts its `.qqinfo` file into the folder at once, and that file already stops it. Not tried on a cluster. |
+| 9 | An axis of one point had ticks outside its plot. | Fixed: its own tick. |
+| 10 | The HTML page didn't say why a set step isn't used, kept room for peak labels a chart doesn't have, and ignored a typed heading in the chart's title. | Fixed; the README now says where the HTML page differs from compare. |
+| 11 | Two groups under one label had one name in the legend. | Fixed: "polar (SOL)", "polar (NA)". |
+| 12 | With the threshold at 0, a predicted overlap of 0 wasn't low, though a WHAM result's was. Also named: the CSV has no marks; curves hidden on a page come back in its exports; the figure's legend stops at 16 curves. | The threshold: fixed. The CSV is as in section 4's table, hidden curves are meant to come back, and the legend is in section 8. |
+| 13 | Cases without a test. | Closed by the tests above. |
+
+**Your choice, not urgent.** When two results differ in their folder method (hmr, hmr+fast+6) *and* in something else, the
+legend names only what tells them apart (T274), so the method may be in neither the title nor the legend. Naming it always
+is a one-line change in `legendNames`.
+
+## 13. Hand-over to sessions 2 and 4
+
+**The pure functions.** Plain data in and out; those of `kit.ts` are fields of `kit`, since the HTML export carries that file's text.
+
+| Function | File | Arguments | Returns |
+|---|---|---|---|
+| `niceTicks` | `src/core/kit.ts` | `min, max, count, {step?, whole?}` | `{ticks, minor, step, decimals}`: steps of 1, 2, 2.5 or 5 × 10ⁿ, or the one given |
+| `axisOf` | `src/core/kit.ts` | `min, max, px, {per, label, whole, steps?, room}`; `kit.X_AXIS` and `kit.Y_AXIS` give `per` and `room` | the same, with `every` (each n-th label is written), `shown` (the labelled ticks) and `refused` (why a set step isn't used, or null) |
+| `unitOf` | `src/core/kit.ts` | an axis label | its unit: "ξ (nm)" → "nm" |
+| `legendNames` | `src/core/kit.ts` | `{name, label?, source?, place?}[]` | a name per curve, the fewest fields that tell them apart; none for one curve |
+| `likeOf` | `src/core/cards.ts` | `focus, all` | `{plotted, refused: {a, why}[]}`: what one graph draws with `focus` |
+| `chartTitle` | `src/lib/displayName.ts` | `template, places[], today` | the title; `today` when a result has no place in the project (T317) |
+| `placeOf` | `src/lib/displayName.ts` | `{kind, cwd}, naming \| null` | `Place {analysis, by, project, method, column, sequence, run}`, as the folders write them |
+| `overlapNotes` | `src/lib/wham.ts` | `pairs, limit` | `{low, text}[]`, one line per low pair, or the one line that says how low the overlaps go |
+| `poorIntervals` | `src/lib/wham.ts` | `histograms, centres, gmx's empty bins, {overlap, share}` | `{intervals, low, empty, poor}`; an `Interval` is `{from, to, word, more?, bins?, quiet?}` |
+| `poorNote` | `src/lib/wham.ts` | `intervals` | the sentence for formats without marks, or undefined |
+| `pairBand` | `src/lib/wham.ts` | `a, b, least?` | `{from, to}`: the middle half between two centres |
+| `predictedCurves` | `src/lib/build/windows.ts` | `windows, temperature` | `{n, at, x, y}[]`, each window's Gaussian on one grid |
+| `predictedLow` | `src/lib/build/windows.ts` | `windows, temperature, limit?` | `Interval[]`, one per low pair |
+
+A chart takes marked stretches as `bands: Interval[]` (`SeriesChart`, `kit.chart`, `graphData`, `resultAnalysis`), so
+session 2's window over which a minimum or an area is taken could use them with `quiet`. `Twins` in `src/core/Chart.tsx` makes the
+charts inside it share their pointer and left edge. `ChartPicture` draws a small chart that takes no pointer.
+
+**The settings**, kept in this browser (`gmx-cypher-charts`, `src/core/chartPrefs.ts`):
+
+| Setting | Where | Default |
+|---|---|---|
+| A tick step for nm, deg, ps and kJ/mol | settings → charts | auto |
+| Low overlap, below | settings → charts | 0.05 |
+| Poor bin, below a share of the mean count | settings → charts | 0.5 % |
+| The title's template | settings → export | `{analysis} – {column}/{sequence}` |
+
+**What SVG, PDF and PNG can't show** is in section 8: the error band, the marked stretches, no legend for one curve, the
+light lines, names centred on their axes, the title in its own case, the y labels' decimals.
+
+**For session 2** (`src/lib/pmf.ts`, PMF numbers):
+- Which points count for a WHAM profile's minimum and area is still open. On the fixture the lowest point, −9.44 kJ/mol at
+  0.789 nm, rests on one sample. `poorIntervals` already knows which bins those are; nothing in 7b changes the number.
+- An AWH and a WHAM result of one system share the title "PMF – o111/MMMMMMMM", and `legendNames` names their curves
+  "AWH" and "umbrella" by `Place.by`. A new way to compute a PMF needs only its line in `ANALYSIS` (`src/lib/displayName.ts`).
+- With both charts under one pointer, both readouts show at once.
+
+**For later sessions:**
+- Compare's list of sources and its *structure of* menu still say "rdf_nvt (2)" where the graph says "o111/MMMMMMMM".
+- Other readers of the project's path pattern (`server/overview.ts`, `src/lib/batch.ts`, `src/lib/landing.ts`, the send
+  window) still read the last folders of a path, not the system's (T312 and T314 changed names only). A result in `9.us` or
+  `7.awh` may be offered the wrong row there.
+- Walkers turned on after windows ran: *continue* now stops instead of preparing every window again. A way to add them then is session 8's.
+- A queued job of a system with the same path in another base folder stops *continue* (T319): the cluster and your computer
+  write the beginning of a path differently. Session 8 could learn which beginnings are the same.
+- A job queued since the cluster tab last read qq, in a folder still without files, is not seen by *continue*.
