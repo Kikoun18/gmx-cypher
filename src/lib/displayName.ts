@@ -17,9 +17,20 @@ function folderFields(cwd: string, n: Naming | null): Record<string, string | un
   return m?.matched ? m.fields : {}
 }
 
+/**
+ * The fields of a job's system (T312, T314). A job may lie above the folder the pattern ends at (9.us, for windows in
+ * 9.us/<n>) or below it, and the pattern then reads its folders one off: the project's own columns say which reading
+ * is right. The folder as it is comes first, then folders missing below it (`?`, never a field's value), then those above it.
+ */
+function systemFields(cwd: string, n: Naming | null): Record<string, string | undefined> {
+  const dir = cwd.replace(/\/+$/, ''), up = (k: number) => dir.split('/').slice(0, -k).join('/')
+  const read = (d: string): Record<string, string | undefined> => Object.fromEntries(Object.entries(folderFields(d, n)).filter(([, v]) => v !== '?'))
+  return [dir, dir + '/?', dir + '/?/?', up(1), up(2)].map(read).find(f => f.col && (f.name || f.seq) && n!.columns.some(c => same(c.k, f.col!) || same(c.label, f.col!))) ?? folderFields(cwd, n)
+}
+
 /** A job's place in the connected project (for file names too, R6b): the project's name, the row, the column (its label) and the run; empty where nothing matches. */
 export function nameFields(j: Nameable, n: Naming | null): { project: string; sequence: string; column: string; run: string } {
-  const f = folderFields(j.cwd, n), row = f.name || f.seq || ''
+  const f = systemFields(j.cwd, n), row = f.name || f.seq || ''
   const col = row && f.col ? n!.columns.find(c => same(c.k, f.col!) || same(c.label, f.col!))?.label ?? f.col : ''
   return { project: n?.name ?? '', sequence: row, column: col, run: row ? f.run ?? '' : '' }
 }
@@ -59,17 +70,6 @@ export function displayNames(jobs: Nameable[], n: Naming | null, time = localTim
 const ANALYSIS: Record<string, readonly [analysis: string, by?: string]> = {
   rdf: ['RDF'], awh: ['PMF', 'AWH'], wham: ['PMF', 'umbrella'], energy: ['energy'], distance: ['distance'], hbond: ['H-bonds'], 'hbond-legacy': ['H-bonds'], rms: ['RMSD'], rmsf: ['RMSF'],
   gyrate: ['radius of gyration'], 'gyrate-legacy': ['radius of gyration'], mindist: ['minimum distance'], density: ['density'], order: ['order parameters'],
-}
-
-/**
- * The fields of a result's system (T312). A result may lie above the folder the pattern ends at (9.us, for windows in
- * 9.us/<n>) or below it, and the pattern then reads its folders one off: the project's own columns say which reading
- * is right. The folder as it is comes first, then folders missing below it (`?`, never a field's value), then those above it.
- */
-function systemFields(cwd: string, n: Naming | null): Record<string, string | undefined> {
-  const dir = cwd.replace(/\/+$/, ''), up = (k: number) => dir.split('/').slice(0, -k).join('/')
-  const read = (d: string): Record<string, string | undefined> => Object.fromEntries(Object.entries(folderFields(d, n)).filter(([, v]) => v !== '?'))
-  return [dir, dir + '/?', dir + '/?/?', up(1), up(2)].map(read).find(f => f.col && (f.name || f.seq) && n!.columns.some(c => same(c.k, f.col!) || same(c.label, f.col!))) ?? folderFields(cwd, n)
 }
 
 /** A result's place for its charts' titles and legends (R3b): its fields as the folders write them, not a column's label. */

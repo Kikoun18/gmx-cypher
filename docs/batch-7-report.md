@@ -406,8 +406,8 @@ CSV columns and file names are as they were. In compare, the list of sources and
 
 **A title one folder off, fixed after R3b's commit (T312).** Checking R3c's files showed "PMF – AWH – MMMMMMMM/7.awh". The
 pattern reads the last folders of a path, so a job in `9.us` or `7.awh` was read one folder off. `placeOf` now lets the
-project's columns decide. The job's name in the list ("o111 · hmr+fast+6 · wham") and the file-name fields have had the
-same fault since T162; they are unchanged until you decide.
+project's columns decide. The job's name in the list ("o111 · hmr+fast+6 · wham") and the file-name fields had the
+same fault since T162; you chose to have them read the same way (T314).
 
 ### R3c: the exports
 

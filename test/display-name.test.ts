@@ -1,7 +1,7 @@
 // Display names (R3c, T162): computed from a job's folder and the connected project's path pattern, through the
 // Matrix's own parsePath; today's title when nothing matches; names that collide told apart by a folder, else the time.
 import { describe, expect, it } from 'vitest';
-import { chartTitle, displayName, displayNames, placeOf, TITLE, type Naming } from '../src/lib/displayName';
+import { chartTitle, displayName, displayNames, nameFields, placeOf, TITLE, type Naming } from '../src/lib/displayName';
 
 const pg: Naming = { project: 'p1', pathPattern: '{method}/{column}/{name}/{*}/{run}', columns: [{ k: 'SO4', label: 'sulfate' }, { k: 'pg', label: 'PG' }] };
 const job = (over: Partial<{ id: string; title: string; kind: string; cwd: string; created: string; meta: Record<string, unknown> }>) => ({ id: 'j1', title: 'rdf_nvt · sulfur → water_O', kind: 'rdf', cwd: '/home/me/sims/hmr+fast+6/so4/NA2SO4/9.multiwalker/1', created: '2026-10-19T18:02:00.000Z', ...over });
@@ -18,6 +18,11 @@ describe('a job named from its folder by the project pattern', () => {
     ['a project without a path pattern: today\'s title', job({}), { ...pg, pathPattern: '' }, 'rdf_nvt · sulfur → water_O'],
     ['a match that names no row: today\'s title', job({ cwd: '/s/a/b/c/1' }), { project: 'p4', pathPattern: '{column}/{*}/{run}', columns: [] }, 'rdf_nvt · sulfur → water_O'],
   ])('%s', (_, j, n, name) => expect(displayName(j, n)).toBe(name));
+  it("a WHAM in 9.us, an AWH in 7.awh, a job in the system's own folder: the system, no run made up; for file names too (T314)", () => {
+    const n: Naming = { project: 'p2', name: 'Peptides', pathPattern: '{method}/{column}/{seq}/{*}/{run}', columns: [{ k: 'o111', label: 'O111 core' }] }, at = (end: string, kind: string) => job({ kind, cwd: '/s/solutions/hmr+fast+6/o111/MMMMMMMM' + end });
+    expect([at('/9.us', 'wham'), at('/7.awh', 'awh'), at('', 'rdf'), at('/9.us/3', 'rdf')].map(j => displayName(j, n))).toEqual(['MMMMMMMM · O111 core · wham', 'MMMMMMMM · O111 core · awh', 'MMMMMMMM · O111 core · rdf', 'MMMMMMMM · O111 core · run c · rdf']);
+    expect(nameFields(at('/9.us', 'wham'), n)).toEqual({ project: 'Peptides', sequence: 'MMMMMMMM', column: 'O111 core', run: '' });
+  });
 });
 
 describe('names that collide are told apart', () => {
