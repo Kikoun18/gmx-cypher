@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
-import { PMF_RANGE, sharedRange, tailAtZero, type PmfRange } from '../src/lib/correct';
+import { PMF_RANGE, sharedRange, type PmfRange } from '../src/lib/correct';
 import { pmfOf, pmfRows, suggested, temperatures, type PmfFiles } from '../src/lib/freeEnergy';
 import { METHODS, methodKind, placeOf } from '../src/lib/displayName';
 import { LIMITS } from '../src/lib/wham';
@@ -100,7 +100,6 @@ describe('the card\'s numbers (R5a, T320, T322, T325)', () => {
 
   it('the correction off: as gmx wrote it, but with the tail at zero still, or AWH\'s minimum and area are 0', () => {
     expect(pmfRows(both, { ...O, how: 'none' }).map(r => (numbers(r) as number[])[0])).toEqual([-0.9133, -1.5238]);
-    expect(tailAtZero({ x: [1, 2, 3], y: [5, 4, 3] }).y).toEqual([2, 1, 0]);
   });
 
   it('a minimum in a stretch with low overlap says so; different temperatures are said', () => {
@@ -111,8 +110,8 @@ describe('the card\'s numbers (R5a, T320, T322, T325)', () => {
   });
 
   it('as a table: each method, when it was made, its temperature, range, minimum, where, area and band; the correction and zero named', () => {
-    const html = renderToStaticMarkup(createElement(FreeEnergyTable, { rows: pmfRows(both, O), chosen: both.map(p => p.id), onChoose: () => {}, onTemp: () => {}, how: '2kT', shared: false }));
-    for (const s of ['AWH', 'umbrella', '300 K', 'the run input', '0.300–0.800 nm', '0.257–0.697 nm', '-5.65', '-4.32', '0.276', '-0.967', '-0.180', 'none: one run', 'none: no bootstraps', '+2kT ln r', 'the mean of the last tenth of the points at zero']) expect(html).toContain(s);
+    const html = renderToStaticMarkup(createElement(FreeEnergyTable, { rows: pmfRows(both, O), chosen: both.map(p => p.id), onChoose: () => {}, onTemp: () => {}, said: 'what they rest on' }));
+    for (const s of ['AWH', 'umbrella', '300 K', 'the run input', '0.300–0.800 nm', '0.257–0.697 nm', '-5.65', '-4.32', '0.276', '-0.967', '-0.180', 'none: one run', 'none: no bootstraps', 'what they rest on']) expect(html).toContain(s);
     expect(html).not.toContain('wham<');
   });
 });

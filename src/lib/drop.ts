@@ -8,10 +8,10 @@ export interface Routed { inputs: string[]; compare: string[]; left: { name: str
 
 const base = (p: string) => p.split(/[\\/]/).pop() ?? p
 
-/** Where each dropped file goes, by its name; the names are kept as given (a dropped folder's paths). */
-export function routeDrop(names: string[]): Routed {
+/** Where each dropped file goes, by its name; the names are kept as given (a dropped folder's paths). `onCompare`: dropped on compare, which reads a table in a .dat or .txt too (T323). */
+export function routeDrop(names: string[], onCompare = false): Routed {
   const out: Routed = { inputs: [], compare: [], left: [] }
-  const result = (n: string) => /\.xvg$|\.run\.json$/i.test(base(n))
+  const result = (n: string) => /\.xvg$|\.run\.json$/i.test(base(n)) || (onCompare && /^[^\\/]+\.(dat|txt)$/i.test(n))
   const withResults = names.some(result)
   for (const n of names) {
     const b = base(n), role = b.startsWith('.') ? null : inputRole(b)

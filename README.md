@@ -163,7 +163,8 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
     band means. The numbers are over each method's own range, as in the summary, or all over the range the chosen ones
     share; +2kT ln r is on for a distance in space and can be switched off; the mean of the last tenth of the points is
     at zero either way. The card says when a minimum lies at the edge of its range, below the first window or in a
-    stretch the WHAM result marks, and when the temperatures differ.
+    stretch the WHAM result marks, and when the temperatures differ. *One graph in compare* draws the chosen ones
+    together, with the card's correction and temperatures; what compare holds already stays there, hidden.
 
     A PMF's files are read when the card opens, each checked against its job's record. An AWH record made before batch
     7c has no temperature and an umbrella record no `dim`: `gmx dump -s` reads them from that job's own run input, if
@@ -369,7 +370,8 @@ greys out the one your gmx doesn't have, with the reason. Times are in ps and fi
 `#compare?jobs=…`: the results of any command, side by side (*each result*) or on one graph (*one graph*, like
 quantities only: the same x and the same y unit, else the reason in words). Sources: *jobs* (the list's selection),
 *on disk* (records found under a folder of the allowed ones), *vault* (the Matrix vault's RDFs, each with its row's
-structure) and *files* (dropped or picked, never kept).
+structure) and *files* (dropped or picked, never kept; a table in a `.dat` or `.txt` too, dropped while compare is
+open).
 
 - **Each result**: a card per result with its structure beside its chart. RDF cards plot groups (click a group's atom
   or chip; ⌘/Ctrl-click adds); RMSF is painted on the structure; H-bond pairs, distance and mindist lines are drawn on
@@ -378,6 +380,22 @@ structure) and *files* (dropped or picked, never kept).
   "PPPPPPPP" for two sequences of one saccharide, "o111/MMMMMMMM" and "pg/PPPPPPPP" for two saccharides. The legend
   has the fewest names that tell the curves apart, and always the saccharide, the sequence and how a free energy was
   computed where they differ.
+- **Free energies on one graph**: AWH, multiwalker AWH and umbrella together, each named by its method. An RDF, or a
+  file not known to be a PMF, is left out with the reason. One line under the graph, in the figures, the CSV and the
+  HTML page says the correction, the zero and the points; a table gives each PMF's range, minimum, where it is, area,
+  temperature and band.
+  - *correction*: none, which it starts with, or +2kT ln r at each PMF's own temperature. One whose temperature isn't
+    known is left out until you type it.
+  - *zero*: *as written*, each file's own; *minimum at 0*, each one's lowest point in its range; *tail at 0*, the mean
+    of the last tenth of its points in the range all of them share; *equal at a line*, at the first vertical line you
+    place. It starts with the minimum at 0, or with the tail at 0 when the correction is on.
+  - *points*: each over *its own range* (an umbrella PMF's is in settings → charts), all over *the range they share*,
+    or *whole curves*, whose numbers are still over their own range.
+  - *differences*: the others minus the one you choose, on its points in the range they share. Each has its RMS and
+    its largest difference, once the mean difference is taken out, since every file has a zero of its own.
+  - a dropped file can be called a PMF beside its name: you name its method, and its first two columns are read as nm
+    and kJ/mol.
+  - a view saved before batch 7c opens as it was: whole curves, as written, no correction.
 - **Same scale** (x, y, or both) makes like charts share their axes; a card can keep its own.
 - **Line styles**: each curve's dash, width and shade, from its legend; kept with the view.
 - **Marks and lines**: click a chart to mark the nearest point, ⌘/Ctrl-click for a vertical line, ⌘/Ctrl-Shift-click
@@ -531,6 +549,8 @@ gmx-cypher can:
   at a time; and, only with *submit them for me* on, `qq submit -q <queue> <script>` for a build's cluster stages;
 - in SymBuilder: look up (stat) the files a build reads in the base folder, read an mdp or topology file there (at most
   256 kB, never through a link that leaves it), and read the connected project to say where results would land;
+- in compare: read the records and files you add, as above; a free energy's as the *free energy* card reads them, with
+  the same `gmx dump -s` for a record from before batch 7c;
 - in the overview: list folder and file names under the base folder's `solutions/` or another root inside the allowed
   folders (links followed only inside them), read each system's `build.json` and set-up's run records there (files of
   at most 4 MB), and, for *check*, start the configured `gmx dump -s` on each run input (never through a shell, four at

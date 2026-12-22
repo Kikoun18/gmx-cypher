@@ -4,6 +4,7 @@
 // import (the tones' order, the Matrix's dashes) it is given as data (KitData), and the export writes that data
 // beside it. Ported from the RDF Explorer design (v3): rdf-lib.js's structure builder, its canvas drawing and its chart.
 
+import type { Pmf } from '../lib/freeEnergy'
 import type { Interval } from '../lib/wham'
 
 export type Tone = 'coral' | 'sky' | 'mint' | 'butter' | 'lilac' | 'aqua' | 'rose' | 'stone'
@@ -74,6 +75,8 @@ export interface Analysis {
   /** gmx rms's fit group (R10d), shown on its structure. */
   fit?: { name: string; atoms: number[] }
   place?: Place
+  /** What its record says of its PMF (R5a), or a dropped file called one (T323): its curve, range, temperature and marks. */
+  pmf?: Pmf
 }
 /**
  * A line on a structure (R10d), for one group: from the centre of `at` (the end drawn), along `v` (nm, across the box
@@ -168,7 +171,9 @@ export interface ExportData {
   structs: Record<string, Struct>; analyses: ExportAnalysis[]
   /** The page's tick steps per unit (R3a). */
   steps?: Record<string, number>
-  compare: { ids: string[]; focus: string; selected: string[]; colorBy: ColorBy; chart?: string; /** The results left out of it, each in words: one graph draws only like quantities. */ refused?: string[] } | null
+  compare: { ids: string[]; focus: string; selected: string[]; colorBy: ColorBy; chart?: string; /** The results left out of it, each in words: one graph draws only like quantities. */ refused?: string[]
+    /** PMFs (R5a): each of `ids` as the page's graph drew it, corrected and with its zero moved, and the sentences that say so. */
+    drawn?: { x: number[]; ylabel: string; sel: { name: string; label?: string; y: number[] }; place?: Place; plot?: Plot }[]; said?: string[] } | null
   /** RDFs shown as one card (they differ only in their reference): the first leads; `on` are those whose reference is plotted. */
   morphs?: { ids: string[]; on: string[]; title: string }[]
   view: { rep: Rep; rest: Rest; labels: boolean; hydrogens: boolean; arrange: Arrange; scale?: Scale; ownScale?: string[]; styles?: Record<string, LineStyle>
@@ -1515,7 +1520,7 @@ export function decypherKit(data: KitData) {
     }
 
     function compareSection(c: NonNullable<ExportData['compare']>) {
-      const plotted = c.ids.map(id => analyses.find(a => a.id === id)).filter((a): a is Analysis => !!a)
+      const plotted = c.ids.flatMap((id, i) => { const a = analyses.find(x => x.id === id), d = c.drawn?.[i]; return a ? [d ? { ...a, x: d.x, ylabel: d.ylabel, sels: [{ ...a.sels[0], ...d.sel, peak: null, shell: null }], place: d.place, plot: d.plot } : a] : [] })
       const focus = plotted.find(a => a.id === c.focus) || plotted[0]
       if (!focus) return null
       let selected = c.selected.slice(), colorBy = c.colorBy
@@ -1539,8 +1544,8 @@ export function decypherKit(data: KitData) {
       redraws.push(render)
       render()
       return h('section', { class: 'dc-card dc-compare' },
-        h('div', { class: 'dc-bar' }, h('span', { class: 'dc-label' }, 'ONE GRAPH'), h('span', { class: 'dc-cap' }, resultNames(plotted).join(' · ')), h('span', { class: 'dc-grow' }), h('span', { class: 'dc-label' }, 'COLOR BY'), seg),
-        h('div', { class: 'dc-pad' }, ch.el, ...(c.refused ?? []).map(why => h('div', { class: 'dc-cap' }, why)), h('div', { class: 'dc-cap' }, 'click a curve: shown → dimmed → hidden · groups below are matched in every result by their atoms, then their name'), legend, groupChips.el))
+        h('div', { class: 'dc-bar' }, h('span', { class: 'dc-label' }, 'ONE GRAPH'), h('span', { class: 'dc-cap' }, (c.drawn ? plotted.map(a => shownName(a.sels[0])) : resultNames(plotted)).join(' · ')), h('span', { class: 'dc-grow' }), h('span', { class: 'dc-label' }, 'COLOR BY'), seg),
+        h('div', { class: 'dc-pad' }, ch.el, ...[...(c.said ?? []), ...(c.refused ?? [])].map(why => h('div', { class: 'dc-cap' }, why)), h('div', { class: 'dc-cap' }, 'click a curve: shown → dimmed → hidden' + (c.drawn ? '' : ' · groups below are matched in every result by their atoms, then their name')), legend, c.drawn ? null : groupChips.el))
     }
 
     // The same scale (R11a), as exported: the cards' charts, each drawn on the ranges it shares; all drawn again when one changes.

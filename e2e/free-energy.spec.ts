@@ -106,3 +106,70 @@ test('a job from before 7c whose run input is gone: said, and its temperature ty
   await expect(card.getByRole('table').locator('tbody tr').first()).toContainText('typed0.300–0.800 nm-5.81')
   await expect(card.getByText('these PMFs are at different temperatures: AWH 310 K, umbrella 300 K')).toBeVisible()
 })
+
+test('compare\'s one graph from the card: the zeros, a difference, a dropped PMF of another method; the exports say the correction, the zero and the range', async ({ page }) => {
+  const errors: string[] = []
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
+  page.on('pageerror', e => errors.push(e.message))
+  await page.goto(url)
+  await page.goto(new URL('#symbuilder/overview', url).href)
+  await page.getByRole('button', { name: 'free energy of m/o111/cc' }).click()
+  const card = page.getByRole('region', { name: 'free energy of m/o111/cc' })
+  await card.getByRole('checkbox', { name: /^choose multiwalker AWH/ }).click()
+  await card.getByRole('button', { name: 'one graph in compare' }).click()
+  const one = page.getByRole('region', { name: 'one graph', exact: true }), rows = one.getByRole('table', { name: 'free energies' }).locator('tbody tr'), choose = (name: string) => one.getByRole('radio', { name, exact: true }).click()
+  // As the card had it: AWH and umbrella, corrected, the tail at 0 over the range they share.
+  await expect(rows).toHaveCount(4)
+  await expect(one.getByText('+2kT ln r at 300 K · tail at 0 over 0.300–0.697 nm · each over its own range')).toBeVisible()
+  await expect(rows.nth(0)).toContainText('0.300–0.800 nm-4.970.300 nm-0.679')
+  await expect(rows.nth(2)).toContainText('0.257–0.697 nm-4.330.276 nm-0.181')
+  expect(await serious(page)).toEqual([])
+  await choose('as written')
+  await expect(rows.nth(2)).toContainText('-12.040.276 nm-3.443')
+  await choose('minimum at 0')
+  await expect(rows.nth(2)).toContainText('0.000.276 nm0.000')
+  // Equal where a line is placed: until one is, the zero it starts with.
+  await choose('equal at a line')
+  await expect(one.getByText('-click the graph where they are to be equal')).toBeVisible()
+  const plot = (await one.locator('svg').filter({ hasText: 'ξ (nm)' }).first().boundingBox())!
+  await page.keyboard.down('Control'); await page.mouse.click(plot.x + plot.width / 2, plot.y + plot.height / 2); await page.keyboard.up('Control')
+  await expect(one.getByText(/\+2kT ln r at 300 K · equal at 0\.\d+ nm · each over its own range/)).toBeVisible()
+  await choose('tail at 0')
+  // The figure and the CSV say what the page says.
+  const brief = '+2kT ln r at 300 K · tail at 0 over 0.300–0.697 nm · each over its own range'
+  const save = async (option: RegExp) => { await one.getByRole('combobox', { name: /^export / }).click(); const [d] = await Promise.all([page.waitForEvent('download'), page.getByRole('option', { name: option }).click()]); const at = join(tmp('e2e-fe-out'), d.suggestedFilename()); await d.saveAs(at); return readFileSync(at, 'utf8') }
+  expect(await save(/^svg/)).toContain(brief)
+  const csv = await save(/^csv · the points as drawn/)
+  expect(csv).toContain('# ' + brief)
+  expect(csv.split('\n').find(l => l[0] !== '#')).toBe('ξ (nm) · AWH,AWH (kJ/mol),ξ (nm) · umbrella,umbrella (kJ/mol)')
+  expect(csv).toContain('# umbrella: 300 K (the WHAM job\'s -temp) · 0.257–0.697 nm, 164 points')
+  expect((await save(/^pdf/)).slice(0, 5)).toBe('%PDF-')
+  // The others minus AWH, on its points.
+  await one.getByRole('combobox', { name: 'differences' }).click()
+  await page.getByRole('option', { name: 'minus AWH' }).click()
+  await expect(one.getByText("umbrella − AWH: on AWH's 91 points, 0.300–0.695 nm · RMS 1.564 kJ/mol, largest 3.703 at 0.361 nm")).toBeVisible()
+  await one.getByRole('combobox', { name: 'differences' }).click()
+  await page.getByRole('option', { name: 'none' }).click()
+  // Another method's file: read, not a PMF until called one; then its temperature is asked for, never made up.
+  await page.evaluate(() => { const d = new DataTransfer(); d.items.add(new File(['#! FIELDS d1 file.free\n0.30 0.0\n0.45 1.0\n0.60 3.0\n0.70 3.5\n0.75 3.5\n'], 'fes.dat')); for (const t of ['dragenter', 'dragover', 'drop']) window.dispatchEvent(new DragEvent(t, { dataTransfer: d, bubbles: true, cancelable: true })) })
+  await expect(one.getByText("fes's x is x")).toBeVisible()
+  await page.getByRole('checkbox', { name: 'a PMF, in nm and kJ/mol' }).check()
+  await page.getByLabel('the method of fes.dat').fill('metadynamics')
+  await expect(one.getByText('metadynamics: needs its temperature: a file has none')).toBeVisible()
+  await one.getByLabel('temperature of metadynamics, fes.dat, K').fill('300')
+  await expect(rows.nth(4)).toContainText('metadynamics')
+  await expect(rows.nth(4)).toContainText('0.300–0.750 nm')
+  // The HTML page draws the same curves and says the same.
+  await page.getByRole('button', { name: 'export', exact: true }).click()
+  const [d] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '+ Export html' }).click()]), at = join(tmp('e2e-fe-out'), 'one.html')
+  await d.saveAs(at)
+  const html = await page.context().newPage()
+  html.on('pageerror', e => errors.push(e.message))
+  await html.goto('file://' + at)
+  await expect(html.locator('.dc-compare')).toContainText('+2kT ln r at 300 K · tail at 0 over 0.300–0.697 nm · each over its own range')
+  await expect(html.locator('.dc-compare')).toContainText('metadynamics: 300 K (typed)')
+  // Its curves alone: no groups to pick, and no peak marked.
+  await expect(html.locator('.dc-compare .dc-chip')).toHaveText(['AWH', 'umbrella', 'metadynamics'])
+  await expect(html.locator('.dc-compare svg circle')).toHaveCount(0)
+  expect(errors).toEqual([])
+})

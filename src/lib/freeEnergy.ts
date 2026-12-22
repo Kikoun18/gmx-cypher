@@ -4,7 +4,7 @@
 
 import { quantityOf } from '../core/cards'
 import { parseXvg } from '../decypher/parse'
-import { corrected, numbersOf, rangeText, sharedRange, tailAtZero, umbrellaRange, within, type Correction, type Curve, type PmfNumbers, type PmfRange } from './correct'
+import { numbersOf, rangeText, sharedRange, shifted, umbrellaRange, uncentred, within, zeroOf, type Correction, type Curve, type PmfNumbers, type PmfRange, type Zero } from './correct'
 import { GEOMETRY, type AwhUnit } from './awh'
 import { lastFrame } from './build/pmf'
 import { METHODS, methodKind, type PmfKind } from './displayName'
@@ -25,10 +25,10 @@ export interface PmfFiles {
 
 export interface Pmf {
   /** Its file: what tells two apart. */
-  id: string; kind: PmfKind; name: string; made: string | null
+  id: string; kind: PmfKind | 'other'; /** Its method's one name (METHODS), or the name a dropped file was given. */ method: string; name: string; made: string | null
   /** The frame's time, ps, for AWH. */
   time: number | null
-  curve: Curve; unit: string
+  curve: Curve; /** Its coordinate's; `unsure`: why it had to be taken for nm. */ unit: string; unsure?: string
   /** Null when its record and its run input don't give it: `tempFrom` says why. */
   temp: number | null; tempFrom: string
   /** The windows' centres; empty for AWH. */
@@ -51,16 +51,14 @@ export function suggested(geometry: string, dim: number[] | undefined, unknown =
   return { how: 'none', why: n === 2 ? 'a distance in a plane' + said + ', where +2kT ln r is not the correction' : 'a distance along one axis' + said + ', which needs no correction' }
 }
 
-/** `kJ mol^{-1}`, `kJ/mol` and `kJ mol⁻¹` are one unit. */
-export const energyUnit = (u: string) => u.replace(/\s*mol\s*(\^\{?-1\}?|⁻¹)/, '/mol')
-
 export function pmfOf(f: PmfFiles, limits: Limits): Pmf {
   const r = f.record, kind = methodKind(r.analysis ?? '', f.folder), read = f.read && 'refT' in f.read ? f.read : null, why = f.read && 'why' in f.read ? f.read.why : ''
   const option = (flag: string) => r.options.find(o => o.flag === flag)?.value
-  const base = { id: f.folder + '/' + f.name, kind, name: f.name, made: r.ended ?? null }
-  let curve: Curve = { x: [], y: [] }, problem = f.problem
+  const base = { id: f.folder + '/' + f.name, kind, method: METHODS[kind], name: f.name, made: r.ended ?? null }
+  let curve: Curve = { x: [], y: [] }, problem = f.problem, axis = ''
   if (f.xvg != null) {
-    const x = parseXvg(f.xvg), u = energyUnit(quantityOf(x.ylabel).unit)
+    const x = parseXvg(f.xvg), u = quantityOf(x.ylabel).unit
+    axis = quantityOf(x.xlabel).unit
     if (u && u !== 'kJ/mol') problem = 'its energies are in ' + u + ', not kJ/mol'
     else curve = { x: x.x, y: x.ys[0] ?? [] }
   }
@@ -68,7 +66,7 @@ export function pmfOf(f: PmfFiles, limits: Limits): Pmf {
     const coords = (r.windows ?? []).map(w => w.coord), known = coords.filter(c => c != null), first = known[0], temp = Number(option('temp')), n = Number(option('nBootstrap') ?? 0)
     const h = f.histo != null ? parseHistograms(f.histo) : null, rows = h ? windowRows(h, coords) : []
     return {
-      ...base, time: null, curve, problem, unit: (first && GEOMETRY[first.geometry]) || 'nm', temp: temp > 0 ? temp : null, tempFrom: temp > 0 ? "the WHAM job's -temp" : 'no -temp in its record',
+      ...base, time: null, curve, problem, unit: (first && GEOMETRY[first.geometry]) || axis || 'nm', temp: temp > 0 ? temp : null, tempFrom: temp > 0 ? "the WHAM job's -temp" : 'no -temp in its record',
       centres: known.map(c => c.init).sort((a, b) => a - b),
       marks: h && rows.length ? poorIntervals(h, centresUsed(rows, coords).at, whamWarnings(r.log ?? '').empty, limits).intervals : [],
       ...(h ? {} : { unmarked: 'low overlap and poor sampling are not marked: ' + (f.histoProblem ?? 'its record names no histograms') }),
@@ -79,12 +77,14 @@ export function pmfOf(f: PmfFiles, limits: Limits): Pmf {
   const frame = lastFrame(r)?.frame, of = (l?: AwhUnit[]) => l?.find(u => u.bias === (frame?.bias ?? 1)), kept = of(r.awhUnits), u = kept?.dim || !read ? kept : of(read.units) ?? kept
   const temp = r.refT?.[0] ?? read?.refT[0]
   return {
-    ...base, time: frame?.time ?? null, curve, problem, unit: u?.unit ?? 'nm', temp: temp && temp > 0 ? temp : null, tempFrom: temp && temp > 0 ? 'the run input' : why || 'its run input sets none',
+    ...base, time: frame?.time ?? null, curve, problem, unit: u?.unit ?? 'nm', ...(u?.unit ? {} : { unsure: "its coordinate's unit isn't known, and is taken to be nm: " + (u?.why || why || 'its record has none') }), temp: temp && temp > 0 ? temp : null, tempFrom: temp && temp > 0 ? 'the run input' : why || 'its run input sets none',
     centres: [], marks: [], band: 'none: one run', correction: suggested(u?.what.split(', ').pop() ?? '', u?.dim, why || 'its record has none'),
   }
 }
 
-export interface PmfRow { p: Pmf; temp: number | null; tempFrom: string; range: string; numbers: PmfNumbers | { error: string }; notes: string[] }
+export interface PmfRow { p: Pmf; temp: number | null; tempFrom: string; range: string; numbers: PmfNumbers | { error: string }; notes: string[]
+  /** Its curve as a graph draws it: corrected, its zero moved; the points its numbers are of, or all of them. `span`: the range every PMF with numbers has points in. */
+  curve: Curve; span: { from: number; to: number } | null }
 
 /** What stands beside a minimum: below the first window, where the chart is marked, or at the end of its range. */
 export function minimumNotes(n: PmfNumbers, first: number | null, unit = 'nm', marks: Interval[] = []): string[] {
@@ -98,18 +98,21 @@ export function minimumNotes(n: PmfNumbers, first: number | null, unit = 'nm', m
 /**
  * The card's rows (T320, T322, T325): each PMF's numbers over its own range (AWH's whole, umbrella's as `set`), or all
  * over the range they share, after the correction chosen, the tail at zero from those points. `temps`: typed, by id,
- * for one whose temperature isn't known.
+ * for one whose temperature isn't known. `graph` (T321): compare's zero, whose tail is that of the range they share, and
+ * whether a curve is drawn whole.
  */
-export function pmfRows(pmfs: Pmf[], o: { shared: boolean; set: PmfRange; how: Correction; temps: Record<string, number> }): PmfRow[] {
+export function pmfRows(pmfs: Pmf[], o: { shared: boolean; set: PmfRange; how: Correction; temps: Record<string, number>; graph?: { zero: Zero; line: number | null; whole: boolean } }): PmfRow[] {
   const own = pmfs.map(p => { const r = p.kind === 'wham' ? umbrellaRange(p.centres, p.unit, o.set) : { from: -Infinity, to: Infinity, said: 'the whole PMF' }; return { said: r.said, curve: within(p.curve, r) } })
-  const share = o.shared ? sharedRange(own.filter(r => r.curve.x.length).map(r => ({ from: r.curve.x[0], to: r.curve.x[r.curve.x.length - 1] }))) : null
+  const said = pmfs.map(p => p.problem ?? (o.how === '2kT' && p.temp == null && !(p.id in o.temps) ? 'needs its temperature: ' + p.tempFrom : null))
+  const span = sharedRange(own.filter((r, i) => !said[i] && r.curve.x.length).map(r => ({ from: r.curve.x[0], to: r.curve.x[r.curve.x.length - 1] }))), share = o.shared ? span : null
   return pmfs.map((p, i) => {
-    const temp = p.temp ?? o.temps[p.id] ?? null, c = share ? within(own[i].curve, share) : own[i].curve
-    const numbers = p.problem ? { error: p.problem } : o.shared && !share ? { error: 'they share no range' } : o.how === '2kT' && temp == null ? { error: 'needs its temperature: ' + p.tempFrom }
-      : numbersOf(tailAtZero(corrected(c, o.how, temp ?? 0)), p.unit)
+    const temp = p.temp ?? o.temps[p.id] ?? null, of = (c: Curve) => uncentred(c, o.how, temp ?? 0), c = of(share ? within(own[i].curve, share) : own[i].curve), error = said[i] ?? (o.shared && !share ? 'they share no range' : null)
+    const off = error ? { error } : zeroOf(c, o.graph?.zero ?? 'tail', o.graph ? span : { from: -Infinity, to: Infinity }, o.graph?.line ?? null)
+    const numbers = typeof off === 'number' ? numbersOf(shifted(c, off), p.unit) : off
     return {
       p, temp, tempFrom: p.temp == null && temp != null ? 'typed' : p.tempFrom, range: share ? 'the range they share, ' + rangeText(share, p.unit) : own[i].said, numbers,
-      notes: 'error' in numbers ? [] : minimumNotes(numbers, p.centres[0] ?? null, p.unit, p.marks),
+      notes: [...('error' in numbers ? [] : minimumNotes(numbers, p.centres[0] ?? null, p.unit, p.marks)), ...(p.unsure ? [p.unsure] : [])],
+      curve: typeof off === 'number' ? shifted(o.graph?.whole ? of(p.curve) : c, off) : { x: [], y: [] }, span,
     }
   })
 }
@@ -117,5 +120,5 @@ export function pmfRows(pmfs: Pmf[], o: { shared: boolean; set: PmfRange; how: C
 /** That the PMFs shown are at different temperatures, in words; null when they are not. */
 export function temperatures(rows: { p: Pmf; temp: number | null }[]): string | null {
   const known = rows.filter(r => r.temp != null)
-  return new Set(known.map(r => r.temp)).size > 1 ? 'these PMFs are at different temperatures: ' + known.map(r => METHODS[r.p.kind] + ' ' + r.temp + ' K').join(', ') : null
+  return new Set(known.map(r => r.temp)).size > 1 ? 'these PMFs are at different temperatures: ' + known.map(r => r.p.method + ' ' + r.temp + ' K').join(', ') : null
 }

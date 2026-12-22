@@ -24,7 +24,7 @@ import { FORM } from './views/Batch'
 import { jobSystem } from './lib/build/jobs'
 import { ClusterScriptsView } from './views/ClusterScripts'
 import { Home, type ClusterSummary } from './views/Home'
-import { useDecypherSources } from './decypher/state'
+import { openGraph, useDecypherSources } from './decypher/state'
 import type { LoadedFile } from './decypher/parse'
 import { keyLabel, matches, typing, useBindings } from './lib/shortcuts'
 import { formatRoute, parseRoute, tabOf, type Route, type Tab } from './lib/route'
@@ -137,7 +137,7 @@ export function App() {
       setDragging(false)
       if (!files(e)) return
       e.preventDefault()
-      const all = await dropEntries(e.dataTransfer!), file = new Map(all.map(x => [x.path, x.file])), r = routeDrop(all.map(x => x.path))
+      const all = await dropEntries(e.dataTransfer!), file = new Map(all.map(x => [x.path, x.file])), r = routeDrop(all.map(x => x.path), route.view === 'compare')
       const big = r.compare.filter(p => file.get(p)!.size >= 80e6)
       r.compare = r.compare.filter(p => !big.includes(p)); r.left.push(...big.map(name => ({ name, why: 'over 80 MB, too large to read in the page' })))
       toast(dropSummary(r))
@@ -192,6 +192,7 @@ export function App() {
           onAnalyse={(root, template, systems) => offerBatch(root, FORM, template, systems)}
           onPmf={(edr, tpr, name) => { const why = 'walker 1 of ' + name; setDraft(d => ({ ...withCommand(d, 'awh'), inputs: { edr: { path: edr, why }, runInput: { path: tpr, why } }, outDir: null })); go({ view: 'setup', step: 'command', batch: false }) }}
           onWham={offer => { setDraft(d => whamFrom(d, offer)); go({ view: 'setup', step: 'command', batch: false }) }}
+          onGraph={(records, how, temps) => openGraph(sources, records, how, temps)}
           onResult={openJob} />}</TabsContent>
         <TabsContent value="analysis">
           <SubTabs value={view === 'setup' ? 'setup' : 'results'} onValueChange={v => go(last[v] ?? (v === 'setup' ? FIRST.analysis : { view: 'results', job: null }))} label="analysis views"

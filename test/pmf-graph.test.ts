@@ -1,0 +1,158 @@
+// Compare's one graph of free energies (R5a, T321, T323): AWH and umbrella from their records on one graph, the zero,
+// the correction, the range and the differences, all in words, the same on the page and in every export.
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { graphData } from '../src/core/export';
+import { kit } from '../src/core/index';
+import type { Analysis, Pins, Place } from '../src/core/kit';
+import { themeTokens, type ThemeTokens } from '../src/core/tokens';
+import { exportData, exportHtml } from '../src/decypher/export';
+import { fromFiles, fromRecord, type RecordLike } from '../src/decypher/parse';
+import { asPmf, calledPmf, cleanPmfView, oneGraph, pinsBack, pinsOn, PMF_VIEW, WRITTEN, type PmfView } from '../src/decypher/pmfGraph';
+import { checkView, DEFAULT_VIEW, viewOf } from '../src/decypher/state';
+import { PMF_RANGE } from '../src/lib/correct';
+import type { PmfFiles } from '../src/lib/freeEnergy';
+import { LIMITS } from '../src/lib/wham';
+import { RUNNER } from './helpers';
+
+const text = (f: string) => readFileSync(RUNNER + 'test/fixtures/' + f, 'utf8'), W = [0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7];
+const record = (o: object) => ({ format: 'gmx-cypher run', version: 3, status: 'done', complete: true, groups: [], options: [], outputs: [], inputs: {}, log: '', ended: '2026-12-09T11:00:00Z', ...o }) as unknown as PmfFiles['record'];
+const FILES: Record<'awh' | 'wham', PmfFiles> = {
+  awh: { record: record({ analysis: 'awh', job: 'a1', record: 'awh_x.run.json', refT: [300], awhUnits: [{ bias: 1, unit: 'nm', what: 'pull coordinate 1, distance', dim: [1, 1, 1] }], outputs: [{ kind: 'xvg', path: '/b/7.awh/awh_x_t20.xvg' }] }), folder: '/b/7.awh', name: 'awh_x_t20.xvg', xvg: text('awh/out/awh_t20.xvg'), histo: null, problem: null },
+  wham: { record: record({ analysis: 'wham', options: [{ flag: 'temp', value: '300', isDefault: false }], windows: W.map(init => ({ coord: { type: 'umbrella', geometry: 'distance', start: false, init, rate: 0, k: 2000, dim: [1, 1, 1] } })) }), folder: '/b/9.us', name: 'wham_x_profile.xvg', xvg: text('wham/out/profile.xvg'), histo: text('wham/out/histo.xvg'), problem: null },
+};
+const place = (by: string): Place => ({ analysis: 'PMF', by, project: 'p', method: 'hmr', column: 'o111', sequence: 'MM', run: '' });
+const load = (kind: 'awh' | 'wham', o: Partial<PmfFiles> = {}, id = 'record:/home/me/b/' + kind + '.run.json') => { const f = { ...FILES[kind], ...o };
+  return asPmf({ ...fromRecord({ id, kind: 'record', title: kind + '_x', label: kind + '_x', source: 'run on disk', record: f.record as unknown as RecordLike, xvg: FILES[kind].xvg!, struct: null, structNote: '' }), place: place(kind === 'awh' ? 'AWH' : 'umbrella') }, f, LIMITS) };
+const A = load('awh'), U = load('wham'), first = (a: Analysis) => [a.sels[0].name];
+const graph = (o: Partial<PmfView> = {}, line: number | null = null, l = [A, U], limits = PMF_RANGE) => oneGraph(l[0], l, first(l[0]), { ...PMF_VIEW, ...o }, limits, line);
+const four = (v: number) => Number(v.toFixed(4)), low = (a: Analysis) => { const y = a.sels[0].y, m = Math.min(...y); return [four(m), four(a.x[y.indexOf(m)]), a.x.length] };
+
+describe('AWH and umbrella on one graph (R5a)', () => {
+  it('axes named from the records, each curve over the points that count, named by its method; it starts with each minimum at 0', () => {
+    expect([A, U].map(a => [a.xlabel, a.ylabel])).toEqual(Array(2).fill(['ξ (nm)', 'PMF (kJ/mol)']));
+    const g = graph();
+    expect(g.plotted.map(a => a.sels.map(s => s.label))).toEqual([['AWH'], ['umbrella']]);
+    expect(g.plotted.map(low)).toEqual([[0, 0.3, 115], [0, 0.6893, 164]]);
+    expect(g.pmf!.brief).toBe("no correction · each one's minimum at 0 · each over its own range");
+    expect(g.pmf!.said).toEqual([
+      'AWH: 300 K (the run input) · 0.300–0.800 nm, 115 points, the whole PMF · minimum 0.00 kJ/mol at 0.300 nm, area 0.000 · its minimum is at the edge of the range',
+      "umbrella: 300 K (the WHAM job's -temp) · 0.257–0.697 nm, 164 points, from 0.25 nm to the last window's centre, 0.7 nm · minimum 0.00 kJ/mol at 0.689 nm, area 0.000",
+    ]);
+    // The curves are the kit's, keyed as before: a style or a mark set earlier stays on its curve.
+    const curves = kit.withLegend(kit.buildCurves({ focus: g.focus, plotted: g.plotted, selected: g.selected, colorBy: 'job', pal: kit.palette(false, TOKENS.light), tones: {} }));
+    expect(curves.map(c => [c.legend, c.key])).toEqual([['AWH', A.id + '|PMF|PMF'], ['umbrella', U.id + '|series 1|PMF']]);
+  });
+
+  it('with the correction the tail is at 0, over the range they share, unless another zero is chosen: the values of the reference script', () => {
+    const g = graph({ how: '2kT' });
+    expect(g.plotted.map(low)).toEqual([[-4.9736, 0.3, 115], [-4.3296, 0.2763, 164]]);
+    expect(g.pmf!.brief).toBe('+2kT ln r at 300 K · tail at 0 over 0.300–0.697 nm · each over its own range');
+    expect(g.focus.ylabel).toBe('PMF + 2kT ln r (kJ/mol)');
+    expect(graph({ how: '2kT', points: 'shared' }).plotted.map(low)).toEqual([[-4.9736, 0.3, 91], [-2.142, 0.3006, 148]]);
+    expect(graph({ how: '2kT', points: 'shared' }).pmf!.brief).toBe('+2kT ln r at 300 K · tail at 0 over 0.300–0.697 nm · over the range they share');
+    // One alone shares its range with none.
+    const alone = graph({ points: 'shared' }, null, [U]);
+    expect([alone.pmf!.brief, alone.pmf!.rows[0].range]).toEqual(['no correction · its minimum at 0 · over its own range', "from 0.25 nm to the last window's centre, 0.7 nm"]);
+    expect(graph({ how: '2kT', zero: 'written' }).plotted.map(low)).toEqual([[-6.0062, 0.3, 115], [-12.0363, 0.2763, 164]]);
+    expect(graph({ how: '2kT', zero: 'line' }, 0.5).plotted.map(low)).toEqual([[-3.4897, 0.3, 115], [-3.1426, 0.2763, 164]]);
+    expect(graph({ how: '2kT', zero: 'line' }, 0.5).pmf!.brief).toContain('equal at 0.5 nm');
+    // No line yet: the zero it starts with, still named. A line one curve doesn't reach: that one is left out, in words.
+    expect(graph({ zero: 'line' }).pmf!.brief).toContain("each one's minimum at 0");
+    const far = graph({ zero: 'line' }, 0.75);
+    expect([far.plotted.map(a => a.sels[0].label), far.refused.map(r => r.why)]).toEqual([['AWH'], ['umbrella: the line at 0.75 is outside its points']]);
+  });
+
+  it('differences: the others minus one, on its points in the range they share, with the RMS and the largest', () => {
+    const g = graph({ minus: A.id });
+    expect(g.plotted.map(a => [a.id, a.sels[0].label, a.x.length, a.x[0], a.ylabel])).toEqual([[U.id, 'umbrella − AWH', 91, 0.3, 'difference in PMF (kJ/mol)']]);
+    expect(g.pmf!.brief).toBe("no correction · each one's minimum at 0 · minus AWH, on its points in 0.300–0.697 nm");
+    expect(g.pmf!.said.at(-1)).toBe("umbrella − AWH: on AWH's 91 points, 0.300–0.695 nm · RMS 1.564 kJ/mol, largest 3.703 at 0.361 nm, once their mean difference, 2.400, is taken out");
+    expect(graph({ minus: U.id }).pmf!.said.at(-1)).toContain("AWH − umbrella: on umbrella's 148 points, 0.301–0.697 nm · RMS 1.693 kJ/mol, largest 5.216 at 0.376 nm");
+    expect(graph({ minus: 'gone' }).plotted).toHaveLength(2);
+  });
+
+  it('low overlap and poor sampling stay marked, where the umbrella curve is drawn; an RDF is refused; other temperatures are said', () => {
+    const tight = asPmf(U, FILES.wham, { ...LIMITS, overlap: 0.37 }), bands = graph({}, null, [A, tight]).focus.plot!.bands!;
+    expect(bands.map(b => b.word)).toContain('low overlap 0.360');
+    for (const b of bands) expect(b.from >= 0.257 && b.to <= 0.698 && b.from < b.to).toBe(true);
+    expect(graph({}, null, [A]).focus.plot!.bands).toBeUndefined();
+    const rdf = { ...U, id: 'r', label: 'rdf_a', pmf: undefined, xlabel: 'r (nm)', ylabel: 'g(r)' };
+    expect(graph({}, null, [A, U, rdf]).refused.map(r => r.why)).toEqual(["rdf_a's x is r (nm), awh_x's ξ (nm): one graph draws only like quantities"]);
+    expect(oneGraph(rdf, [rdf, A], first(rdf), PMF_VIEW, PMF_RANGE, null)).toMatchObject({ focus: rdf, plotted: [rdf], count: 1 });
+    const warm = load('wham', { record: { ...FILES.wham.record, options: [{ flag: 'temp', value: '310', isDefault: false }] } as PmfFiles['record'] });
+    expect(graph({}, null, [A, warm]).pmf!.brief).toBe("no correction, at 300 K and 310 K · each one's minimum at 0 · each over its own range");
+    expect(graph({}, null, [A, warm]).pmf!.said[0]).toBe('these PMFs are at different temperatures: AWH 300 K, umbrella 310 K');
+  });
+
+  it('a file that is no PMF any more, or whose temperature is not known: left out in words, and drawn once it is typed', () => {
+    const old = load('awh', { record: { ...FILES.awh.record, refT: undefined } as PmfFiles['record'], read: { why: 'x.tpr is gone' } });
+    const g = graph({ how: '2kT' }, null, [old, U]);
+    expect([g.plotted.map(a => a.id), g.refused.map(r => r.why)]).toEqual([[U.id], ['AWH: needs its temperature: x.tpr is gone']]);
+    expect(graph({ how: '2kT', temps: { [old.id]: 300 } }, null, [old, U]).plotted).toHaveLength(2);
+    expect(asPmf(U, { error: 'no such file' }, LIMITS)).toMatchObject({ pmf: U.pmf, sub: expect.stringContaining('not read as a PMF: no such file') });
+  });
+});
+
+describe('marks, saved views and dropped files (R5a, T321, T323)', () => {
+  it('a mark stays on its point of the file whatever range is drawn', () => {
+    const at: Pins = { points: [{ key: U.id + '|series 1|PMF', i: 20 }, { key: U.id + '|series 1|PMF', i: 3 }], lines: [] }, g = graph({ points: 'shared' }), cut = g.pmf!.cuts[U.id], on = pinsOn(at, g.pmf!.cuts);
+    expect(cut).toBe(16);
+    expect(g.plotted[1].x[on.points[0].i]).toBe(U.x[20]);
+    // One outside what is drawn is not drawn, nor lost.
+    expect(on.points[1].i).toBeGreaterThan(g.plotted[1].x.length);
+    expect(pinsBack(on, g.pmf!.cuts)).toEqual(at);
+  });
+
+  it('a view saved before this batch reads as it did: whole curves, as their files have them, no correction', () => {
+    const { pmf: _, ...before } = DEFAULT_VIEW;
+    expect(checkView(before)!.pmf).toEqual(WRITTEN);
+    const g = oneGraph(U, [U], first(U), checkView(before)!.pmf, PMF_RANGE, null);
+    expect([g.plotted[0].x, g.plotted[0].sels[0].y]).toEqual([U.x, U.sels[0].y]);
+    expect(g.pmf!.brief).toBe('no correction · the zero its file has · the whole curve, its numbers over its own range');
+    expect(checkView(DEFAULT_VIEW)!.pmf).toEqual(PMF_VIEW);
+    expect(cleanPmfView({ how: 'alert(1)', zero: 'x', points: 3, minus: 4, temps: { a: 300, b: '3', c: -1 }, called: { f: 'metadynamics', g: 1 } })).toEqual({ ...PMF_VIEW, temps: { a: 300 }, called: { f: 'metadynamics' } });
+    // Only its own sources' state is saved.
+    expect(viewOf({ ...DEFAULT_VIEW, pmf: { ...PMF_VIEW, minus: 'x', temps: { x: 300, y: 310 }, called: { x: 'm' } } }, new Set(['y'])).pmf).toEqual({ ...PMF_VIEW, temps: { y: 310 } });
+  });
+
+  it('a .dat or .txt table read, and called a PMF: its name, in nm and kJ/mol, no temperature made up', () => {
+    const { analyses, files } = fromFiles([{ path: 'fes.dat', text: '#! FIELDS d1 file.free\n0.30 0.0\n0.45 1.0\n0.60 3.0\n0.70 3.5\n0.75 3.5\n' }, { path: 'notes.txt', text: 'nothing here\n' }]);
+    expect(analyses.map(a => [a.title, a.label, a.x.length, a.xlabel, a.plot])).toEqual([['fes.dat', 'fes', 5, 'x', { y: 'data', rule: null }]]);
+    expect(files.find(f => f.path === 'notes.txt')!.status).toContain('no data rows');
+    // No peak and no first shell: it is no RDF.
+    expect(analyses[0].sels[0]).toMatchObject({ peak: null, shell: null });
+    expect(calledPmf({ ...analyses[0], sels: [{ ...analyses[0].sels[0], peak: { r: 0.75, g: 3.5 } }, analyses[0].sels[0]] }, 'm').sels).toEqual([analyses[0].sels[0]]);
+    const m = calledPmf(analyses[0], 'metadynamics'), g = graph({}, null, [A, U, m]);
+    expect(g.plotted.map(a => a.sels[0].label)).toEqual(['AWH', 'umbrella', 'metadynamics']);
+    expect(g.pmf!.said[2]).toBe('metadynamics: temperature not known · 0.300–0.750 nm, 5 points, the whole PMF · minimum 0.00 kJ/mol at 0.300 nm, area 0.000 · its minimum is at the edge of the range');
+    expect(graph({ how: '2kT' }, null, [A, m]).refused[0].why).toBe('metadynamics: needs its temperature: a file has none');
+  });
+});
+
+const TOKENS = themeTokens(readFileSync(RUNNER + 'src/tokens.json', 'utf8'), readFileSync(RUNNER + 'src/roles.json', 'utf8')) as ThemeTokens;
+describe('every export says the correction, the zero and the range (R5a)', () => {
+  const data = (view: Partial<PmfView>) => exportData({ analyses: [A, U], structs: {}, selected: first, tones: {}, compare: { ids: [A.id, U.id], focus: A.id, selected: first(A), colorBy: 'job', pmf: { ...PMF_VIEW, ...view }, set: PMF_RANGE }, theme: 'light', tokens: TOKENS, structures: false, by: 'x',
+    view: { rep: 'sticks', rest: 'grey', labels: true, hydrogens: true, arrange: 'side by side', pins: { one: { points: [{ key: U.id + '|series 1|PMF', i: 20 }], lines: [] } } } });
+  it('the HTML page: the same curves as the page\'s, with the sentences; no path of this machine', () => {
+    const d = data({ how: '2kT', points: 'shared' }), c = d.compare!, g = graph({ how: '2kT', points: 'shared' });
+    expect(c.said).toEqual([g.pmf!.brief, ...g.pmf!.said]);
+    expect(c.ids).toEqual(['a1', 'a2']);
+    expect(c.drawn!.map(x => [x.sel.label, x.x.length, x.sel.y[0]])).toEqual([['AWH', 91, four(g.plotted[0].sels[0].y[0])], ['umbrella', 148, four(g.plotted[1].sels[0].y[0])]]);
+    expect(d.view.pins!.one.points[0].i).toBe(4);
+    expect(JSON.stringify(d)).not.toContain('/home/me');
+    // Its cards keep the curves as gmx wrote them, and say so.
+    expect(d.analyses.map(a => [a.x.length, /300 K · the whole curve as written, no correction/.test(a.sub)])).toEqual([[115, true], [200, true]]);
+    expect(exportHtml(d)).toContain('tail at 0 over 0.300–0.697 nm');
+    const one = data({ minus: A.id }).compare!;
+    expect([one.ids, one.focus, one.selected, one.drawn!.map(x => x.sel.label)]).toEqual([['a2'], 'a2', ['− AWH'], ['umbrella − AWH']]);
+  });
+
+  it('SVG, PDF and PNG: under the title, or in the note where the title is off', () => {
+    const g = graph({ how: '2kT' }), curves = kit.withLegend(kit.buildCurves({ focus: g.focus, plotted: g.plotted, selected: g.selected, colorBy: 'job', pal: kit.palette(false, TOKENS.light), tones: {} }));
+    const f = { title: 't', said: g.pmf!.brief, file: 'f', xlabel: g.focus.xlabel, ylabel: g.focus.ylabel, curves, y: 'data' as const, rule: 0, bands: g.focus.plot!.bands };
+    expect(graphData(f, 'light')).toMatchObject({ sub: g.pmf!.brief, note: expect.stringContaining('marked on the page') });
+    const off = graphData(f, 'light', { title: false });
+    expect(off.note).toContain(g.pmf!.brief);
+  });
+});

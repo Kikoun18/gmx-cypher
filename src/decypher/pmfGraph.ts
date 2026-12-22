@@ -1,0 +1,91 @@
+// Compare's one graph of free energies (R5a, T321–T323): which PMFs it draws, from where each has its zero, the
+// correction, the points, and one PMF's difference from the others; each of these in words. The page, its figures, its
+// CSV and the HTML page all draw what oneGraph says, so none can leave out what another names. The arithmetic is correct.ts's.
+
+import { likeOf } from '../core/cards'
+import { kit } from '../core/index'
+import type { Analysis, Pins } from '../core/kit'
+import { differenceOf, rangeText, type Correction, type PmfRange, type Zero } from '../lib/correct'
+import { pmfOf, pmfRows, temperatures, type PmfFiles, type PmfRow } from '../lib/freeEnergy'
+import type { Limits } from '../lib/wham'
+import { facts } from './parse'
+
+/** How the graph shows PMFs, kept with the view: `zero` null: the one it starts with (T321); `minus`: the result the others are shown minus; `temps`: typed, by result; `called`: dropped files called a PMF, with their names. */
+export interface PmfView { how: Correction; zero: Zero | null; points: 'own' | 'shared' | 'whole'; minus: string | null; temps: Record<string, number>; called: Record<string, string> }
+export const PMF_VIEW: PmfView = { how: 'none', zero: null, points: 'own', minus: null, temps: {}, called: {} }
+/** As a view saved before batch 7c drew them: whole curves, as their files have them. */
+export const WRITTEN: PmfView = { ...PMF_VIEW, zero: 'written', points: 'whole' }
+export function cleanPmfView(raw: unknown): PmfView {
+  if (!raw || typeof raw !== 'object') return WRITTEN
+  const o = raw as Record<string, unknown>, one = <T>(x: unknown, ok: readonly T[], def: T) => (ok.includes(x as T) ? (x as T) : def)
+  const only = <T>(x: unknown, ok: (v: unknown) => boolean) => Object.fromEntries(Object.entries(x && typeof x === 'object' ? x : {}).filter(([, v]) => ok(v))) as Record<string, T>
+  return { how: one(o.how, ['none', '2kT'], 'none'), zero: one(o.zero, ['written', 'minimum', 'tail', 'line'], null), points: one(o.points, ['own', 'shared', 'whole'], 'own'),
+    minus: typeof o.minus === 'string' ? o.minus : null, temps: only(o.temps, v => typeof v === 'number' && v > 0), called: only(o.called, v => typeof v === 'string') }
+}
+
+const AXES = (unit: string) => ({ xlabel: 'ξ (' + unit + ')', ylabel: 'PMF (kJ/mol)' })
+/** A result with its PMF as its record says it: the axes named, the marks, and beside its facts its temperature; one that could not be read so says why. */
+export function asPmf(a: Analysis, files: PmfFiles | { error: string } | undefined, limits: Limits): Analysis {
+  if (!files) return a
+  const p = 'error' in files ? null : pmfOf(files, limits), why = 'error' in files ? files.error : p!.problem ?? p!.unsure
+  if (!p || why) return { ...a, sub: facts([a.sub, 'not read as a PMF: ' + why]) }
+  return { ...a, ...AXES(p.unit), pmf: p, plot: { ...a.plot!, bands: p.marks }, sub: facts([a.sub, p.temp != null ? p.temp + ' K' : 'temperature not known: ' + p.tempFrom, 'the whole curve as written, no correction']) }
+}
+/** A dropped file called a PMF (T323), in nm and kJ/mol: its first two columns. */
+export function calledPmf(a: Analysis, name: string): Analysis {
+  const method = name.trim() || a.label
+  return { ...a, ...AXES('nm'), label: method, command: 'pmf', ref: null, sels: a.sels.slice(0, 1).map(s => ({ ...s, peak: null, shell: null })), plot: { y: 'data', rule: null }, place: { analysis: 'PMF', by: method, project: '', method: '', column: '', sequence: '', run: '' }, sub: facts([a.sub, 'called a PMF, in nm and kJ/mol']),
+    pmf: { id: a.id, kind: 'other', method, name: a.title, made: null, time: null, curve: { x: a.x, y: a.sels[0].y }, unit: 'nm', temp: null, tempFrom: 'a file has none', centres: [], marks: [], band: 'none', correction: { how: 'none', why: '' }, problem: null } }
+}
+
+export interface OneGraph {
+  /** What is drawn, `focus` first; `count`: how many results it is made of. */
+  focus: Analysis; plotted: Analysis[]; selected: string[]; refused: { a: Analysis; why: string }[]; count: number
+  /** For PMFs: the correction, the zero and the points in one line; `notes`: different temperatures and the differences; `said`: these and each one's numbers; the table's rows; and by result, how many of its file's points come before the first drawn. */
+  pmf?: { brief: string; notes: string[]; said: string[]; rows: PmfRow[]; cuts: Record<string, number> }
+}
+
+/** The one graph (R10a): like quantities only, and PMFs (R5a) as `v` asks. `line`: the vertical line for the zero *equal at a line*. */
+export function oneGraph(focus: Analysis, shown: Analysis[], selected: string[], v: PmfView, set: PmfRange, line: number | null): OneGraph {
+  const { plotted, refused } = likeOf(focus, shown)
+  if (!focus.pmf || selected.length !== 1 || selected[0] !== focus.sels[0].name) return { focus, plotted, selected, refused, count: plotted.length }
+  const names = kit.resultNames(plotted).map((n, k) => plotted[k].sels[0].label ?? n), start: Zero = v.how === 'none' ? 'minimum' : 'tail', zero = v.zero === 'line' && line == null ? start : v.zero ?? start
+  const rows = pmfRows(plotted.map((a, k) => ({ ...a.pmf!, id: a.id, method: names[k] })), { shared: v.points === 'shared' && plotted.length > 1, set, how: v.how, temps: v.temps, graph: { zero, line, whole: v.points === 'whole' } })
+  const ok = rows.flatMap((r, k) => ('error' in r.numbers ? [] : [{ r, n: r.numbers, a: plotted[k], name: names[k] }])), one = ok.length === 1, ref = one ? undefined : ok.find(o => o.a.id === v.minus)
+  const span = ok[0]?.r.span ?? null, unit = focus.pmf.unit, over = span ? rangeText(span, unit) : ''
+  // Each curve drawn: a PMF, or its difference from the reference on the reference's points.
+  const drawn = ok.filter(o => o !== ref).flatMap(o => {
+    const d = ref && span ? differenceOf(ref.r.curve, o.r.curve, span) : null
+    if (ref && (!d || 'error' in d)) return []
+    return [{ ...o, d: d as Exclude<typeof d, { error: string }>, curve: d && 'curve' in d ? d.curve : o.r.curve, label: ref ? o.name + ' − ' + ref.name : o.name, file: (ref ?? o).a }]
+  })
+  // The umbrella PMFs' marks, where their points are drawn; whose they are, when several have any.
+  const marked = ok.filter(o => o.r.p.marks.length), bands = marked.flatMap(o => {
+    const { x } = ref ? drawn[0]?.curve ?? { x: [] } : o.r.curve
+    return o.r.p.marks.flatMap(m => { const from = Math.max(m.from, x[0]), to = Math.min(m.to, x[x.length - 1]); return from < to ? [{ ...m, from, to, word: m.word + (marked.length > 1 ? ' · ' + o.name : '') }] : [] })
+  })
+  const ylabel = (ref ? 'difference in PMF' : v.how === '2kT' ? 'PMF + 2kT ln r' : 'PMF') + ' (kJ/mol)', out = drawn.map((o, k): Analysis => ({ ...o.a, ylabel, x: o.curve.x, ...(ref && o.a.place ? { place: { ...o.a.place, by: o.label } } : {}),
+    sels: [{ ...o.a.sels[0], ...(ref ? { name: '− ' + ref.name } : {}), label: o.label, y: o.curve.y }], plot: { y: 'data', rule: zero === 'written' ? null : 0, ...(!k && bands.length ? { bands } : {}) } }))
+  const temps = [...new Set(ok.flatMap(o => (o.r.temp == null ? [] : [o.r.temp + ' K'])))], at = temps.join(' and '), f = (n: number) => n.toFixed(3)
+  const ZERO: Record<Zero, string> = { written: one ? 'the zero its file has' : "each file's own zero", minimum: (one ? 'its' : "each one's") + ' minimum at 0', tail: 'tail at 0 over ' + over, line: (one ? '0' : 'equal') + ' at ' + line + ' ' + unit }
+  const POINTS = { own: (one ? '' : 'each ') + 'over its own range', shared: one ? 'over its own range' : 'over the range they share' + (zero === 'tail' ? '' : ', ' + over), whole: one ? 'the whole curve, its numbers over its own range' : "whole curves, each one's numbers over its own range" }
+  const differ = temperatures(ok.map(o => o.r)), warm = differ ? [differ] : []
+  const minus = drawn.flatMap(({ d, label, curve: { x } }) => (d ? [label + ': on ' + ref!.name + "'s " + x.length + ' points, ' + rangeText({ from: x[0], to: x[x.length - 1] }, unit) + ' · RMS ' + f(d.rms) + ' kJ/mol, largest ' + f(Math.abs(d.max)) + ' at ' + f(d.at) + ' ' + unit + ', once their mean difference, ' + f(d.mean) + ', is taken out'] : []))
+  return {
+    focus: out[0] ?? focus, plotted: out, selected: [out[0]?.sels[0].name ?? selected[0]], refused: [...refused, ...rows.flatMap((r, k) => ('error' in r.numbers ? [{ a: plotted[k], why: names[k] + ': ' + r.numbers.error }] : []))], count: ok.length,
+    pmf: {
+      rows, cuts: Object.fromEntries(drawn.map(o => [o.a.id, Math.max(0, o.file.x.indexOf(o.curve.x[0]))])),
+      brief: [v.how === 'none' ? 'no correction' + (temps.length > 1 ? ', at ' + at : '') : '+2kT ln r at ' + at, ZERO[zero], ref ? 'minus ' + ref.name + ', on its points in ' + over : POINTS[v.points]].join(' · '),
+      notes: [...warm, ...minus],
+      said: [...warm, ...ok.map(({ r, n, name }) => name + ': ' + [r.temp != null ? r.temp + ' K (' + r.tempFrom + ')' : 'temperature not known', rangeText(n, unit) + ', ' + n.points + ' points, ' + r.range, 'minimum ' + n.min.toFixed(2) + ' kJ/mol at ' + f(n.at) + ' ' + unit + ', area ' + f(n.area), ...r.notes, ...(r.p.unmarked ? [r.p.unmarked] : [])].join(' · ')), ...minus],
+    },
+  }
+}
+
+/** The vertical line the zero *equal at a line* stands at: the first one placed. */
+export const lineOf = (p?: Pins) => p?.lines.find(l => l.axis === 'x')?.v ?? null
+/** Marks as the graph draws them, and back as the view keeps them, by their place in the file: a mark on a point that isn't drawn stands past every curve's end, so it is left out and not lost. */
+const FAR = 1e9
+const moved = (p: Pins, cuts: Record<string, number>, by: (i: number, cut: number) => number): Pins => ({ ...p, points: p.points.map(m => { const id = Object.keys(cuts).find(k => m.key.startsWith(k + '|')); return id ? { ...m, i: by(m.i, cuts[id]) } : m }) })
+export const pinsOn = (p: Pins, cuts: Record<string, number>) => moved(p, cuts, (i, cut) => (i < cut ? i - cut + FAR : i - cut))
+export const pinsBack = (p: Pins, cuts: Record<string, number>) => moved(p, cuts, (i, cut) => (i > FAR / 2 ? i - FAR : i) + cut)

@@ -17,7 +17,7 @@ import { NO_LENGTH } from '../lib/build/syscheck'
 import { ANALYSE, ANALYSE_BELOW, overviewOffer, type AnalyseWhat } from '../lib/build/analyse'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
 import { CellGrid } from './CellGrid'
-import { FreeEnergyCard } from './FreeEnergy'
+import { FreeEnergyCard, type OnGraph } from './FreeEnergy'
 
 /** What POST /api/build/overview answers (server/overview.ts): the listing, and the cluster's jobs as last read. */
 export interface OverviewAnswer extends OverviewListing { read: string | null; jobs: OverviewJob[] }
@@ -58,7 +58,7 @@ function Findings({ row, checked }: { row: OverviewRow; checked: string[] | null
 }
 
 /** The rows the grid shows, in a table: system, repeat, origin, stages, cluster jobs, PMFs found, what is missing. */
-export function OverviewTable({ rows, root, read, checked = null }: { rows: OverviewRow[]; /** The folder the rows' paths are below. */ root: string; read: string | null
+export function OverviewTable({ rows, root, read, checked = null, onGraph }: { rows: OverviewRow[]; onGraph?: OnGraph; /** The folder the rows' paths are below. */ root: string; read: string | null
   /** The check's findings by system (R2b): the overview's, then the run inputs'; a system checked shows them in place of the overview's. */
   checked?: Map<string, string[]> | null }) {
   // One system's free-energy card (R5a), under its row.
@@ -81,7 +81,7 @@ export function OverviewTable({ rows, root, read, checked = null }: { rows: Over
               </span> : <span className="text-muted-foreground">–</span>}</td>
               <td className="min-w-[200px] px-2.5 py-1.5"><Findings row={r} checked={checked?.get(r.rel) ?? null} /></td>
             </tr>
-            {open === r.rel && <tr className="border-b border-border bg-muted/40 last:border-0"><td colSpan={7} className="px-3 py-3"><FreeEnergyCard name={r.rel} folder={root + '/' + r.rel} found={r.pmfs} /></td></tr>}
+            {open === r.rel && <tr className="border-b border-border bg-muted/40 last:border-0"><td colSpan={7} className="px-3 py-3"><FreeEnergyCard name={r.rel} folder={root + '/' + r.rel} found={r.pmfs} onGraph={onGraph} /></td></tr>}
           </React.Fragment>))}</tbody>
         </table>
       </div>
@@ -99,7 +99,7 @@ export function OverviewTable({ rows, root, read, checked = null }: { rows: Over
 }
 
 /** The answer as the grid and the table: every cell found is shown until its box is unticked. */
-export function OverviewBody({ answer, hidden, onTick, check = null, onOpen }: { answer: OverviewAnswer; hidden: Set<string>; onTick: (cells: string[], on: boolean) => void; check?: CheckState | null
+export function OverviewBody({ answer, hidden, onTick, check = null, onOpen, onGraph }: { onGraph?: OnGraph; answer: OverviewAnswer; hidden: Set<string>; onTick: (cells: string[], on: boolean) => void; check?: CheckState | null
   /** R2c: batch with the systems shown and the analysis's template; nothing runs until batch's run is pressed. */
   onOpen?: (what: AnalyseWhat, rels: string[]) => void }) {
   const [what, setWhat] = React.useState<AnalyseWhat>('walkers')
@@ -130,7 +130,7 @@ export function OverviewBody({ answer, hidden, onTick, check = null, onOpen }: {
         {check && <span className="text-caption text-muted-foreground">check: each stage&apos;s run input read by gmx dump -s (its temperature, its pull coordinate, its planned length), the report written once to the base folder&apos;s logs/ · {NO_LENGTH}</span>}
         {check?.error && <Status level="error" word="not checked">{check.error}</Status>}
         {check?.answer && <Status level="ok" word="checked">{check.answer.systems.length} system{check.answer.systems.length === 1 ? '' : 's'} · the report: {check.answer.log} in the base folder</Status>}
-        {shown.length ? <OverviewTable rows={shown} root={answer.root} read={answer.read} checked={checked} /> : <p className="m-0 text-control text-muted-foreground">no cell is ticked in the grid</p>}
+        {shown.length ? <OverviewTable rows={shown} root={answer.root} read={answer.read} checked={checked} onGraph={onGraph} /> : <p className="m-0 text-control text-muted-foreground">no cell is ticked in the grid</p>}
         {onOpen && <>
           <Section label="analyse" />
           <div className="flex flex-wrap items-end gap-3">
@@ -151,7 +151,7 @@ export function OverviewBody({ answer, hidden, onTick, check = null, onOpen }: {
 }
 
 /** symbuilder · overview (R2a, T271): any systems in one table, the base folder's or another root's, built here or found. Read only. */
-export function OverviewView({ base, onAnalyse }: { base: string | null | undefined; onAnalyse?: (root: string, template: string, systems: string[]) => void }) {
+export function OverviewView({ base, onAnalyse, onGraph }: { base: string | null | undefined; onGraph?: OnGraph; onAnalyse?: (root: string, template: string, systems: string[]) => void }) {
   const [source, setSource] = React.useState<'base' | 'other'>('base')
   const [root, setRoot] = React.useState(''), [template, setTemplate] = React.useState(OVERVIEW_TEMPLATE)
   const [answer, setAnswer] = React.useState<OverviewAnswer | null>(null), [error, setError] = React.useState(''), [busy, setBusy] = React.useState(!!base)
@@ -214,7 +214,7 @@ export function OverviewView({ base, onAnalyse }: { base: string | null | undefi
       </div>
       <FieldHint>{source === 'base' ? (base ? base.replace(/\/+$/, '') + '/solutions/{method}/{saccharide}/{sequence}' : 'no base folder yet: set it in settings → SymBuilder, or choose a root and template') : 'a folder inside the allowed ones · the template a fixed number of folders down, with {method}, {column} (the saccharide) and {seq}, and {*} for any one folder'} · names only: nothing is written in a system&apos;s folder</FieldHint>
       {error && <Alert variant="destructive"><X /><AlertTitle>no overview</AlertTitle><AlertDescription><p className="whitespace-pre-line">{error}</p></AlertDescription></Alert>}
-      {answer && <OverviewBody answer={answer} hidden={hidden} onTick={tick} check={{ busy: checking, answer: checkAnswer, error: checkError, run: runCheck }}
+      {answer && <OverviewBody onGraph={onGraph} answer={answer} hidden={hidden} onTick={tick} check={{ busy: checking, answer: checkAnswer, error: checkError, run: runCheck }}
         onOpen={onAnalyse && ((what, rels) => { const o = overviewOffer(answer.root, answer.template, what); onAnalyse(o.root, o.template, rels) })} />}
     </div>
   )

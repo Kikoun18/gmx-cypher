@@ -11,7 +11,7 @@ import { curveGroup } from '../core/cards'
 
 const toneOf = (t: unknown, i: number): Tone => (TONES.includes(t as Tone) ? (t as Tone) : TONES[i % TONES.length])
 export const basename = (s: string) => String(s || '').replace(/['"]/g, '').split(/[\\/]/).pop() || ''
-export const stemOf = (n: string) => n.replace(/\.run\.json$/i, '').replace(/\.(xvg|ndx|gro|pdb|json)$/i, '')
+export const stemOf = (n: string) => n.replace(/\.run\.json$/i, '').replace(/\.(xvg|ndx|gro|pdb|json|dat|txt)$/i, '')
 
 // ---------- g(r) ----------
 export interface Xvg { x: number[]; ys: number[][]; legends: string[]; xlabel: string; ylabel: string; ndxName: string | null; refIdx: number | null; selIdx: number[] | null }
@@ -181,7 +181,7 @@ export function fromFiles(files: LoadedFile[]): { analyses: Analysis[]; structs:
   type P = { path: string; name: string; dir: string; kind: FileRow['kind']; data: unknown; error: string | null; status: string }
   const parsed: P[] = files.map(f => {
     const name = basename(f.path), dir = f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : ''
-    const kind: FileRow['kind'] = /\.json$/i.test(name) ? 'run' : /\.(gro|pdb)$/i.test(name) ? 'gro' : /\.ndx$/i.test(name) ? 'ndx' : /\.xvg$/i.test(name) ? 'xvg' : 'file'
+    const kind: FileRow['kind'] = /\.json$/i.test(name) ? 'run' : /\.(gro|pdb)$/i.test(name) ? 'gro' : /\.ndx$/i.test(name) ? 'ndx' : /\.(xvg|dat|txt)$/i.test(name) ? 'xvg' : 'file'
     const p: P = { path: f.path, name, dir, kind, data: null, error: null, status: '' }
     try {
       if (kind === 'gro') { const s = readStructure(name, f.text); p.data = s; p.status = s.n + ' atoms' }
@@ -237,10 +237,11 @@ export function fromFiles(files: LoadedFile[]): { analyses: Analysis[]; structs:
     if (run) used.add(run.path)
     if (ndx) used.add(ndx.path)
     if (best) { used.add(best.path); structs['file:' + best.path] = best.data as Struct }
-    const all = withCurves(x, sels), bin = binOf(rec, x.x)
+    // A .dat or .txt says nothing of what it holds (T323): no r, no bin and no peaks.
+    const bare = !/\.xvg$/i.test(f.name), all = withCurves(x, sels).map(s => (bare ? { ...s, peak: null, shell: null } : s)), bin = bare ? null : binOf(rec, x.x)
     linked[f.path] = ' → ' + [run && run.name, ndx && ndx.name, best && best.name].filter(Boolean).join(', ')
     const a: Analysis = {
-      id: 'file:' + f.path, kind: 'file', title: f.name, label: stem, x: x.x, xlabel: x.xlabel || 'r (nm)', ylabel: x.ylabel || 'g(r)', ref, sels: all,
+      id: 'file:' + f.path, kind: 'file', title: f.name, label: stem, x: x.x, ...(bare ? { xlabel: 'x', ylabel: 'y', plot: { y: 'data' as const, rule: null } } : { xlabel: x.xlabel || 'r (nm)', ylabel: x.ylabel || 'g(r)' }), ref, sels: all,
       struct: best ? 'file:' + best.path : null,
       structNote: best ? best.name + (best.dir ? ' in ' + best.dir + '/' : '') : gros.length ? 'no structure with the ' + need + ' atoms these groups reach' : 'no .gro or .pdb among the files',
       sub: facts(['files', rec?.frames ? rec.frames.analysed + ' frames' : null, bin ? 'bin ' + bin + ' nm' : null, ref ? 'ref ' + ref.name : null]),

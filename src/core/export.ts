@@ -9,7 +9,7 @@ import type { Analysis, Curve, Marks, Pins, Plot } from './kit'
 import { poorNote, poorWords, type Interval } from '../lib/wham'
 
 /** A chart as a figure: its title and file name, axes, curves (in the export theme's palette) and how it is drawn. */
-export interface Figure { title: string; sub?: string; file: string; xlabel: string; ylabel: string; curves: Curve[]; y?: 'zero' | 'data'; rule?: number | null; marks?: Marks; xDigits?: number
+export interface Figure { title: string; sub?: string; /** What its numbers rest on (R5a: a PMF's correction, zero and range): in place of `sub`, and in the note where the title is off. */ said?: string; file: string; xlabel: string; ylabel: string; curves: Curve[]; y?: 'zero' | 'data'; rule?: number | null; marks?: Marks; xDigits?: number
   /** The y range shared with other charts (R11a); the Matrix's figures take no x range, so a shared x stays on the page. */
   share?: { x?: [number, number]; y?: [number, number] }
   /** Marks and lines put on the chart (R11c), as the Matrix's pins: on their curve, named in the legend. */
@@ -34,10 +34,11 @@ export function graphData(f: Figure, theme: ExportPrefs['theme'], layout: SceneO
   const series = f.curves.map(c => ({ x: c.x, y: c.y, label: name(c), color: ink(c), width: (c.width ?? 2) + (theme === 'print' ? 0.5 : 0), dash: c.dash === 'none' ? undefined : c.dash }))
   const band = f.curves.find(c => c.err), sigma = band && '± σ' + (band.errFrom ? ' from ' + band.errFrom : '') + ': not drawn in this format', marked = poorNote(f.bands ?? [])
   // One line each, 28 px in on both sides, as graphScene draws them: the note at 9 px, the line under the title at 11.
-  const fits = (s: string, size: number) => textW(s, size) <= (layout.w ?? 820) - 56, both = [f.sub, sigma].filter(Boolean).join(' · ')
-  const under = !!marked && !!sigma && layout.title !== false && fits(both, 11), sub = under ? both : f.sub, inNote = under ? undefined : sigma
+  const untitled = layout.title === false, own = f.said ?? f.sub, said = untitled && f.said ? [f.said] : []
+  const fits = (s: string, size: number) => textW(s, size) <= (layout.w ?? 820) - 56, both = [own, sigma].filter(Boolean).join(' · ')
+  const under = !!marked && !!sigma && !untitled && fits(both, 11), sub = under ? both : own, inNote = under ? undefined : sigma
   const short = (marks: string[]) => 'not drawn here: ' + [...(marked ? marks : []), ...(inNote ? ['± σ'] : [])].join(', ')
-  const note = marked || inNote ? [[marked, inNote].filter(Boolean).join(' · '), short(poorWords(f.bands ?? []))].find(s => fits(s, 9)) ?? short(['marks']) : undefined
+  const note = marked || inNote ? [[...said, marked, inNote].filter(Boolean).join(' · '), [...said, short(poorWords(f.bands ?? []))].join(' · ')].find(s => fits(s, 9)) ?? [...said, short(['marks'])].join(' · ') : said[0]
   // Each peak rule a pin, as the Matrix writes them: its y value on the plot, and in the legend `curve · rule: y at x = r`;
   // one pin when both rules fall on the same point.
   const pins = f.curves.flatMap(c => {

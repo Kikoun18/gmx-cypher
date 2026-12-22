@@ -11,7 +11,7 @@ export const NO_PINS: Pins = { points: [], lines: [] }
 export const LabelsContext = React.createContext<Record<string, string>>({})
 
 /** What a chart exports under: its file's name and its fields, its title (R3b: the one it keeps when its `place` names no row of a project; not drawn under a `heading` that says the same), its data. */
-export interface ChartExport { file: string; fields?: NameFields; place?: Place; heading?: string; title: string; sub?: string; csv: () => string | Promise<string>; html?: (() => Promise<string>) | null; why?: string }
+export interface ChartExport { file: string; fields?: NameFields; place?: Place; heading?: string; title: string; sub?: string; said?: string; /** What a CSV's points are, when not gmx's own. */ points?: string; csv: () => string | Promise<string>; html?: (() => Promise<string>) | null; why?: string }
 
 /** A page's charts, for its one export (R9b): each chart that exports is listed while it is drawn, in page order. */
 export interface PageFigure { exp: ChartExport; figure: (pal: Palette) => Figure }

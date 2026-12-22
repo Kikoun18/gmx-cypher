@@ -244,7 +244,7 @@ export function ExportMenu({ exp, curves, xlabel, ylabel, marks, className, tick
       else if (f === 'html') { if (exp.html) download(new Blob([await exp.html()], { type: 'text/html;charset=utf-8' }), name('html')) }
       else if (f === 'svg' || f === 'pdf' || f === 'png') {
         const pal = PALETTES[prefs.theme === 'dark' ? 'dark' : 'light']
-        download(await figureFile({ title: exp.title, sub: exp.sub, file: exp.file, xlabel, ylabel, curves: curves(pal), marks, ...o, steps: charts.steps.get(ticksAs) }, f, prefs), name(f))
+        download(await figureFile({ title: exp.title, sub: exp.sub, said: exp.said, file: exp.file, xlabel, ylabel, curves: curves(pal), marks, ...o, steps: charts.steps.get(ticksAs) }, f, prefs), name(f))
       }
     } finally { setBusy(false) }
   }
@@ -257,7 +257,7 @@ export function ExportMenu({ exp, curves, xlabel, ylabel, marks, className, tick
       </SelectTrigger>
       <SelectContent align="end">
         {(['svg', 'pdf', 'png'] as const).map(f => <SelectItem key={f} value={f}>{f} · {hints[f]}{prefs.format === f ? ' · default' : ''}</SelectItem>)}
-        <SelectItem value="csv">csv · every point as gmx wrote it</SelectItem>
+        <SelectItem value="csv">csv · {exp.points ?? 'every point as gmx wrote it'}</SelectItem>
         {exp.html !== undefined && <SelectItem value="html" disabled={!exp.html}>html · {exp.html ? 'interactive page, one file' : exp.why}</SelectItem>}
       </SelectContent>
     </Select>

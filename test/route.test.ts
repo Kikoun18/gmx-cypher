@@ -129,6 +129,9 @@ describe('routeDrop', () => {
   it('says where each file went', () => {
     expect(dropSummary(routeDrop(['md.xtc', 'md.tpr', 'rdf.xvg', 'notes.txt']))).toBe('2 files to inputs: md.xtc, md.tpr · 1 file to compare: rdf.xvg · not read: notes.txt (not a file gmx-cypher reads)');
     expect(dropSummary(routeDrop(['rdf.xvg']))).toBe('1 file to compare: rdf.xvg');
+    // A table in a .dat or .txt goes to compare when it is dropped there (R5a, T323), not from anywhere, and not out of a folder.
+    expect(routeDrop(['fes.dat', 'pmf.txt', 'sim/x.dat'], true)).toEqual({ inputs: [], compare: ['fes.dat', 'pmf.txt'], left: [{ name: 'sim/x.dat', why: 'not a file gmx-cypher reads' }] });
+    expect(routeDrop(['fes.dat']).compare).toEqual([]);
     expect(dropSummary(routeDrop(['sim/md.xtc', 'notes.txt']))).toBe('not read: md.xtc, notes.txt (in a dropped folder: pick it by its path in inputs; not a file gmx-cypher reads)');
     expect(dropSummary(routeDrop([]))).toBe('nothing to read in this drop');
     // A long list names three and counts the rest.

@@ -6,7 +6,8 @@
 import { KIT_DATA, kit, toRanges } from '../core/index'
 import { decypherKit, type Analysis, type ColorBy, type ExportAnalysis, type ExportData, type Pins, type Struct, type Tone } from '../core/kit'
 import type { ThemeTokens } from '../core/tokens'
-import { likeOf } from '../core/cards'
+import { PMF_RANGE, type PmfRange } from '../lib/correct'
+import { lineOf, oneGraph, PMF_VIEW, pinsOn, type PmfView } from './pmfGraph'
 import { chartTitle, TITLE } from '../lib/displayName'
 
 
@@ -37,7 +38,7 @@ export interface ExportInput {
   structs: Record<string, Struct>
   selected: (a: Analysis) => string[]
   tones: Record<string, Tone>
-  compare: { ids: string[]; focus: string; selected: string[]; colorBy: ColorBy } | null
+  compare: { ids: string[]; focus: string; selected: string[]; colorBy: ColorBy; /** How it shows PMFs, and the range of an umbrella one (R5a). */ pmf?: PmfView; set?: PmfRange } | null
   view: ExportData['view']
   theme: 'light' | 'dark'
   /** Both themes' tokens: the page's own. */
@@ -123,14 +124,15 @@ export function exportData(o: ExportInput): ExportData {
   }))
   // The one graph: like quantities only, as on the page, the others named with why. Its title is what its results share; its heading says the rest.
   const asked = o.compare?.ids.flatMap(x => o.analyses.find(a => a.id === x) ?? []) ?? [], focus = asked.find(a => a.id === o.compare!.focus) ?? asked[0]
-  const { plotted, refused } = focus ? likeOf(focus, asked) : { plotted: [], refused: [] }, shared = titled(plotted, '')
-  const compare = o.compare && plotted.length > 1
-    ? { ids: asked.filter(a => plotted.includes(a)).map(a => id.get(a.id)!), focus: id.get(focus.id)!, selected: o.compare.selected, colorBy: o.compare.colorBy, ...(shared ? { chart: shared } : {}), ...(refused.length ? { refused: refused.map(r => r.why) } : {}) }
+  const g = focus && oneGraph(focus, asked, o.compare!.selected, o.compare!.pmf ?? PMF_VIEW, o.compare!.set ?? PMF_RANGE, lineOf(o.view.pins?.one)), { plotted, refused } = g ?? { plotted: [], refused: [] }, shared = titled(plotted, '')
+  const drawn = g?.pmf && plotted.map(a => ({ x: a.x.map(v => round(v, 5)), ylabel: a.ylabel, sel: { name: a.sels[0].name, label: a.sels[0].label, y: a.sels[0].y.map(v => round(v, 4)) }, ...(a.place ? { place: a.place } : {}), plot: a.plot! }))
+  const compare = g && g.count > 1 && plotted.length
+    ? { ids: (g.pmf ? plotted : asked.filter(a => plotted.includes(a))).map(a => id.get(a.id)!), focus: id.get(g.focus.id)!, selected: g.selected, ...(g.pmf ? { drawn, said: [g.pmf.brief, ...g.pmf.said] } : {}), colorBy: o.compare!.colorBy, ...(shared ? { chart: shared } : {}), ...(refused.length ? { refused: refused.map(r => r.why) } : {}) }
     : null
   // A morph keeps the RDFs that are in the export, the first of them leading; fewer than two is no morph.
   const morphs = cards.filter(c => c.members.length > 1)
     .map(c => ({ ids: c.members.map(a => id.get(a.id)!), on: c.on.map(x => id.get(x)!), title: chosen(c.lead) || cardTitle(c.members) }))
-  return { header: (o.header ?? '').trim() || DEFAULT_HEADER, made: o.made ?? new Date().toISOString(), by: o.by, theme: o.theme, tokens: o.tokens, structs, analyses, compare, ...(morphs.length ? { morphs } : {}), ...(o.steps && Object.keys(o.steps).length ? { steps: o.steps } : {}), view: { ...o.view, ...(o.view.ownScale ? { ownScale: o.view.ownScale.filter(x => id.has(x)).map(x => id.get(x)!) } : {}), ...(o.view.styles ? { styles: renameKeys(o.view.styles, id) } : {}), ...(o.view.pins ? { pins: renamePins(o.view.pins, id) } : {}) } }
+  return { header: (o.header ?? '').trim() || DEFAULT_HEADER, made: o.made ?? new Date().toISOString(), by: o.by, theme: o.theme, tokens: o.tokens, structs, analyses, compare, ...(morphs.length ? { morphs } : {}), ...(o.steps && Object.keys(o.steps).length ? { steps: o.steps } : {}), view: { ...o.view, ...(o.view.ownScale ? { ownScale: o.view.ownScale.filter(x => id.has(x)).map(x => id.get(x)!) } : {}), ...(o.view.styles ? { styles: renameKeys(o.view.styles, id) } : {}), ...(o.view.pins ? { pins: renamePins(g?.pmf && o.view.pins.one ? { ...o.view.pins, one: pinsOn(o.view.pins.one, g.pmf.cuts) } : o.view.pins, id) } : {}) } }
 }
 
 const CSS = `*{box-sizing:border-box}

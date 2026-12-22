@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ENTROPY, parseTable, transformXY } from '../../matrix/src/lib/seq';
-import { cleanRange, corrected, numbersOf, PMF_RANGE, rangeText, umbrellaRange, within } from '../src/lib/correct';
+import { cleanRange, corrected, differenceOf, numbersOf, PMF_RANGE, rangeText, sharedRange, uncentred, umbrellaRange, valueAt, within, zeroOf, type Zero } from '../src/lib/correct';
 import { RUNNER } from './helpers';
 
 const curve = (f: string) => { const t = parseTable(readFileSync(RUNNER + 'test/fixtures/' + f, 'utf8')); return { x: t.cols[0], y: t.cols[1] }; };
@@ -47,5 +47,49 @@ describe('the points of a PMF that count, and its numbers (R5a, T320)', () => {
     expect(numbersOf({ x: [60, 90], y: [0, 1] }, 'deg')).toEqual({ error: 'fewer than four points from 60.000 to 90.000 deg' });
     expect(numbersOf({ x: [], y: [] })).toEqual({ error: 'fewer than four points' });
     expect(rangeText({ from: 0.2574028, to: 0.6974458 })).toBe('0.257–0.697 nm');
+  });
+});
+
+describe('the zero of a graph of several methods (R5a, T321), at 300 K on the fixture pair', () => {
+  // The points that count (T320): AWH's all, umbrella's from 0.25 nm to the last centre; they share 0.3000 to 0.6974 nm.
+  const U = within(WHAM, umbrellaRange(CENTRES, 'nm')), span = sharedRange([{ from: AWH.x[0], to: AWH.x.at(-1)! }, { from: U.x[0], to: U.x.at(-1)! }])!;
+  const at = (c: typeof WHAM, how: 'none' | '2kT', zero: Zero) => { const plus = uncentred(c, how, T), off = zeroOf(plus, zero, span, 0.5) as number; const n = four(numbersOf({ x: plus.x, y: plus.y.map(v => v - off) })) as Record<string, number>; return [n.min, n.at, n.area] };
+  it.each([
+    // [correction, zero, AWH's minimum, where, area; umbrella's], each over its own range: 0.300–0.800 and 0.257–0.697 nm.
+    ['none', 'written', [0, 0.3, 0], [-7.2899, 0.6893, -1.7363]],
+    ['none', 'minimum', [0, 0.3, 0], [0, 0.6893, 0]],
+    ['none', 'tail', [-0.9126, 0.3, -0.0241], [-1.5186, 0.6893, -0.0137]],
+    ['none', 'line', [-0.9414, 0.3, -0.0333], [-1.8541, 0.6893, -0.0316]],
+    ['2kT', 'written', [-6.0062, 0.3, -1.1422], [-12.0363, 0.2763, -3.4426]],
+    ['2kT', 'minimum', [0, 0.3, 0], [0, 0.2763, 0]],
+    ['2kT', 'tail', [-4.9736, 0.3, -0.6789], [-4.3296, 0.2763, -0.1809]],
+    ['2kT', 'line', [-3.4897, 0.3, -0.2523], [-3.1426, 0.2763, -0.0461]],
+  ] as const)('%s, %s', (how, zero, a, u) => { expect(at(AWH, how, zero)).toEqual(a); expect(at(U, how, zero)).toEqual(u) });
+
+  it('the tail at zero over a curve\'s own points is the Matrix\'s correction; a zero that has no meaning is said', () => {
+    const plus = uncentred(AWH, '2kT', T), off = zeroOf(plus, 'tail', { from: 0.3, to: 0.8 }, null) as number, m = corrected(AWH, '2kT', T).y;
+    plus.y.forEach((v, i) => expect(v - off).toBeCloseTo(m[i], 10));
+    expect(zeroOf(AWH, 'tail', null, null)).toEqual({ error: 'they share no range, so there is no tail to put at 0' });
+    expect(zeroOf(AWH, 'line', span, 0.25)).toEqual({ error: 'the line at 0.25 is outside its points' });
+    expect([valueAt({ x: [1, 2, 4], y: [0, 2, 0] }, 1.5), valueAt({ x: [1, 2, 4], y: [0, 2, 0] }, 3), valueAt({ x: [1, 2, 4], y: [0, 2, 0] }, 4), valueAt({ x: [1, 2], y: [0, 2] }, 2.1)]).toEqual([1, 1, 0, null]);
+  });
+});
+
+describe('differences: the others minus one, on its own points in the range they share (R5a, T284)', () => {
+  const d = (ref: typeof WHAM, other: typeof WHAM, r: { from: number; to: number }) => { const v = differenceOf(ref, other, r); return 'error' in v ? v.error : [v.curve.x.length, v.curve.x[0], v.curve.x.at(-1)!, v.mean, v.rms, Math.abs(v.max), v.at].map(n => Number(n.toFixed(4))) };
+  const all = { from: 0.3, to: WHAM.x.at(-1)! }, U = within(WHAM, umbrellaRange(CENTRES, 'nm')), C = within(WHAM, { from: 0.3, to: 0.7 });
+  it('the reference values: [points, from, to, mean, RMS and largest once the mean is out, where]; the grid and the range change them', () => {
+    // umbrella − AWH on AWH's points, the whole profile; the same on umbrella's points (AWH − umbrella).
+    expect(d(AWH, WHAM, all)).toEqual([113, 0.3, 0.7912, -5.1126, 1.5782, 3.9258, 0.3614]);
+    expect(d(WHAM, AWH, all)).toEqual([184, 0.3006, 0.7946, 5.1323, 1.7693, 5.4534, 0.3762]);
+    // Your range (T320), to the last window's centre: what compare shows.
+    expect(d(AWH, U, { from: 0.3, to: U.x.at(-1)! })).toEqual([91, 0.3, 0.6947, -4.8902, 1.5644, 3.7033, 0.3614]);
+    expect(d(U, AWH, { from: 0.3, to: U.x.at(-1)! })).toEqual([148, 0.3006, 0.6974, 4.8944, 1.693, 5.2156, 0.3762]);
+    // Between the first and last window's centre.
+    expect(d(AWH, C, { from: C.x[0], to: C.x.at(-1)! })).toEqual([90, 0.3044, 0.6947, -4.8992, 1.5708, 3.7123, 0.3614]);
+  });
+  it('a correction at one temperature changes none of it; no range in common is said', () => {
+    expect(d(uncentred(AWH, '2kT', T), uncentred(U, '2kT', T), { from: 0.3, to: U.x.at(-1)! })).toEqual([91, 0.3, 0.6947, -4.8902, 1.5644, 3.7033, 0.3614]);
+    expect(d(AWH, { x: [2, 3], y: [0, 0] }, { from: 2, to: 3 })).toBe('no points in the range they share');
   });
 });

@@ -4,6 +4,8 @@
 import * as React from 'react'
 import type { ColorBy, Arrange, LineStyle, Marks, Pins, Rep, Rest, Scale } from '../core/kit'
 import { kit } from '../core/index'
+import type { Correction } from '../lib/correct'
+import { cleanPmfView, PMF_VIEW, type PmfView } from './pmfGraph'
 
 export type SourceRef =
   | { kind: 'job'; id: string }
@@ -78,9 +80,11 @@ export interface View {
   styles: Record<string, LineStyle>
   /** Each chart's marks and lines (R11c): by its card's lead id, `one` for the one graph. */
   pins: Record<string, Pins>
+  /** How the one graph shows PMFs (R5a). */
+  pmf: PmfView
 }
 
-export const DEFAULT_VIEW: View = { mode: 'each', colorBy: 'group', rep: 'ball & stick', rest: 'grey', arrange: 'side by side', labels: true, hydrogens: true, marks: 'both', link: false, hidden: [], selected: {}, focus: null, morphed: [], scale: 'own', ownScale: [], styles: {}, pins: {} }
+export const DEFAULT_VIEW: View = { mode: 'each', colorBy: 'group', rep: 'ball & stick', rest: 'grey', arrange: 'side by side', labels: true, hydrogens: true, marks: 'both', link: false, hidden: [], selected: {}, focus: null, morphed: [], scale: 'own', ownScale: [], styles: {}, pins: {}, pmf: PMF_VIEW }
 
 export function checkView(v: unknown): View | null {
   if (!v || typeof v !== 'object') return null
@@ -98,7 +102,7 @@ export function checkView(v: unknown): View | null {
     labels: bool(o.labels, d.labels), hydrogens: bool(o.hydrogens, d.hydrogens), marks: one(o.marks, ['both', 'maximum', 'first shell', 'none'] as const, (o as { peaks?: boolean }).peaks === false ? 'none' : d.marks), link: bool(o.link, d.link),
     hidden: Array.isArray(o.hidden) ? o.hidden.filter(x => typeof x === 'string') : [], selected, focus: typeof o.focus === 'string' ? o.focus : null, morphed,
     scale: one(o.scale, ['own', 'x', 'y', 'both'] as const, d.scale), ownScale: strs(o.ownScale), styles: kit.cleanStyles(o.styles),
-    pins: Object.fromEntries(Object.entries(o.pins && typeof o.pins === 'object' ? o.pins : {}).map(([k, p]) => [k, kit.cleanPins(p)])),
+    pins: Object.fromEntries(Object.entries(o.pins && typeof o.pins === 'object' ? o.pins : {}).map(([k, p]) => [k, kit.cleanPins(p)])), pmf: cleanPmfView(o.pmf),
   }
 }
 
@@ -110,11 +114,23 @@ export function viewOf(v: View, ids: Set<string>): View {
     morphed: v.morphed.map(m => ({ ids: m.ids.filter(keep), off: m.off.filter(keep) })).filter(m => m.ids.length > 1), ownScale: v.ownScale.filter(keep),
     // A curve's style is keyed by its result's id, its group and its name; the one graph's marks by `one`.
     styles: only(v.styles, k => keep(k.split('|')[0])), pins: only(v.pins, k => k === 'one' || keep(k)),
+    pmf: { ...v.pmf, minus: v.pmf.minus && keep(v.pmf.minus) ? v.pmf.minus : null, temps: only(v.pmf.temps, keep), called: only(v.pmf.called, keep) },
   }
 }
 
+/** The view as compare was left; one from before PMFs had a view of their own starts as a new one does. */
+const lastView = () => load(VIEW, v => checkView({ pmf: PMF_VIEW, ...(v as object) })) ?? DEFAULT_VIEW
+
+/** The overview's chosen PMFs on compare's one graph (R5a), which opens next: what compare holds already stays there, hidden. */
+export function openGraph(sources: DecypherSources, records: string[], how: Correction, temps: Record<string, number>) {
+  const refs = records.map((path): SourceRef => ({ kind: 'record', path })), ids = refs.map(refKey), v = lastView(), rest = (l: string[]) => l.filter(x => !ids.includes(x))
+  save(VIEW, { ...v, mode: 'one', colorBy: 'job', focus: ids[0], hidden: rest([...new Set([...v.hidden, ...sources.refs.map(refKey)])]), selected: Object.fromEntries(rest(Object.keys(v.selected)).map(k => [k, v.selected[k]])),
+    pmf: { ...PMF_VIEW, called: v.pmf.called, how, temps: { ...v.pmf.temps, ...Object.fromEntries(Object.entries(temps).map(([p, t]) => ['record:' + p, t])) } } })
+  sources.add(refs)
+}
+
 export function useView() {
-  const [view, setView] = React.useState<View>(() => load(VIEW, checkView) ?? DEFAULT_VIEW)
+  const [view, setView] = React.useState<View>(lastView)
   React.useEffect(() => save(VIEW, view), [view])
   const patch = React.useCallback((p: Partial<View> | ((v: View) => Partial<View>)) => setView(v => ({ ...v, ...(typeof p === 'function' ? p(v) : p) })), [])
   return [view, patch] as const
