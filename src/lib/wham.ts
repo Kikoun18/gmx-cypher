@@ -57,11 +57,11 @@ export function neighbourOverlaps(h: Histograms): { order: number[]; peaks: numb
 export interface Limits { overlap: number; share: number }
 export const LIMITS: Limits = { overlap: 0.05, share: 0.005 };
 /** Whether a pair is low: below the threshold, or a gap, whatever the threshold. */
-const isLow = (p: Overlap, limit: number) => p.overlap === 0 || p.overlap < limit;
+export const isLow = (overlap: number, limit: number) => overlap === 0 || overlap < limit;
 
 /** What the overlaps say in words: a gap by its windows; the pairs below the threshold (T278), more than two in one line; without any, the lowest. */
 export function overlapNotes(pairs: Overlap[], limit: number): { low: boolean; text: string }[] {
-  const widen = ': a window between them, or a smaller k, widens it', low = pairs.filter(p => p.overlap > 0 && isLow(p, limit));
+  const widen = ': a window between them, or a smaller k, widens it', low = pairs.filter(p => p.overlap > 0 && isLow(p.overlap, limit));
   const notes = [
     ...pairs.filter(p => p.overlap === 0).map(p => 'windows ' + p.a + ' and ' + p.b + ' do not overlap at all: WHAM across a gap is not reliable'),
     ...(low.length > 2 ? [low.length + ' of ' + pairs.length + ' pairs overlap less than ' + limit + ', marked in the table: windows ' + low.map(p => p.a + '–' + p.b).join(', ') + widen]
@@ -89,7 +89,7 @@ export function poorIntervals(h: Histograms, at: number[], gmxEmpty: BinWarning[
   const count = h.x.map((_, i) => h.windows.reduce((s, c) => s + c[i], 0)), mean = count.reduce((s, v) => s + v, 0) / (n || 1), said = new Set(gmxEmpty.map(b => b.bin));
   const bins = (is: (i: number) => boolean) => h.x.flatMap((z, bin) => (is(bin) ? [{ bin, z }] : []));
   const none = (i: number) => count[i] === 0 || said.has(i), empty = bins(none), poor = bins(i => !none(i) && count[i] < limits.share * mean);
-  const { pairs } = neighbourOverlaps(h), low = pairs.filter(p => isLow(p, limits.overlap));
+  const { pairs } = neighbourOverlaps(h), low = pairs.filter(p => isLow(p.overlap, limits.overlap));
   const between = low.map((p): Interval => {
     const k = pairs.indexOf(p);
     return { ...pairBand(at[k], at[k + 1], w), word: 'low overlap ' + p.overlap.toFixed(3), more: 'windows ' + p.a + ' and ' + p.b };
@@ -113,6 +113,9 @@ export function poorNote(intervals: Interval[]): string | undefined {
   ];
   return said.length ? 'marked on the page: ' + said.join('; ') : undefined;
 }
+
+/** The kinds of mark on a chart in a word each, for a figure too narrow for the sentence: "low overlap", "no samples". */
+export const poorWords = (intervals: Interval[]) => [...new Set(intervals.map(i => i.word.replace(/ [\d.]+$/, '')))];
 
 /** gmx wham's -bsres file (xydy): each point of the profile with its standard deviation over the bootstraps. */
 export function parseBootstrap(xvg: string): [number, number, number][] {

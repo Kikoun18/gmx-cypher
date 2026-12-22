@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { graphScene, toPDF, toSVG } from '../../matrix/src/lib/export'
+import { graphScene, textW, toPDF, toSVG } from '../../matrix/src/lib/export'
+import type { SceneOpts } from '../../matrix/src/lib/exportPrefs'
 import { fmtValue, parseTable } from '../../matrix/src/lib/seq'
 import { graphData, resultAnalysis } from '../src/core/export'
 import { rampColors } from '../src/core/ramp'
@@ -96,6 +97,20 @@ describe('SVG, PDF and PNG through the Matrix (graphScene, by import)', () => {
     expect([g(banded).sub, g(banded).note]).toEqual(['± σ from 10 bootstraps: not drawn in this format', expect.stringMatching(/^marked on the page: /)])
     expect(resultAnalysis({ id: 'w', title: 'wham', sub: '', xlabel: 'ξ (nm)', ylabel: 'E (kJ/mol)', series: banded, y: 'data', rule: 0, bands })!.plot).toEqual({ y: 'data', rule: 0, bands })
   })
+  it('a sentence that would be cut, or lose its place, is said shorter: no title, a narrow figure', () => {
+    const bands: Interval[] = [{ from: 0.2, to: 0.3, word: 'low overlap 0.031', more: 'windows 1 and 2' }, { from: 0.6, to: 0.62, word: 'no samples', bins: 1 }, { from: 0.7, to: 1, word: 'beyond the windows', more: 'above 0.700 nm', quiet: true }]
+    const g = (layout: SceneOpts, o: object = { bands }) => graphData({ title: 'p', file: 'p', xlabel: 'ξ (nm)', ylabel: 'E (kJ/mol)', curves: curvesOf(banded, light), y: 'data', rule: 0, ...o }, 'light', layout), said = (layout: SceneOpts, o?: object) => { const d = g(layout, o); return [d.sub, d.note] }
+    const long = 'marked on the page: low overlap between windows 1 and 2; no samples in 1 bin; beyond the windows, above 0.700 nm', sigma = '± σ from 10 bootstraps: not drawn in this format'
+    expect(said({})).toEqual([sigma, long])
+    // Without a title there is no line under it: both in the note, which has the room at this width.
+    expect(said({ title: false })).toEqual([undefined, long + ' · ' + sigma])
+    expect(said({ title: false, w: 640 })).toEqual([undefined, 'not drawn here: low overlap, no samples, beyond the windows, ± σ'])
+    expect(said({ w: 480 })).toEqual([sigma, 'not drawn here: low overlap, no samples, beyond the windows'])
+    // 85 mm at the default text size.
+    expect(said({ w: 241 })).toEqual([undefined, 'not drawn here: marks, ± σ'])
+    expect(said({ w: 241 }, {})).toEqual([undefined, 'not drawn here: ± σ'])
+    for (const layout of [{}, { title: false }, { w: 480 }, { w: 241 }]) expect(textW(g(layout).note!, 9)).toBeLessThanOrEqual((('w' in layout && layout.w) || 820) - 56)
+  })
   it('the HTML export keeps the band: σ is in its data and on its curve', () => {
     const a = resultAnalysis({ id: 'w', title: 'wham', sub: '', xlabel: 'ξ (nm)', ylabel: 'E (kJ/mol)', series: banded, y: 'data', rule: 0 })!
     const d = exportData({ analyses: [a], structs: {}, selected: () => ['profile'], tones: {}, compare: null, view: { rep: 'ball & stick', rest: 'grey', labels: true, hydrogens: true, arrange: 'side by side' }, theme: 'light', tokens: TOKENS, structures: false, by: 'x' })
@@ -129,6 +144,12 @@ describe('SVG, PDF and PNG through the Matrix (graphScene, by import)', () => {
       const small = { w: 300, h: 300 }, s = at({ steps: { x: 0.1, y: 1 } }, small)
       expect(s.xTicks!.filter(t => t.label).length).toBeLessThan(s.xTicks!.length)
       expect(s.yStep).toBeGreaterThan(1)
+    })
+    it('one point: its own tick, none beside the plot', () => {
+      expect(graphData({ title: 't', file: 'f', xlabel: 'time (ps)', ylabel: 'E (kJ/mol)', curves: line([5], [3]), y: 'data', rule: null }, 'light').xTicks).toEqual([{ v: 5, label: '5' }])
+    })
+    it("a step set for kJ/mol holds however the file writes the unit (T308)", () => {
+      expect([kit.unitOf('E (kJ mol^{-1})'), kit.unitOf('(kJ mol^{-1})'), kit.unitOf('E (kJ/mol)')]).toEqual(['kJ/mol', 'kJ/mol', 'kJ/mol'])
     })
     it("a step that doesn't suit the figure's range, or a chart not on the page: about as many as the page would have", () => {
       for (const steps of [undefined, { x: 0.001, y: 0.01 }, { x: 5, y: 50 }]) {

@@ -156,6 +156,9 @@ describe('ticks and grid (R3a, T275)', () => {
     expect(kit.niceTicks(1, 20, 8, { whole: true })).toMatchObject({ step: 2, decimals: 0 })
     expect(kit.niceTicks(0, 3, 8, { whole: true })).toMatchObject({ step: 1, ticks: [0, 1, 2, 3] })
     expect(kit.niceTicks(0, 1e-12, 4).ticks).toEqual([0, 2.5e-13, 5e-13, 7.5e-13, 1e-12])
+    // One point: its own tick, none outside the plot.
+    expect(kit.niceTicks(5, 5, 8)).toMatchObject({ ticks: [5], minor: [], decimals: 0 })
+    expect(kit.niceTicks(0.35, 0.35, 8)).toMatchObject({ ticks: [0.35], minor: [], decimals: 2 })
     // Read from the data: gmx order's carbons and gmx mindist's pairs of atoms.
     const count = one([1, 5, 9, 14], [0, 7, 3, 2]), t = kit.chart({ ...base, curves: [count], grid: count.x, y: 'zero', rule: null }).tree
     expect([...labels(t, 'tx'), ...labels(t, 'ty')].filter(l => String(l[2]).includes('.'))).toEqual([])
@@ -269,11 +272,16 @@ describe('legend names (R3b, T274): the fewest fields that tell the curves apart
     ['two groups of two sequences', [c('water', at('o111', 'M')), c('water', at('o111', 'P')), c('sodium', at('o111', 'M')), c('sodium', at('o111', 'P'))], ['water · M', 'water · P', 'sodium · M', 'sodium · P']],
     ['AWH and umbrella sampling of one system', [c('PMF', at('o111', 'M', { by: 'AWH' })), c('PMF', at('o111', 'M', { by: 'umbrella' }))], ['AWH', 'umbrella']],
     ['two methods, two runs', [c('w', at('o111', 'M', { method: 'hmr' })), c('w', at('o111', 'M', { method: 'charmm', run: 'b' })), c('w', at('o111', 'M', { method: 'charmm' }))], ['hmr · run a', 'charmm · run b', 'charmm · run a']],
+    ['the run alone would tell them apart, but they are of two saccharides (T303)', [c('w', at('pg', 'M')), c('w', at('pg', 'M', { run: 'b' })), c('w', at('ha', 'M', { run: 'c' }))], ['pg/M · run a', 'pg/M · run b', 'ha/M · run c']],
+    ['… of two sequences', [c('w', at('o111', 'M')), c('w', at('o111', 'M', { run: 'b' })), c('w', at('o111', 'P', { run: 'c' }))], ['M · run a', 'M · run b', 'P · run c']],
+    ['… of two ways to a free energy', [c('w', at('o111', 'M', { by: 'AWH' })), c('w', at('o111', 'M', { by: 'AWH', run: 'b' })), c('w', at('o111', 'M', { by: 'umbrella', run: 'c' }))], ['AWH · run a', 'AWH · run b', 'umbrella · run c']],
+    ['two saccharides, and nothing in the folders tells two of the results apart', [c('w', at('pg', 'M'), 'rdf_nvt'), c('w', at('pg', 'M'), 'rdf_nvt (2)'), c('w', at('ha', 'M'), 'rdf_nvt (3)')], ['pg/M · rdf_nvt', 'pg/M · rdf_nvt (2)', 'ha/M · rdf_nvt (3)']],
     ['nothing in a folder tells them apart: their results', [c('w', at('o111', 'M'), 'rdf_nvt'), c('w', at('o111', 'M'), 'rdf_nvt (2)')], ['rdf_nvt', 'rdf_nvt (2)']],
     ['a file dropped on the page among them: their results, and the group where that is not enough', [c('w', at('o111', 'M'), 'a'), c('w', undefined, 'b'), c('x', undefined, 'b')], ['w · a', 'w · b', 'x · b']],
     ['one curve → none', [c('water', at('o111', 'M'))], []],
   ])('%s', (_, curves, out) => expect(names(...curves)).toEqual(out))
   it("a renamed group by its label", () => expect(kit.legendNames([{ ...c('SOL'), label: 'water' }, c('NA')])).toEqual(['water', 'NA']))
+  it('two groups under one label: with their own names', () => expect(kit.legendNames([{ ...c('SOL'), label: 'polar' }, { ...c('NA'), label: 'polar' }, c('CL')])).toEqual(['polar (SOL)', 'polar (NA)', 'CL']))
 })
 
 describe('stretches marked on a chart (R4a, T278, T301)', () => {

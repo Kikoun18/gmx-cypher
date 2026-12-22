@@ -168,7 +168,7 @@ export interface ExportData {
   structs: Record<string, Struct>; analyses: ExportAnalysis[]
   /** The page's tick steps per unit (R3a). */
   steps?: Record<string, number>
-  compare: { ids: string[]; focus: string; selected: string[]; colorBy: ColorBy; chart?: string } | null
+  compare: { ids: string[]; focus: string; selected: string[]; colorBy: ColorBy; chart?: string; /** The results left out of it, each in words: one graph draws only like quantities. */ refused?: string[] } | null
   /** RDFs shown as one card (they differ only in their reference): the first leads; `on` are those whose reference is plotted. */
   morphs?: { ids: string[]; on: string[]; title: string }[]
   view: { rep: Rep; rest: Rest; labels: boolean; hydrogens: boolean; arrange: Arrange; scale?: Scale; ownScale?: string[]; styles?: Record<string, LineStyle>
@@ -1018,10 +1018,14 @@ export function decypherKit(data: KitData) {
   // ---------- chart ----------
   /**
    * An axis's ticks (R3a, T275): about `count` of them in steps of 1, 2, 2.5 or 5 × 10ⁿ, or every `step`; `minor`, halfway
-   * between them; `decimals`, enough to write each. `whole`: whole numbers only (atoms, counts) take whole steps.
+   * between them; `decimals`, enough to write each. `whole`: whole numbers only (atoms, counts) take whole steps. One point has its own tick.
    */
   function niceTicks(min: number, max: number, count: number, o: { step?: number; whole?: boolean } = {}): { ticks: number[]; minor: number[]; step: number; decimals: number } {
-    if (min === max) { min -= 1; max += 1 }
+    if (min === max) {
+      const v = Number(min.toPrecision(12)); let decimals = 0
+      while (decimals < 12 && Number(v.toFixed(decimals)) !== v) decimals++
+      return { ticks: [min], minor: [], step: 1, decimals }
+    }
     const raw = (max - min) / count, mag = Math.pow(10, Math.floor(Math.log10(raw))), err = raw / mag
     let step = o.step ?? (err >= 7.5 ? 10 : err >= 3.5 ? 5 : err >= 2.25 ? 2.5 : err >= 1.5 ? 2 : 1) * mag
     if (o.whole && !o.step) step = step < 1 ? 1 : step === 2.5 ? 2 : step
@@ -1042,8 +1046,8 @@ export function decypherKit(data: KitData) {
     if (n >= 2 && n <= most) return null
     return 'settings → charts: a step of ' + step + ' ' + unit + (n > most ? ' would draw ' + n + ' ticks here (at most ' + most + ')' : ' leaves fewer than two ticks here') + ', so this axis is on auto'
   }
-  /** An axis label's unit: in its parentheses ("ξ (nm) · pull coordinate 1"), or the label itself ("kJ/mol"). */
-  const unitOf = (label: string) => (/\(([^()]*)\)(?:\s*·.*)?$/.exec(label)?.[1] ?? label).trim()
+  /** An axis label's unit: in its parentheses ("ξ (nm) · pull coordinate 1"), or the label itself ("kJ/mol"); gmx wham's kJ mol^{-1} is kJ/mol. */
+  const unitOf = (label: string) => (/\(([^()]*)\)(?:\s*·.*)?$/.exec(label)?.[1] ?? label).trim().replace(/^kJ mol\^\{-1\}$/, 'kJ/mol')
   /**
    * An axis `px` long, its label naming its unit: ticks about `per` px apart, or as set for the unit, and `shown`, those
    * whose labels are written, each `every`th: none meets its neighbour (`room`, the px a label of that many characters takes).
@@ -1191,15 +1195,18 @@ export function decypherKit(data: KitData) {
   /**
    * What each curve of a chart is called in its legend (R3b, T274): the fewest fields that tell them all apart, tried in
    * this order: group, sequence (column/sequence where the columns differ), how it was computed, method, run; where the
-   * folders tell too little, the results' own names. One curve needs no legend: none.
+   * folders tell too little, the results' own names. The system and how it was computed are named wherever they differ,
+   * needed or not, since the title then leaves them out (T303, T317). One curve needs no legend: none.
    */
   function legendNames(curves: { name: string; label?: string; source?: string; place?: Place }[]): string[] {
     if (curves.length < 2) return []
     const field = (f: (p: Place) => string) => curves.map(c => (c.place ? f(c.place) : '')), columns = new Set(field(p => p.column)).size > 1
-    const group = curves.map(c => c.label ?? c.name), source = curves.map(c => c.source ?? '')
+    // Two groups under one label: with their own names.
+    const word = curves.map(c => c.label ?? c.name), group = curves.map((c, i) => word[i] + (curves.some((d, k) => word[k] === word[i] && d.name !== c.name) ? ' (' + c.name + ')' : '')), source = curves.map(c => c.source ?? '')
     const parts = [group, field(p => p.sequence && (columns && p.column ? p.column + '/' : '') + p.sequence), field(p => p.by), field(p => p.method), field(p => p.run && 'run ' + p.run)]
     const sets = Array.from({ length: 31 }, (_, b) => parts.filter((_, k) => ((b + 1) >> k) & 1)).sort((a, b) => a.length - b.length)
-    const written = [...sets, [source], [group, source]].filter(set => set.every(v => v.every(Boolean))).map(set => curves.map((_, i) => set.map(v => v[i]).join(' · ')))
+    const must = [parts[1], parts[2]].filter(v => v.every(Boolean) && new Set(v).size > 1)
+    const written = [...sets.filter(set => must.every(v => set.includes(v))), [...must, source], [group, ...must, source]].filter(set => set.every(v => v.every(Boolean))).map(set => curves.map((_, i) => set.map(v => v[i]).join(' · ')))
     return written.find(l => new Set(l).size === l.length) ?? curves.map((_, i) => [group[i], source[i]].filter(Boolean).join(' · '))
   }
   /** Several results' names in one graph's header, as its legend tells them apart; one keeps its own. */
@@ -1397,14 +1404,17 @@ export function decypherKit(data: KitData) {
     let charts = 0
     function chartBox(get: () => { curves: Curve[]; grid: number[]; xlabel: string; ylabel: string; plot?: Plot; share?: { x?: [number, number]; y?: [number, number] }; pins?: Pins; title?: string }) {
       const box = h('div', { class: 'dc-chart' }), card = h('div', { class: 'dc-hover', hidden: true }), id = 'dc-plot-' + ++charts
-      const wrap = h('div', { class: 'dc-chart-wrap' }, box, card)
+      // Why a tick step set in the app isn't used on it, as the app says under the chart.
+      const said = h('p', { class: 'dc-cap', hidden: true })
+      const wrap = h('div', { class: 'dc-chart-wrap' }, box, card, said)
       let hover: number | null = null, geom: ChartGeom | null = null
       const render = () => {
         const W = box.clientWidth, H = box.clientHeight
         if (!W || !H) return
-        const g = get(), out = chart({ W, H, curves: g.curves, grid: g.grid, xlabel: g.xlabel, ylabel: g.ylabel, hover, marks: 'both', pal: pal(), id, share: g.share, pins: g.pins, steps, title: g.title, ...(g.plot ? { y: g.plot.y, rule: g.plot.rule, xDigits: g.plot.xDigits, bands: g.plot.bands } : { xDigits: 3 }) })
+        const g = get(), out = chart({ W, H, curves: g.curves, grid: g.grid, xlabel: g.xlabel, ylabel: g.ylabel, hover, marks: g.curves.some(c => c.peak || c.shell) ? 'both' : 'none', pal: pal(), id, share: g.share, pins: g.pins, steps, title: g.title, ...(g.plot ? { y: g.plot.y, rule: g.plot.rule, xDigits: g.plot.xDigits, bands: g.plot.bands } : { xDigits: 3 }) })
         geom = out.geom
         box.replaceChildren(svg(out.tree))
+        said.hidden = !geom.refused || !g.curves.length; said.textContent = geom.refused ?? ''
         if (hover == null || !g.curves.length) { card.hidden = true; return }
         const xv = geom.m.l + ((hover - geom.x0) / (geom.x1 - geom.x0 || 1)) * geom.iw
         card.hidden = false
@@ -1530,7 +1540,7 @@ export function decypherKit(data: KitData) {
       render()
       return h('section', { class: 'dc-card dc-compare' },
         h('div', { class: 'dc-bar' }, h('span', { class: 'dc-label' }, 'ONE GRAPH'), h('span', { class: 'dc-cap' }, resultNames(plotted).join(' · ')), h('span', { class: 'dc-grow' }), h('span', { class: 'dc-label' }, 'COLOR BY'), seg),
-        h('div', { class: 'dc-pad' }, ch.el, h('div', { class: 'dc-cap' }, 'click a curve: shown → dimmed → hidden · groups below are matched in every result by their atoms, then their name'), legend, groupChips.el))
+        h('div', { class: 'dc-pad' }, ch.el, ...(c.refused ?? []).map(why => h('div', { class: 'dc-cap' }, why)), h('div', { class: 'dc-cap' }, 'click a curve: shown → dimmed → hidden · groups below are matched in every result by their atoms, then their name'), legend, groupChips.el))
     }
 
     // The same scale (R11a), as exported: the cards' charts, each drawn on the ranges it shares; all drawn again when one changes.

@@ -1,12 +1,12 @@
 // Every chart exports (R6a): the core's curves as the Matrix's GraphData, drawn by its own graphScene into SVG, PDF and
 // PNG (imported, so gmx-cypher's figures are the Matrix's, question 13); a result as the (de)Cypher HTML page.
 
-import { graphScene, grey, renderExport, type GraphData } from '../../../matrix/src/lib/export'
+import { graphScene, grey, renderExport, textW, type GraphData } from '../../../matrix/src/lib/export'
 import { exportLayout, type ExportPrefs, type SceneOpts } from '../../../matrix/src/lib/exportPrefs'
 import { fmtValue } from '../../../matrix/src/lib/seq'
 import { kit, type Series } from './index'
 import type { Analysis, Curve, Marks, Pins, Plot } from './kit'
-import { poorNote, type Interval } from '../lib/wham'
+import { poorNote, poorWords, type Interval } from '../lib/wham'
 
 /** A chart as a figure: its title and file name, axes, curves (in the export theme's palette) and how it is drawn. */
 export interface Figure { title: string; sub?: string; file: string; xlabel: string; ylabel: string; curves: Curve[]; y?: 'zero' | 'data'; rule?: number | null; marks?: Marks; xDigits?: number
@@ -23,7 +23,8 @@ export interface Figure { title: string; sub?: string; file: string; xlabel: str
  * A figure as the Matrix's graph: each curve a series in its colour (grey for print) and dash; the peaks pinned as
  * marks; g = 1 a reference line (the Matrix draws 0 itself); from 0 when asked; the page's ticks (T293). The Matrix
  * draws no band: an error band and the marked stretches (R4a) are left out, and the note says so (T291); with both, σ's
- * sentence goes under the title. `layout`: the size it will be drawn at.
+ * sentence goes under the title. A sentence the figure would cut, or that has no title to go under, is said shorter.
+ * `layout`: the size it will be drawn at.
  */
 export function graphData(f: Figure, theme: ExportPrefs['theme'], layout: SceneOpts = {}): GraphData {
   // Print: a curve's own grey (an ordered curve's, R7a), else the Matrix's grey of its colour.
@@ -31,7 +32,12 @@ export function graphData(f: Figure, theme: ExportPrefs['theme'], layout: SceneO
   const name = (c: Curve) => { const n = kit.curveName(c); return n.name + (n.source ? ' · ' + n.source : '') }, digits = f.xDigits ?? kit.xDigitsOf(f.curves[0]?.x ?? [])
   // Its own width (R11b); in print, half a pixel heavier.
   const series = f.curves.map(c => ({ x: c.x, y: c.y, label: name(c), color: ink(c), width: (c.width ?? 2) + (theme === 'print' ? 0.5 : 0), dash: c.dash === 'none' ? undefined : c.dash }))
-  const band = f.curves.find(c => c.err), sigma = band && '± σ' + (band.errFrom ? ' from ' + band.errFrom : '') + ': not drawn in this format', marked = poorNote(f.bands ?? []), sub = [f.sub, marked && sigma].filter(Boolean).join(' · '), note = marked ?? sigma
+  const band = f.curves.find(c => c.err), sigma = band && '± σ' + (band.errFrom ? ' from ' + band.errFrom : '') + ': not drawn in this format', marked = poorNote(f.bands ?? [])
+  // One line each, 28 px in on both sides, as graphScene draws them: the note at 9 px, the line under the title at 11.
+  const fits = (s: string, size: number) => textW(s, size) <= (layout.w ?? 820) - 56, both = [f.sub, sigma].filter(Boolean).join(' · ')
+  const under = !!marked && !!sigma && layout.title !== false && fits(both, 11), sub = under ? both : f.sub, inNote = under ? undefined : sigma
+  const short = (marks: string[]) => 'not drawn here: ' + [...(marked ? marks : []), ...(inNote ? ['± σ'] : [])].join(', ')
+  const note = marked || inNote ? [[marked, inNote].filter(Boolean).join(' · '), short(poorWords(f.bands ?? []))].find(s => fits(s, 9)) ?? short(['marks']) : undefined
   // Each peak rule a pin, as the Matrix writes them: its y value on the plot, and in the legend `curve · rule: y at x = r`;
   // one pin when both rules fall on the same point.
   const pins = f.curves.flatMap(c => {

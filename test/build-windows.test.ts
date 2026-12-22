@@ -232,6 +232,8 @@ describe('the predicted overlap as a picture (R4b): each window\'s Gaussian on a
     expect(low).toEqual([{ from: expect.closeTo(0.45, 9), to: expect.closeTo(0.55, 9), word: 'predicted 0.049', more: 'windows 1 and 2' }]);
     expect(predictedLow(PRESETS[1].windows, T)).toEqual([]);
     expect(predictedLow(PRESETS[1].windows, T, 0.33)).toHaveLength(7);
+    // An overlap of 0 is low whatever the threshold (T315), as on a WHAM result.
+    expect(predictedLow([{ at: 0.4, k: 1e6 }, { at: 3, k: 1e6 }, { at: 3.001, k: 1e6 }], T, 0).map(b => b.word)).toEqual(['predicted 0.0']);
     expect(predictedLow(DEFAULT_PLAN.science.umbrella.windows, T)).toHaveLength(7);
   });
 });

@@ -5,7 +5,7 @@
 
 import { BOLTZMANN } from '../../../../matrix/src/lib/pmf'
 import type { JobState } from '../cluster'
-import { LIMITS, pairBand, type Interval } from '../wham'
+import { isLow, LIMITS, pairBand, type Interval } from '../wham'
 import { mdpSettings } from './mdp'
 import { SCIENCE, type Window } from './plan'
 
@@ -61,7 +61,7 @@ export function windowRows(windows: Window[], temp: number, limit = LIMITS.overl
     const s = sigma(x.k, temp), y = w[i + 1]
     if (!y) return { n: i + 1, at: x.at, k: x.k, sigma: s, next: null }
     const d = y.at - x.at, o = overlap(x, y, temp)
-    return { n: i + 1, at: x.at, k: x.k, sigma: s, next: { d, inSigma: d / ((s + sigma(y.k, temp)) / 2), overlap: o, low: o < limit } }
+    return { n: i + 1, at: x.at, k: x.k, sigma: s, next: { d, inSigma: d / ((s + sigma(y.k, temp)) / 2), overlap: o, low: isLow(o, limit) } }
   })
 }
 

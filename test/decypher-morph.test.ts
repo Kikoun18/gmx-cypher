@@ -131,6 +131,9 @@ describe('the export: headings of your choosing, and morphed RDFs as one card', 
     const d = exportData({ ...o, header: '  Methionine, two references  ', titles: { [h.id]: 'Hydrogens as reference', [s.id]: '   ' } })
     expect(d.header).toBe('Methionine, two references')
     expect(d.analyses.map(a => a.title)).toEqual(['Hydrogens as reference', s.title])
+    // The heading names the chart too, as it does in SVG, PDF and PNG.
+    const placed = { ...h, place: { analysis: 'RDF', by: '', project: 'p', method: '', column: 'pg', sequence: 'Methionine', run: '' } }, chart = (titles = {}) => exportData({ ...o, analyses: [placed, s], titles }).analyses[0].chart
+    expect([chart(), chart({ [h.id]: 'Hydrogens as reference' })]).toEqual(['RDF – pg/Methionine', 'Hydrogens as reference'])
     const html = exportHtml(d)
     expect(html).toContain('<title>Methionine, two references</title>')
     expect(html).toContain('"header":"Methionine, two references"')

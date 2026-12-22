@@ -2,7 +2,7 @@
 // together (like quantities only), and the analysis a record and its file make, from real gmx output.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { curveGroup, mainXvg, quantityOf, unlike } from '../src/core/cards';
+import { curveGroup, likeOf, mainXvg, quantityOf, unlike } from '../src/core/cards';
 import { fromRecord, type RecordLike } from '../src/decypher/parse';
 import { kit, parseStructure } from '../src/core/index';
 import { themeTokens } from '../src/core/tokens';
@@ -48,6 +48,11 @@ describe('one graph draws only like quantities', () => {
     ['kJ/mol against nm', rms, energy, "energy_a's y is in kJ/mol, rms_a's in nm: one graph draws only like quantities"],
     ['a count against a length', rms, hb, "hbond_a's y is Number, rms_a's RMSD (nm): one graph draws only like quantities"],
   ])('%s', (_, a, b, want) => expect(unlike(a, b)).toBe(want));
+  it('the results one graph draws, the focus first, and the others, each with why not: for the page and its exports', () => {
+    const { plotted, refused } = likeOf(gyr, [rms, energy, gyr, dist, rdf])
+    expect(plotted).toEqual([gyr, rms, dist])
+    expect(refused.map(r => [r.a.label, r.why])).toEqual([['energy_a', unlike(gyr, energy)], ['rdf_a', unlike(gyr, rdf)]])
+  });
   it('reads a label\'s quantity and unit', () => {
     expect([quantityOf('RMSD (nm)'), quantityOf('(kJ/mol)'), quantityOf('g(r)'), quantityOf('Time (ps)')]).toEqual([
       { name: 'rmsd', unit: 'nm' }, { name: '', unit: 'kJ/mol' }, { name: 'g(r)', unit: '' }, { name: 'time', unit: 'ps' }])

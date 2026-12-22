@@ -17,7 +17,7 @@ import { local, writeSummary } from './build-report';
 import { afterPull, BASE, NAMES, nameProblem, planProblems, systemsOf, upgradePlan, type BuildPlan, type Systems, type System } from '../src/lib/build/plan';
 import { jobSystem } from '../src/lib/build/jobs';
 import { mdpSettings } from '../src/lib/build/mdp';
-import { freeRepeat, hint, quarantineName, resumeAt } from '../src/lib/build/retry';
+import { freeRepeat, hint, quarantineName, resumeAt, stepsDone } from '../src/lib/build/retry';
 import { DEFAULT_QUEUE, PROFILES, qqScript, qqSubmit, type Profile } from '../src/lib/build/qq';
 import type { StageId } from '../src/lib/build/plan';
 import { planSystem, type Step } from '../src/lib/build/steps';
@@ -301,20 +301,22 @@ export class Builder extends EventEmitter {
 
   /**
    * What a cluster step's run left in its folder, or the job that waits or runs there (G1), in words; null for nothing.
-   * Left by a run: every file no build of this system wrote (qq's files too), but for GROMACS's backups and what the
-   * steps themselves write (`own`), which the writing rule keeps. The walkers run as one job: their folders are one.
+   * Left by a run: every file no build of this system wrote (qq's files too), but for GROMACS's backups, hidden files
+   * (the system's own, such as .DS_Store) and what the steps themselves write (`own`, or the .part of one), which the
+   * writing rule keeps. The walkers run as one job: their folders are one.
    */
   private holds(base: string, sys: System, step: Step, own: string[], files: BuildRecord['files']): string | null {
     const at = runFolder(step), list = (d: string) => { try { return readdirSync(join(base, at, d), { withFileTypes: true }); } catch { return []; } };
     const walkers = step.stage === 'walkers' ? list('').filter(e => e.isDirectory() && /^\d+$/.test(e.name)).map(e => e.name + '/') : [];
     const left = ['', ...walkers].flatMap(d => list(d).filter(e => !e.isDirectory()).map(e => d + e.name))
-      .filter(f => !files[at + '/' + f] && !own.includes(at + '/' + f) && !/^#.*#$/.test(basename(f))).sort();
+      .filter(f => !files[at + '/' + f] && !own.includes(at + '/' + f.replace(/\.part$/, '')) && !/^(#.*#$|\.)/.test(basename(f))).sort();
     if (left.length) return left.slice(0, 4).join(', ') + (left.length > 4 ? ' and ' + (left.length - 4) + ' more' : '');
     const read = this.o.jobs?.(), here = (dir: string | null) => { const j = jobSystem(dir, [sys]); return j?.stage === step.stage && (j.window ?? null) === (step.stage === 'us' ? Number(basename(at)) : null); };
-    const { state, job } = windowState({ gro: false, tpr: true, failed: [], jobs: read?.qq.ok ? read.qq.table.jobs.filter(j => here(j.inputDir)) : [] });
+    const jobs = read?.qq.ok ? read.qq.table.jobs.filter(j => here(j.inputDir)) : [], { state, job } = windowState({ gro: false, tpr: true, failed: [], jobs });
     if (!job || !(state === 'queued' || state === 'running')) return null;
     const when = local(read!.at);
-    return 'qq job ' + job.key + ', ' + state + ' as qq said at ' + when.day + ' ' + when.hm;
+    // Only the end of its folder is compared (jobSystem), so it is named: a system of the same name in another base folder looks the same.
+    return 'qq job ' + job.key + ', ' + state + ' as qq said at ' + when.day + ' ' + when.hm + ' · in ' + jobs.find(j => j.key === job.key)!.inputDir;
   }
 
   /**
@@ -326,7 +328,7 @@ export class Builder extends EventEmitter {
     const own = steps.flatMap(x => x.writes), again = new Map(steps.slice(from).filter(preparesRun).map(x => [runFolder(x), x]));
     const held = [...again].flatMap(([at, x]) => { const h = this.holds(base, sys, x, own, prev.files); return h ? [{ x, line: relative(sys.dir, at) + ' holds ' + h + ' · ' + askedOf(base, x, plan, prev.plan) }] : []; });
     if (!held.length) return null;
-    const lost = resumeAt(steps, prev.steps, () => false) > from && steps[from].writes.concat(steps[from + 1]?.writes ?? []).find(p => p in prev.files && !existsSync(join(base, p)));
+    const lost = resumeAt(steps, stepsDone(steps, prev), () => false) > from && steps[from].writes.concat(steps[from + 1]?.writes ?? []).find(p => p in prev.files && !existsSync(join(base, p)));
     return ['stopped before its first step, and nothing was changed: the plan writes a new run input where a cluster job already ran, runs or waits', ...held.map(h => h.line),
       lost ? relative(sys.dir, lost) + ', which a build wrote, is gone, so its step and every later one would be done again: put it back'
         : 'the plan these were prepared with still continues' + (held.some(h => h.x.stage === 'us') ? ', and so does it with a window added whose centre is above all the others: that renumbers nothing' : '')].join('\n');
@@ -355,7 +357,7 @@ export class Builder extends EventEmitter {
     }
     const steps = planSystem(plan, sys, { base, profiles: this.o.profiles?.() ?? {} });
     // Continue: from the first step the record does not have as done, or whose output is gone.
-    const from = prev ? resumeAt(steps, prev.steps, p => p in prev.files && !existsSync(resolve(base, p))) : 0;
+    const from = prev ? resumeAt(steps, stepsDone(steps, prev), p => p in prev.files && !existsSync(resolve(base, p))) : 0;
     const held = prev && this.inTheWay(base, sys, steps, from, plan, prev);
     if (held) { s.status = 'failed'; s.error = held; s.ended = now(); this.save(run); return; }
     // A continued system keeps what its earlier builds noted and the submit lines they printed (the review's finding 9).

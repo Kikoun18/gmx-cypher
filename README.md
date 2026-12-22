@@ -123,7 +123,7 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   exists is continued if a gmx-cypher build made it, skipped, or built beside as the next repeat, as you choose.
   A continued system stops first, with nothing written, when a step it would run prepares a folder in which a cluster
   job already ran, runs or waits: a window added between others, one removed, or a changed k would put another run input
-  beside a finished run. The line names each folder and what still works. A
+  beside a finished run. The line names each folder and what still works, and a queued or running job's own folder. A
   walker whose preparation fails is moved to `9.multiwalker/failed/` and prepared again, once, from the start of the
   nearest working walker, as your notebook's retry does; an umbrella window, the same way, in `9.us/failed/`. A system
   with umbrella windows lists each one: its centre and its state (done once its `9.us.gro` exists; running, queued or
@@ -351,7 +351,9 @@ structure) and *files* (dropped or picked, never kept).
   or chip; ⌘/Ctrl-click adds); RMSF is painted on the structure; H-bond pairs, distance and mindist lines are drawn on
   it; `gmx rms` names its fit group. RDFs whose groups match can be morphed into one card (*morph with…*).
 - **Names**: a graph of several results is titled by what they share, and its legend names the rest: "MMMMMMMM" and
-  "PPPPPPPP" for two sequences of one saccharide, "o111/MMMMMMMM" and "pg/PPPPPPPP" for two saccharides.
+  "PPPPPPPP" for two sequences of one saccharide, "o111/MMMMMMMM" and "pg/PPPPPPPP" for two saccharides. The legend
+  has the fewest names that tell the curves apart, and always the saccharide, the sequence and how a free energy was
+  computed where they differ.
 - **Same scale** (x, y, or both) makes like charts share their axes; a card can keep its own.
 - **Line styles**: each curve's dash, width and shade, from its legend; kept with the view.
 - **Marks and lines**: click a chart to mark the nearest point, ⌘/Ctrl-click for a vertical line, ⌘/Ctrl-Shift-click
@@ -370,12 +372,15 @@ Every chart has *export*: **SVG, PDF and PNG** drawn by the Matrix's own figure 
 **CSV** (every curve at gmx's own precision, with `#` lines for the command, gmx version, record, source SHA-256, the
 groups' labels and atoms, and the marks), and **HTML** (the interactive page, offline, carrying its data and the code
 that draws it: *(de)Cypher*). **E** exports the chart you hover or focus. A result page's *export* takes all its charts;
-compare's *export* takes every card's chart and the one graph.
+compare's *export* takes every card's chart and the one graph, with like quantities only, as on the page; the dialog
+names what the one graph leaves out.
 
-A file has its chart's title and tick steps. The HTML page draws all the page does. SVG, PDF and PNG can't draw an error
-band or the red marks yet, so they say them in words, under the title or below the plot: "± σ from 10 bootstraps: not
-drawn in this format", "marked on the page: low overlap between windows 1 and 2; no samples in 9 bins". They also keep a
-legend for one curve and have no light lines between the ticks.
+A file has its chart's title and tick steps. The HTML page draws what the page does, except that an RDF there always
+has both its marks, the maximum and the first shell, whatever compare's *marks* says. SVG, PDF and PNG can't draw an
+error band or the red marks yet, so they say them in words, under the title or below the plot: "± σ from 10 bootstraps:
+not drawn in this format", "marked on the page: low overlap between windows 1 and 2; no samples in 9 bins"; in a narrow
+figure shorter, "not drawn here: low overlap, no samples, ± σ". They also keep a legend for one curve and have no light
+lines between the ticks.
 
 *Settings → export* (the Matrix's own export preferences): the default format, the size and text size, the theme (light,
 dark or print), where the legend goes, the PNG resolution, several charts as one PDF of pages, a file each or one grid,

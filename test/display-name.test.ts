@@ -45,7 +45,7 @@ describe('names that collide are told apart', () => {
 });
 
 describe('a chart named from the title template (R3b, T273, T302)', () => {
-  const by: Naming = { project: 'p2', name: 'Peptides', pathPattern: '{method}/{column}/{seq}/{*}/{run}', columns: [{ k: 'o111', label: 'O111 core' }] };
+  const by: Naming = { project: 'p2', name: 'Peptides', pathPattern: '{method}/{column}/{seq}/{*}/{run}', columns: [{ k: 'o111', label: 'O111 core' }, { k: 'HA', label: 'hyaluronan' }, { k: 'pg', label: 'PG' }] };
   const at = (cwd: string, kind = 'rdf') => placeOf(job({ kind, cwd }), by), today = 'rdf_nvt · sulfur → water_O';
   it.each([
     ['fields → the quantity, the saccharide and the sequence, as the folders write them', at('/s/hmr+fast+6/HA/WRWYCR/9.us/1'), 'RDF – HA/WRWYCR'],
@@ -53,6 +53,9 @@ describe('a chart named from the title template (R3b, T273, T302)', () => {
     ['umbrella sampling named after the quantity', at('/s/hmr+fast+6/o111/MMMMMMMM/9.us/1', 'wham'), 'PMF – umbrella – o111/MMMMMMMM'],
     ['AWH too', at('/s/hmr+fast+6/o111/MMMMMMMM/9.us/1', 'awh'), 'PMF – AWH – o111/MMMMMMMM'],
     ['a folder the project does not match: the title it has today', at('/home/me/scratch'), today],
+    ["folders the pattern reads as a system, but no saccharide of the project's among them: no system is made up", at('/home/me/projects/other/analysis'), today],
+    ['… below a system, where the pattern would read a window as one', at('/s/solutions/hmr+fast+6/o111/MMMMMMMM/9.us/3/ana/rdf/x'), today],
+    ['… above the sequence', at('/home/me/sims/solutions/hmr+fast+6/o111'), today],
     ['no connected project: the title it has today', placeOf(job({}), null), today],
     ['a file dropped on the page: the title it has today', undefined, today],
   ])('%s', (_, place, title) => expect(chartTitle(TITLE, [place], today)).toBe(title));

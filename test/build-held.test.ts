@@ -53,8 +53,11 @@ async function prepared(p: BuildPlan): Promise<string> {
     if (s.status !== 'cluster' || s.error) throw new Error('not prepared: ' + s.error);
     return base;
   })());
+  return copied(await made.get(key)!);
+}
+async function copied(base: string): Promise<string> {
   const copy = tmp('held');
-  cpSync(await made.get(key)!, copy, { recursive: true, preserveTimestamps: true });
+  cpSync(base, copy, { recursive: true, preserveTimestamps: true });
   return copy;
 }
 /** Continues a system with a plan, and checks that it stopped with every file as it was; its words. */
@@ -68,7 +71,7 @@ async function stopped(base: string, p: BuildPlan, more: Parameters<typeof build
 }
 const ADDED = [...EIGHT, { at: 0.9, k: 1000 }], LAST = [...EIGHT, { at: 3.2, k: 1000 }];
 beforeAll(async () => { await Promise.all([prepared(plan(EIGHT)), prepared(plan(EIGHT, ['walkers', 'us']))]); }, 60_000);
-afterEach(() => { delete process.env.FAKE_QQ_LOG; });
+afterEach(() => { delete process.env.FAKE_QQ_LOG; delete process.env.FAKE_GMX_FATAL; });
 
 describe('continue, where windows already ran', () => {
   it('a window added between: stopped, each folder named with what it was prepared for and what the plan asks', async () => {
@@ -114,12 +117,37 @@ describe('continue, where windows already ran', () => {
 
   it('a file of qq\'s alone, or an empty folder whose job is queued or running: stopped; a job that ended, or no read: continued', async () => {
     const base = await prepared(plan(EIGHT));
-    expect((await stopped(base, plan(ADDED), { jobs: () => queued('9.us/5', 'Q') })).split('\n')[1]).toMatch(/^9\.us\/5 holds qq job 1500135, queued as qq said at 2026-12-22 \d\d:\d\d · prepared for 1\.5 nm, k 1000 · the plan now asks for 1 nm, k 1000$/);
+    expect((await stopped(base, plan(ADDED), { jobs: () => queued('9.us/5', 'Q') })).split('\n')[1]).toMatch(/^9\.us\/5 holds qq job 1500135, queued as qq said at 2026-12-22 \d\d:\d\d · in \S+\/9\.us\/5 · prepared for 1\.5 nm, k 1000 · the plan now asks for 1 nm, k 1000$/);
     expect(await stopped(base, plan(ADDED), { jobs: () => queued('9.us/8', 'R') })).toContain('\n9.us/8 holds qq job 1500135, running as qq said at ');
     const finished = await prepared(plan(EIGHT));
     expect((await builder({ jobs: () => queued('9.us/5', 'F') }).start(plan(ADDED), ONE, opts(finished)).done).systems[0].status).toBe('cluster');
     put(base, '9.us/5', ['hmr+fast+6_us_hhhhhhhh_5.qqinfo']);
     expect(await stopped(base, plan(ADDED))).toContain('\n9.us/5 holds hmr+fast+6_us_hhhhhhhh_5.qqinfo · prepared for 1.5 nm');
+  }, 60_000);
+
+  it('a job of the same system in another folder of the cluster\'s: its folder is named, since only the end of it is compared', async () => {
+    const base = await prepared(plan(EIGHT));
+    expect(await stopped(base, plan(ADDED), { jobs: () => queued('9.us/5', 'R') })).toContain(' · in /mnt/storage-brno12/home/x/' + S + '/9.us/5 · ');
+  }, 60_000);
+
+  it('files no job leaves (the system\'s hidden ones, gmx-cypher\'s own unfinished copy) are no run: continued', async () => {
+    const base = await prepared(plan(EIGHT));
+    put(base, '9.us/5', ['.DS_Store', '.nfs000001', '9.us.mdp.part']);
+    expect((await builder().start(plan(ADDED), ONE, opts(base)).done).systems[0]).toMatchObject({ status: 'cluster' });
+  }, 60_000);
+
+  it('a window whose start frame failed and was rebuilt from a neighbour\'s: its own plan continues after it ran; another centre takes the frame again', async () => {
+    const base = await prepared(plan(EIGHT));
+    process.env.FAKE_GMX_FATAL = '9/start.gro';
+    const built = (await builder().start(plan(LAST), ONE, opts(base)).done).systems[0];
+    delete process.env.FAKE_GMX_FATAL;
+    expect(built).toMatchObject({ status: 'cluster', notes: expect.arrayContaining([expect.stringMatching(/^window 9 \(3\.2 nm\) rebuilt once from window 8's start/)]) });
+    const moved = (await builder().start(plan([...EIGHT, { at: 3.1, k: 1000 }]), ONE, opts(await copied(base))).done).systems[0];
+    expect(moved.notes.find(n => n.startsWith('continued'))).toMatch(/: window 9: its start frame, nearest 3\.1 nm$/);
+    for (let n = 1; n <= 9; n++) put(base, '9.us/' + n, RUN);
+    const was = hashes(base), s = (await builder().start(plan(LAST), ONE, opts(base)).done).systems[0], now = hashes(base);
+    expect(s).toMatchObject({ status: 'cluster', notes: expect.arrayContaining(['every step was done before']) });
+    for (const [p, h] of Object.entries(was)) if (p !== 'build.json') expect([p, now[p]]).toEqual([p, h]);
   }, 60_000);
 
   it('a file a step needs is gone from a window that ran: stopped, and the file named', async () => {

@@ -42,3 +42,10 @@ export function unlike(a: { label: string; xlabel: string; ylabel: string }, b: 
     return ay.unit && by.unit ? b.label + "'s y is in " + by.unit + ', ' + a.label + "'s in " + ay.unit + tail : b.label + "'s y is " + b.ylabel + ', ' + a.label + "'s " + a.ylabel + tail
   return null
 }
+
+/** The results one graph draws with `focus` (R10a), it first, and the others, each with why not: the page and its exports ask alike. */
+export function likeOf<T extends { label: string; xlabel: string; ylabel: string }>(focus: T, all: T[]): { plotted: T[]; refused: { a: T; why: string }[] } {
+  const plotted = [focus], refused: { a: T; why: string }[] = []
+  for (const a of all) if (a !== focus) { const why = unlike(focus, a); if (why) refused.push({ a, why }); else plotted.push(a) }
+  return { plotted, refused }
+}

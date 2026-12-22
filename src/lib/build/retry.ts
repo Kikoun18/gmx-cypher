@@ -35,6 +35,13 @@ export function resumeAt(steps: Step[], done: { i: number; label: string; status
   return before?.make === 'us-mdp' && steps[i].reads.some(p => before.writes.includes(p)) ? i - 1 : i
 }
 
+/**
+ * The steps a record has done, and with them the start frame of each walker or window rebuilt from a neighbour's: its own
+ * could not be taken, and the copy (step −1 in the record's files) stands in for it while the plan asks for the same one.
+ */
+export const stepsDone = (steps: Step[], prev: { steps: { i: number; label: string; status: string }[]; files: Record<string, { step: number }> }) =>
+  [...prev.steps, ...steps.flatMap((s, i) => (s.writes.some(p => p.endsWith('/start.gro') && prev.files[p]?.step === -1) && prev.steps.some(d => d.i === i && d.label === s.label) ? [{ i, label: s.label, status: 'done' }] : []))]
+
 /** The first repeat of a method whose folder is free (repeat): hmr+fast+6r, then hmr+fast+6r1, … */
 export function freeRepeat(method: string, taken: (method: string) => boolean): string {
   for (let k = 1; ; k++) { const m = repeatName(method, k); if (!taken(m)) return m }

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { compactStruct, exportData, exportHtml, exportName } from '../src/decypher/export'
 import { parseStructure } from '../src/core/index'
+import type { Place } from '../src/core/kit'
 import { fromFiles } from '../src/decypher/parse'
 import { themeTokens } from '../src/core/tokens'
 import { RUNNER } from './helpers'
@@ -39,6 +40,16 @@ describe('the HTML export: one file, nothing fetched, each job still interactive
     expect(bare.analyses[0].struct).toBeNull()
     // One RDF has nothing to compare with.
     expect(bare.compare).toBeNull()
+  })
+
+  it('one graph draws only like quantities, as on the page: the others are named with the reason, and its title is that of what it draws', () => {
+    const { analyses: [h, s], structs } = loaded(), at = (analysis: string, by = ''): Place => ({ analysis, by, project: 'p', method: 'hmr', column: 'pg', sequence: 'M', run: '' })
+    const a = { ...h, place: at('RDF') }, b = { ...s, place: at('RDF') }, g = { ...s, id: 'g', label: 'gyrate_a', xlabel: 'Time (ps)', ylabel: 'Radius (nm)', place: at('radius of gyration') }
+    const d = (ids: string[], focus = h.id) => exportData({ analyses: [a, b, g], structs, selected: () => ['O5...S'], tones: {}, compare: { ids, focus, selected: ['O5...S'], colorBy: 'job' }, view, theme: 'dark', tokens, structures: false, by: 'x' })
+    expect(d([h.id, s.id, 'g']).compare).toMatchObject({ ids: ['a1', 'a2'], chart: 'RDF – pg/M', refused: ["gyrate_a's x is Time (ps), " + a.label + "'s " + a.xlabel + ': one graph draws only like quantities'] })
+    // Nothing left to compare the focus with: no graph of one curve under a title of two.
+    expect(d(['g', h.id], 'g').compare).toBeNull()
+    expect(d([h.id, s.id]).compare).not.toHaveProperty('refused')
   })
 
   it('the page: both themes, the kit\'s own code, the data inline and safe, mononoki when given', () => {

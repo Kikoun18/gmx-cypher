@@ -29,7 +29,7 @@ import { ResultPage } from '../ui/result-page'
 import { ChartPanel, ExportMenu, Swatch } from '../core/Chart'
 import { charts, type ChartExport } from '../core/chartState'
 import { curvesCsv, groupNotes } from '../lib/csv'
-import { unlike } from '../core/cards'
+import { likeOf } from '../core/cards'
 import { download as downloadBlob, renderBatch } from '../../../matrix/src/lib/export'
 import { graphData } from '../core/export'
 import { useChartPrefs } from '../core/chartPrefs'
@@ -247,8 +247,7 @@ function CompareView({ shown, focus, setFocus, mols, pal, view, patch, selected,
   const [hover, setHover] = React.useState<string | null>(null), [hot, setHot] = React.useState<string | null>(null)
   const ref = React.useRef<StructureHandle | null>(null), [bindings] = useBindings()
   // Only like quantities share the graph (R10a): the others are named, with the reason.
-  const refused = React.useMemo(() => shown.flatMap(a => { const why = a === focus ? null : unlike(focus, a); return why ? [{ a, why }] : [] }), [shown, focus])
-  const plotted = React.useMemo(() => [focus, ...shown.filter(a => a !== focus && !refused.some(r => r.a === a))], [focus, shown, refused])
+  const { plotted, refused } = React.useMemo(() => likeOf(focus, shown), [focus, shown])
   const [{ title: template }] = useChartPrefs(), today = 'One graph · ' + plural(plotted.length, 'result'), charted = chartTitle(template, plotted.map(a => a.place), today)
   const curves: Curve[] = React.useMemo(() => kit.withLegend(kit.buildCurves({ focus, plotted, selected, colorBy: view.colorBy, pal, tones }))
     .map(c => ({ ...c, hot: c.key === hot, dim: hot ? c.key !== hot : !!hover && c.name !== hover && selected.includes(hover) })).map(c => kit.styleCurves([c], view.styles, pal)[0]), [focus, plotted, selected, view.colorBy, view.styles, pal, tones, hover, hot])
@@ -418,9 +417,9 @@ function AddPanel({ sources, allow, vaultPath, vault, loadVault, fileRows, onFil
   )
 }
 
-function ExportDialog({ open, onOpenChange, analyses, structs, view, theme, tones, selectedOf, compare, morphs, version }: {
+function ExportDialog({ open, onOpenChange, analyses, structs, view, theme, tones, selectedOf, focus, morphs, version }: {
   open: boolean; onOpenChange: (o: boolean) => void; analyses: Analysis[]; structs: Record<string, Struct>; view: View; theme: 'light' | 'dark'; tones: Record<string, Tone>
-  selectedOf: (a: Analysis) => string[]; compare: { ids: string[]; focus: string; selected: string[] } | null; morphs: ActiveMorph[]; version: string
+  selectedOf: (a: Analysis) => string[]; focus?: Analysis; morphs: ActiveMorph[]; version: string
 }) {
   // Made anew each time it opens (its key), so it starts from what is shown then.
   const [chosen, setChosen] = React.useState<Set<string>>(() => new Set(analyses.map(a => a.id)))
@@ -430,14 +429,16 @@ function ExportDialog({ open, onOpenChange, analyses, structs, view, theme, tone
   const [header, setHeader] = React.useState(''), [titles, setTitles] = React.useState<Record<string, string>>({})
   const picked = analyses.filter(a => chosen.has(a.id)), pickedKey = picked.map(a => a.id).join()
   const cards = React.useMemo(() => cardsOf(picked, morphs), [pickedKey, morphs]) // eslint-disable-line react-hooks/exhaustive-deps -- picked is what its key says
+  // The one graph, led as on the page: like quantities only, and one result alone is its card's chart already.
+  const lead = picked.find(a => a === focus) ?? picked[0], { plotted, refused } = lead ? likeOf(lead, picked) : { plotted: [], refused: [] }, together = withCompare && plotted.length > 1
   const [{ steps, title: template }] = useChartPrefs()
   const build = (headings: { header?: string; titles?: Record<string, string> }) => exportData({
     analyses: picked, structs, selected: selectedOf, tones, theme, tokens: TOKENS_BY_THEME, structures, by: 'gmx-cypher ' + version, morphs, steps, template, ...headings,
-    compare: withCompare && compare && view.mode === 'one' ? { ...compare, colorBy: view.colorBy } : withCompare && picked.length > 1 ? { ids: picked.map(a => a.id), focus: picked[0].id, selected: selectedOf(picked[0]), colorBy: view.colorBy } : null,
+    compare: together ? { ids: [lead, ...picked.filter(a => a !== lead)].map(a => a.id), focus: lead.id, selected: selectedOf(lead), colorBy: view.colorBy } : null,
     view: { rep: view.rep, rest: view.rest, labels: view.labels, hydrogens: view.hydrogens, arrange: view.arrange, scale: view.mode === 'each' ? view.scale : 'own', ownScale: view.ownScale, styles: view.styles, pins: view.pins },
   })
   // Built without the headings (they change with every key typed; the size and the button need only this), and again with them on export.
-  const data = React.useMemo(() => (open && picked.length ? build({}) : null), [open, pickedKey, structures, withCompare, theme, view, compare, morphs, steps, template]) // eslint-disable-line react-hooks/exhaustive-deps -- picked is what its key says
+  const data = React.useMemo(() => (open && picked.length ? build({}) : null), [open, pickedKey, structures, withCompare, theme, view, focus, morphs, steps, template]) // eslint-disable-line react-hooks/exhaustive-deps -- picked is what its key says
   const size = data ? JSON.stringify(data).length + 120_000 : 0
   const go = async () => {
     if (!data) return
@@ -461,10 +462,10 @@ function ExportDialog({ open, onOpenChange, analyses, structs, view, theme, tone
         steps: charts.steps.get(on) ?? { x: steps[kit.unitOf(a.xlabel)], y: steps[kit.unitOf(a.ylabel)] } }, prefs.theme, exportLayout(prefs)), name: fileName(prefs.name, { file, command: a.command ?? 'rdf' }, ext, taken) })
       const gs = cards.map(c => fig((titles[c.lead.id] ?? '').trim() || chartTitle(template, c.members.map(m => m.place), cardTitle(c.members)), c.lead.label, c.lead.id, c.lead,
         cardCurves(c.members, c.on, selectedOf(c.lead), tones, view, pal), shares[c.lead.id], view.pins[c.lead.id]))
-      if (withCompare && picked.length > 1) {
-        const focus = picked.find(a => a.id === compare?.focus) ?? picked[0]
-        gs.push(fig(chartTitle(template, picked.map(a => a.place), 'One graph · ' + plural(picked.length, 'RDF')), 'one-graph_' + picked.length + '-RDFs', 'one', focus,
-          kit.styleCurves(kit.withLegend(kit.buildCurves({ focus, plotted: [focus, ...picked.filter(a => a !== focus)], selected: compare?.selected ?? selectedOf(focus), colorBy: view.colorBy, pal, tones })), view.styles, pal), undefined, view.pins.one))
+      if (together) {
+        const what = lead.command ? 'result' : 'RDF'
+        gs.push(fig(chartTitle(template, plotted.map(a => a.place), 'One graph · ' + plural(plotted.length, what)), 'one-graph_' + plotted.length + '-' + what + 's', 'one', lead,
+          kit.styleCurves(kit.withLegend(kit.buildCurves({ focus: lead, plotted, selected: selectedOf(lead), colorBy: view.colorBy, pal, tones })), view.styles, pal), undefined, view.pins.one))
       }
       const out = await renderBatch(gs.filter(g => g.data.series.length), prefs, fileName(prefs.name, { file: (name.trim() || exportName(picked)).replace(/\.html?$/i, ''), command: 'rdf' }, 'x').replace(/\.x$/, ''))
       out.forEach(f => downloadBlob(f.blob, f.name))
@@ -495,7 +496,8 @@ function ExportDialog({ open, onOpenChange, analyses, structs, view, theme, tone
           <Section label="Include" />
           <div className="flex flex-col gap-2">
             <label className="flex items-center gap-2.5 text-control"><Checkbox checked={structures} onCheckedChange={v => setStructures(v === true)} />structures · rotate, zoom, click a group to plot it (solvent left out)</label>
-            <label className={cn('flex items-center gap-2.5 text-control', picked.length < 2 && 'opacity-45')}><Checkbox checked={withCompare && picked.length > 1} disabled={picked.length < 2} onCheckedChange={v => setWithCompare(v === true)} />one graph · the groups compared across RDFs, curves shown → dimmed → hidden</label>
+            <label className={cn('flex items-center gap-2.5 text-control', plotted.length < 2 && 'opacity-45')}><Checkbox checked={together} disabled={plotted.length < 2} onCheckedChange={v => setWithCompare(v === true)} />one graph · the groups compared across RDFs, curves shown → dimmed → hidden</label>
+            {refused.map(r => <Status key={r.a.id} level="info">{r.why}</Status>)}
           </div>
           <Section label="Headings" />
           <div className="flex flex-col gap-2">
@@ -522,7 +524,7 @@ function ExportDialog({ open, onOpenChange, analyses, structs, view, theme, tone
         <DialogFooter>
           {done && <Status level="ok" word="exported" className="mr-auto">{done}</Status>}
           <Button variant="ghost" onClick={() => onOpenChange(false)}>close</Button>
-          <Button variant="outline" onClick={figures} disabled={!data || busy} title={'each card\'s chart' + (withCompare && picked.length > 1 ? ' and the one graph' : '') + ' as ' + (prefs.layout === 'pdf' ? 'one PDF, a page each' : prefs.layout === 'grid' ? 'one ' + prefs.format + ' grid of ' + prefs.gridCols + ' columns' : 'a ' + prefs.format + ' each') + ' (settings → export)'}>+ Export figures</Button>
+          <Button variant="outline" onClick={figures} disabled={!data || busy} title={'each card\'s chart' + (together ? ' and the one graph' : '') + ' as ' + (prefs.layout === 'pdf' ? 'one PDF, a page each' : prefs.layout === 'grid' ? 'one ' + prefs.format + ' grid of ' + prefs.gridCols + ' columns' : 'a ' + prefs.format + ' each') + ' (settings → export)'}>+ Export figures</Button>
           <Button onClick={go} disabled={!data || busy}>{busy ? 'exporting…' : '+ Export html'}</Button>
         </DialogFooter>
       </DialogContent>
@@ -688,8 +690,7 @@ export function Decypher({ sources, files, onFiles, onClearFiles, jobs, naming, 
             )}
           </div>
         </div>
-        <ExportDialog key={exporting} open={exportOpen} onOpenChange={setExportOpen} analyses={shown} structs={structs} view={view} theme={theme} tones={tones} selectedOf={selectedOf} morphs={view.mode === 'each' ? morphs : NO_MORPHS} version={version}
-          compare={focus ? { ids: [focus.id, ...shown.filter(a => a !== focus).map(a => a.id)], focus: focus.id, selected: selectedOf(focus) } : null} />
+        <ExportDialog key={exporting} open={exportOpen} onOpenChange={setExportOpen} analyses={shown} structs={structs} view={view} theme={theme} tones={tones} selectedOf={selectedOf} morphs={view.mode === 'each' ? morphs : NO_MORPHS} version={version} focus={focus} />
     </section>
   )
 }

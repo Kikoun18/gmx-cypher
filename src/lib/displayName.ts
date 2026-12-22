@@ -21,16 +21,17 @@ function folderFields(cwd: string, n: Naming | null): Record<string, string | un
  * The fields of a job's system (T312, T314). A job may lie above the folder the pattern ends at (9.us, for windows in
  * 9.us/<n>) or below it, and the pattern then reads its folders one off: the project's own columns say which reading
  * is right. The folder as it is comes first, then folders missing below it (`?`, never a field's value), then those above it.
+ * Null when no reading names one of the project's columns.
  */
-function systemFields(cwd: string, n: Naming | null): Record<string, string | undefined> {
+function systemFields(cwd: string, n: Naming | null): Record<string, string | undefined> | null {
   const dir = cwd.replace(/\/+$/, ''), up = (k: number) => dir.split('/').slice(0, -k).join('/')
   const read = (d: string): Record<string, string | undefined> => Object.fromEntries(Object.entries(folderFields(d, n)).filter(([, v]) => v !== '?'))
-  return [dir, dir + '/?', dir + '/?/?', up(1), up(2)].map(read).find(f => f.col && (f.name || f.seq) && n!.columns.some(c => same(c.k, f.col!) || same(c.label, f.col!))) ?? folderFields(cwd, n)
+  return [dir, dir + '/?', dir + '/?/?', up(1), up(2)].map(read).find(f => f.col && (f.name || f.seq) && n!.columns.some(c => same(c.k, f.col!) || same(c.label, f.col!))) ?? null
 }
 
 /** A job's place in the connected project (for file names too, R6b): the project's name, the row, the column (its label) and the run; empty where nothing matches. */
 export function nameFields(j: Nameable, n: Naming | null): { project: string; sequence: string; column: string; run: string } {
-  const f = systemFields(j.cwd, n), row = f.name || f.seq || ''
+  const f = systemFields(j.cwd, n) ?? folderFields(j.cwd, n), row = f.name || f.seq || ''
   const col = row && f.col ? n!.columns.find(c => same(c.k, f.col!) || same(c.label, f.col!))?.label ?? f.col : ''
   return { project: n?.name ?? '', sequence: row, column: col, run: row ? f.run ?? '' : '' }
 }
@@ -72,9 +73,9 @@ const ANALYSIS: Record<string, readonly [analysis: string, by?: string]> = {
   gyrate: ['radius of gyration'], 'gyrate-legacy': ['radius of gyration'], mindist: ['minimum distance'], density: ['density'], order: ['order parameters'],
 }
 
-/** A result's place for its charts' titles and legends (R3b): its fields as the folders write them, not a column's label. */
+/** A result's place for its charts' titles and legends (R3b): its fields as the folders write them, not a column's label; no system unless its saccharide is a column of the project (T317). */
 export function placeOf(j: Pick<Nameable, 'kind' | 'cwd'>, n: Naming | null): Place {
-  const f = systemFields(j.cwd, n), sequence = f.name || f.seq || '', [analysis, by = ''] = ANALYSIS[j.kind] ?? [j.kind]
+  const f = systemFields(j.cwd, n) ?? {}, sequence = f.name || f.seq || '', [analysis, by = ''] = ANALYSIS[j.kind] ?? [j.kind]
   return { analysis, by, project: n?.name ?? '', sequence, column: (sequence && f.col) || '', method: (sequence && f.group) || '', run: (sequence && f.run) || '' }
 }
 

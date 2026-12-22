@@ -6,6 +6,7 @@
 import { KIT_DATA, kit, toRanges } from '../core/index'
 import { decypherKit, type Analysis, type ColorBy, type ExportAnalysis, type ExportData, type Pins, type Struct, type Tone } from '../core/kit'
 import type { ThemeTokens } from '../core/tokens'
+import { likeOf } from '../core/cards'
 import { chartTitle, TITLE } from '../lib/displayName'
 
 
@@ -108,9 +109,9 @@ export function exportData(o: ExportInput): ExportData {
     structs[key] = compactStruct(o.structs[a.struct], keep, 4000, new Set(on.flatMap(b => b.pairs?.drawn.flat() ?? [])))
   }
   const chosen = (a: Analysis | undefined) => ((a && o.titles?.[a.id]) ?? '').trim()
-  // Each chart's title (R3b), by the analysis that leads its card.
+  // Each chart's title (R3b), by the analysis that leads its card: the heading typed for it, as in SVG, PDF and PNG.
   const cards = cardsOf(o.analyses, o.morphs ?? []), titled = (l: Analysis[], today: string) => chartTitle(o.template ?? TITLE, l.map(a => a.place), today)
-  const charts = new Map(cards.map(c => [c.lead, titled(c.members, chosen(c.lead) || cardTitle(c.members))]))
+  const charts = new Map(cards.map(c => [c.lead, chosen(c.lead) || titled(c.members, cardTitle(c.members))]))
   const analyses: ExportAnalysis[] = o.analyses.map(a => ({
     id: id.get(a.id)!, title: chosen(a) || a.title, label: a.label, sub: a.sub, x: a.x.map(v => round(v, 5)), xlabel: a.xlabel, ylabel: a.ylabel,
     ref: a.ref ? { name: a.ref.name, atoms: toRanges(a.ref.atoms), tone: a.ref.tone, ...(a.ref.label ? { label: a.ref.label } : {}) } : null,
@@ -120,10 +121,11 @@ export function exportData(o: ExportInput): ExportData {
     ...(a.lines ? { lines: a.lines.map(l => ({ ...l, segs: l.segs.map(g => ({ at: toRanges(g.at), v: g.v.map(v => round(v, 4)) as [number, number, number] })) })) } : {}),
     ...(a.fit ? { fit: { name: a.fit.name, atoms: toRanges(a.fit.atoms) } } : {}), ...(a.place ? { place: a.place } : {}), ...(charts.has(a) ? { chart: charts.get(a) } : {}),
   }))
-  // The one graph's title is what its results share; its heading says the rest.
-  const shared = titled(o.analyses.filter(a => o.compare?.ids.includes(a.id)), '')
-  const compare = o.compare && o.compare.ids.filter(x => id.has(x)).length > 1
-    ? { ids: o.compare.ids.filter(x => id.has(x)).map(x => id.get(x)!), focus: id.get(o.compare.focus) ?? id.get(o.compare.ids[0])!, selected: o.compare.selected, colorBy: o.compare.colorBy, ...(shared ? { chart: shared } : {}) }
+  // The one graph: like quantities only, as on the page, the others named with why. Its title is what its results share; its heading says the rest.
+  const asked = o.compare?.ids.flatMap(x => o.analyses.find(a => a.id === x) ?? []) ?? [], focus = asked.find(a => a.id === o.compare!.focus) ?? asked[0]
+  const { plotted, refused } = focus ? likeOf(focus, asked) : { plotted: [], refused: [] }, shared = titled(plotted, '')
+  const compare = o.compare && plotted.length > 1
+    ? { ids: asked.filter(a => plotted.includes(a)).map(a => id.get(a.id)!), focus: id.get(focus.id)!, selected: o.compare.selected, colorBy: o.compare.colorBy, ...(shared ? { chart: shared } : {}), ...(refused.length ? { refused: refused.map(r => r.why) } : {}) }
     : null
   // A morph keeps the RDFs that are in the export, the first of them leading; fewer than two is no morph.
   const morphs = cards.filter(c => c.members.length > 1)
