@@ -4,7 +4,7 @@ import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 import { parseTable } from '../../matrix/src/lib/seq'
 import { curvesOf, kit, TONES, type Series } from '../src/core/index'
-import type { VNode } from '../src/core/kit'
+import type { Place, VNode } from '../src/core/kit'
 import { themeTokens } from '../src/core/tokens'
 import { resultSeries } from '../src/lib/rdf'
 import { parseHistograms } from '../src/lib/wham'
@@ -220,4 +220,58 @@ describe('every chart comes from the core (R5c)', () => {
     }
     expect(drawn).toEqual([])
   })
+})
+
+describe('names on a chart (R3b, T273, T276)', () => {
+  const wham = one([0.3, 0.5, 0.7], [0, -12.5, -3])
+  const text = (o: Partial<Parameters<typeof kit.chart>[0]>, key: string) => nodes(kit.chart({ ...base, curves: [wham], grid: wham.x, xlabel: 'ξ (nm)', ylabel: 'E (kJ/mol)', y: 'data', rule: 0, ...o }).tree, 'text').find(t => t[1].key === key)
+  it('the axis names centred on their axes at body size in the foreground colour, the y name turned to read upwards', () => {
+    const { geom: g } = kit.chart({ ...base, curves: [wham], grid: wham.x, y: 'data', rule: 0 }), x = text({}, 'xl')!, y = text({}, 'yl')!
+    expect([x[1].x, x[1].textAnchor, x[2]]).toEqual([g.m.l + g.iw / 2, 'middle', 'ξ (nm)'])
+    expect([y[1].transform, y[1].textAnchor, y[2]]).toEqual(['rotate(-90 13 ' + (g.m.t + g.ih / 2) + ')', 'middle', 'E (kJ/mol)'])
+    for (const t of [x, y]) expect(t[1].style).toMatchObject({ fontSize: '13px', fill: pal.fg })
+  })
+  it('the title above the plot, at its left edge; without one, nothing', () => {
+    const t = text({ title: 'PMF – umbrella – o111/MMMMMMMM' }, 'title')!, { geom: g } = kit.chart({ ...base, curves: [wham], grid: wham.x })
+    expect([t[1].x, t[2], t[1].style]).toEqual([g.m.l, 'PMF – umbrella – o111/MMMMMMMM', expect.objectContaining({ fontSize: '13px', fill: pal.fg })])
+    expect(text({}, 'title')).toBeUndefined()
+  })
+  it('a peak label never sits on the title: it goes up beside it, or is left out', () => {
+    const tall = [0, 1, 2].map(k => ({ ...one([0, 0.3, 0.6, 3], [0, 6, 1, 1]), key: 'c' + k, peak: { r: 0.3, g: 6 } })), long = 'RDF – o111/MMMMMMMM'
+    const tops = (title?: string) => nodes(kit.chart({ ...base, curves: tall, grid: tall[0].x, marks: 'maximum', title }).tree, 'text').filter(t => t[1].key === 't').length
+    expect([tops(), tops(long)]).toEqual([3, 2])
+  })
+  it('the y name never touches a tick label: −12.5 and 0.25 get the room they need', () => {
+    for (const [lo, hi] of [[-12.5, 0], [0.1, 0.5], [-250, 100], [0, 9]]) {
+      const c = one([0, 1, 2], [lo, hi, lo]), { tree, geom } = kit.chart({ ...base, W: 320, H: 260, curves: [c], grid: c.x, y: 'data', rule: null })
+      const widest = Math.max(...nodes(tree, 'text').filter(t => String(t[1].key).startsWith('ty')).map(t => String(t[2]).length))
+      expect(geom.m.l - 8 - widest * 6.2, lo + ' to ' + hi).toBeGreaterThanOrEqual(16 + 3)
+      expect(geom.m.l).toBeLessThan(68)
+    }
+  })
+  it('a name too long for its place is cut with …, its unit kept and the whole name on hover', () => {
+    const t = text({ W: 380, H: 240, ylabel: 'minimum distance to chondroitin (nm)' }, 'yl')!
+    expect(t[2]).toMatch(/^minimum distance .*… \(nm\)$/)
+    expect(t[3]).toEqual(['title', {}, 'minimum distance to chondroitin (nm)'])
+    const cut = text({ W: 300, title: 'PMF – umbrella – o111/MMMMMMMMMMMMMMMMMMMMMMMM', aside: 96 }, 'title')!
+    expect(String(cut[2]).length * 7.3).toBeLessThanOrEqual(300 - 48 - 96)
+  })
+})
+
+describe('legend names (R3b, T274): the fewest fields that tell the curves apart', () => {
+  const at = (column: string, sequence: string, o: Partial<Place> = {}): Place => ({ analysis: 'RDF', by: '', project: '', method: 'hmr', run: 'a', column, sequence, ...o })
+  const c = (name: string, place?: Place, source = '') => ({ name, source, ...(place ? { place } : {}) }), names = (...l: ReturnType<typeof c>[]) => kit.legendNames(l)
+  it.each([
+    ['one system: its groups', [c('water', at('o111', 'M')), c('sodium', at('o111', 'M'))], ['water', 'sodium']],
+    ['two sequences', [c('water', at('o111', 'M')), c('water', at('o111', 'P'))], ['M', 'P']],
+    ['two saccharides, one sequence', [c('water', at('o111', 'M')), c('water', at('pg', 'M'))], ['o111/M', 'pg/M']],
+    ['two saccharides and two sequences', [c('w', at('o111', 'M')), c('w', at('o111', 'P')), c('w', at('pg', 'M')), c('w', at('pg', 'P'))], ['o111/M', 'o111/P', 'pg/M', 'pg/P']],
+    ['two groups of two sequences', [c('water', at('o111', 'M')), c('water', at('o111', 'P')), c('sodium', at('o111', 'M')), c('sodium', at('o111', 'P'))], ['water · M', 'water · P', 'sodium · M', 'sodium · P']],
+    ['AWH and umbrella sampling of one system', [c('PMF', at('o111', 'M', { by: 'AWH' })), c('PMF', at('o111', 'M', { by: 'umbrella' }))], ['AWH', 'umbrella']],
+    ['two methods, two runs', [c('w', at('o111', 'M', { method: 'hmr' })), c('w', at('o111', 'M', { method: 'charmm', run: 'b' })), c('w', at('o111', 'M', { method: 'charmm' }))], ['hmr · run a', 'charmm · run b', 'charmm · run a']],
+    ['nothing in a folder tells them apart: their results', [c('w', at('o111', 'M'), 'rdf_nvt'), c('w', at('o111', 'M'), 'rdf_nvt (2)')], ['rdf_nvt', 'rdf_nvt (2)']],
+    ['a file dropped on the page among them: their results, and the group where that is not enough', [c('w', at('o111', 'M'), 'a'), c('w', undefined, 'b'), c('x', undefined, 'b')], ['w · a', 'w · b', 'x · b']],
+    ['one curve → none', [c('water', at('o111', 'M'))], []],
+  ])('%s', (_, curves, out) => expect(names(...curves)).toEqual(out))
+  it("a renamed group by its label", () => expect(kit.legendNames([{ ...c('SOL'), label: 'water' }, c('NA')])).toEqual(['water', 'NA']))
 })

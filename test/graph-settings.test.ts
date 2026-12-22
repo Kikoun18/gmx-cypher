@@ -41,7 +41,7 @@ describe('the same scale (R11a)', () => {
     const o = { analyses: [], structs: {}, selected: () => [], tones: {}, compare: null, view: { rep: 'ball & stick' as const, rest: 'grey' as const, labels: true, hydrogens: true, arrange: 'side by side' as const }, theme: 'light' as const, tokens: TOKENS, structures: false, by: 'x' }
     expect(exportData({ ...o, steps: { nm: 0.25 } }).steps).toEqual({ nm: 0.25 })
     expect('steps' in exportData({ ...o, steps: {} })).toBe(false)
-    expect([cleanChartPrefs({ steps: { nm: 0.25, ps: 'x' } }), cleanChartPrefs(null), cleanChartPrefs('junk')]).toEqual([{ steps: { nm: 0.25 } }, CHART_PREFS, CHART_PREFS])
+    expect([cleanChartPrefs({ steps: { nm: 0.25, ps: 'x' }, title: ' ' }), cleanChartPrefs({ title: '{sequence}' }), cleanChartPrefs('junk')]).toEqual([{ ...CHART_PREFS, steps: { nm: 0.25 } }, { steps: {}, title: '{sequence}' }, CHART_PREFS])
   })
   it('draws a chart on the shared range', () => {
     const curve = { key: 'k', name: 'g', source: '', analysis: 'a', x: [0, 5, 10], y: [0.1, 0.3, 0.5], color: '#000', dash: 'none', peak: null, atoms: 1 }

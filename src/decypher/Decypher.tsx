@@ -34,6 +34,7 @@ import { download as downloadBlob, renderBatch } from '../../../matrix/src/lib/e
 import { graphData } from '../core/export'
 import { useChartPrefs } from '../core/chartPrefs'
 import { fileName, useExportPrefs } from '../core/exportPrefs'
+import { chartTitle, type Naming } from '../lib/displayName'
 import { fileBase } from '../../../matrix/src/lib/exportPrefs'
 import { CurveTable, GroupChips, Renames, StructurePanel, type StructureHandle } from './panels'
 import type { LoadedFile } from './parse'
@@ -105,6 +106,13 @@ function remap(from: Analysis | undefined, to: Analysis, names: string[]): strin
   return out
 }
 
+/** A card's curves for its exports: without the pointer's highlight, each named as on the card; a morphed card's by its reference. */
+function cardCurves(members: Analysis[], on: string[], selected: string[], tones: Record<string, Tone>, view: View, pal: Palette): Curve[] {
+  const names = kit.refLabels(members), refs = new Map(members.map(m => [m.id, (m.ref ? 'ref ' : '') + names[m.id]]))
+  return kit.withLegend(kit.styleCurves(kit.buildCurves({ focus: members[0], plotted: members, selected, colorBy: 'group', pal, tones }).filter(c => on.includes(c.analysis))
+    .map(c => ({ ...c, place: undefined, source: members.length > 1 ? refs.get(c.analysis)! : '' })), view.styles, pal))
+}
+
 interface CardProps {
   /** One RDF, or several that differ only in their reference (morphed): the first leads. */
   members: Analysis[]
@@ -137,12 +145,13 @@ export function AnalysisCard({ members, on, tone, mol, pal, view, selected, tone
   const [hover, setHover] = React.useState<string | null>(null), [hot, setHot] = React.useState<string | null>(null)
   const ref = React.useRef<StructureHandle | null>(null)
   const ids = React.useMemo(() => members.map(m => m.id), [members]), names = React.useMemo(() => kit.refLabels(members), [members])
-  const curves = React.useMemo(() => kit.buildCurves({ focus: a, plotted: members, selected, colorBy: 'group', pal, tones })
+  const [{ title: template }] = useChartPrefs()
+  const curves = React.useMemo(() => kit.withLegend(kit.buildCurves({ focus: a, plotted: members, selected, colorBy: 'group', pal, tones })
     .filter(c => on.includes(c.analysis))
     .map(c => {
       const m = members.find(x => x.id === c.analysis)!
-      return { ...c, source: m.ref ? 'ref ' + names[m.id] : names[m.id], hot: c.key === hot, dim: hot ? c.key !== hot : !!hover && c.name !== hover && selected.includes(hover) }
-    }).map(c => kit.styleCurves([c], view.styles, pal)[0]), [a, members, names, on, selected, pal, tones, hover, hot, view.styles])
+      return { ...c, place: undefined, source: m.ref ? 'ref ' + names[m.id] : names[m.id], hot: c.key === hot, dim: hot ? c.key !== hot : !!hover && c.name !== hover && selected.includes(hover) }
+    }).map(c => kit.styleCurves([c], view.styles, pal)[0])), [a, members, names, on, selected, pal, tones, hover, hot, view.styles])
   const idx = React.useMemo(() => a.sels.flatMap((g, i) => (selected.includes(g.name) ? [i] : [])), [a, selected])
   // Only references on this card's structure can be drawn on it; every RDF of a morph has its chip.
   const onStruct = React.useMemo(() => members.filter(m => m.ref && m.struct === a.struct), [members, a])
@@ -152,9 +161,9 @@ export function AnalysisCard({ members, on, tone, mol, pal, view, selected, tone
   const pickRef = many ? (i: number, add: boolean) => onRefs(kit.pickRefs(ids, on, onStruct[i].id, add)) : undefined
   const pickChip = many ? (i: number, add: boolean) => onRefs(kit.pickRefs(ids, on, members[i].id, add)) : undefined
   const hoverSel = hover ? a.sels.findIndex(g => g.name === hover) : -1
-  const title = cardTitle(members)
+  const title = cardTitle(members), charted = chartTitle(template, members.map(m => m.place), title)
   // The chart's export (R6a): the curves in the export theme's palette; its CSV, each curve named with its source.
-  const curvesIn = (p: Palette) => kit.styleCurves(kit.buildCurves({ focus: a, plotted: members, selected, colorBy: 'group', pal: p, tones }).filter(c => on.includes(c.analysis)).map(c => { const m = members.find(x => x.id === c.analysis)!; return { ...c, source: many ? (m.ref ? 'ref ' + names[m.id] : names[m.id]) : '' } }), view.styles, p)
+  const curvesIn = (p: Palette) => cardCurves(members, on, selected, tones, view, p)
   // A result of a command without atom groups (energy, AWH, WHAM) is its chart alone; an RDF keeps its structure, atoms known or not.
   const rdf = !a.plot, chartOnly = !rdf && !a.ref && a.sels.every(g => !g.atoms.length)
   // Values painted on the structure (R10b, RMSF): a point of the chart rings its atom (or its residue's atoms), an atom moves the chart's readout to its x.
@@ -166,7 +175,7 @@ export function AnalysisCard({ members, on, tone, mol, pal, view, selected, tone
   const note = kit.structureNote(a, mol)
   const lines = React.useMemo(() => a.lines?.filter(l => selected.includes(l.group)).map(l => ({ line: l, tone: a.sels.find(g => g.name === l.group)?.tone ?? tone })), [a, selected, tone])
   const fit = React.useMemo(() => (a.fit ? { label: a.fit.name, atoms: a.fit.atoms } : undefined), [a])
-  const exp: ChartExport = { file: a.label, fields: { command: a.command ?? 'rdf' }, title, csv: () => curvesCsv(curvesIn(pal).map(c => ({ ...c, name: (c.label ?? c.name) + (c.source ? ' · ' + c.source : '') })), a.xlabel, a.ylabel, { notes: groupNotes(a) }) }
+  const exp: ChartExport = { file: a.label, fields: { command: a.command ?? 'rdf' }, title: charted, csv: () => curvesCsv(curvesIn(pal).map(c => ({ ...c, name: (c.label ?? c.name) + (c.source ? ' · ' + c.source : '') })), a.xlabel, a.ylabel, { notes: groupNotes(a) }) }
   // One result page's order (R9b): its actions, its structure beside its chart, its settings and groups, where it came from.
   return (
     <section aria-label={title} className="flex flex-col rounded-xl border border-border bg-card" onMouseEnter={onActive}>
@@ -208,9 +217,9 @@ export function AnalysisCard({ members, on, tone, mol, pal, view, selected, tone
               {scale && <Button variant="ghost" size="sm" onClick={scale.toggle} title={scale.own ? 'back to the scale the other charts share' : 'this chart on its own scale'}>{scale.own ? 'same scale' : 'own scale'}</Button>}
               {rdf && marks}{curves.length > 0 && <ExportMenu exp={exp} curves={curvesIn} xlabel={a.xlabel} ylabel={a.ylabel} {...chartOf(a, view.marks)} share={scale?.share} pins={pins} />}
             </div>
-            <ChartPanel className="h-[300px] flex-none" curves={curves} grid={a.x} xlabel={a.xlabel} ylabel={a.ylabel} pal={pal} {...chartOf(a, view.marks)} share={scale?.share} pins={pins} onPins={onPins} at={atomX} onAt={paint ? setChartX : undefined}
+            <ChartPanel className="h-[300px] flex-none" curves={curves} grid={a.x} xlabel={a.xlabel} ylabel={a.ylabel} pal={pal} {...chartOf(a, view.marks)} share={scale?.share} pins={pins} onPins={onPins} title={charted === title ? undefined : charted} at={atomX} onAt={paint ? setChartX : undefined}
               empty={curves.length ? null : rdf ? { title: 'Pick an atom group', hint: 'Click atoms in the structure or a chip below. ' + modName() + '-click adds more groups to the plot.' } : { title: 'Pick a curve', hint: 'Click a chip below. ' + modName() + '-click adds more.' }} />
-            <CurveTable curves={curves} source={many} stats={rdf ? 'peaks' : 'series'} onRemove={n => onSelect(selected.filter(x => x !== n))} onHover={c => { setHot(c?.key ?? null); setHover(c?.name ?? null) }} styles={view.styles} onStyle={onStyle} />
+            <CurveTable curves={curves} stats={rdf ? 'peaks' : 'series'} onRemove={n => onSelect(selected.filter(x => x !== n))} onHover={c => { setHot(c?.key ?? null); setHover(c?.name ?? null) }} styles={view.styles} onStyle={onStyle} />
           </div>
         </div>}
         settings={<>
@@ -240,7 +249,8 @@ function CompareView({ shown, focus, setFocus, mols, pal, view, patch, selected,
   // Only like quantities share the graph (R10a): the others are named, with the reason.
   const refused = React.useMemo(() => shown.flatMap(a => { const why = a === focus ? null : unlike(focus, a); return why ? [{ a, why }] : [] }), [shown, focus])
   const plotted = React.useMemo(() => [focus, ...shown.filter(a => a !== focus && !refused.some(r => r.a === a))], [focus, shown, refused])
-  const curves: Curve[] = React.useMemo(() => kit.buildCurves({ focus, plotted, selected, colorBy: view.colorBy, pal, tones })
+  const [{ title: template }] = useChartPrefs(), today = 'One graph · ' + plural(plotted.length, 'result'), charted = chartTitle(template, plotted.map(a => a.place), today)
+  const curves: Curve[] = React.useMemo(() => kit.withLegend(kit.buildCurves({ focus, plotted, selected, colorBy: view.colorBy, pal, tones }))
     .map(c => ({ ...c, hot: c.key === hot, dim: hot ? c.key !== hot : !!hover && c.name !== hover && selected.includes(hover) })).map(c => kit.styleCurves([c], view.styles, pal)[0]), [focus, plotted, selected, view.colorBy, view.styles, pal, tones, hover, hot])
   const idx = React.useMemo(() => focus.sels.flatMap((g, i) => (selected.includes(g.name) ? [i] : [])), [focus, selected])
   // The focus's reference, and the references of the others on the same structure, dashed.
@@ -250,8 +260,9 @@ function CompareView({ shown, focus, setFocus, mols, pal, view, patch, selected,
   const unmatched = React.useMemo(() => plotted.slice(1).map(an => ({ an, names: selected.filter(n => { const g = focus.sels.find(x => x.name === n); return !!g && !kit.matchGroup(g, an, focus) }) })).filter(u => u.names.length), [plotted, selected, focus])
   const i = shown.indexOf(focus), step = (d: number) => setFocus(shown[(i + d + shown.length) % shown.length].id)
   // One graph's export (R6a): every curve, named with its RDF, in the export theme's palette.
-  const curvesIn = (p: Palette) => kit.styleCurves(kit.buildCurves({ focus, plotted, selected, colorBy: view.colorBy, pal: p, tones }), view.styles, p)
-  const exp: ChartExport = { file: 'one-graph_' + plotted.length + '-results', fields: { command: focus.command ?? 'rdf' }, title: 'One graph · ' + plural(plotted.length, 'result'), csv: () => curvesCsv(curvesIn(pal).map(c => ({ ...c, name: (c.label ?? c.name) + ' · ' + c.source })), focus.xlabel, focus.ylabel, { notes: groupNotes(focus) }) }
+  const curvesIn = (p: Palette) => kit.styleCurves(kit.withLegend(kit.buildCurves({ focus, plotted, selected, colorBy: view.colorBy, pal: p, tones })), view.styles, p)
+  const told = kit.resultNames(plotted)
+  const exp: ChartExport = { file: 'one-graph_' + plotted.length + '-results', fields: { command: focus.command ?? 'rdf' }, title: charted, csv: () => curvesCsv(curvesIn(pal).map(c => ({ ...c, name: (c.label ?? c.name) + ' · ' + c.source })), focus.xlabel, focus.ylabel, { notes: groupNotes(focus) }) }
   return (
     <div className="grid min-h-[660px] grid-cols-[repeat(auto-fit,minmax(min(100%,460px),1fr))] gap-4">
       <section aria-label="structure" className="flex min-w-0 flex-col rounded-xl border border-border bg-card" onMouseEnter={onActive}>
@@ -286,7 +297,7 @@ function CompareView({ shown, focus, setFocus, mols, pal, view, patch, selected,
           {kit.rdfLooks(plotted, tones, idx.length).map((look, k) => { const a = plotted[k]; return (
             <span key={a.id} className="inline-flex items-center gap-1.5 text-caption" title={a.title}>
               <Swatch color={view.colorBy === 'job' ? pal.hues[look.tone].strong : look.round ? pal.muted : pal.fg} dash={kit.DASH[(view.colorBy === 'job' ? look.jobDash : look.groupDash) % kit.DASH.length]} />
-              <span className={k === 0 ? 'font-bold' : ''}>{a.label}</span>
+              <span className={k === 0 ? 'font-bold' : ''}>{told[k]}</span>
             </span>
           ) })}
           <span className="flex-1" />
@@ -294,7 +305,7 @@ function CompareView({ shown, focus, setFocus, mols, pal, view, patch, selected,
           {!focus.plot && marks}
           {curves.length > 0 && <ExportMenu exp={exp} curves={curvesIn} xlabel={focus.xlabel} ylabel={focus.ylabel} {...chartOf(focus, view.marks)} pins={view.pins.one} />}
         </div>
-        <ChartPanel className="mx-4 mb-1.5 mt-3.5 flex-1" curves={curves} grid={focus.x} xlabel={focus.xlabel} ylabel={focus.ylabel} pal={pal} {...chartOf(focus, view.marks)} pins={view.pins.one} onPins={p => patch(v => ({ pins: { ...v.pins, one: p } }))}
+        <ChartPanel className="mx-4 mb-1.5 mt-3.5 flex-1" curves={curves} grid={focus.x} xlabel={focus.xlabel} ylabel={focus.ylabel} pal={pal} {...chartOf(focus, view.marks)} title={charted === today ? undefined : charted} pins={view.pins.one} onPins={p => patch(v => ({ pins: { ...v.pins, one: p } }))}
           empty={curves.length ? null : { title: 'Pick an atom group', hint: 'Each group you pick is drawn for every result that has it: the same atoms of the same structure, else the same name.' }} />
         <div className="border-t border-border px-4 pb-3.5 pt-2.5">
           <CurveTable curves={curves} stats={focus.plot ? 'series' : 'peaks'} onRemove={n => onSelect(selected.filter(x => x !== n))} onHover={c => { setHot(c?.key ?? null); setHover(c?.name ?? null) }}
@@ -419,14 +430,14 @@ function ExportDialog({ open, onOpenChange, analyses, structs, view, theme, tone
   const [header, setHeader] = React.useState(''), [titles, setTitles] = React.useState<Record<string, string>>({})
   const picked = analyses.filter(a => chosen.has(a.id)), pickedKey = picked.map(a => a.id).join()
   const cards = React.useMemo(() => cardsOf(picked, morphs), [pickedKey, morphs]) // eslint-disable-line react-hooks/exhaustive-deps -- picked is what its key says
-  const [{ steps }] = useChartPrefs()
+  const [{ steps, title: template }] = useChartPrefs()
   const build = (headings: { header?: string; titles?: Record<string, string> }) => exportData({
-    analyses: picked, structs, selected: selectedOf, tones, theme, tokens: TOKENS_BY_THEME, structures, by: 'gmx-cypher ' + version, morphs, steps, ...headings,
+    analyses: picked, structs, selected: selectedOf, tones, theme, tokens: TOKENS_BY_THEME, structures, by: 'gmx-cypher ' + version, morphs, steps, template, ...headings,
     compare: withCompare && compare && view.mode === 'one' ? { ...compare, colorBy: view.colorBy } : withCompare && picked.length > 1 ? { ids: picked.map(a => a.id), focus: picked[0].id, selected: selectedOf(picked[0]), colorBy: view.colorBy } : null,
     view: { rep: view.rep, rest: view.rest, labels: view.labels, hydrogens: view.hydrogens, arrange: view.arrange, scale: view.mode === 'each' ? view.scale : 'own', ownScale: view.ownScale, styles: view.styles, pins: view.pins },
   })
   // Built without the headings (they change with every key typed; the size and the button need only this), and again with them on export.
-  const data = React.useMemo(() => (open && picked.length ? build({}) : null), [open, pickedKey, structures, withCompare, theme, view, compare, morphs, steps]) // eslint-disable-line react-hooks/exhaustive-deps -- picked is what its key says
+  const data = React.useMemo(() => (open && picked.length ? build({}) : null), [open, pickedKey, structures, withCompare, theme, view, compare, morphs, steps, template]) // eslint-disable-line react-hooks/exhaustive-deps -- picked is what its key says
   const size = data ? JSON.stringify(data).length + 120_000 : 0
   const go = async () => {
     if (!data) return
@@ -447,12 +458,12 @@ function ExportDialog({ open, onOpenChange, analyses, structs, view, theme, tone
       // Each card drawn as its chart is: a result that is not an RDF by its own range and rule; the shared y (R11a) kept.
       const shares = view.mode === 'each' ? cardShares(cards, selectedOf, pal, tones, view) : {}
       const fig = (title: string, file: string, a: Analysis, curves: Curve[], share?: Share, pins?: Pins) => ({ data: graphData({ title, file, xlabel: a.xlabel, ylabel: a.ylabel, curves, ...chartOf(a, view.marks), share, pins }, prefs.theme), name: fileName(prefs.name, { file, command: a.command ?? 'rdf' }, ext, taken) })
-      const gs = cards.map(c => fig((titles[c.lead.id] ?? '').trim() || cardTitle(c.members), c.lead.label, c.lead,
-        kit.styleCurves(kit.buildCurves({ focus: c.lead, plotted: c.members, selected: selectedOf(c.lead), colorBy: 'group', pal, tones }).filter(x => c.on.includes(x.analysis)), view.styles, pal), shares[c.lead.id], view.pins[c.lead.id]))
+      const gs = cards.map(c => fig((titles[c.lead.id] ?? '').trim() || chartTitle(template, c.members.map(m => m.place), cardTitle(c.members)), c.lead.label, c.lead,
+        cardCurves(c.members, c.on, selectedOf(c.lead), tones, view, pal), shares[c.lead.id], view.pins[c.lead.id]))
       if (withCompare && picked.length > 1) {
         const focus = picked.find(a => a.id === compare?.focus) ?? picked[0]
-        gs.push(fig('One graph · ' + plural(picked.length, 'RDF'), 'one-graph_' + picked.length + '-RDFs', focus,
-          kit.styleCurves(kit.buildCurves({ focus, plotted: [focus, ...picked.filter(a => a !== focus)], selected: compare?.selected ?? selectedOf(focus), colorBy: view.colorBy, pal, tones }), view.styles, pal).map(x => ({ ...x, name: x.name + ' · ' + x.source })), undefined, view.pins.one))
+        gs.push(fig(chartTitle(template, picked.map(a => a.place), 'One graph · ' + plural(picked.length, 'RDF')), 'one-graph_' + picked.length + '-RDFs', focus,
+          kit.styleCurves(kit.withLegend(kit.buildCurves({ focus, plotted: [focus, ...picked.filter(a => a !== focus)], selected: compare?.selected ?? selectedOf(focus), colorBy: view.colorBy, pal, tones })), view.styles, pal), undefined, view.pins.one))
       }
       const out = await renderBatch(gs.filter(g => g.data.series.length), prefs, fileName(prefs.name, { file: (name.trim() || exportName(picked)).replace(/\.html?$/i, ''), command: 'rdf' }, 'x').replace(/\.x$/, ''))
       out.forEach(f => downloadBlob(f.blob, f.name))
@@ -518,8 +529,8 @@ function ExportDialog({ open, onOpenChange, analyses, structs, view, theme, tone
   )
 }
 
-export function Decypher({ sources, files, onFiles, onClearFiles, jobs, jobsLoaded, allow, vaultPath, version, keyName }: {
-  sources: DecypherSources; files: LoadedFile[]; onFiles: (f: LoadedFile[]) => void; onClearFiles: () => void; jobs: Job[]; jobsLoaded: boolean; allow: string[]; vaultPath: string | null; version: string; keyName: string | null
+export function Decypher({ sources, files, onFiles, onClearFiles, jobs, naming, jobsLoaded, allow, vaultPath, version, keyName }: {
+  sources: DecypherSources; files: LoadedFile[]; onFiles: (f: LoadedFile[]) => void; onClearFiles: () => void; jobs: Job[]; naming: Naming | null; jobsLoaded: boolean; allow: string[]; vaultPath: string | null; version: string; keyName: string | null
 }) {
   const [view, patch] = useView()
   const theme = usePageTheme(), pal = PALETTES[theme]
@@ -536,7 +547,7 @@ export function Decypher({ sources, files, onFiles, onClearFiles, jobs, jobsLoad
   const needVault = !!vaultPath && sources.refs.some(r => r.kind === 'vault')
   React.useEffect(() => { if (needVault && !vault) loadVault() }, [needVault, vault, loadVault])
 
-  const { items, structs, fileRows } = useAnalyses(sources.refs, jobs, jobsLoaded, vault?.list ?? null, files)
+  const { items, structs, fileRows } = useAnalyses(sources.refs, jobs, jobsLoaded, vault?.list ?? null, files, naming)
   // Each analysis with its groups' labels (R11d): shown in place of their names; the names stay its keys.
   const labels = useLabels()
   const ready = React.useMemo(() => items.filter(i => i.analysis).map(i => kit.withLabels(i.analysis!, labels[i.analysis!.id])), [items, labels])

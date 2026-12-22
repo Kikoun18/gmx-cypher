@@ -1,0 +1,33 @@
+// The HTML export's charts, read back from the file on disk (R3b): it draws with the kit's own source text, so a name
+// left outside the kit would be missing here and nowhere else.
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { expect, test } from '@playwright/test'
+import { exportData, exportHtml } from '../src/decypher/export'
+import { fromFiles } from '../src/decypher/parse'
+import { themeTokens } from '../src/core/tokens'
+import type { Place } from '../src/core/kit'
+import { RUNNER, tmp } from '../test/helpers'
+
+const F = RUNNER + 'test/fixtures/decypher/', read = (p: string) => readFileSync(p, 'utf8')
+const tokens = themeTokens(read(RUNNER + 'src/tokens.json'), read(RUNNER + 'src/roles.json'))
+
+test('an exported chart has its title, turned y name, minor lines and shortest legend names, opened from disk', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', e => errors.push(e.message)); page.on('console', m => m.type() === 'error' && errors.push(m.text()))
+  const place = (sequence: string): Place => ({ analysis: 'RDF', by: '', project: 'p', method: 'hmr', column: 'o111', sequence, run: 'a' })
+  const { analyses: [h, s] } = fromFiles(['rdf_o111_Methionine_H.xvg', 'rdf_o111_Methionine_S.xvg'].map(n => ({ path: n, text: read(F + n) })))
+  const analyses = [{ ...h, place: place('MMMMMMMM') }, { ...s, place: place('PPPPPPPP') }], one = [h.sels[0].name]
+  const data = exportData({ analyses, structs: {}, selected: a => (a.id === h.id ? h.sels.slice(0, 2).map(g => g.name) : one), tones: {}, compare: { ids: [h.id, s.id], focus: h.id, selected: one, colorBy: 'group' }, view: { rep: 'ball & stick', rest: 'grey', labels: true, hydrogens: true, arrange: 'side by side' }, theme: 'light', tokens, structures: false, by: 'gmx-cypher', steps: { nm: 0.25 } })
+  const file = join(tmp('e2e-export-html'), 'export.html')
+  writeFileSync(file, exportHtml(data))
+  await page.goto('file://' + file)
+  const charts = page.locator('.dc-chart > svg')
+  await expect(charts).toHaveCount(3)
+  // Each chart's names: the one graph's title has only what its results share (T303).
+  const names = await charts.evaluateAll(l => l.map(svg => { const t = [...svg.querySelectorAll('text')], y = t.find(e => e.getAttribute('transform')); return [t[0].textContent, y?.textContent, /^rotate\(-90 /.test(y?.getAttribute('transform') ?? ''), t.some(e => e.textContent === '0.25'), svg.querySelectorAll('line[stroke-opacity]').length > 4] }))
+  expect(names).toEqual(['RDF – o111', 'RDF – o111/MMMMMMMM', 'RDF – o111/PPPPPPPP'].map(t => [t, 'g(r)', true, true, true]))
+  await expect(page.locator('.dc-compare .dc-curve b')).toHaveText(['MMMMMMMM', 'PPPPPPPP'])
+  await expect(page.locator('.dc-card:not(.dc-compare)').first().locator('.dc-trow b')).toHaveText(h.sels.slice(0, 2).map(g => g.name))
+  expect(errors).toEqual([])
+})

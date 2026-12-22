@@ -41,6 +41,8 @@ export interface Sel extends Group { y: number[]; peak: Peak | null; shell?: Pea
 export type Marks = 'both' | 'maximum' | 'first shell' | 'none'
 
 /** One result (an RDF, or any command's since R10a): a gmx-cypher job, a record found on disk, an RDF of the Matrix vault, or files from disk. */
+/** A result's place, plain words for its charts' titles and legends (R3b): what it shows and how that was computed, and its folder's fields, '' where unknown. */
+export interface Place { analysis: string; by: string; project: string; method: string; column: string; sequence: string; run: string }
 export interface Analysis {
   id: string
   kind: 'job' | 'record' | 'vault' | 'file'
@@ -69,6 +71,7 @@ export interface Analysis {
   lines?: Line[]
   /** gmx rms's fit group (R10d), shown on its structure. */
   fit?: { name: string; atoms: number[] }
+  place?: Place
 }
 /**
  * A line on a structure (R10d), for one group: from the centre of `at` (the end drawn), along `v` (nm, across the box
@@ -133,6 +136,8 @@ export interface Curve {
   width?: number; tone?: Tone; styled?: boolean
   /** Its group's label, shown in place of its name (R11d). */
   label?: string
+  /** Its result's place; and, among several curves, its name in their legend: the fewest fields that tell them apart (R3b). */
+  place?: Place; legend?: string
   /** ± per point, drawn as a band in the curve's colour (WHAM's bootstrap error). */
   err?: number[]
   /** Its grey in print (an ordered curve's even grey, R7a); else the Matrix greys its colour. */
@@ -148,7 +153,9 @@ export interface ChartGeom { m: { l: number; r: number; t: number; b: number }; 
 
 /** One job as an export carries it: atoms as ranges, y values rounded, its selection when exported. */
 export interface ExportAnalysis { id: string; title: string; label: string; sub: string; x: number[]; xlabel: string; ylabel: string; ref: { name: string; atoms: string; tone: Tone; label?: string } | null; sels: { name: string; atoms: string; tone: Tone; y: number[]; peak: Peak | null; shell?: Peak | null; colors?: Colors; label?: string }[]; struct: string | null; structNote: string; selected: string[]; tone: Tone; plot?: Plot; paint?: Analysis['paint']; pairs?: Analysis['pairs']; command?: string
-  lines?: (Omit<Line, 'segs'> & { segs: { at: string; v: [number, number, number] }[] })[]; fit?: { name: string; atoms: string } }
+  lines?: (Omit<Line, 'segs'> & { segs: { at: string; v: [number, number, number] }[] })[]; fit?: { name: string; atoms: string }
+  /** Its place, for the legends; and the title of the chart of the card it leads (R3b). */
+  place?: Place; chart?: string }
 /** Everything an exported page needs: its tokens, structures without solvent (but for H-bond pairs' molecules), the analyses, the comparison and the style. */
 export interface ExportData {
   /** The page's heading, as chosen ('(de)Cypher' unless changed). */
@@ -157,7 +164,7 @@ export interface ExportData {
   structs: Record<string, Struct>; analyses: ExportAnalysis[]
   /** The page's tick steps per unit (R3a). */
   steps?: Record<string, number>
-  compare: { ids: string[]; focus: string; selected: string[]; colorBy: ColorBy } | null
+  compare: { ids: string[]; focus: string; selected: string[]; colorBy: ColorBy; chart?: string } | null
   /** RDFs shown as one card (they differ only in their reference): the first leads; `on` are those whose reference is plotted. */
   morphs?: { ids: string[]; on: string[]; title: string }[]
   view: { rep: Rep; rest: Rest; labels: boolean; hydrogens: boolean; arrange: Arrange; scale?: Scale; ownScale?: string[]; styles?: Record<string, LineStyle>
@@ -998,7 +1005,7 @@ export function decypherKit(data: KitData) {
           dash = DASH[look.groupDash]
         }
         const width = o.colorBy === 'group' && look.width !== 2 ? { width: look.width } : {}
-        out.push({ key: an.id + '|' + gg.name + '|' + name, name, source: an.label, analysis: an.id, x: an.x, y: gg.y, color, dash, ...width, peak: gg.peak, shell: gg.shell ?? null, atoms: gg.atoms.length, tone: o.colorBy === 'job' ? look.tone : g0.tone, ...(g0.label ? { label: g0.label } : {}) })
+        out.push({ key: an.id + '|' + gg.name + '|' + name, name, source: an.label, analysis: an.id, x: an.x, y: gg.y, color, dash, ...width, peak: gg.peak, shell: gg.shell ?? null, atoms: gg.atoms.length, tone: o.colorBy === 'job' ? look.tone : g0.tone, ...(g0.label ? { label: g0.label } : {}), ...(an.place ? { place: an.place } : {}) })
       })
     })
     return out
@@ -1176,15 +1183,46 @@ export function decypherKit(data: KitData) {
     return out
   }
 
+  /**
+   * What each curve of a chart is called in its legend (R3b, T274): the fewest fields that tell them all apart, tried in
+   * this order: group, sequence (column/sequence where the columns differ), how it was computed, method, run; where the
+   * folders tell too little, the results' own names. One curve needs no legend: none.
+   */
+  function legendNames(curves: { name: string; label?: string; source?: string; place?: Place }[]): string[] {
+    if (curves.length < 2) return []
+    const field = (f: (p: Place) => string) => curves.map(c => (c.place ? f(c.place) : '')), columns = new Set(field(p => p.column)).size > 1
+    const group = curves.map(c => c.label ?? c.name), source = curves.map(c => c.source ?? '')
+    const parts = [group, field(p => p.sequence && (columns && p.column ? p.column + '/' : '') + p.sequence), field(p => p.by), field(p => p.method), field(p => p.run && 'run ' + p.run)]
+    const sets = Array.from({ length: 31 }, (_, b) => parts.filter((_, k) => ((b + 1) >> k) & 1)).sort((a, b) => a.length - b.length)
+    const written = [...sets, [source], [group, source]].filter(set => set.every(v => v.every(Boolean))).map(set => curves.map((_, i) => set.map(v => v[i]).join(' · ')))
+    return written.find(l => new Set(l).size === l.length) ?? curves.map((_, i) => [group[i], source[i]].filter(Boolean).join(' · '))
+  }
+  /** Several results' names in one graph's header, as its legend tells them apart; one keeps its own. */
+  const resultNames = (l: Pick<Analysis, 'label' | 'place'>[]) => { const n = legendNames(l.map(a => ({ name: '', source: a.label, place: a.place }))); return n.length ? n : l.map(a => a.label) }
+  /** The curves of a chart with their legend's names, when there are several. */
+  function withLegend(curves: Curve[]): Curve[] {
+    const names = legendNames(curves)
+    return names.length ? curves.map((c, i) => ({ ...c, legend: names[i] })) : curves
+  }
+  /** A curve's name beside its chart, and the result it is of where that is not in the name. */
+  const curveName = (c: Curve) => ({ name: c.legend ?? c.label ?? c.name, source: c.legend ? '' : c.source })
+  /** A name cut to `px` at body size with …, its unit in parentheses kept. */
+  function cut(text: string, px: number): string {
+    const n = Math.max(4, Math.floor(px / 7.3)), unit = / \([^()]*\)$/.exec(text)?.[0] ?? ''
+    return text.length <= n ? text : text.slice(0, Math.max(1, n - unit.length - 1)).trimEnd() + '…' + unit
+  }
+
   function chart(o: { W: number; H: number; curves: Curve[]; grid: number[]; xlabel: string; ylabel: string; hover: number | null; marks: Marks; pal: Palette; animate?: boolean; y?: 'zero' | 'data'; rule?: number | null; id?: string; xDigits?: number
     /** Marks and lines put on it (R8a, R11c): a point of a curve not drawn is left out, a line off the axes too. */
     pins?: Pins
     /** Ranges shared with other charts (R11a), in place of this chart's own data's. */
     share?: { x?: [number, number]; y?: [number, number] }
     /** Tick steps set per unit (R3a: { nm: 0.25 }); an axis in any other unit is on auto. */
-    steps?: Record<string, number> }): { tree: VNode; geom: ChartGeom } {
-    const th = o.pal, W = o.W, H = o.H, m = { l: 48, r: 20, t: 24, b: 40 }, rule = o.rule === undefined ? 1 : o.rule, clip = o.id || 'dc-plot'
-    const iw = Math.max(20, W - m.l - m.r), ih = Math.max(20, H - m.t - m.b)
+    steps?: Record<string, number>
+    /** Its title (R3b), above the plot; `aside`, the px at its right end something else takes. */
+    title?: string; aside?: number }): { tree: VNode; geom: ChartGeom } {
+    const th = o.pal, W = o.W, H = o.H, m = { l: 48, r: 20, t: 26, b: 42 }, rule = o.rule === undefined ? 1 : o.rule, clip = o.id || 'dc-plot'
+    const ih = Math.max(20, H - m.t - m.b)
     const grid = o.curves.length ? o.curves[0].x : o.grid
     let x0 = grid.length ? grid[0] : 0, x1 = grid.length ? grid[grid.length - 1] : 1
     o.curves.forEach(c => { if (c.x.length) { x0 = Math.min(x0, c.x[0]); x1 = Math.max(x1, c.x[c.x.length - 1]) } })
@@ -1197,16 +1235,21 @@ export function decypherKit(data: KitData) {
     let y0: number, y1: number
     if ((o.y || 'zero') === 'zero') { y0 = 0; y1 = Math.max(hi, rule != null && rule > 0 ? rule : 0) * 1.12 || 1 }
     else { const pad = (hi - lo) * 0.06 || Math.abs(hi) * 0.06 || 1; y0 = lo - pad; y1 = hi + pad * (o.marks === 'none' ? 1 : 2) }
-    const sx = (v: number) => m.l + ((v - x0) / (x1 - x0 || 1)) * iw, sy = (v: number) => m.t + ih - ((v - y0) / (y1 - y0 || 1)) * ih
-    const xt = axisOf(x0, x1, iw, { per: 45, label: o.xlabel, whole: o.curves.length > 0 && xDigitsOf(grid) === 0, steps: o.steps, room: n => n * 6.6 + 16 })
+    // The tick labels between the turned y name and the axis: wide ones take a little more than the 48 px.
     const yt = axisOf(y0, y1, ih, { per: 28, label: o.ylabel, whole: o.curves.length > 0 && whole, steps: o.steps, room: () => 14 })
+    m.l = Math.max(m.l, Math.ceil(28 + 6.2 * Math.max(0, ...yt.shown.map(t => t.toFixed(yt.decimals).length))))
+    const iw = Math.max(20, W - m.l - m.r), sx = (v: number) => m.l + ((v - x0) / (x1 - x0 || 1)) * iw, sy = (v: number) => m.t + ih - ((v - y0) / (y1 - y0 || 1)) * ih
+    const xt = axisOf(x0, x1, iw, { per: 45, label: o.xlabel, whole: o.curves.length > 0 && xDigitsOf(grid) === 0, steps: o.steps, room: n => n * 6.6 + 16 })
     const xDigits = o.xDigits ?? xDigitsOf(grid)
     const yDigits = Math.max(2, yt.decimals + 1)
     const F = 'mononoki, ui-monospace, monospace', BG = th.card, ease = 'cubic-bezier(.2,.7,.2,1)'
-    const cap = { fontFamily: F, fontSize: '11px', fill: th.muted }, lab = { fontFamily: F, fontSize: '11px', fill: th.muted }
+    const cap = { fontFamily: F, fontSize: '11px', fill: th.muted }, lab = { fontFamily: F, fontSize: '13px', fill: th.fg }
     const k: VNode[] = []
     k.push(['defs', { key: 'defs' }, ['clipPath', { id: clip }, ['rect', { x: m.l, y: m.t, width: iw, height: ih }]]])
-    k.push(['text', { key: 'yl', x: 0, y: 10, style: lab }, o.ylabel])
+    // A name at body size, cut to its place, whole on hover: the title over the plot, the y name turned to read upwards.
+    const name = (key: string, text: string, px: number, at: Record<string, unknown>): VNode => { const t = cut(text, px); return ['text', { key, ...at, style: lab }, t, ...(t === text ? [] : [['title', {}, text] as VNode])] }
+    if (o.title) k.push(name('title', o.title, W - m.l - (o.aside ?? 0), { x: m.l, y: 13 }))
+    k.push(name('yl', o.ylabel, H - 28, { transform: 'rotate(-90 13 ' + (m.t + ih / 2) + ')', x: 13, y: m.t + ih / 2, textAnchor: 'middle' }))
     xt.minor.forEach(t => k.push(['line', { key: 'mx' + t, x1: sx(t), x2: sx(t), y1: m.t, y2: m.t + ih, stroke: th.border, strokeWidth: 1, strokeOpacity: 0.4 }]))
     yt.minor.forEach(t => k.push(['line', { key: 'my' + t, x1: m.l, x2: m.l + iw, y1: sy(t), y2: sy(t), stroke: th.border, strokeWidth: 1, strokeOpacity: 0.4 }]))
     xt.ticks.forEach(t => k.push(['line', { key: 'gx' + t, x1: sx(t), x2: sx(t), y1: m.t, y2: m.t + ih, stroke: th.border, strokeWidth: 1 }]))
@@ -1215,9 +1258,9 @@ export function decypherKit(data: KitData) {
     k.push(['path', { key: 'ax', d: 'M' + m.l + ',' + m.t + 'V' + (m.t + ih) + 'H' + (m.l + iw), fill: 'none', stroke: th.fg, strokeWidth: 1.5 }])
     xt.shown.forEach(t => k.push(['text', { key: 'tx' + t, x: sx(t), y: m.t + ih + 16, textAnchor: 'middle', style: cap }, t.toFixed(xt.decimals)]))
     yt.shown.forEach(t => k.push(['text', { key: 'ty' + t, x: m.l - 8, y: sy(t) + 4, textAnchor: 'end', style: cap }, t.toFixed(yt.decimals)]))
-    k.push(['text', { key: 'xl', x: m.l + iw, y: H - 2, textAnchor: 'end', style: lab }, o.xlabel])
-    // Peak labels never overlap: one that would is moved up a line or two, else left out (its dot stays, the hover reads it).
-    const placed: { x0: number; x1: number; y0: number; y1: number }[] = []
+    k.push(name('xl', o.xlabel, iw, { x: m.l + iw / 2, y: H - 5, textAnchor: 'middle' }))
+    // Peak labels never overlap, nor sit on the title: one that would is moved up a line or two, else left out (its dot stays, the hover reads it).
+    const placed: { x0: number; x1: number; y0: number; y1: number }[] = o.title ? [{ x0: m.l, x1: m.l + cut(o.title, W - m.l - (o.aside ?? 0)).length * 7.3, y0: 0, y1: 17 }] : []
     const labelAt = (x: number, y: number, text: string): number | null => {
       const w = text.length * 6.6 + 2
       for (let up = 0; up < 3; up++) {
@@ -1272,7 +1315,7 @@ export function decypherKit(data: KitData) {
       o.curves.forEach(c => k.push(['circle', { key: 'hd' + c.key, cx: xv, cy: sy(valAt(c.x, c.y, o.hover!)), r: 3.5, fill: c.color, stroke: BG, strokeWidth: 1.5 }]))
     }
     return {
-      tree: ['svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': o.ylabel + ' against ' + o.xlabel, style: { display: 'block', overflow: 'visible' } }, ...k],
+      tree: ['svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': (o.title ? o.title + ': ' : '') + o.ylabel + ' against ' + o.xlabel, style: { display: 'block', overflow: 'visible' } }, ...k],
       geom: { m, iw, ih, x0, x1, y0, y1, grid, xDigits, yDigits, refused: [xt.refused, yt.refused].filter(Boolean).join(' · ') || null },
     }
   }
@@ -1288,7 +1331,7 @@ export function decypherKit(data: KitData) {
       id: a.id, kind: 'job', title: a.title, label: a.label, sub: a.sub, x: a.x, xlabel: a.xlabel, ylabel: a.ylabel,
       ref: a.ref ? { name: a.ref.name, atoms: fromRanges(a.ref.atoms), tone: a.ref.tone, ...(a.ref.label ? { label: a.ref.label } : {}) } : null,
       sels: a.sels.map(s => ({ name: s.name, atoms: fromRanges(s.atoms), tone: s.tone, y: s.y, peak: s.peak, shell: s.shell ?? null, ...(s.colors ? { colors: s.colors } : {}), ...(s.label ? { label: s.label } : {}) })), struct: a.struct, structNote: a.structNote, ...(a.plot ? { plot: a.plot } : {}), ...(a.paint ? { paint: a.paint } : {}), ...(a.pairs ? { pairs: a.pairs } : {}), ...(a.command ? { command: a.command } : {}),
-      ...(a.lines ? { lines: a.lines.map(l => ({ ...l, segs: l.segs.map(g => ({ at: fromRanges(g.at), v: g.v })) })) } : {}), ...(a.fit ? { fit: { name: a.fit.name, atoms: fromRanges(a.fit.atoms) } } : {}),
+      ...(a.lines ? { lines: a.lines.map(l => ({ ...l, segs: l.segs.map(g => ({ at: fromRanges(g.at), v: g.v })) })) } : {}), ...(a.fit ? { fit: { name: a.fit.name, atoms: fromRanges(a.fit.atoms) } } : {}), ...(a.place ? { place: a.place } : {}),
     }))
     const tones: Record<string, Tone> = {}
     data.analyses.forEach(a => { tones[a.id] = a.tone })
@@ -1332,14 +1375,14 @@ export function decypherKit(data: KitData) {
     const steps = cleanSteps(data.steps)
     /** A chart that fills its box, redrawn on resize, with a rule and a card of values under the pointer. */
     let charts = 0
-    function chartBox(get: () => { curves: Curve[]; grid: number[]; xlabel: string; ylabel: string; plot?: Plot; share?: { x?: [number, number]; y?: [number, number] }; pins?: Pins }) {
+    function chartBox(get: () => { curves: Curve[]; grid: number[]; xlabel: string; ylabel: string; plot?: Plot; share?: { x?: [number, number]; y?: [number, number] }; pins?: Pins; title?: string }) {
       const box = h('div', { class: 'dc-chart' }), card = h('div', { class: 'dc-hover', hidden: true }), id = 'dc-plot-' + ++charts
       const wrap = h('div', { class: 'dc-chart-wrap' }, box, card)
       let hover: number | null = null, geom: ChartGeom | null = null
       const render = () => {
         const W = box.clientWidth, H = box.clientHeight
         if (!W || !H) return
-        const g = get(), out = chart({ W, H, curves: g.curves, grid: g.grid, xlabel: g.xlabel, ylabel: g.ylabel, hover, marks: 'both', pal: pal(), id, share: g.share, pins: g.pins, steps, ...(g.plot ? { y: g.plot.y, rule: g.plot.rule, xDigits: g.plot.xDigits } : { xDigits: 3 }) })
+        const g = get(), out = chart({ W, H, curves: g.curves, grid: g.grid, xlabel: g.xlabel, ylabel: g.ylabel, hover, marks: 'both', pal: pal(), id, share: g.share, pins: g.pins, steps, title: g.title, ...(g.plot ? { y: g.plot.y, rule: g.plot.rule, xDigits: g.plot.xDigits } : { xDigits: 3 }) })
         geom = out.geom
         box.replaceChildren(svg(out.tree))
         if (hover == null || !g.curves.length) { card.hidden = true; return }
@@ -1348,7 +1391,7 @@ export function decypherKit(data: KitData) {
         card.style.left = Math.max(0, xv + 294 > W ? xv - 294 : xv + 14) + 'px'
         card.style.top = geom.m.t + 4 + 'px'
         card.replaceChildren(h('div', { class: 'dc-cap' }, readoutTitle(geom, g.xlabel, g.ylabel, hover)),
-          ...hoverRows(g.curves, hover).slice(0, 14).map(({ curve: c, v }) => h('div', { class: 'dc-hrow' }, swatch(c.color, c.dash), h('b', { style: { color: c.color } }, c.label ?? c.name), h('span', { class: 'dc-cap' }, c.source), h('span', null, v.toFixed(geom!.yDigits)))),
+          ...hoverRows(g.curves, hover).slice(0, 14).map(({ curve: c, v }) => h('div', { class: 'dc-hrow' }, swatch(c.color, c.dash), h('b', { style: { color: c.color } }, curveName(c).name), h('span', { class: 'dc-cap' }, curveName(c).source), h('span', null, v.toFixed(geom!.yDigits)))),
           ...(g.curves.length > 14 ? [h('div', { class: 'dc-cap' }, '+ ' + (g.curves.length - 14) + ' more')] : []))
       }
       wrap.addEventListener('mousemove', e => {
@@ -1391,7 +1434,7 @@ export function decypherKit(data: KitData) {
       const render = () => {
         const cs = get()
         box.replaceChildren(...(cs.length ? [h('div', { class: row + ' dc-thead' }, h('span'), h('span', null, 'SERIES'), h('span', null, 'SOURCE'), ...(plain ? [] : [h('span', { class: 'dc-r' }, 'ATOMS'), h('span', { class: 'dc-r' }, 'MAXIMUM R · G'), h('span', { class: 'dc-r' }, 'FIRST SHELL R · G')]))] : []),
-          ...cs.map(c => h('div', { class: row }, swatch(c.color, c.dash), h('b', { style: { color: c.color }, title: c.label ? 'gmx name: ' + c.name : undefined }, c.label ?? c.name), h('span', { class: 'dc-cap' }, c.source),
+          ...cs.map(c => h('div', { class: row }, swatch(c.color, c.dash), h('b', { style: { color: c.color }, title: c.label ? 'gmx name: ' + c.name : undefined }, curveName(c).name), h('span', { class: 'dc-cap' }, curveName(c).source),
             ...(plain ? [] : [h('span', { class: 'dc-r' }, String(c.atoms || '—')), h('span', { class: 'dc-r' }, c.peak ? c.peak.r.toFixed(3) + ' · ' + c.peak.g.toFixed(2) : '—'), h('span', { class: 'dc-r' }, c.shell ? c.shell.r.toFixed(3) + ' · ' + c.shell.g.toFixed(2) : '—')]))))
       }
       redraws.push(render)
@@ -1447,9 +1490,9 @@ export function decypherKit(data: KitData) {
       if (!focus) return null
       let selected = c.selected.slice(), colorBy = c.colorBy
       const shown: Record<string, 'on' | 'dim' | 'off'> = {}
-      const curves = () => styleCurves(buildCurves({ focus, plotted, selected, colorBy, pal: pal(), tones }), styles, pal())
+      const curves = () => withLegend(styleCurves(buildCurves({ focus, plotted, selected, colorBy, pal: pal(), tones }), styles, pal()))
       const drawn = () => curves().filter(x => shown[x.key] !== 'off').map(x => ({ ...x, dim: shown[x.key] === 'dim' }))
-      const ch = chartBox(() => ({ curves: drawn(), grid: focus.x, xlabel: focus.xlabel, ylabel: focus.ylabel, plot: focus.plot, pins: pinsOf('one') }))
+      const ch = chartBox(() => ({ curves: drawn(), grid: focus.x, xlabel: focus.xlabel, ylabel: focus.ylabel, plot: focus.plot, pins: pinsOf('one'), title: c.chart }))
       const legend = h('div', { class: 'dc-chips' })
       const seg = h('div', { class: 'dc-seg', role: 'group', 'aria-label': 'colour by' })
       const NEXT = { on: 'dim', dim: 'off', off: 'on' } as const, WORD = { on: '', dim: ' · dimmed', off: ' · hidden' }
@@ -1457,7 +1500,7 @@ export function decypherKit(data: KitData) {
         legend.replaceChildren(...curves().map(x => {
           const s = shown[x.key] || 'on'
           return h('button', { type: 'button', class: 'dc-chip dc-curve', style: { opacity: s === 'on' ? '1' : s === 'dim' ? '0.55' : '0.35' }, onclick: () => { shown[x.key] = NEXT[s]; update() } },
-            swatch(x.color, x.dash), h('b', { style: { color: x.color } }, x.label ?? x.name), h('span', { class: 'dc-cap' }, x.source + WORD[s]))
+            swatch(x.color, x.dash), h('b', { style: { color: x.color } }, curveName(x).name), curveName(x).source + WORD[s] ? h('span', { class: 'dc-cap' }, curveName(x).source + WORD[s]) : null)
         }))
         seg.replaceChildren(...(['group', 'job'] as const).map(v => h('button', { type: 'button', class: colorBy === v ? 'dc-on' : '', onclick: () => { colorBy = v; update() } }, v === 'job' ? 'result' : v)))
       }
@@ -1466,7 +1509,7 @@ export function decypherKit(data: KitData) {
       redraws.push(render)
       render()
       return h('section', { class: 'dc-card dc-compare' },
-        h('div', { class: 'dc-bar' }, h('span', { class: 'dc-label' }, 'ONE GRAPH'), h('span', { class: 'dc-cap' }, plotted.map(a => a.label).join(' · ')), h('span', { class: 'dc-grow' }), h('span', { class: 'dc-label' }, 'COLOR BY'), seg),
+        h('div', { class: 'dc-bar' }, h('span', { class: 'dc-label' }, 'ONE GRAPH'), h('span', { class: 'dc-cap' }, resultNames(plotted).join(' · ')), h('span', { class: 'dc-grow' }), h('span', { class: 'dc-label' }, 'COLOR BY'), seg),
         h('div', { class: 'dc-pad' }, ch.el, h('div', { class: 'dc-cap' }, 'click a curve: shown → dimmed → hidden · groups below are matched in every result by their atoms, then their name'), legend, groupChips.el))
     }
 
@@ -1482,11 +1525,12 @@ export function decypherKit(data: KitData) {
       if (!on.length) on = ids
       let selected = ea.selected.filter(n => a.sels.some(g => g.name === n))
       let hoverSel = -1
-      const curves = () => styleCurves(buildCurves({ focus: a, plotted: members, selected, colorBy: 'group', pal: pal(), tones }).filter(c => on.includes(c.analysis)).map(c => {
+      const curves = () => withLegend(styleCurves(buildCurves({ focus: a, plotted: members, selected, colorBy: 'group', pal: pal(), tones }).filter(c => on.includes(c.analysis)).map(c => {
         const m = members.find(x => x.id === c.analysis)!
-        return { ...c, source: m.ref ? 'ref ' + names[m.id] : names[m.id], dim: hoverSel >= 0 && c.name !== a.sels[hoverSel]?.name }
-      }), styles, pal())
-      const ch = chartBox(() => ({ curves: curves(), grid: a.x, xlabel: a.xlabel, ylabel: a.ylabel, plot: a.plot, share: shareOf(a.id), pins: pinsOf(a.id) }))
+        return { ...c, place: undefined, source: m.ref ? 'ref ' + names[m.id] : names[m.id], dim: hoverSel >= 0 && c.name !== a.sels[hoverSel]?.name }
+      }), styles, pal()))
+      const heading = many ? morph!.title : a.title
+      const ch = chartBox(() => ({ curves: curves(), grid: a.x, xlabel: a.xlabel, ylabel: a.ylabel, plot: a.plot, share: shareOf(a.id), pins: pinsOf(a.id), title: ea.chart === heading ? undefined : ea.chart }))
       scaled.push({ id: a.id, xlabel: a.xlabel, ylabel: a.ylabel, curves, render: ch.render })
       const tb = table(curves, !!a.plot)
       // Only references on this card's structure can be drawn on it; every RDF of a morph has its chip.
@@ -1501,7 +1545,7 @@ export function decypherKit(data: KitData) {
       sv = data.structs && a.struct ? structureBox(a, () => selected, set, refs, many ? (i, add) => pickRef(onStruct[i].id, add) : undefined) : null
       tb.render()
       return h('section', { class: 'dc-card' },
-        h('div', { class: 'dc-bar' }, h('h2', null, many ? morph!.title : a.title), h('span', { class: 'dc-cap' }, (many ? members.length + ' RDFs · the same groups, one chart' : a.sub) + (renames(a) ? ' · ' + renames(a) : ''))),
+        h('div', { class: 'dc-bar' }, h('h2', null, heading), h('span', { class: 'dc-cap' }, (many ? members.length + ' RDFs · the same groups, one chart' : a.sub) + (renames(a) ? ' · ' + renames(a) : ''))),
         h('div', { class: sv ? 'dc-split' : 'dc-pad' }, sv ? sv.el : null, h('div', { class: 'dc-side' }, ch.el, cp.el, tb.el)))
     }
 
@@ -1521,7 +1565,7 @@ export function decypherKit(data: KitData) {
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => redraws.forEach(f => f()))
   }
 
-  return { withLabels, shownName, renames, cleanPins, contrast, cleanStyles, styleCurves, sameLooks, sharedDomain, sharedScales, rampAt, paintOf, structureNote, legendPick, pickGroups, clickScope, pans, scopeAtoms, TONES, DASH, DASH_NAMES, REPS, RESTS, SOLV, palette, toRanges, fromRanges, parseStructure, mix, buildMol, structureView, matchGroup, rdfLooks, buildCurves, looseName, sameButReference, morphWhy, pickRefs, refLabels, niceTicks, cleanSteps, unitOf, xDigitsOf, valAt, hoverRows, hoverX, readoutTitle, chart, mount }
+  return { withLabels, shownName, renames, cleanPins, contrast, cleanStyles, styleCurves, sameLooks, sharedDomain, sharedScales, rampAt, paintOf, structureNote, legendPick, pickGroups, clickScope, pans, scopeAtoms, TONES, DASH, DASH_NAMES, REPS, RESTS, SOLV, palette, toRanges, fromRanges, parseStructure, mix, buildMol, structureView, matchGroup, rdfLooks, buildCurves, looseName, sameButReference, morphWhy, pickRefs, refLabels, niceTicks, cleanSteps, unitOf, xDigitsOf, valAt, hoverRows, hoverX, readoutTitle, legendNames, resultNames, withLegend, curveName, chart, mount }
 }
 
 export type Kit = ReturnType<typeof decypherKit>

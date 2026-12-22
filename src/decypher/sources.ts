@@ -5,10 +5,11 @@
 import * as React from 'react'
 import { getJson } from '../api'
 import type { Job } from '../jobs'
-import type { Analysis, Struct } from '../core/kit'
+import type { Analysis, Place, Struct } from '../core/kit'
 import { readStructure } from '../core/index'
 import { mainXvg } from '../core/cards'
 import { hbondTriplets, nearestPairs } from '../lib/hbond'
+import { placeOf, type Naming } from '../lib/displayName'
 import { measureLines } from './lines'
 import { basename, fromFiles, fromRecord, fromVault, maxAtom, recordGroups, shortLabels, type FileRow, type LoadedFile, type RecordLike } from './parse'
 import { refKey, type SourceRef } from './state'
@@ -119,7 +120,7 @@ async function loadVault(ref: Extract<SourceRef, { kind: 'vault' }>, list: Vault
  * The analyses of the picked jobs and vault RDFs, then those of the files, each loaded once; a running job
  * waits and opens when it ends. Labels are shortened together, as the design does.
  */
-export function useAnalyses(refs: SourceRef[], allJobs: Job[], jobsLoaded: boolean, vault: VaultRdfs | null, files: LoadedFile[]) {
+export function useAnalyses(refs: SourceRef[], allJobs: Job[], jobsLoaded: boolean, vault: VaultRdfs | null, files: LoadedFile[], naming: Naming | null) {
   const [done, setDone] = React.useState<Record<string, Result | { error: string }>>({})
   // Only the picked jobs, and only what decides their loading: a running job's progress (an event per frame) changes nothing here.
   const picked = new Set(refs.flatMap(r => (r.kind === 'job' ? [r.id] : [])))
@@ -163,9 +164,17 @@ export function useAnalyses(refs: SourceRef[], allJobs: Job[], jobsLoaded: boole
     })
     for (const a of fileSet.analyses) items.push({ key: a.id, kind: 'file', name: a.title, status: 'ready', analysis: a })
     const ready = items.filter(i => i.analysis), labels = shortLabels(ready.map(i => i.analysis!.label))
-    ready.forEach((i, k) => { i.analysis = { ...i.analysis!, label: labels[k] } })
+    // Each with its place in the connected project (R3b): a job's or a record's from its folder, a vault RDF's from its row; a dropped file has none.
+    const place = (i: Item): Place | undefined => {
+      const r = refs.find(x => refKey(x) === i.key), kind = i.analysis!.command ?? 'rdf'
+      if (r?.kind === 'job') return jobs.find(j => j.id === r.id)?.place
+      if (r?.kind === 'record') return placeOf({ kind, cwd: r.path.slice(0, r.path.lastIndexOf('/')) }, naming)
+      const p = r?.kind === 'vault' ? vault?.projects.find(x => x.id === r.project) : undefined, row = p?.rows.find(x => x.id === (r as { row?: string }).row), rdf = row?.rdfs.find(x => x.id === (r as { rdf?: string }).rdf)
+      return rdf ? { analysis: 'RDF', by: '', project: p!.name, method: '', column: rdf.column, sequence: row!.name, run: rdf.slot } : undefined
+    }
+    ready.forEach((i, k) => { i.analysis = { ...i.analysis!, label: labels[k], place: place(i) } })
     const all: Record<string, Struct> = { ...fileSet.structs }
     for (const d of Object.values(done)) if ('structs' in d) Object.assign(all, d.structs)
     return { items, structs: all, fileRows: fileSet.files }
-  }, [refs, done, jobs, jobsLoaded, vault, fileSet])
+  }, [refs, done, jobs, jobsLoaded, vault, fileSet, naming])
 }

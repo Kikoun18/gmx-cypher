@@ -6,6 +6,7 @@
 import { KIT_DATA, kit, toRanges } from '../core/index'
 import { decypherKit, type Analysis, type ColorBy, type ExportAnalysis, type ExportData, type Pins, type Struct, type Tone } from '../core/kit'
 import type { ThemeTokens } from '../core/tokens'
+import { chartTitle, TITLE } from '../lib/displayName'
 
 
 /** A structure's atoms without water and ions, at the 3 decimals of a .gro; over 4000, the groups' atoms first. */
@@ -41,8 +42,9 @@ export interface ExportInput {
   /** Both themes' tokens: the page's own. */
   tokens: ThemeTokens
   structures: boolean
-  /** The page's tick steps per unit (R3a). */
+  /** The page's tick steps per unit (R3a), and its title template (R3b). */
   steps?: Record<string, number>
+  template?: string
   by: string
   made?: string
   /** The page's heading; '(de)Cypher' if left empty. */
@@ -106,6 +108,9 @@ export function exportData(o: ExportInput): ExportData {
     structs[key] = compactStruct(o.structs[a.struct], keep, 4000, new Set(on.flatMap(b => b.pairs?.drawn.flat() ?? [])))
   }
   const chosen = (a: Analysis | undefined) => ((a && o.titles?.[a.id]) ?? '').trim()
+  // Each chart's title (R3b), by the analysis that leads its card.
+  const cards = cardsOf(o.analyses, o.morphs ?? []), titled = (l: Analysis[], today: string) => chartTitle(o.template ?? TITLE, l.map(a => a.place), today)
+  const charts = new Map(cards.map(c => [c.lead, titled(c.members, chosen(c.lead) || cardTitle(c.members))]))
   const analyses: ExportAnalysis[] = o.analyses.map(a => ({
     id: id.get(a.id)!, title: chosen(a) || a.title, label: a.label, sub: a.sub, x: a.x.map(v => round(v, 5)), xlabel: a.xlabel, ylabel: a.ylabel,
     ref: a.ref ? { name: a.ref.name, atoms: toRanges(a.ref.atoms), tone: a.ref.tone, ...(a.ref.label ? { label: a.ref.label } : {}) } : null,
@@ -113,13 +118,15 @@ export function exportData(o: ExportInput): ExportData {
     struct: a.struct ? sid.get(a.struct) ?? null : null, structNote: scrub(a.structNote), selected: o.selected(a), tone: o.tones[a.id] ?? 'coral', ...(a.plot ? { plot: a.plot } : {}), ...(a.paint ? { paint: a.paint } : {}),
     ...(a.pairs ? { pairs: a.pairs } : {}), ...(a.command ? { command: a.command } : {}),
     ...(a.lines ? { lines: a.lines.map(l => ({ ...l, segs: l.segs.map(g => ({ at: toRanges(g.at), v: g.v.map(v => round(v, 4)) as [number, number, number] })) })) } : {}),
-    ...(a.fit ? { fit: { name: a.fit.name, atoms: toRanges(a.fit.atoms) } } : {}),
+    ...(a.fit ? { fit: { name: a.fit.name, atoms: toRanges(a.fit.atoms) } } : {}), ...(a.place ? { place: a.place } : {}), ...(charts.has(a) ? { chart: charts.get(a) } : {}),
   }))
+  // The one graph's title is what its results share; its heading says the rest.
+  const shared = titled(o.analyses.filter(a => o.compare?.ids.includes(a.id)), '')
   const compare = o.compare && o.compare.ids.filter(x => id.has(x)).length > 1
-    ? { ids: o.compare.ids.filter(x => id.has(x)).map(x => id.get(x)!), focus: id.get(o.compare.focus) ?? id.get(o.compare.ids[0])!, selected: o.compare.selected, colorBy: o.compare.colorBy }
+    ? { ids: o.compare.ids.filter(x => id.has(x)).map(x => id.get(x)!), focus: id.get(o.compare.focus) ?? id.get(o.compare.ids[0])!, selected: o.compare.selected, colorBy: o.compare.colorBy, ...(shared ? { chart: shared } : {}) }
     : null
   // A morph keeps the RDFs that are in the export, the first of them leading; fewer than two is no morph.
-  const morphs = cardsOf(o.analyses, o.morphs ?? []).filter(c => c.members.length > 1)
+  const morphs = cards.filter(c => c.members.length > 1)
     .map(c => ({ ids: c.members.map(a => id.get(a.id)!), on: c.on.map(x => id.get(x)!), title: chosen(c.lead) || cardTitle(c.members) }))
   return { header: (o.header ?? '').trim() || DEFAULT_HEADER, made: o.made ?? new Date().toISOString(), by: o.by, theme: o.theme, tokens: o.tokens, structs, analyses, compare, ...(morphs.length ? { morphs } : {}), ...(o.steps && Object.keys(o.steps).length ? { steps: o.steps } : {}), view: { ...o.view, ...(o.view.ownScale ? { ownScale: o.view.ownScale.filter(x => id.has(x)).map(x => id.get(x)!) } : {}), ...(o.view.styles ? { styles: renameKeys(o.view.styles, id) } : {}), ...(o.view.pins ? { pins: renamePins(o.view.pins, id) } : {}) } }
 }

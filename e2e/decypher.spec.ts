@@ -184,7 +184,8 @@ test('morph the two runs into one card, pick their references, sorted values, he
   await expect(refs).toHaveCount(2)
   await expect(refs.nth(0)).toHaveAttribute('aria-pressed', 'true')
   await expect(refs.nth(1)).toHaveAttribute('aria-pressed', 'true')
-  await expect(card.locator('.grid .truncate.font-bold', { hasText: 'NH_N...S' })).toHaveCount(2)
+  // One group, two references: the references name the curves (T274), the group is among the chips.
+  await expect(card.locator('.grid .truncate.font-bold')).toHaveText([/^ref H_Met · .*_H$/, /^ref H_Met · .*_S$/])
   await refs.nth(1).click()
   await expect(refs.nth(0)).toHaveAttribute('aria-pressed', 'false')
   await expect(refs.nth(1)).toHaveAttribute('aria-pressed', 'true')

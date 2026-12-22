@@ -15,6 +15,7 @@ import { figureFile, graphData, resultAnalysis, resultPins } from './export'
 import { charts, FiguresContext, LabelsContext, NO_PINS, type ChartExport, type PageFigure } from './chartState'
 import { chartPrefs, useChartPrefs } from './chartPrefs'
 import { fileName, useExportPrefs, type NameFields } from './exportPrefs'
+import { chartTitle } from '../lib/displayName'
 import { curvesOf, kit, type Series } from './index'
 import type { ChartGeom, Curve, Marks, Palette, Pins, VNode } from './kit'
 import { pinNotes, withNotes } from '../lib/csv'
@@ -54,13 +55,14 @@ function PinList({ pins, curves, geom, onPins }: { pins: Pins; curves: Curve[]; 
   const points = pins.points.flatMap((p, n) => { const c = curves.find(x => x.key === p.key); return c && p.i < c.x.length ? [{ p, n, c }] : [] })
   if (!points.length && !pins.lines.length) return null
   const relabel = <T extends { label?: string }>(list: T[], n: number, label: string) => list.map((e, j) => (j === n ? { ...e, label: label || undefined } : e))
+  const named = (c: Curve) => { const n = kit.curveName(c); return n.name + (n.source ? ' · ' + n.source : '') }
   const row = 'grid grid-cols-[14px_minmax(0,1fr)_minmax(0,160px)_22px] items-center gap-2 text-caption'
   return (
     <div className="flex flex-col gap-1" aria-label="marks and lines">
       {points.map(({ p, n, c }) => (
         <div key={'p' + n} className={row}>
           <span className="size-2.5 justify-self-center rounded-full" style={{ background: c.color }} aria-hidden />
-          <span className="truncate" title={(c.label ?? c.name) + (c.source ? ' · ' + c.source : '')}>{c.x[p.i].toFixed(geom.xDigits)}, {c.y[p.i].toFixed(geom.yDigits)} · {(c.label ?? c.name) + (c.source ? ' · ' + c.source : '')}</span>
+          <span className="truncate" title={named(c)}>{c.x[p.i].toFixed(geom.xDigits)}, {c.y[p.i].toFixed(geom.yDigits)} · {named(c)}</span>
           <Input className="h-6 text-caption" value={p.label ?? ''} placeholder="label" aria-label={'label of the mark on ' + c.name} onChange={e => onPins({ ...pins, points: relabel(pins.points, n, e.target.value) })} />
           <button type="button" aria-label={'remove the mark on ' + c.name} className="grid size-[22px] place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => onPins({ ...pins, points: pins.points.filter((_, j) => j !== n) })}>×</button>
         </div>
@@ -84,7 +86,9 @@ function PinList({ pins, curves, geom, onPins }: { pins: Pins; curves: Curve[]; 
  * line, with Shift a horizontal one; focused, ← → step along a curve (Shift: ten), ↑ ↓ change curve, Enter marks,
  * Esc hides the cursor.
  */
-export function ChartPanel({ curves, grid, xlabel, ylabel, pal, marks, y, rule, xDigits, share, pins: held, onPins, height, className, empty, at = null, onAt }: ChartOptions & {
+export function ChartPanel({ curves, grid, xlabel, ylabel, pal, marks, y, rule, xDigits, share, pins: held, onPins, height, className, empty, at = null, onAt, title, aside }: ChartOptions & {
+  /** Its title (R3b), drawn over the plot; `aside`, the px its export menu takes at the title's right. */
+  title?: string; aside?: number
   curves: Curve[]; grid: number[]; xlabel: string; ylabel: string; pal: Palette; marks: Marks; height?: number; className?: string; empty?: { title: string; hint: string } | null
   /** An x pointed at elsewhere (a structure's atom, R10b), read out while the pointer is not on the chart; and the x under the pointer, told back. */
   at?: number | null; onAt?: (x: number | null) => void
@@ -109,7 +113,7 @@ export function ChartPanel({ curves, grid, xlabel, ylabel, pal, marks, y, rule, 
   }, [])
   // The curve nearest the pointer is drawn over the others, which dim (Morpheus's 40 %, R7a).
   const drawn = React.useMemo(() => (near && curves.length > 1 ? curves.map(c => (c.key === near ? { ...c, hot: true, dim: false } : { ...c, dim: true })) : curves), [curves, near])
-  const out = React.useMemo(() => (size.w && size.h ? kit.chart({ W: size.w, H: size.h, curves: drawn, grid, xlabel, ylabel, hover, marks, pal, animate: true, y, rule, id, xDigits, share, pins, steps }) : null), [size, drawn, grid, xlabel, ylabel, hover, marks, pal, y, rule, id, xDigits, share, pins, steps])
+  const out = React.useMemo(() => (size.w && size.h ? kit.chart({ W: size.w, H: size.h, curves: drawn, grid, xlabel, ylabel, hover, marks, pal, animate: true, y, rule, id, xDigits, share, pins, steps, title, aside }) : null), [size, drawn, grid, xlabel, ylabel, hover, marks, pal, y, rule, id, xDigits, share, pins, steps, title, aside])
   const geom: ChartGeom | null = out?.geom ?? null
   const xv = geom && hover != null ? geom.m.l + ((hover - geom.x0) / (geom.x1 - geom.x0 || 1)) * geom.iw : 0
   // Data ↔ pixels on this chart's axes.
@@ -153,7 +157,7 @@ export function ChartPanel({ curves, grid, xlabel, ylabel, pal, marks, y, rule, 
   }
   return (<>
     <div ref={box} data-slot="chart" className={cn('relative outline-offset-2', height ? null : 'min-h-[260px]', className)} style={height ? { height } : undefined}
-      tabIndex={curves.length ? 0 : undefined} role={curves.length ? 'group' : undefined} aria-label={curves.length ? ylabel + ' against ' + xlabel + ': hover or use the arrow keys to read values; click marks a point' : undefined}
+      tabIndex={curves.length ? 0 : undefined} role={curves.length ? 'group' : undefined} aria-label={curves.length ? (title ? title + ': ' : '') + ylabel + ' against ' + xlabel + ': hover or use the arrow keys to read values; click marks a point' : undefined}
       onClick={onClick} onKeyDown={onKey} onBlur={() => { setHover(null); setNear(null) }} onMouseEnter={e => { charts.pointed = e.currentTarget }}
       onMouseMove={e => {
         if (!geom) return
@@ -179,8 +183,8 @@ export function ChartPanel({ curves, grid, xlabel, ylabel, pal, marks, y, rule, 
           {kit.hoverRows(curves, hover).slice(0, 14).map(({ curve: c, v }) => (
             <div key={c.key} className="grid grid-cols-[22px_minmax(0,1fr)_auto_auto] items-center gap-[7px] text-caption">
               <Swatch color={c.color} dash={c.dash} />
-              <span className="truncate font-bold" style={{ color: c.color }}>{c.label ?? c.name}</span>
-              <span className="truncate text-muted-foreground">{c.source}</span>
+              <span className="truncate font-bold" style={{ color: c.color }}>{kit.curveName(c).name}</span>
+              <span className="truncate text-muted-foreground">{kit.curveName(c).source}</span>
               <span>{v.toFixed(geom.yDigits)}</span>
             </div>
           ))}
@@ -264,25 +268,27 @@ export function ExportAll({ figures, file, fields }: { figures: Map<string, Page
 }
 
 /** The interactive page of a result's chart (R6a), from the (de)Cypher export, loaded when asked: with its groups' labels and its marks and lines (review). */
-async function resultHtml(exp: ChartExport, series: Series[], xlabel: string, ylabel: string, o: Pick<ChartOptions, 'y' | 'rule' | 'xDigits'>, pins: Pins, named: Record<string, string>) {
+async function resultHtml(given: ChartExport, series: Series[], xlabel: string, ylabel: string, o: Pick<ChartOptions, 'y' | 'rule' | 'xDigits'>, pins: Pins, named: Record<string, string>) {
   const { exportData, exportHtml, fontData } = await import('../decypher/export')
-  const a = kit.withLabels(resultAnalysis({ id: 'result', title: exp.title, sub: exp.sub ?? '', xlabel, ylabel, series, y: o.y ?? 'zero', rule: o.rule === undefined ? 1 : o.rule, xDigits: o.xDigits })!, named)
+  const { steps, title: template } = chartPrefs()
+  const a = { ...kit.withLabels(resultAnalysis({ id: 'result', title: given.title, sub: given.sub ?? '', xlabel, ylabel, series, y: o.y ?? 'zero', rule: o.rule === undefined ? 1 : o.rule, xDigits: o.xDigits })!, named), place: given.place }
   const theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
-  const d = exportData({ analyses: [a], structs: {}, selected: () => a.sels.map(g => g.name), tones: {}, compare: null, view: { rep: 'ball & stick', rest: 'grey', labels: true, hydrogens: true, arrange: 'side by side', pins: resultPins(pins, series) }, theme, tokens: TOKENS_BY_THEME, structures: false, by: 'gmx-cypher', header: exp.title, steps: chartPrefs().steps })
+  const d = exportData({ analyses: [a], structs: {}, selected: () => a.sels.map(g => g.name), tones: {}, compare: null, view: { rep: 'ball & stick', rest: 'grey', labels: true, hydrogens: true, arrange: 'side by side', pins: resultPins(pins, series) }, theme, tokens: TOKENS_BY_THEME, structures: false, by: 'gmx-cypher', header: chartTitle(template, [given.place], given.title), steps, template })
   return exportHtml(d, await fontData())
 }
 
 /**
- * A result's chart (R5c): its series as the core's curves, in the page's theme, and under it, when asked, the one
- * legend (R8a): a curve alone, shown or hidden (a hidden one leaves the scale), highlighted, or dimmed from its menu;
- * with `exp`, its export menu (R6a), which exports every curve, shown or not.
+ * A result's chart (R5c): its series as the core's curves, in the page's theme, under its title (R3b), and, of several
+ * curves, the one legend (R8a): a curve alone, shown or hidden (a hidden one leaves the scale), highlighted, or dimmed
+ * from its menu; with `exp`, its export menu (R6a), which exports every curve, shown or not.
  */
-export function SeriesChart({ series, xlabel, ylabel, marks = 'none', height = 240, legend = false, ramp, exp, ...o }: ChartOptions & {
-  series: Series[]; xlabel: string; ylabel: string; marks?: Marks; height?: number; legend?: boolean; exp?: ChartExport
+export function SeriesChart({ series, xlabel, ylabel, marks = 'none', height = 240, ramp, exp: given, ...o }: ChartOptions & {
+  series: Series[]; xlabel: string; ylabel: string; marks?: Marks; height?: number; exp?: ChartExport
   /** Ordered curves (R7a): the legend is a bar of their ramp, from the first curve's name to the last's. */
   ramp?: { first: string; last: string }
 }) {
-  const pal = PALETTES[usePageTheme()], named = React.useContext(LabelsContext)
+  const pal = PALETTES[usePageTheme()], named = React.useContext(LabelsContext), [{ title: template }] = useChartPrefs()
+  const exp = React.useMemo(() => given && { ...given, title: chartTitle(template, [given.place], given.title) }, [given, template])
   const labelled = React.useCallback((p: Palette) => curvesOf(series, p).map(c => (named[c.name] ? { ...c, label: named[c.name] } : c)), [series, named])
   const all = React.useMemo(() => labelled(pal), [labelled, pal])
   const [hidden, setHidden] = React.useState<string[]>([]), [dimmed, setDimmed] = React.useState<string[]>([]), [lit, setLit] = React.useState<string | null>(null), [pins, setPins] = React.useState<Pins>(NO_PINS)
@@ -295,12 +301,12 @@ export function SeriesChart({ series, xlabel, ylabel, marks = 'none', height = 2
     return () => { figures.delete(fid) }
   })
   const { y, rule, xDigits } = o
-  const full = React.useMemo(() => exp && { ...exp, ...(resultAnalysis({ id: 'r', title: '', sub: '', xlabel, ylabel, series }) ? { html: () => resultHtml(exp, series, xlabel, ylabel, { y, rule, xDigits }, pins, named) } : { html: null, why: 'its curves are on different x grids' }) },
-    [exp, series, xlabel, ylabel, y, rule, xDigits, pins, named])
+  const full = React.useMemo(() => exp && { ...exp, ...(resultAnalysis({ id: 'r', title: '', sub: '', xlabel, ylabel, series }) ? { html: () => resultHtml(given!, series, xlabel, ylabel, { y, rule, xDigits }, pins, named) } : { html: null, why: 'its curves are on different x grids' }) },
+    [given, exp, series, xlabel, ylabel, y, rule, xDigits, pins, named])
   return (
     <figure className="relative m-0 flex flex-col gap-2">
       {full && <ExportMenu className="absolute right-0 top-0 z-[1]" exp={full} curves={labelled} xlabel={xlabel} ylabel={ylabel} marks={marks} {...o} pins={pins} />}
-      <ChartPanel curves={curves} grid={curves[0]?.x ?? []} xlabel={xlabel} ylabel={ylabel} pal={pal} marks={marks} height={height} {...o} pins={pins} onPins={setPins} />
+      <ChartPanel curves={curves} grid={curves[0]?.x ?? []} xlabel={xlabel} ylabel={ylabel} pal={pal} marks={marks} height={height} {...o} pins={pins} onPins={setPins} title={exp && exp.title !== exp.heading ? exp.title : undefined} aside={exp ? 96 : 0} />
       {ramp && curves.length > 1 && (
         <figcaption className="flex flex-wrap items-center gap-x-3 text-caption text-muted-foreground">
           <span>{ramp.first}</span>
@@ -310,7 +316,7 @@ export function SeriesChart({ series, xlabel, ylabel, marks = 'none', height = 2
         </figcaption>
       )}
       {!curves.length && <p className="m-0 text-caption text-muted-foreground">every curve is hidden · click a name below to show it</p>}
-      {legend && !ramp && (
+      {all.length > 1 && !ramp && (
         <figcaption>
           <Legend label={'curves of ' + ylabel} items={all.map(c => ({ ...c, label: c.label ?? c.name }))} shown={all.filter(c => !hidden.includes(c.key)).map(c => c.key)} onShown={k => setHidden(all.filter(c => !k.includes(c.key)).map(c => c.key))}
             onHover={setLit} dimmed={dimmed} onDimmed={setDimmed} className="gap-x-3 gap-y-1"

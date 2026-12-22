@@ -382,3 +382,14 @@ label needs. `axisOf` (in `kit.ts` too) fits them to an axis: a label never meet
 would draw over 200 ticks is refused in words. Settings → charts keeps a step for nm, deg, ps and kJ/mol in this browser
 (`src/core/chartPrefs.ts`); the HTML export carries them. T308. A small shared helper, `src/core/browserPrefs.ts`, now
 keeps both the export settings and these.
+
+### R3b: titles, axis names, legends
+
+Three pure functions carry the rules, with plain data in and out, so that the Matrix can take them: `chartTitle` (`src/lib/displayName.ts`),
+`legendNames` and the names drawn by `chart` (`src/core/kit.ts`). A job's `place` (`placeOf`) holds its fields as its
+folders write them; compare gives the same to a record on disk, by its folder, and to a vault RDF, by its row.
+`SeriesChart` lost its `legend` prop: more than one curve has a legend, one has none. Compare's table lost its *source*
+column: the names tell the curves apart by themselves. T309–T311.
+
+CSV columns and file names are as they were. In compare, the list of sources and the *structure of* menu still say
+"rdf_nvt (2)" where the graph says "o111/MMMMMMMM"; the full name shows on hover. That is for a later session.

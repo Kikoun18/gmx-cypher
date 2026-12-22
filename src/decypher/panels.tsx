@@ -129,25 +129,24 @@ function StyleMenu({ curve, style, onStyle }: { curve: Curve; style: LineStyle |
   )
 }
 
-export function CurveTable({ curves, onRemove, onHover, source = true, stats = 'peaks', styles, onStyle }: {
-  curves: Curve[]; onRemove: (name: string) => void; onHover: (c: Curve | null) => void; source?: boolean; stats?: 'peaks' | 'series'
+export function CurveTable({ curves, onRemove, onHover, stats = 'peaks', styles, onStyle }: {
+  curves: Curve[]; onRemove: (name: string) => void; onHover: (c: Curve | null) => void; stats?: 'peaks' | 'series'
   /** Curves' styles of their own (R11b), and setting one (null: as drawn). */
   styles?: Record<string, LineStyle>; onStyle?: (key: string, s: LineStyle | null) => void
 }) {
   if (!curves.length) return null
   // Never by hue alone (Morpheus): a style that makes two curves of one tone alike is said, with the way out.
-  const alike = kit.sameLooks(curves), who = (c: Curve) => c.name + (source && c.source ? ' · ' + c.source : '')
-  const cols = source ? 'grid-cols-[26px_minmax(0,1fr)_minmax(0,1.1fr)_44px_96px_96px_26px]' : 'grid-cols-[26px_minmax(0,1fr)_44px_96px_96px_26px]'
+  const alike = kit.sameLooks(curves), who = (c: Curve) => kit.curveName(c).name
+  const cols = 'grid-cols-[26px_minmax(0,1fr)_44px_96px_96px_26px]'
   return (
     <div className="flex max-h-64 flex-col gap-0.5 overflow-auto">
       <div className={cn('grid items-center gap-2 pb-1 text-label uppercase text-muted-foreground', cols)}>
-        <span /><span className="truncate">series</span>{source && <span className="truncate">source</span>}<span className="text-right">atoms</span>{stats === 'peaks' ? <><span className="text-right">maximum r · g</span><span className="text-right">first shell r · g</span></> : <><span className="text-right">mean</span><span className="text-right">min – max</span></>}<span />
+        <span /><span className="truncate">series</span><span className="text-right">atoms</span>{stats === 'peaks' ? <><span className="text-right">maximum r · g</span><span className="text-right">first shell r · g</span></> : <><span className="text-right">mean</span><span className="text-right">min – max</span></>}<span />
       </div>
       {curves.map(c => (
         <div key={c.key} className={cn('grid min-h-[26px] items-center gap-2 text-control', cols)} onMouseEnter={() => onHover(c)} onMouseLeave={() => onHover(null)}>
           {onStyle ? <StyleMenu curve={c} style={styles?.[c.key]} onStyle={s => onStyle(c.key, s)} /> : <Swatch color={c.color} dash={c.dash} />}
-          <span className="truncate font-bold" style={{ color: c.color }} title={c.label ? 'gmx name: ' + c.name : undefined}>{c.label ?? c.name}</span>
-          {source && <span className="truncate text-muted-foreground">{c.source}</span>}
+          <span className="truncate font-bold" style={{ color: c.color }} title={c.label ? 'gmx name: ' + c.name : undefined}>{who(c)}</span>
           <span className="text-right">{c.atoms || '—'}</span>
           {stats === 'peaks' ? <>
             <span className="text-right">{c.peak ? c.peak.r.toFixed(3) + ' · ' + c.peak.g.toFixed(2) : '—'}</span>

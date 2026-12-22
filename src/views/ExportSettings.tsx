@@ -4,6 +4,8 @@
 import * as React from 'react'
 import { pressed } from '../lib/shortcuts'
 import { SIZE_PRESETS } from '../../../matrix/src/lib/exportPrefs'
+import { chartTitle, TITLE, TITLE_FIELDS } from '../lib/displayName'
+import { useChartPrefs } from '../core/chartPrefs'
 import { fileName, NAME_FIELDS, PREFS, useExportPrefs, type ExportPrefs } from '../core/exportPrefs'
 import { Button } from '../ui/button'
 import { Checkbox } from '../ui/checkbox'
@@ -39,12 +41,13 @@ function NumberField({ id, label, value, onChange, hint }: { id: string; label: 
 }
 
 export function ExportSettings() {
-  const [p, set] = useExportPrefs()
+  const [p, set] = useExportPrefs(), [{ title }, setCharts] = useChartPrefs(), [typed, setTyped] = React.useState(title)
   const preset = SIZE_PRESETS.find(s => s.w === p.w && (s.w === 0 || s.unit === p.unit) && !p.h)?.label ?? 'custom'
   const example = fileName(p.name, { file: 'rdf_nvt', project: 'Peptides', sequence: 'WRWYCR', column: 'HA', run: '1', command: 'rdf', group: 'sulfur' }, p.format)
   const toggle = (k: 'title' | 'grid' | 'legendMarks', label: string) => (
     <label className="inline-flex items-center gap-2 text-control"><Checkbox checked={p[k]} onCheckedChange={v => set({ [k]: v === true } as Partial<ExportPrefs>)} />{label}</label>
   )
+  const titled = chartTitle(typed.trim() ? typed : TITLE, [{ analysis: 'RDF', by: '', project: 'Peptides', method: 'hmr', column: 'o111', sequence: 'MMMMMMMM', run: 'a' }], '')
   return (
     <>
       <div className="grid grid-cols-2 gap-x-4 gap-y-3">
@@ -70,12 +73,17 @@ export function ExportSettings() {
       </div>
       <div className="flex flex-wrap gap-x-5 gap-y-2">{toggle('title', 'title')}{toggle('grid', 'grid lines')}{toggle('legendMarks', 'peaks in the legend')}</div>
       <Field>
+        <Label htmlFor="chart-title">chart title · on the page too</Label>
+        <Input id="chart-title" size="sm" value={typed} placeholder={TITLE} onChange={e => { setTyped(e.target.value); setCharts({ title: e.target.value }) }} />
+        <FieldHint>{TITLE_FIELDS.map(f => '{' + f + '}').join(' ')} · for example {titled} · a result outside the connected project keeps its own name</FieldHint>
+      </Field>
+      <Field>
         <Label htmlFor="export-name">file name</Label>
         <Input id="export-name" size="sm" value={p.name} onChange={e => set({ name: e.target.value })} />
         <FieldHint>{NAME_FIELDS.map(f => '{' + f + '}').join(' ')} · for example {example} · an empty field drops the separator before it</FieldHint>
       </Field>
       <div className="flex items-center gap-2">
-        <Button variant="ghost" size="sm" onClick={() => set(PREFS)} disabled={JSON.stringify(p) === JSON.stringify(PREFS)}>back to the defaults</Button>
+        <Button variant="ghost" size="sm" onClick={() => { set(PREFS); setCharts({ title: TITLE }); setTyped(TITLE) }} disabled={JSON.stringify(p) === JSON.stringify(PREFS) && title === TITLE}>back to the defaults</Button>
         <FieldHint>Kept in this browser, as the Matrix keeps its own. The files go to your downloads.</FieldHint>
       </div>
     </>
