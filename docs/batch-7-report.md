@@ -773,3 +773,7 @@ At 300 K, +2kT ln r, the tail at zero:
 | a. The whole profile (today) | 200, 0.257–0.795 nm | −5.760 | 0.2763 | −0.7671 |
 | b. Between the windows' centres, 0.30–0.70 nm | 148 | −2.142 | 0.3006 | −0.0941 |
 | c. The whole profile without its 10 empty bins | 190, 0.257–0.789 nm | −4.484 | 0.2763 | −0.2585 |
+
+Your answers are T320–T325. For question 1 you chose the range between the centres, but starting at 0.25 nm as AWH does, and
+changeable. On the fixture's umbrella PMF that gives 164 points, 0.257–0.697 nm, a minimum of −4.325 kJ/mol at 0.2763 nm and an area of
+−0.1798.
