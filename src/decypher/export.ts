@@ -41,6 +41,8 @@ export interface ExportInput {
   /** Both themes' tokens: the page's own. */
   tokens: ThemeTokens
   structures: boolean
+  /** The page's tick steps per unit (R3a). */
+  steps?: Record<string, number>
   by: string
   made?: string
   /** The page's heading; '(de)Cypher' if left empty. */
@@ -119,7 +121,7 @@ export function exportData(o: ExportInput): ExportData {
   // A morph keeps the RDFs that are in the export, the first of them leading; fewer than two is no morph.
   const morphs = cardsOf(o.analyses, o.morphs ?? []).filter(c => c.members.length > 1)
     .map(c => ({ ids: c.members.map(a => id.get(a.id)!), on: c.on.map(x => id.get(x)!), title: chosen(c.lead) || cardTitle(c.members) }))
-  return { header: (o.header ?? '').trim() || DEFAULT_HEADER, made: o.made ?? new Date().toISOString(), by: o.by, theme: o.theme, tokens: o.tokens, structs, analyses, compare, ...(morphs.length ? { morphs } : {}), view: { ...o.view, ...(o.view.ownScale ? { ownScale: o.view.ownScale.filter(x => id.has(x)).map(x => id.get(x)!) } : {}), ...(o.view.styles ? { styles: renameKeys(o.view.styles, id) } : {}), ...(o.view.pins ? { pins: renamePins(o.view.pins, id) } : {}) } }
+  return { header: (o.header ?? '').trim() || DEFAULT_HEADER, made: o.made ?? new Date().toISOString(), by: o.by, theme: o.theme, tokens: o.tokens, structs, analyses, compare, ...(morphs.length ? { morphs } : {}), ...(o.steps && Object.keys(o.steps).length ? { steps: o.steps } : {}), view: { ...o.view, ...(o.view.ownScale ? { ownScale: o.view.ownScale.filter(x => id.has(x)).map(x => id.get(x)!) } : {}), ...(o.view.styles ? { styles: renameKeys(o.view.styles, id) } : {}), ...(o.view.pins ? { pins: renamePins(o.view.pins, id) } : {}) } }
 }
 
 const CSS = `*{box-sizing:border-box}

@@ -136,6 +136,70 @@ describe('the core chart serves every result (R5c)', () => {
   })
 })
 
+describe('ticks and grid (R3a, T275)', () => {
+  const PMF = one([0.3, 1, 2, 3.5], [-50.4, -12.5, 3, 0]), at = (o: object) => kit.chart({ ...base, W: 420, H: 300, curves: [PMF], grid: PMF.x, xlabel: 'ξ (nm)', ylabel: 'PMF (kJ/mol)', y: 'data', rule: 0, ...o })
+  const lines = (t: VNode, key: string) => nodes(t, 'line').filter(l => new RegExp('^' + key + '-?[\\d.]').test(String(l[1].key))), labels = (t: VNode, key: string) => nodes(t, 'text').filter(l => new RegExp('^' + key + '-?[\\d.]').test(String(l[1].key)))
+  /** The x or y labels of a chart that touch their neighbour, at 6.6 px a character and 11 px high. */
+  const meet = (t: VNode, axis: 'x' | 'y') => labels(t, 't' + axis).map(l => [Number(l[1][axis]), String(l[2])] as const).sort((a, b) => a[0] - b[0])
+    .filter(([p, s], i, all) => i > 0 && p - all[i - 1][0] < (axis === 'x' ? (s.length + all[i - 1][1].length) * 3.3 + 2 : 11)).map(x => x[1])
+
+  it('about twice as many as before: 0–3.5 nm at 420 px in steps of 0.5; 0–80 kJ/mol in tens; a negative PMF through 0', () => {
+    const rdf = one([0, 1, 3.5], [0, 2, 1])
+    expect(labels(kit.chart({ ...base, W: 420, H: 300, curves: [rdf], grid: rdf.x }).tree, 'tx').map(t => t[2])).toEqual(['0.0', '0.5', '1.0', '1.5', '2.0', '2.5', '3.0', '3.5'])
+    expect(kit.niceTicks(0, 80, 8)).toMatchObject({ ticks: [0, 10, 20, 30, 40, 50, 60, 70, 80], step: 10, decimals: 0 })
+    expect(kit.niceTicks(-53, 6, 6)).toMatchObject({ ticks: [-50, -40, -30, -20, -10, 0], step: 10 })
+  })
+  it('steps of 2.5 where they fit, written with their decimals; whole numbers (atoms, counts) take whole steps', () => {
+    expect(kit.niceTicks(0, 20, 8)).toMatchObject({ step: 2.5, decimals: 1, ticks: [0, 2.5, 5, 7.5, 10, 12.5, 15, 17.5, 20] })
+    expect(kit.niceTicks(0.3, 1, 3)).toMatchObject({ step: 0.25, decimals: 2, ticks: [0.5, 0.75, 1] })
+    expect(kit.niceTicks(0, 2000, 8)).toMatchObject({ step: 250, decimals: 0 })
+    expect(kit.niceTicks(1, 20, 8, { whole: true })).toMatchObject({ step: 2, decimals: 0 })
+    expect(kit.niceTicks(0, 3, 8, { whole: true })).toMatchObject({ step: 1, ticks: [0, 1, 2, 3] })
+    expect(kit.niceTicks(0, 1e-12, 4).ticks).toEqual([0, 2.5e-13, 5e-13, 7.5e-13, 1e-12])
+    // Read from the data: gmx order's carbons and gmx mindist's pairs of atoms.
+    const count = one([1, 5, 9, 14], [0, 7, 3, 2]), t = kit.chart({ ...base, curves: [count], grid: count.x, y: 'zero', rule: null }).tree
+    expect([...labels(t, 'tx'), ...labels(t, 'ty')].filter(l => String(l[2]).includes('.'))).toEqual([])
+  })
+  it('light minor lines halfway between the ticks, before the first and after the last too, inside the axes', () => {
+    expect(kit.niceTicks(0.3, 1.2, 3)).toMatchObject({ step: 0.25, ticks: [0.5, 0.75, 1], minor: [0.375, 0.625, 0.875, 1.125] })
+    const { tree, geom } = at({}), minor = lines(tree, 'mx'), major = lines(tree, 'gx')
+    expect(minor.length).toBeGreaterThanOrEqual(major.length - 1)
+    for (const l of [...minor, ...lines(tree, 'my')]) expect([l[1].stroke, Number(l[1].strokeOpacity) < 1]).toEqual([pal.border, true])
+    expect(minor.every(l => Number(l[1].x1) > geom.m.l && Number(l[1].x1) < geom.m.l + geom.iw)).toBe(true)
+  })
+  it('a step from settings, for each axis in its unit; no step is asked twice of an axis with another unit', () => {
+    const { tree, geom } = at({ steps: { nm: 0.25, 'kJ/mol': 5 } })
+    expect(lines(tree, 'gx').map(l => Number(String(l[1].key).slice(2)))).toEqual([0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 3, 3.25, 3.5])
+    expect(lines(tree, 'gy').map(l => Number(String(l[1].key).slice(2))).slice(0, 3)).toEqual([-50, -45, -40])
+    expect(geom.refused).toBeNull()
+    expect(at({ steps: { ps: 0.25 } }).tree).toEqual(at({}).tree)
+    // AWH's x label says more after its unit, and an energy term's y label is its unit alone.
+    expect(lines(at({ xlabel: 'ξ (nm) · pull coordinate 1, distance', ylabel: 'kJ/mol', steps: { nm: 0.25, 'kJ/mol': 5 } }).tree, 'g[xy]')).toHaveLength(lines(tree, 'g[xy]').length)
+  })
+  it('a step that would draw over 200 ticks, or fewer than two, is refused in words, and that axis stays on auto', () => {
+    const { tree, geom } = at({ steps: { nm: 0.001, 'kJ/mol': 5 } })
+    expect(geom.refused).toBe('settings → charts: a step of 0.001 nm would draw 3201 ticks here (at most 200), so this axis is on auto')
+    expect(labels(tree, 'tx')).toEqual(labels(at({}).tree, 'tx'))
+    expect(lines(tree, 'gy')).toHaveLength(lines(at({ steps: { 'kJ/mol': 5 } }).tree, 'gy').length)
+    expect(at({ steps: { nm: 10 } }).geom.refused).toBe('settings → charts: a step of 10 nm leaves fewer than two ticks here, so this axis is on auto')
+    expect(kit.cleanSteps({ nm: 0.25, ps: 0, deg: -1, x: 'y', K: Infinity, 'kJ/mol': '5' })).toEqual({ nm: 0.25 })
+    expect(kit.cleanSteps(null)).toEqual({})
+  })
+  it('a wide chart keeps air between its labels: 0.26–0.80 nm at 1000 px in steps of 0.05, not 0.025', () => {
+    const wham = one([0.26, 0.5, 0.8], [0, -9, -3]), t = kit.chart({ ...base, W: 1000, H: 260, curves: [wham], grid: wham.x, y: 'data', rule: 0 }).tree
+    expect(labels(t, 'tx').map(l => l[2])).toEqual(['0.30', '0.35', '0.40', '0.45', '0.50', '0.55', '0.60', '0.65', '0.70', '0.75', '0.80'])
+  })
+  it('the labels never meet: at a compare card\'s width, narrower, with x such as 0.25 and y such as -12.5, on auto and with a step', () => {
+    const long = one([0, 100000], [-12.5, 0.0025])
+    for (const W of [240, 270, 330, 420, 900]) for (const H of [140, 180, 300]) for (const steps of [{}, { nm: 0.25, 'kJ/mol': 2.5 }, { nm: 0.02, 'kJ/mol': 0.5 }]) {
+      const { tree } = at({ W, H, steps })
+      expect([W, H, meet(tree, 'x'), meet(tree, 'y')]).toEqual([W, H, [], []])
+      expect(labels(tree, 'tx').length, W + ' ' + JSON.stringify(steps)).toBeGreaterThan(1)
+      expect(meet(at({ W, H, steps, curves: [long], grid: long.x }).tree, 'x')).toEqual([])
+    }
+  })
+})
+
 /** Every .tsx file under a folder. */
 const tsx = (dir: string): string[] => readdirSync(dir).flatMap(n => { const p = join(dir, n); return statSync(p).isDirectory() ? tsx(p) : n.endsWith('.tsx') ? [p] : [] })
 

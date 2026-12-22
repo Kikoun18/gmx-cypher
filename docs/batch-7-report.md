@@ -374,3 +374,11 @@ Limits, and what later sessions should know:
 Checked: `test/build-held.test.ts` (15 tests), one test in `test/wham-run.test.ts`, two checks of the screens in
 `test/symbuilder-views.test.ts`; progress with a stopped system and systems in Chromium, light and dark, at 1280 and
 1024 px, with nothing in the console. **Not run:** real `gmx`, qq, the cluster, your own systems.
+
+### R3a: ticks and grid
+
+`niceTicks` takes steps of 2.5, about twice as many ticks as before, and gives the minor lines and the decimals each
+label needs. `axisOf` (in `kit.ts` too) fits them to an axis: a label never meets its neighbour, and a set step that
+would draw over 200 ticks is refused in words. Settings → charts keeps a step for nm, deg, ps and kJ/mol in this browser
+(`src/core/chartPrefs.ts`); the HTML export carries them. T308. A small shared helper, `src/core/browserPrefs.ts`, now
+keeps both the export settings and these.

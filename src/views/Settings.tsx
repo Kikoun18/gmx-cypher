@@ -11,6 +11,7 @@ import { getJson, postJson, type AppState } from '../api'
 import { bindingOf, DEFAULT_BINDINGS, keyLabel, keyProblem, pressed, useBindings, type Bindings } from '../lib/shortcuts'
 import { KEYS, type KeyAction } from '../core/contract'
 import { Status } from '../ui/status'
+import { ChartSettings } from './ChartSettings'
 import { ExportSettings } from './ExportSettings'
 import { DEFAULT_PROFILES, DEFAULT_QUEUE, PROFILES, SCRIPTED_STAGES, STAGE_NAME, type ScriptedStage } from '../lib/build/qq'
 
@@ -172,6 +173,8 @@ export function Settings({ state, open, onOpenChange, onState, returnFocus }: { 
             </div>
             {pmfError ? <Status level="error">{pmfError}</Status> : <FieldHint>Where you open the Matrix; after sending, gmx-cypher links to the project there.</FieldHint>}
           </Field>
+          <Section label="Charts" />
+          <ChartSettings />
           <Section label="Export" />
           <ExportSettings />
           <Section label="Keyboard" />

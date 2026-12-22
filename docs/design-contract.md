@@ -64,6 +64,13 @@ Morpheus is the brief; the Matrix is the neighbour. Where gmx-cypher and the Mat
 - **Archivo 800** for the app's name, page titles and card titles, as the Matrix (T160). Nowhere else: not for labels, numbers, buttons or chart text.
 - Labels may be upper-case letter-spaced; **data names and units keep their case** ("r (nm)", "water_O", "kJ/mol", "σ", "k").
 
+## 2b. Charts
+
+Every chart is drawn by `kit.chart` (`src/core/kit.ts`), on the page and in the HTML export.
+
+- **Ticks:** about one per 45 px along x and per 28 px along y, in steps of 1, 2, 2.5 or 5 × 10ⁿ (`niceTicks`), or in the step settings → charts gives the axis's unit (T275, T308). Labels never meet. Whole numbers take whole steps.
+- **Grid:** a line in `border` at each tick, and a light one (40 % of it) halfway between.
+
 ## 3. Gestures and keys
 
 | Surface | Gesture | Action |
@@ -139,6 +146,7 @@ A compare card follows the same order (`RESULT_ORDER` in `contract.ts`). The act
 | No hex outside `tokens.json` and the role layer | source scan (R4b) |
 | `destructive` classes only in the status component and destructive buttons | source scan (R4a) |
 | The reference drawn in ink | Playwright, computed style (R4a) |
+| Ticks: their steps, whole numbers, labels that never meet, a refused step (§2b) | `core-chart.test.ts` (R3a) |
 | One copy of tones, dashes, ticks, ranges, structure parsing | `core.test.ts`, TypeScript scanner (R5a, R5b) |
 | No two curves identical, 1 to 14 curves | `core.test.ts` (R5) |
 | Ramps monotonic and ≥ 3:1, n = 2…50, both themes | `core.test.ts` (R7a) |

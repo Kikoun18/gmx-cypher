@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { kit } from '../src/core/index'
 import { graphData } from '../src/core/export'
+import { CHART_PREFS, cleanChartPrefs } from '../src/core/chartPrefs'
 import { themeTokens } from '../src/core/tokens'
 import { exportData } from '../src/decypher/export'
 import { fromFiles } from '../src/decypher/parse'
@@ -35,6 +36,12 @@ describe('the same scale (R11a)', () => {
   it('leaves a chart reset to its own scale out, on both sides', () => {
     const s = kit.sharedScales(charts, 'both', ['dist'])
     expect([s.dist, s.rms]).toEqual([undefined, { x: [0, 20], y: [0.1, 0.5] }])
+  })
+  it('the HTML export carries the page\'s tick steps (R3a); none set, none written', () => {
+    const o = { analyses: [], structs: {}, selected: () => [], tones: {}, compare: null, view: { rep: 'ball & stick' as const, rest: 'grey' as const, labels: true, hydrogens: true, arrange: 'side by side' as const }, theme: 'light' as const, tokens: TOKENS, structures: false, by: 'x' }
+    expect(exportData({ ...o, steps: { nm: 0.25 } }).steps).toEqual({ nm: 0.25 })
+    expect('steps' in exportData({ ...o, steps: {} })).toBe(false)
+    expect([cleanChartPrefs({ steps: { nm: 0.25, ps: 'x' } }), cleanChartPrefs(null), cleanChartPrefs('junk')]).toEqual([{ steps: { nm: 0.25 } }, CHART_PREFS, CHART_PREFS])
   })
   it('draws a chart on the shared range', () => {
     const curve = { key: 'k', name: 'g', source: '', analysis: 'a', x: [0, 5, 10], y: [0.1, 0.3, 0.5], color: '#000', dash: 'none', peak: null, atoms: 1 }

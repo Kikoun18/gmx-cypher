@@ -32,6 +32,7 @@ import { curvesCsv, groupNotes } from '../lib/csv'
 import { unlike } from '../core/cards'
 import { download as downloadBlob, renderBatch } from '../../../matrix/src/lib/export'
 import { graphData } from '../core/export'
+import { useChartPrefs } from '../core/chartPrefs'
 import { fileName, useExportPrefs } from '../core/exportPrefs'
 import { fileBase } from '../../../matrix/src/lib/exportPrefs'
 import { CurveTable, GroupChips, Renames, StructurePanel, type StructureHandle } from './panels'
@@ -418,13 +419,14 @@ function ExportDialog({ open, onOpenChange, analyses, structs, view, theme, tone
   const [header, setHeader] = React.useState(''), [titles, setTitles] = React.useState<Record<string, string>>({})
   const picked = analyses.filter(a => chosen.has(a.id)), pickedKey = picked.map(a => a.id).join()
   const cards = React.useMemo(() => cardsOf(picked, morphs), [pickedKey, morphs]) // eslint-disable-line react-hooks/exhaustive-deps -- picked is what its key says
+  const [{ steps }] = useChartPrefs()
   const build = (headings: { header?: string; titles?: Record<string, string> }) => exportData({
-    analyses: picked, structs, selected: selectedOf, tones, theme, tokens: TOKENS_BY_THEME, structures, by: 'gmx-cypher ' + version, morphs, ...headings,
+    analyses: picked, structs, selected: selectedOf, tones, theme, tokens: TOKENS_BY_THEME, structures, by: 'gmx-cypher ' + version, morphs, steps, ...headings,
     compare: withCompare && compare && view.mode === 'one' ? { ...compare, colorBy: view.colorBy } : withCompare && picked.length > 1 ? { ids: picked.map(a => a.id), focus: picked[0].id, selected: selectedOf(picked[0]), colorBy: view.colorBy } : null,
     view: { rep: view.rep, rest: view.rest, labels: view.labels, hydrogens: view.hydrogens, arrange: view.arrange, scale: view.mode === 'each' ? view.scale : 'own', ownScale: view.ownScale, styles: view.styles, pins: view.pins },
   })
   // Built without the headings (they change with every key typed; the size and the button need only this), and again with them on export.
-  const data = React.useMemo(() => (open && picked.length ? build({}) : null), [open, pickedKey, structures, withCompare, theme, view, compare, morphs]) // eslint-disable-line react-hooks/exhaustive-deps -- picked is what its key says
+  const data = React.useMemo(() => (open && picked.length ? build({}) : null), [open, pickedKey, structures, withCompare, theme, view, compare, morphs, steps]) // eslint-disable-line react-hooks/exhaustive-deps -- picked is what its key says
   const size = data ? JSON.stringify(data).length + 120_000 : 0
   const go = async () => {
     if (!data) return

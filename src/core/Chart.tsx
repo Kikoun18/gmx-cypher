@@ -13,6 +13,7 @@ import { Legend } from '../ui/legend'
 import { cn } from '../lib/utils'
 import { figureFile, graphData, resultAnalysis, resultPins } from './export'
 import { charts, FiguresContext, LabelsContext, NO_PINS, type ChartExport, type PageFigure } from './chartState'
+import { chartPrefs, useChartPrefs } from './chartPrefs'
 import { fileName, useExportPrefs, type NameFields } from './exportPrefs'
 import { curvesOf, kit, type Series } from './index'
 import type { ChartGeom, Curve, Marks, Palette, Pins, VNode } from './kit'
@@ -98,7 +99,7 @@ export function ChartPanel({ curves, grid, xlabel, ylabel, pal, marks, y, rule, 
   React.useLayoutEffect(() => { told.current = onAt })
   React.useEffect(() => { told.current?.(over) }, [over])
   const [own, setOwn] = React.useState<Pins>(NO_PINS), [said, setSaid] = React.useState('')
-  const pins = held ?? own, setPins = onPins ?? setOwn
+  const pins = held ?? own, setPins = onPins ?? setOwn, [{ steps }] = useChartPrefs()
   React.useLayoutEffect(() => {
     const el = box.current
     if (!el) return
@@ -108,7 +109,7 @@ export function ChartPanel({ curves, grid, xlabel, ylabel, pal, marks, y, rule, 
   }, [])
   // The curve nearest the pointer is drawn over the others, which dim (Morpheus's 40 %, R7a).
   const drawn = React.useMemo(() => (near && curves.length > 1 ? curves.map(c => (c.key === near ? { ...c, hot: true, dim: false } : { ...c, dim: true })) : curves), [curves, near])
-  const out = React.useMemo(() => (size.w && size.h ? kit.chart({ W: size.w, H: size.h, curves: drawn, grid, xlabel, ylabel, hover, marks, pal, animate: true, y, rule, id, xDigits, share, pins }) : null), [size, drawn, grid, xlabel, ylabel, hover, marks, pal, y, rule, id, xDigits, share, pins])
+  const out = React.useMemo(() => (size.w && size.h ? kit.chart({ W: size.w, H: size.h, curves: drawn, grid, xlabel, ylabel, hover, marks, pal, animate: true, y, rule, id, xDigits, share, pins, steps }) : null), [size, drawn, grid, xlabel, ylabel, hover, marks, pal, y, rule, id, xDigits, share, pins, steps])
   const geom: ChartGeom | null = out?.geom ?? null
   const xv = geom && hover != null ? geom.m.l + ((hover - geom.x0) / (geom.x1 - geom.x0 || 1)) * geom.iw : 0
   // Data ↔ pixels on this chart's axes.
@@ -187,6 +188,7 @@ export function ChartPanel({ curves, grid, xlabel, ylabel, pal, marks, y, rule, 
         </div>
       )}
     </div>
+    {geom?.refused && curves.length > 0 && <p className="m-0 text-caption text-muted-foreground">{geom.refused}</p>}
     {geom && <PinList pins={pins} curves={curves} geom={geom} onPins={p => { setPins(p); setSaid(p === NO_PINS ? 'marks cleared' : '') }} />}
   </>)
 }
@@ -266,7 +268,7 @@ async function resultHtml(exp: ChartExport, series: Series[], xlabel: string, yl
   const { exportData, exportHtml, fontData } = await import('../decypher/export')
   const a = kit.withLabels(resultAnalysis({ id: 'result', title: exp.title, sub: exp.sub ?? '', xlabel, ylabel, series, y: o.y ?? 'zero', rule: o.rule === undefined ? 1 : o.rule, xDigits: o.xDigits })!, named)
   const theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
-  const d = exportData({ analyses: [a], structs: {}, selected: () => a.sels.map(g => g.name), tones: {}, compare: null, view: { rep: 'ball & stick', rest: 'grey', labels: true, hydrogens: true, arrange: 'side by side', pins: resultPins(pins, series) }, theme, tokens: TOKENS_BY_THEME, structures: false, by: 'gmx-cypher', header: exp.title })
+  const d = exportData({ analyses: [a], structs: {}, selected: () => a.sels.map(g => g.name), tones: {}, compare: null, view: { rep: 'ball & stick', rest: 'grey', labels: true, hydrogens: true, arrange: 'side by side', pins: resultPins(pins, series) }, theme, tokens: TOKENS_BY_THEME, structures: false, by: 'gmx-cypher', header: exp.title, steps: chartPrefs().steps })
   return exportHtml(d, await fontData())
 }
 

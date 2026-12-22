@@ -1,8 +1,8 @@
 // Export settings (R6b): the Matrix's ExportPrefs (size, theme, font, title, grid, legend, layout of several), kept in
 // this browser under gmx-cypher's own key, and file names from a template with gmx-cypher's fields.
 
-import * as React from 'react'
 import { cleanExport, EXPORT_DEFAULTS, exportName, type ExportPrefs } from '../../../matrix/src/lib/exportPrefs'
+import { browserPrefs } from './browserPrefs'
 
 export type { ExportPrefs }
 export const PREFS_KEY = 'gmx-cypher-export'
@@ -24,18 +24,5 @@ export function fileName(template: string, fields: NameFields, ext: string, take
   return exportName(template, { date, ...fields }, ext, taken)
 }
 
-const read = (): ExportPrefs => { try { return cleanPrefs(JSON.parse(localStorage.getItem(PREFS_KEY) ?? 'null')) } catch { return PREFS } }
-const listeners = new Set<() => void>()
-let current: ExportPrefs | null = null
-
 /** This browser's export settings, shared by every chart's menu and the settings dialog. */
-export function useExportPrefs(): [ExportPrefs, (patch: Partial<ExportPrefs>) => void] {
-  // Without a browser (the page-order test renders on the server), the defaults.
-  const p = React.useSyncExternalStore(on => { listeners.add(on); return () => listeners.delete(on) }, () => (current ??= read()), () => PREFS)
-  const set = React.useCallback((patch: Partial<ExportPrefs>) => {
-    current = cleanPrefs({ ...(current ?? read()), ...patch })
-    try { localStorage.setItem(PREFS_KEY, JSON.stringify(current)) } catch { /* kept for this page only */ }
-    listeners.forEach(l => l())
-  }, [])
-  return [p, set]
-}
+export const { use: useExportPrefs } = browserPrefs(PREFS_KEY, cleanPrefs, PREFS)
