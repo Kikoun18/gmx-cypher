@@ -11,7 +11,7 @@ import { chartKey } from './gestures'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '../ui/select'
 import { Legend } from '../ui/legend'
 import { cn } from '../lib/utils'
-import { figureFile, figureFiles, resultAnalysis, resultPins } from './export'
+import { figureFile, figureFiles, resultAnalysis, resultPins, type Figure, type MatrixFigure } from './export'
 import { charts, FiguresContext, LabelsContext, NO_PINS, type ChartExport, type PageFigure } from './chartState'
 import { chartPrefs, useChartPrefs } from './chartPrefs'
 import { fileName, useExportPrefs, type NameFields } from './exportPrefs'
@@ -34,6 +34,8 @@ function toReact(n: VNode | string, i: number): React.ReactNode {
   const [tag, { key, ...attrs }, ...kids] = n
   return React.createElement(tag, { ...attrs, key: (key as string | undefined) ?? i }, ...kids.map((c, j) => toReact(c, j)))
 }
+
+export const KitTree = ({ tree }: { tree: VNode }) => <>{toReact(tree, 0)}</>
 
 export interface ChartOptions {
   /** `zero`: from 0 (g(r), counts); `data`: the data's own range. */
@@ -233,19 +235,21 @@ export function ChartPanel({ curves, grid, xlabel, ylabel, pal, marks, y, rule, 
 export function ExportMenu({ exp, curves, xlabel, ylabel, marks, className, ticksAs, ...o }: ChartOptions & {
   ticksAs: string; exp: ChartExport; curves: (pal: Palette) => Curve[]; xlabel: string; ylabel: string; marks: Marks; className?: string
 }) {
+  // The marks and lines (R11c) as comment lines above the CSV's own.
+  const csv = async () => withNotes(await exp.csv(), o.pins ? pinNotes(o.pins, curves(PALETTES.light)) : [])
+  return <FigureMenu exp={{ ...exp, csv }} className={className} figure={pal => ({ title: exp.title, sub: exp.sub, said: exp.said, also: exp.also, file: exp.file, xlabel, ylabel, curves: curves(pal), marks, ...o, steps: charts.steps.get(ticksAs) })} />
+}
+/** The menu of anything drawn as a figure: a chart, or the interaction matrix (R6a). */
+export function FigureMenu({ exp, figure, className }: { exp: ChartExport; figure: (pal: Palette) => Figure | MatrixFigure; className?: string }) {
   const [busy, setBusy] = React.useState(false), [prefs] = useExportPrefs(), hints = formatHints(prefs, '')
   const trigger = React.useRef<HTMLButtonElement>(null)
   const go = async (f: string) => {
     setBusy(true)
     try {
       const name = (ext: string) => fileName(prefs.name, { ...exp.fields, file: exp.file }, ext)
-      // The marks and lines (R11c) as comment lines above the CSV's own.
-      if (f === 'csv') download(new Blob([withNotes(await exp.csv(), o.pins ? pinNotes(o.pins, curves(PALETTES.light)) : [])], { type: 'text/csv;charset=utf-8' }), name('csv'))
+      if (f === 'csv') download(new Blob([await exp.csv()], { type: 'text/csv;charset=utf-8' }), name('csv'))
       else if (f === 'html') { if (exp.html) download(new Blob([await exp.html()], { type: 'text/html;charset=utf-8' }), name('html')) }
-      else if (f === 'svg' || f === 'pdf' || f === 'png') {
-        const pal = PALETTES[prefs.theme === 'dark' ? 'dark' : 'light']
-        download(await figureFile({ title: exp.title, sub: exp.sub, said: exp.said, also: exp.also, file: exp.file, xlabel, ylabel, curves: curves(pal), marks, ...o, steps: charts.steps.get(ticksAs) }, f, prefs), name(f))
-      }
+      else if (f === 'svg' || f === 'pdf' || f === 'png') download(await figureFile(figure(PALETTES[prefs.theme === 'dark' ? 'dark' : 'light']), f, prefs), name(f))
     } finally { setBusy(false) }
   }
   // The export key exports this chart in the default format while it is focused or under the pointer (R8b).

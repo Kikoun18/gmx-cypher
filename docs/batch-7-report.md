@@ -988,14 +988,40 @@ lists only RDFs from the vault. `portableRecord` (`src/lib/space.ts:115`) keeps 
 
 **Reference values.** A separate script, without gmx-cypher's code, computed both peaks of all 26 cells from the two `.xvg` files; the tests hold them.
 
-**No longer fits, or was not in the plan.** None of it changes an answer of yours or a number you have used.
+**No longer fits, or was not in the plan.** None of these five changes an answer of yours or a number you have used.
 
-1. **T285 doesn't say at which r the coordination number is read.** `gmx rdf -cn` writes n(r), a curve, and a cell shows one number. It is read where the
-   first shell ends by the rule the first shell already has: the last r of its stretch with g(r) above 1. The r is written beside the number (T339).
-   Neither of your two RDFs was made with `-cn`.
+1. **T285 doesn't say at which r the coordination number is read.** `gmx rdf -cn` writes n(r), a curve, and a cell shows one number. The first plan was
+   to read it where the first shell ends; the finding below shows that this r isn't sound with wide bins. The matrix therefore shows the maximum and the
+   first shell, and the coordination number waits for your answer. Neither of your two RDFs was made with `-cn`.
 2. **Neither of your two references has an N or O atom:** one is a methyl group's hydrogens, the other the sulfur. `gmx hbond` counts only N and O as donors and
    acceptors unless `-de` and `-ae` say otherwise, so the H-bond runs of those 26 cells would find none. A cell says so before it offers the batch.
 3. **A batch is one command with one pair of groups over many trajectories.** So a cell opens one run for each trajectory of the RDFs compared, and also says how
    many runs the whole matrix would take. There is no button for all cells at once.
 4. **SVG, PDF and PNG need no change in `matrix/`.** The Matrix's writers draw any scene, and gmx-cypher's figures already use them that way.
 5. **Two fingerprints need two matrices,** and the plan doesn't say which RDFs belong to which. RDFs of one trajectory make one matrix (R6c).
+
+### A finding for you to decide: the first shell with wide bins
+
+The rule is written as "the highest point of the first stretch where g(r) is above 1, dips narrower than 0.01 nm bridged" (T27, T62). `firstPeak`
+in `src/lib/rdf.ts` ends the stretch at any step between two points wider than 0.01 nm, even when both points are above 1. With bins wider than 0.01 nm
+the stretch is therefore one point long, and the *first shell* shown is the first point above 1. gmx's default bin is 0.002 nm, where the rule works as
+written. Your two Methionine RDFs have 0.03 nm bins.
+
+| Curve | First shell now | By the rule as written | Maximum |
+|---|---|---|---|
+| H file, O5...S | 2.52 at 0.24 nm | 18.42 at 0.54 nm | 18.42 at 0.54 nm |
+| H file, NH_N...S | 17.92 at 0.45 nm | 40.33 at 0.60 nm | 40.33 at 0.60 nm |
+| S file, NH_N...S | 14.31 at 0.39 nm | 21.51 at 0.45 nm | 50.00 at 0.66 nm |
+| S file, NH_H...S | 14.31 at 0.39 nm | 24.69 at 0.42 nm | 32.92 at 0.63 nm |
+
+It would change the first shell of all 26 curves; for 24 of them it becomes the maximum. A result's page, compare's marks and tables, the CSV and
+the exports show it. **Nothing is changed**, because you may have used these numbers. The matrix opens on the maximum, which isn't affected. Your answer also
+settles where the coordination number is read.
+
+### The items
+
+- **R6a, the matrix.** At the top of compare whenever an RDF is shown, in both modes: rows are references, columns selections, cells the maximum or the first
+  shell on the ordered ramp, from the numbers the RDF's own chart marks. Pointing at a cell or moving with the arrow keys gives its r. SVG, PDF, PNG, CSV
+  and the HTML page have it (T339, T340). Your two references of one name are two rows, with their atoms named below.
+  *Checked by hand:* your two RDFs in Chromium, light and dark, at 1280 and 1024 px, no console errors; all four files opened; the HTML page in both themes.
+  *Not run:* a vault of the Matrix's own.

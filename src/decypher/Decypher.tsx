@@ -32,11 +32,13 @@ import { curvesCsv, groupNotes } from '../lib/csv'
 import { Choice, CorrectionChoice, FreeEnergyTable } from '../views/FreeEnergy'
 import { alsoOf, linesOf, oneGraph, pinsBack, pinsOn, type OneGraph, type PmfView } from './pmfGraph'
 import { download as downloadBlob } from '../../../matrix/src/lib/export'
-import { figureFiles } from '../core/export'
+import { figureFiles, type Figure, type MatrixFigure } from '../core/export'
 import { useChartPrefs } from '../core/chartPrefs'
 import { fileName, useExportPrefs } from '../core/exportPrefs'
 import { chartTitle, type Naming } from '../lib/displayName'
 import { fileBase } from '../../../matrix/src/lib/exportPrefs'
+import { isRdf, matrixFigureOf } from './matrix'
+import { MatrixCard } from './MatrixView'
 import { CurveTable, GroupChips, Renames, StructurePanel, type StructureHandle } from './panels'
 import type { LoadedFile } from './parse'
 import { useAnalyses, type Item } from './sources'
@@ -456,7 +458,7 @@ function ExportDialog({ open, onOpenChange, analyses, structs, view, theme, tone
 }) {
   // Made anew each time it opens (its key), so it starts from what is shown then.
   const [chosen, setChosen] = React.useState<Set<string>>(() => new Set(analyses.map(a => a.id)))
-  const [structures, setStructures] = React.useState(true), [withCompare, setWithCompare] = React.useState(true)
+  const [structures, setStructures] = React.useState(true), [withCompare, setWithCompare] = React.useState(true), [withMatrix, setWithMatrix] = React.useState(true)
   const [name, setName] = React.useState(() => exportName(analyses)), [done, setDone] = React.useState(''), [busy, setBusy] = React.useState(false)
   // The headings are the user's: the page's own, and each card's (a card of morphed RDFs is one, named for its first).
   const [header, setHeader] = React.useState(''), [titles, setTitles] = React.useState<Record<string, string>>({})
@@ -464,14 +466,14 @@ function ExportDialog({ open, onOpenChange, analyses, structs, view, theme, tone
   const cards = React.useMemo(() => cardsOf(picked, morphs), [pickedKey, morphs]) // eslint-disable-line react-hooks/exhaustive-deps -- picked is what its key says
   // The one graph, led as on the page: like quantities only, and one result alone is its card's chart already.
   const lead = picked.find(a => a === focus) ?? picked[0], [{ steps, title: template, pmf: range }] = useChartPrefs()
-  const g = lead && oneGraph(lead, picked, selectedOf(lead), view.pmf, range, linesOf(view.pins.one)), { plotted, refused } = g ?? { plotted: [], refused: [] }, several = !!g && g.count > 1 && plotted.length > 0, together = withCompare && several
+  const g = lead && oneGraph(lead, picked, selectedOf(lead), view.pmf, range, linesOf(view.pins.one)), { plotted, refused } = g ?? { plotted: [], refused: [] }, several = !!g && g.count > 1 && plotted.length > 0, together = withCompare && several, rdfs = picked.filter(isRdf), topped = withMatrix && rdfs.length > 0
   const build = (headings: { header?: string; titles?: Record<string, string> }) => exportData({
-    analyses: picked, structs, selected: selectedOf, tones, theme, tokens: TOKENS_BY_THEME, structures, by: 'gmx-cypher ' + version, morphs, steps, template, ...headings,
+    analyses: picked, structs, selected: selectedOf, tones, theme, tokens: TOKENS_BY_THEME, structures, by: 'gmx-cypher ' + version, morphs, steps, template, ...headings, ...(topped ? { matrix: view.matrix } : {}),
     compare: together ? { ids: [lead, ...picked.filter(a => a !== lead)].map(a => a.id), focus: lead.id, selected: selectedOf(lead), colorBy: view.colorBy, pmf: view.pmf, set: range } : null,
     view: { rep: view.rep, rest: view.rest, labels: view.labels, hydrogens: view.hydrogens, arrange: view.arrange, scale: view.mode === 'each' ? view.scale : 'own', ownScale: view.ownScale, styles: view.styles, pins: view.pins },
   })
   // Built without the headings (they change with every key typed; the size and the button need only this), and again with them on export.
-  const data = React.useMemo(() => (open && picked.length ? build({}) : null), [open, pickedKey, structures, withCompare, theme, view, focus, morphs, steps, template]) // eslint-disable-line react-hooks/exhaustive-deps -- picked is what its key says
+  const data = React.useMemo(() => (open && picked.length ? build({}) : null), [open, pickedKey, structures, withCompare, withMatrix, theme, view, focus, morphs, steps, template]) // eslint-disable-line react-hooks/exhaustive-deps -- picked is what its key says
   const size = data ? JSON.stringify(data).length + 120_000 : 0
   const go = async () => {
     if (!data) return
@@ -493,14 +495,15 @@ function ExportDialog({ open, onOpenChange, analyses, structs, view, theme, tone
       const shares = view.mode === 'each' ? cardShares(cards, selectedOf, pal, tones, view) : {}
       const fig = (title: string, file: string, on: string, a: Analysis, curves: Curve[], share?: Share, pins?: Pins, said = a.pmf && scrub(a.sub), also?: string[]) => ({ figure: { title, said, also, file, xlabel: a.xlabel, ylabel: a.ylabel, curves, ...chartOf(a, view.marks), share, pins,
         steps: charts.steps.get(on) ?? { x: steps[kit.unitOf(a.xlabel)], y: steps[kit.unitOf(a.ylabel)] } }, name: fileName(prefs.name, { file, command: a.command ?? 'rdf' }, ext, taken) })
-      const gs = cards.map(c => fig((titles[c.lead.id] ?? '').trim() || chartTitle(template, c.members.map(m => m.place), cardTitle(c.members)), c.lead.label, c.lead.id, c.lead,
-        cardCurves(c.members, c.on, selectedOf(c.lead), tones, view, pal), shares[c.lead.id], view.pins[c.lead.id]))
+      const gs: { figure: Figure | MatrixFigure; name: string }[] = topped ? [rdfs].map(l => matrixFigureOf(l, view.matrix, template, pal)).map(f => ({ figure: f, name: fileName(prefs.name, { file: f.file, command: 'rdf' }, ext, taken) })) : []
+      gs.push(...cards.map(c => fig((titles[c.lead.id] ?? '').trim() || chartTitle(template, c.members.map(m => m.place), cardTitle(c.members)), c.lead.label, c.lead.id, c.lead,
+        cardCurves(c.members, c.on, selectedOf(c.lead), tones, view, pal), shares[c.lead.id], view.pins[c.lead.id])))
       if (together) {
         const what = lead.command ? 'result' : 'RDF'
         gs.push(fig(chartTitle(template, plotted.map(a => a.place), 'One graph · ' + plural(g.count, what)), 'one-graph_' + g.count + '-' + what + 's', 'one', g.focus,
           kit.styleCurves(kit.withLegend(kit.buildCurves({ focus: g.focus, plotted, selected: g.selected, colorBy: view.colorBy, pal, tones })), view.styles, pal), undefined, g.pmf && view.pins.one ? pinsOn(view.pins.one, g.pmf.cuts) : view.pins.one, g.pmf?.brief, g.pmf && alsoOf(g.pmf)))
       }
-      const out = await figureFiles(gs.filter(g => g.figure.curves.length), prefs, fileName(prefs.name, { file: (name.trim() || exportName(picked)).replace(/\.html?$/i, ''), command: 'rdf' }, 'x').replace(/\.x$/, ''))
+      const out = await figureFiles(gs.filter(g => 'matrix' in g.figure || g.figure.curves.length), prefs, fileName(prefs.name, { file: (name.trim() || exportName(picked)).replace(/\.html?$/i, ''), command: 'rdf' }, 'x').replace(/\.x$/, ''))
       out.forEach(f => downloadBlob(f.blob, f.name))
       setDone(out.length === 1 ? out[0].name + (out[0].note ? ' · ' + out[0].note : '') : plural(out.length, 'file'))
     } finally { setBusy(false) }
@@ -529,6 +532,7 @@ function ExportDialog({ open, onOpenChange, analyses, structs, view, theme, tone
           <Section label="Include" />
           <div className="flex flex-col gap-2">
             <label className="flex items-center gap-2.5 text-control"><Checkbox checked={structures} onCheckedChange={v => setStructures(v === true)} />structures · rotate, zoom, click a group to plot it (solvent left out)</label>
+            <label className={cn('flex items-center gap-2.5 text-control', !rdfs.length && 'opacity-45')}><Checkbox checked={topped} disabled={!rdfs.length} onCheckedChange={v => setWithMatrix(v === true)} />interaction matrix · its references by its selections, each cell's value and r</label>
             <label className={cn('flex items-center gap-2.5 text-control', !several && 'opacity-45')}><Checkbox checked={together} disabled={!several} onCheckedChange={v => setWithCompare(v === true)} />one graph · the groups compared across RDFs, curves shown → dimmed → hidden</label>
             {refused.map(r => <Status key={r.a.id} level="info">{r.why}</Status>)}
           </div>
@@ -557,7 +561,7 @@ function ExportDialog({ open, onOpenChange, analyses, structs, view, theme, tone
         <DialogFooter>
           {done && <Status level="ok" word="exported" className="mr-auto">{done}</Status>}
           <Button variant="ghost" onClick={() => onOpenChange(false)}>close</Button>
-          <Button variant="outline" onClick={figures} disabled={!data || busy} title={'each card\'s chart' + (together ? ' and the one graph' : '') + ' as ' + (prefs.layout === 'pdf' ? 'one PDF, a page each' : prefs.layout === 'grid' ? 'one ' + prefs.format + ' grid of ' + prefs.gridCols + ' columns' : 'a ' + prefs.format + ' each') + ' (settings → export)'}>+ Export figures</Button>
+          <Button variant="outline" onClick={figures} disabled={!data || busy} title={(topped ? 'the interaction matrix, ' : '') + 'each card\'s chart' + (together ? ' and the one graph' : '') + ' as ' + (prefs.layout === 'pdf' ? 'one PDF, a page each' : prefs.layout === 'grid' ? 'one ' + prefs.format + ' grid of ' + prefs.gridCols + ' columns' : 'a ' + prefs.format + ' each') + ' (settings → export)'}>+ Export figures</Button>
           <Button onClick={go} disabled={!data || busy}>{busy ? 'exporting…' : '+ Export html'}</Button>
         </DialogFooter>
       </DialogContent>
@@ -569,7 +573,7 @@ export function Decypher({ sources, files, onFiles, onClearFiles, jobs, naming, 
   sources: DecypherSources; files: LoadedFile[]; onFiles: (f: LoadedFile[]) => void; onClearFiles: () => void; jobs: Job[]; naming: Naming | null; jobsLoaded: boolean; allow: string[]; vaultPath: string | null; version: string; keyName: string | null
 }) {
   const [view, patch] = useView()
-  const theme = usePageTheme(), pal = PALETTES[theme]
+  const theme = usePageTheme(), pal = PALETTES[theme], [{ title: template }] = useChartPrefs()
   // The vault's list, for the vault set now: one read at a time, kept until asked again.
   const [vaultRead, setVaultRead] = React.useState<{ path: string; list?: VaultRdfs; error?: string } | null>(null)
   const vault = vaultRead && vaultRead.path === vaultPath ? vaultRead : null
@@ -589,6 +593,7 @@ export function Decypher({ sources, files, onFiles, onClearFiles, jobs, naming, 
   const ready = React.useMemo(() => items.filter(i => i.analysis).map(i => kit.withLabels(i.analysis!, labels[i.analysis!.id])), [items, labels])
   const tones = React.useMemo(() => Object.fromEntries(items.map((it, i) => [it.analysis?.id ?? it.key, kit.TONES[i % kit.TONES.length]])) as Record<string, Tone>, [items])
   const shown = React.useMemo(() => ready.filter(a => !view.hidden.includes(a.id)), [ready, view.hidden])
+  const rdfs = React.useMemo(() => shown.filter(isRdf), [shown])
   // RDFs morphed into one card, as each job is shown: the card stands where its first RDF would, the others have none.
   const morphs = React.useMemo(() => activeMorphs(view.morphed, shown.map(a => a.id)), [view.morphed, shown])
   const cards = React.useMemo(() => {
@@ -702,7 +707,8 @@ export function Decypher({ sources, files, onFiles, onClearFiles, jobs, naming, 
             </div>
             <AddPanel sources={sources} allow={allow} vaultPath={vaultPath} vault={vault} loadVault={loadVault} fileRows={fileRows} onFiles={onFiles} onClearFiles={onClearFiles} />
           </aside>
-          <div role="region" aria-label="analyses" className="min-w-0 p-5">
+          <div role="region" aria-label="analyses" className="flex min-w-0 flex-col gap-4 p-5">
+            {rdfs.length > 0 && <MatrixCard rdfs={rdfs} rule={view.matrix} onRule={matrix => patch({ matrix })} pal={pal} template={template} />}
             {!items.length ? (
               <div className="mx-auto mt-10 flex max-w-[620px] flex-col gap-4 rounded-2xl border-2 border-dashed border-input bg-card p-10">
                 <span className="text-display font-bold">Nothing to decipher yet</span>

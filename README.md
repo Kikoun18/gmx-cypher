@@ -383,6 +383,10 @@ quantities only: the same x and the same y unit, else the reason in words). Sour
 structure) and *files* (dropped or picked, never kept; a table in a `.dat` or `.txt` too, dropped while compare is
 open).
 
+- **Interaction matrix**: above everything else whenever an RDF is shown. A row is an RDF's reference, a column a
+  selection, and a cell the *maximum* or the *first shell* of that g(r), as the RDF's chart marks it; point at a cell,
+  or move with the arrow keys, for its r. A group is the same column in every RDF by its atoms, else its name. Two
+  references of one name with different atoms are told apart by their file and named below.
 - **Each result**: a card per result with its structure beside its chart. RDF cards plot groups (click a group's atom
   or chip; ⌘/Ctrl-click adds); RMSF is painted on the structure; H-bond pairs, distance and mindist lines are drawn on
   it; `gmx rms` names its fit group. RDFs whose groups match can be morphed into one card (*morph with…*).
@@ -440,8 +444,10 @@ Every chart has *export*: **SVG, PDF and PNG** drawn by the Matrix's own figure 
 **CSV** (every curve at gmx's own precision, with `#` lines for the command, gmx version, record, source SHA-256, the
 groups' labels and atoms, and the marks), and **HTML** (the interactive page, offline, carrying its data and the code
 that draws it: *(de)Cypher*). **E** exports the chart you hover or focus. A result page's *export* takes all its charts;
-compare's *export* takes every card's chart and the one graph, with like quantities only, as on the page; the dialog
-names what the one graph leaves out.
+compare's *export* takes the interaction matrix, every card's chart and the one graph, with like quantities only, as on
+the page; the dialog names what the one graph leaves out. The matrix also has its own *export*; its CSV has a line for
+each cell with both values and their r. In SVG, PDF and PNG its column names stand level, each on its own line, because
+these formats' writer can't turn text.
 
 A file has its chart's title and tick steps. The HTML page draws what the page does, except that an RDF there always
 has both its marks, the maximum and the first shell, whatever compare's *marks* says. SVG, PDF and PNG can't draw an

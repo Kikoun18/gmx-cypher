@@ -394,7 +394,7 @@ From [`batch-7.md`](batch-7.md): any systems, clearer charts, free-energy method
 
 ### 7c Phase 4: Interactions (R6)
 - [x] 7c start, second half: the plan re-checked against the code R5 left (`batch-7-report.md` section 17)
-- [ ] R6a The matrix from the RDFs compared (T285, T290; sample 5)
+- [x] R6a The matrix from the RDFs compared (T285, T290, T339, T340); its coordination number waits for your answer on the first shell with wide bins (`batch-7-report.md` section 17); sample 5 would try it on RDFs you chose
 - [ ] R6b A cell: its atoms ringed in 3D, its RDF, its H-bond occupancy (T287); distance and lifetime said to be not offered yet (T286)
 - [ ] R6c Fingerprints compared (T288)
 

@@ -16,6 +16,7 @@ Morpheus is the brief; the Matrix is the neighbour. Where gmx-cypher and the Mat
 | **analysis** | the Matrix's type of a curve set (RDF, PMF, …); and the tab that holds set-up and results (T201) | a step (*analysis* step → *command* step) |
 | **command** | a gmx tool gmx-cypher runs (`gmx rdf`, `gmx solvate`), with its options | a result; a python script (*what it runs*); a qq line (*submit line*) |
 | **first shell** / **maximum** | the two peak rules, always named | — ("peak" never stands alone) |
+| **interaction matrix** | the RDFs compared as references (rows) by selections (columns), at the top of compare; a cell shows g(r)'s *maximum* or *first shell* | the overview's table of systems; an RDF's index groups; the Matrix |
 | **compare** | the view of several results side by side, `#compare` | — ((de)Cypher stays the name of the HTML export,) |
 | **send** → **sent** | copy a result into the vault's inbox | — |
 | **archive** → **archived** | move a finished job's log aside; never delete | delete, hide |
@@ -54,7 +55,7 @@ Morpheus is the brief; the Matrix is the neighbour. Where gmx-cypher and the Mat
 | Group | the eight tones, `<tone>-strong` for lines and text | coral `#b12b01` … stone `#5c5550` | coral `#ff7453` … stone `#b0a79f` | a group, from the picker → record → result → compare → export; in SymBuilder, a tile's category (T218) | — |
 | Reference | ink, as an **outline** (chip border, card border, 3D ring) | `#201e1d` | `#f0eeec` | the reference everywhere | — |
 | Source | a numbered badge and a dash; hue only with *colour by result* | ink badge | ink badge | the sources in compare | — |
-| Ordered series | `ramp-0…3` (role layer), interpolated in OKLCH | `#a5700d #a83903 #891151 #3f1a69` | `#a57710 #e97c48 #fd9cba #e3d6fe` | AWH frames (time), WHAM windows (ξ), RMSF on atoms | categories |
+| Ordered series | `ramp-0…3` (role layer), interpolated in OKLCH | `#a5700d #a83903 #891151 #3f1a69` | `#a57710 #e97c48 #fd9cba #e3d6fe` | AWH frames (time), WHAM windows (ξ), RMSF on atoms, the interaction matrix's cells (from 0; its lightest eighth left out, so a number on it reads at 4.5:1) | categories |
 | Neutral | `atom-*`, `bond`, `edge` (from the kit's `NEUTRAL`) | kit values | kit values | atoms and bonds outside every group | — |
 | Status | a dot and its word in the level's tone: mint ok, sky note, butter check, `destructive` error (T218) | — | — | the four status levels | — |
 

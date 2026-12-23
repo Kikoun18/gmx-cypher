@@ -4,9 +4,10 @@
 // machine stay out: structures and jobs are named s1, a1….
 
 import { KIT_DATA, kit, toRanges } from '../core/index'
-import { decypherKit, type Analysis, type ColorBy, type ExportAnalysis, type ExportData, type Pins, type Struct, type Tone } from '../core/kit'
+import { decypherKit, type Analysis, type ColorBy, type ExportAnalysis, type ExportData, type Peak, type Pins, type Rule, type Struct, type Tone } from '../core/kit'
 import type { ThemeTokens } from '../core/tokens'
 import { PMF_RANGE, type PmfRange } from '../lib/correct'
+import { interactionMatrix, isRdf, rowNote } from './matrix'
 import { linesOf, oneGraph, PMF_VIEW, pinsOn, type PmfView } from './pmfGraph'
 import { chartTitle, TITLE } from '../lib/displayName'
 
@@ -39,6 +40,8 @@ export interface ExportInput {
   selected: (a: Analysis) => string[]
   tones: Record<string, Tone>
   compare: { ids: string[]; focus: string; selected: string[]; colorBy: ColorBy; /** How it shows PMFs, and the range of an umbrella one (R5a). */ pmf?: PmfView; set?: PmfRange } | null
+  /** The interaction matrix of the RDFs among them, with the rule it shows (R6a); left out without one. */
+  matrix?: Rule
   view: ExportData['view']
   theme: 'light' | 'dark'
   /** Both themes' tokens: the page's own. */
@@ -135,10 +138,12 @@ export function exportData(given: ExportInput): ExportData {
   const compare = g && g.count > 1 && plotted.length
     ? { ids: (g.pmf ? plotted : asked.filter(a => plotted.includes(a))).map(a => id.get(a.id)!), focus: id.get(g.focus.id)!, selected: g.selected, ...(g.pmf ? { drawn, said: [g.pmf.brief, ...g.pmf.said] } : {}), colorBy: o.compare!.colorBy, ...(shared ? { chart: shared } : {}), ...(refused.length ? { refused: refused.map(r => r.why) } : {}) }
     : null
+  const rdfs = o.matrix ? o.analyses.filter(isRdf) : [], m = interactionMatrix(rdfs), near = (p: Peak | null) => p && { r: round(p.r, 5), g: round(p.g, 4) }, note = rowNote(rdfs)
+  const matrix = rdfs.length ? { rule: o.matrix!, m: { ...m, rows: m.rows.map(r => ({ ...r, id: id.get(r.id)! })), cells: m.cells.map(l => l.map(c => c && { peak: near(c.peak), shell: near(c.shell) })) }, ...(note ? { note } : {}) } : null
   // A morph keeps the RDFs that are in the export, the first of them leading; fewer than two is no morph.
   const morphs = cards.filter(c => c.members.length > 1)
     .map(c => ({ ids: c.members.map(a => id.get(a.id)!), on: c.on.map(x => id.get(x)!), title: chosen(c.lead) || cardTitle(c.members) }))
-  return { header: (o.header ?? '').trim() || DEFAULT_HEADER, made: o.made ?? new Date().toISOString(), by: o.by, theme: o.theme, tokens: o.tokens, structs, analyses, compare, ...(morphs.length ? { morphs } : {}), ...(o.steps && Object.keys(o.steps).length ? { steps: o.steps } : {}), view: { ...o.view, ...(o.view.ownScale ? { ownScale: o.view.ownScale.filter(x => id.has(x)).map(x => id.get(x)!) } : {}), ...(o.view.styles ? { styles: renameKeys(o.view.styles, id) } : {}), ...(o.view.pins ? { pins: renamePins(g?.pmf && o.view.pins.one ? { ...o.view.pins, one: pinsOn(o.view.pins.one, g.pmf.cuts) } : o.view.pins, id) } : {}) } }
+  return { header: (o.header ?? '').trim() || DEFAULT_HEADER, made: o.made ?? new Date().toISOString(), by: o.by, theme: o.theme, tokens: o.tokens, structs, analyses, compare, ...(matrix ? { matrix } : {}), ...(morphs.length ? { morphs } : {}), ...(o.steps && Object.keys(o.steps).length ? { steps: o.steps } : {}), view: { ...o.view, ...(o.view.ownScale ? { ownScale: o.view.ownScale.filter(x => id.has(x)).map(x => id.get(x)!) } : {}), ...(o.view.styles ? { styles: renameKeys(o.view.styles, id) } : {}), ...(o.view.pins ? { pins: renamePins(g?.pmf && o.view.pins.one ? { ...o.view.pins, one: pinsOn(o.view.pins.one, g.pmf.cuts) } : o.view.pins, id) } : {}) } }
 }
 
 const CSS = `*{box-sizing:border-box}
@@ -200,6 +205,8 @@ button:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
 .dc-thead{font-size:10px;letter-spacing:.12em;color:var(--muted-foreground)}
 .dc-r{text-align:right}
 .dc-nostruct{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:24px;min-height:220px;border-right:1px solid var(--border);text-align:center}
+.dc-matrix{overflow-x:auto;padding:4px}
+.dc-words{min-height:32px}
 .dc-foot{padding:8px 0;font-size:11px;color:var(--muted-foreground)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}`
 

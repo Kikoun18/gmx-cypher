@@ -40,6 +40,10 @@ export interface Group { name: string; atoms: number[]; tone: Tone; label?: stri
 /** Ramp colours of an ordered curve (R7a), per theme, in place of its tone's. */
 export interface Colors { light: string; dark: string; print?: string }
 export interface Sel extends Group { y: number[]; /** Where its file has no number, and `y` has 0. */ gaps?: number[]; err?: number[]; peak: Peak | null; shell?: Peak | null; colors?: Colors }
+/** What a cell of the interaction matrix shows (T285): its RDF's maximum, or its first shell's g(r). */
+export type Rule = 'peak' | 'shell'
+/** The interaction matrix (R6a): a row for each RDF, by its reference; a column for each selection; a cell with both rules' values and their r, null where the RDF has no such group. */
+export interface Matrix { rows: { id: string; name: string }[]; cols: { name: string }[]; cells: (Record<Rule, Peak | null> | null)[][] }
 /** Which peak marks a chart draws (R3d): the maximum filled, the first shell hollow. */
 export type Marks = 'both' | 'maximum' | 'first shell' | 'none'
 
@@ -171,6 +175,8 @@ export interface ExportData {
   structs: Record<string, Struct>; analyses: ExportAnalysis[]
   /** The page's tick steps per unit (R3a). */
   steps?: Record<string, number>
+  /** The interaction matrix of its RDFs (R6a), the rule it shows, and what is to know of its rows. */
+  matrix?: { m: Matrix; rule: Rule; note?: string }
   compare: { ids: string[]; focus: string; selected: string[]; colorBy: ColorBy; chart?: string; /** The results left out of it, each in words: one graph draws only like quantities. */ refused?: string[]
     /** PMFs (R5a): each of `ids` as the page's graph drew it, corrected and with its zero moved, and the sentences that say so. */
     drawn?: { x: number[]; ylabel: string; sel: { name: string; label?: string; y: number[] }; place?: Place; plot?: Plot }[]; said?: string[] } | null
@@ -933,6 +939,45 @@ export function decypherKit(data: KitData) {
     return lost.length === a.sels.length ? 'none of its groups match: "' + a.sels[0].name + '" is not among its ' + b.sels.length + ' (' + b.sels.slice(0, 2).map(g => '"' + g.name + '"').join(', ') + (b.sels.length > 2 ? ', …' : '') + ')'
       : lost.length + ' of the ' + a.sels.length + ' groups here have no match there, e.g. "' + lost[0].name + '"'
   }
+  // ---------- the interaction matrix (R6a) ----------
+  const RULES: Record<Rule, string> = { peak: 'maximum', shell: 'first shell' }
+  /** A value as its cell writes it; in full in its words. */
+  const cellText = (v: number) => v.toFixed(v >= 100 ? 0 : 1)
+  /** A cell's colour at t of the highest value: the ramp from where the number on it, in the ground's colour, reads at 4.5:1. */
+  const cellFill = (pal: Palette, t: number) => rampAt(pal, 0.12 + 0.88 * t)
+  /** What the matrix shows, while no cell is pointed at. */
+  const matrixHint = (r: Rule) => 'a row for each reference, a column for each selection · the ' + RULES[r] + ' of g(r), as the RDF\'s chart marks it · point at a cell for its r'
+  /** The highest value a rule gives: the ramp's end. */
+  const matrixTop = (m: Matrix, r: Rule) => Math.max(0, ...m.cells.flat().map(c => c?.[r]?.g ?? 0))
+  /** A cell in words: its row and column, then both rules' values and where they are, or why there is none. */
+  function matrixWords(m: Matrix, i: number, j: number): string {
+    const c = m.cells[i][j], who = m.rows[i].name + ' × ' + m.cols[j].name + ': '
+    if (!c) return who + 'this RDF has no such group'
+    if (!c.peak) return who + 'g(r) is 0 at every r'
+    return who + ['maximum g(r) ' + c.peak.g.toFixed(2) + ' at r = ' + c.peak.r.toFixed(3) + ' nm', c.shell ? 'first shell ' + c.shell.g.toFixed(2) + ' at ' + c.shell.r.toFixed(3) + ' nm' : 'no first shell: g(r) never rises above 1'].join(' · ')
+  }
+  /** The cell a key goes to from another: the arrows, Home and End; null for any other key. */
+  function matrixStep(m: Matrix, [i, j]: [number, number], key: string): [number, number] | null {
+    const to: Record<string, [number, number]> = { ArrowRight: [i, j + 1], ArrowLeft: [i, j - 1], ArrowDown: [i + 1, j], ArrowUp: [i - 1, j], Home: [i, 0], End: [i, Infinity] }, t = to[key]
+    return t ? [Math.max(0, Math.min(m.rows.length - 1, t[0])), Math.max(0, Math.min(m.cols.length - 1, t[1]))] : null
+  }
+  /** The matrix as a tree of its own size: the column names turned to read upwards, a cell for each value with its colour and number, the ramp under it. `at`: the cell Tab stops at; `open`: the one shown below, outlined (without it, no cell opens). */
+  function matrixChart(o: { m: Matrix; rule: Rule; pal: Palette; at?: [number, number]; open?: [number, number] | null; top?: number }): { tree: VNode; w: number; h: number } {
+    const { m, rule, pal: th } = o, S = 30, P = 34, F = 'mononoki, ui-monospace, monospace', top = o.top ?? matrixTop(m, rule), [ai, aj] = o.at ?? [0, 0]
+    const cap = { fontFamily: F, fontSize: '11px', fill: th.muted }, lab = { fontFamily: F, fontSize: '11px', fill: th.fg }
+    const L = 14 + 6.1 * Math.max(...m.rows.map(r => r.name.length)), T = 12 + 6.1 * Math.max(...m.cols.map(c => c.name.length)), w = L + P * m.cols.length + 4, under = T + P * m.rows.length + 8
+    const k: VNode[] = [...m.cols.map((c, j): VNode => ['text', { key: 'c' + j, x: 0, y: 0, transform: 'translate(' + (L + P * j + S / 2 + 4) + ' ' + (T - 6) + ') rotate(-90)', style: lab }, c.name]), ...m.rows.map((r, i): VNode => ['text', { key: 'r' + i, x: L - 8, y: T + P * i + S / 2 + 4, textAnchor: 'end', style: lab }, r.name])]
+    m.rows.forEach((_, i) => m.cols.forEach((_, j) => {
+      const x = L + P * j, y = T + P * i, v = m.cells[i][j]?.[rule], on = o.open?.[0] === i && o.open[1] === j
+      const box: VNode = ['rect', { x, y, width: S, height: S, rx: 4, ...(v ? { fill: cellFill(th, v.g / (top || 1)) } : { fill: th.card, stroke: th.border, strokeWidth: 1, strokeDasharray: '3 3' }) }]
+      k.push(['g', { key: i + ',' + j, 'data-cell': i + ',' + j, role: o.open === undefined ? 'img' : 'button', tabIndex: ai === i && aj === j ? 0 : -1, 'aria-label': matrixWords(m, i, j), ...(o.open === undefined ? {} : { 'aria-pressed': on ? 'true' : 'false', style: { cursor: 'pointer' } }) },
+        box, ['text', { x: x + S / 2, y: y + S / 2 + 3.5, textAnchor: 'middle', style: { fontFamily: F, fontSize: '10px', fill: v ? th.bg : th.muted } }, v ? cellText(v.g) : '–'],
+        ...(on ? [['rect', { x: x - 1.5, y: y - 1.5, width: S + 3, height: S + 3, rx: 5.5, fill: 'none', stroke: th.ring, strokeWidth: 2 }] as VNode] : [])])
+    }))
+    k.push(...(top ? [['text', { key: 'lo', x: L - 8, y: under + 9, textAnchor: 'end', style: cap }, '0'] as VNode, ...Array.from({ length: 32 }, (_, i): VNode => ['rect', { key: 's' + i, x: L + 5 * i, y: under, width: 5.5, height: 10, fill: cellFill(th, i / 31) }]), ['text', { key: 'hi', x: L + 168, y: under + 9, style: cap }, cellText(top) + ' · ' + RULES[rule] + ' g(r)'] as VNode] : []))
+    const W = Math.max(w, L + 168 + 6.1 * (RULES[rule].length + 14)), H = under + 16
+    return { tree: ['svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'group', 'aria-label': 'interaction matrix: ' + m.rows.length + ' by ' + m.cols.length, style: { display: 'block' } }, ...k], w: W, h: H }
+  }
   // ---------- gestures (R8a, contract §3): one meaning each, in compare, in its exported page and in the app ----------
   /** The modifier that adds: ⌘ on Apple's systems, Ctrl elsewhere (the exported page's own hints). */
   const modName = () => (typeof navigator !== 'undefined' && /mac|iphone|ipad|ipod/i.test(navigator.platform) ? '⌘' : 'Ctrl')
@@ -1397,7 +1442,7 @@ export function decypherKit(data: KitData) {
       for (const [k, v] of Object.entries(attrs)) {
         if (v == null || k === 'key') continue
         if (k === 'style') { for (const [sk, sv] of Object.entries(v as Record<string, string>)) if (sv != null) e.style.setProperty(sk.replace(/[A-Z]/g, c => '-' + c.toLowerCase()), String(sv)) }
-        else e.setAttribute(/^(viewBox|pattern[A-Z]|aria-)/.test(k) ? k : k.replace(/[A-Z]/g, c => '-' + c.toLowerCase()), String(v))
+        else e.setAttribute(/^(viewBox|pattern[A-Z]|aria-)/.test(k) ? k : k === 'tabIndex' ? 'tabindex' : k.replace(/[A-Z]/g, c => '-' + c.toLowerCase()), String(v))
       }
       kids.forEach(c => e.appendChild(svg(c)))
       return e
@@ -1584,8 +1629,30 @@ export function decypherKit(data: KitData) {
         h('div', { class: sv ? 'dc-split' : 'dc-pad' }, sv ? sv.el : null, h('div', { class: 'dc-side' }, ch.el, cp.el, tb.el)))
     }
 
+    /** The interaction matrix (R6a), as on the page: which value a cell shows, and the cell pointed at or focused in words. */
+    function matrixSection({ m, note, ...d }: NonNullable<ExportData['matrix']>) {
+      let rule = d.rule, at: [number, number] = [0, 0]
+      const box = h('div', { class: 'dc-matrix' }), said = h('div', { class: 'dc-cap dc-words' }), seg = h('div', { class: 'dc-seg', role: 'group', 'aria-label': 'a cell shows' })
+      const cell = (t: EventTarget | null) => (t as Element | null)?.closest('[data-cell]')?.getAttribute('data-cell')?.split(',').map(Number) as [number, number] | undefined
+      const tell = (c?: [number, number]) => { said.textContent = c ? matrixWords(m, c[0], c[1]) : matrixHint(rule) }
+      const render = () => {
+        box.replaceChildren(svg(matrixChart({ m, rule, pal: pal(), at }).tree))
+        seg.replaceChildren(...(['peak', 'shell'] as const).map(r => h('button', { type: 'button', class: rule === r ? 'dc-on' : '', 'aria-pressed': rule === r ? 'true' : 'false', onclick: () => { rule = r; render() } }, RULES[r])))
+        tell()
+      }
+      box.addEventListener('mouseover', e => tell(cell(e.target)))
+      box.addEventListener('mouseleave', () => tell())
+      box.addEventListener('focusin', e => { const c = cell(e.target); if (!c) return; box.querySelector('[data-cell="' + at.join() + '"]')?.setAttribute('tabindex', '-1'); at = c; (e.target as Element).setAttribute('tabindex', '0'); tell(c) })
+      box.addEventListener('keydown', e => { const to = cell(e.target) && matrixStep(m, at, e.key); if (to) { e.preventDefault(); box.querySelector<SVGElement>('[data-cell="' + to.join() + '"]')?.focus() } })
+      redraws.push(render)
+      render()
+      return h('section', { class: 'dc-card' }, h('div', { class: 'dc-bar' }, h('span', { class: 'dc-label' }, 'INTERACTION MATRIX · ' + m.rows.length + ' × ' + m.cols.length), h('span', { class: 'dc-grow' }), seg),
+        h('div', { class: 'dc-pad' }, box, said, note ? h('div', { class: 'dc-cap' }, note) : null))
+    }
+
     document.documentElement.dataset.theme = theme
     const page = h('main', { class: 'dc-page' }, header())
+    if (data.matrix) page.append(matrixSection(data.matrix))
     if (data.compare) { const c = compareSection(data.compare); if (c) page.append(c) }
     // RDFs morphed into one card take the place of the first of them; the others have no card of their own.
     const byId = new Map(analyses.map((a, i) => [a.id, { a, ea: data.analyses[i] }]))
@@ -1600,7 +1667,7 @@ export function decypherKit(data: KitData) {
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => redraws.forEach(f => f()))
   }
 
-  return { withLabels, shownName, renames, cleanPins, contrast, cleanStyles, styleCurves, sameLooks, sharedDomain, sharedScales, rampAt, paintOf, structureNote, legendPick, pickGroups, clickScope, pans, scopeAtoms, TONES, DASH, DASH_NAMES, REPS, RESTS, SOLV, palette, toRanges, fromRanges, parseStructure, mix, buildMol, structureView, matchGroup, rdfLooks, buildCurves, looseName, sameButReference, morphWhy, pickRefs, refLabels, niceTicks, axisOf, X_AXIS, Y_AXIS, cleanSteps, unitOf, xDigitsOf, valAt, hoverRows, hoverX, readoutTitle, legendNames, resultNames, withLegend, curveName, chart, mount }
+  return { withLabels, shownName, renames, cleanPins, contrast, cleanStyles, styleCurves, sameLooks, sharedDomain, sharedScales, rampAt, paintOf, structureNote, legendPick, pickGroups, clickScope, pans, scopeAtoms, TONES, DASH, DASH_NAMES, REPS, RESTS, SOLV, palette, toRanges, fromRanges, parseStructure, mix, buildMol, structureView, sameGroup, matchGroup, RULES, cellText, cellFill, matrixHint, matrixTop, matrixWords, matrixStep, matrixChart, rdfLooks, buildCurves, looseName, sameButReference, morphWhy, pickRefs, refLabels, niceTicks, axisOf, X_AXIS, Y_AXIS, cleanSteps, unitOf, xDigitsOf, valAt, hoverRows, hoverX, readoutTitle, legendNames, resultNames, withLegend, curveName, chart, mount }
 }
 
 export type Kit = ReturnType<typeof decypherKit>

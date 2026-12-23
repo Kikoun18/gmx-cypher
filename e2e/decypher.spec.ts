@@ -85,6 +85,23 @@ test('tick two jobs, see them side by side and on one graph, export them as one 
   await expect(h.getByText('Groups 13 · plotted 02')).toBeVisible()
   await expect(h.getByRole('button', { name: 'take O5...S off the plot' })).toBeVisible()
 
+  // The interaction matrix over both cards (R6a): a row for each reference, the two of one name told apart; its value and r as the card's table has them.
+  const matrix = dialog.getByRole('region', { name: 'interaction matrix' })
+  await expect(matrix.getByRole('img')).toHaveCount(26)
+  const cell = matrix.getByRole('img', { name: /^H_Met · Methionine_H × O5\.\.\.S/ })
+  await expect(cell).toHaveText('18.4')
+  await cell.hover()
+  await expect(matrix.getByText('H_Met · Methionine_H × O5...S: maximum g(r) 18.42 at r = 0.540 nm · first shell 2.52 at 0.240 nm', { exact: true })).toBeVisible()
+  await expect(h.getByText('0.540 · 18.42', { exact: true })).toBeVisible()
+  await expect(matrix.getByText(/two references are named H_Met with different atoms/)).toBeVisible()
+  await matrix.getByRole('radio', { name: 'first shell' }).click()
+  await expect(cell).toHaveText('2.5')
+  await matrix.getByRole('combobox', { name: 'export Interaction matrix' }).click()
+  const [csv] = await Promise.all([page.waitForEvent('download'), page.getByRole('option', { name: /^csv · every value and its r/ }).click()])
+  const csvFile = join(tmp('e2e-export'), csv.suggestedFilename())
+  await csv.saveAs(csvFile)
+  expect(readFileSync(csvFile, 'utf8').split('\n').filter(l => l && !l.startsWith('#'))).toHaveLength(27)
+
   // One graph: the H run's groups, found in the S run by their atoms, its curves dashed.
   await dialog.getByRole('radio', { name: 'one graph' }).click()
   const graph = dialog.getByRole('region', { name: 'one graph' })
@@ -97,12 +114,12 @@ test('tick two jobs, see them side by side and on one graph, export them as one 
   await expect(page.getByText(/^decypher_2-RDFs_/)).toBeVisible()
   const file = join(tmp('e2e-export'), download.suggestedFilename())
   await download.saveAs(file)
-  // The same RDFs as figures (R6b): by default one PDF, a page for each card and one for the one graph.
+  // The same RDFs as figures (R6b): by default one PDF, a page for the matrix, for each card and for the one graph.
   const [figures] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '+ Export figures' }).click()])
   const pdfFile = join(tmp('e2e-export'), figures.suggestedFilename())
   await figures.saveAs(pdfFile)
   const pdf = readFileSync(pdfFile, 'latin1')
-  expect([pdf.slice(0, 8), /\/Type \/Pages [^>]*\/Count (\d+)/.exec(pdf)?.[1], pdfFile.endsWith('.pdf')]).toEqual(['%PDF-1.4', '3', true])
+  expect([pdf.slice(0, 8), /\/Type \/Pages [^>]*\/Count (\d+)/.exec(pdf)?.[1], pdfFile.endsWith('.pdf')]).toEqual(['%PDF-1.4', '4', true])
   const html = readFileSync(file, 'utf8')
   expect(html).not.toContain(sim)
   const exported = await context.newPage(), exportErrors = watch(exported), requests: string[] = []
@@ -111,6 +128,11 @@ test('tick two jobs, see them side by side and on one graph, export them as one 
   await expect(exported.getByRole('heading', { name: '(de)Cypher' })).toBeVisible()
   await expect(exported.locator('canvas')).toHaveCount(2)
   await expect(exported.getByText('ONE GRAPH')).toBeVisible()
+  // The matrix as it was, and still both rules of it.
+  await expect(exported.locator('[data-cell="0,2"]')).toHaveText('2.5')
+  await exported.getByRole('button', { name: 'maximum' }).click()
+  await exported.locator('[data-cell="0,2"]').hover()
+  await expect(exported.getByText('H_Met · Methionine_H × O5...S: maximum g(r) 18.42 at r = 0.540 nm · first shell 2.52 at 0.240 nm', { exact: true })).toBeVisible()
   const card = exported.locator('section').filter({ has: exported.getByRole('heading', { name: /rdf_o111_Methionine_S/ }) })
   await card.getByRole('button', { name: /^CH\.\.\.S/ }).click({ modifiers: ['ControlOrMeta'] })
   await expect(card.locator('.dc-trow b', { hasText: 'CH...S' })).toBeVisible()
@@ -221,7 +243,8 @@ test('morph the two runs into one card, pick their references, sorted values, he
   await expect(exported.getByRole('heading', { name: 'Methionine, two references', level: 1 })).toBeVisible()
   await expect(exported).toHaveTitle('Methionine, two references')
   await expect(exported.getByRole('heading', { name: 'Hydrogens against sulfurs', level: 2 })).toBeVisible()
-  await expect(exported.locator('section.dc-card')).toHaveCount(2)
+  // The matrix's card, the one graph's and the morphed RDFs'.
+  await expect(exported.locator('section.dc-card')).toHaveCount(3)
   await expect(exported.locator('canvas')).toHaveCount(1)
   const one = exported.locator('section.dc-card').filter({ has: exported.getByRole('heading', { name: 'Hydrogens against sulfurs' }) })
   const chips = one.locator('button.dc-ref')

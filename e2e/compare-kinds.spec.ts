@@ -107,10 +107,10 @@ test('one graph of unlike results: the page draws the first alone and names the 
   await exported.goto('file://' + file)
   await expect(exported.locator('.dc-chart > svg')).toHaveCount(2)
   await expect(exported.locator('.dc-compare')).toHaveCount(0)
-  // As figures: one PDF, a page for each card and none for the graph the page refuses.
+  // As figures: one PDF, a page for the RDF's matrix and for each card, none for the graph the page refuses.
   const [figures] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '+ Export figures' }).click()])
   await figures.saveAs(file + '.pdf')
-  expect(/\/Type \/Pages [^>]*\/Count (\d+)/.exec(readFileSync(file + '.pdf', 'latin1'))?.[1]).toBe('2')
+  expect(/\/Type \/Pages [^>]*\/Count (\d+)/.exec(readFileSync(file + '.pdf', 'latin1'))?.[1]).toBe('3')
   expect(errors).toEqual([])
 })
 

@@ -5,7 +5,7 @@ import { graphScene, grey, gridScene, textW, toPDF, toPNG, toSVG, type GraphData
 import { exportLayout, type ExportPrefs, type SceneOpts } from '../../../matrix/src/lib/exportPrefs'
 import { fmtValue } from '../../../matrix/src/lib/seq'
 import { kit, type Series } from './index'
-import type { Analysis, Curve, Marks, Pins, Plot } from './kit'
+import type { Analysis, Curve, Marks, Matrix, Palette, Pins, Plot, Rule } from './kit'
 import { poorNote, poorWords, type Interval } from '../lib/wham'
 
 /** A chart as a figure: its title and file name, axes, curves (in the export theme's palette) and how it is drawn. */
@@ -85,8 +85,40 @@ export function graphData(f: Figure, theme: ExportPrefs['theme'], layout: SceneO
   return { ...g, xTicks: xt.ticks.map(v => ({ v, label: xt.shown.includes(v) ? v.toFixed(xt.decimals) : '' })), yStep: +(yt.step * yt.every).toPrecision(12) }
 }
 
+/** The interaction matrix as a figure (R6a), in the export theme's palette. */
+export interface MatrixFigure { title: string; sub?: string; file: string; matrix: Matrix; rule: Rule; pal: Palette }
+/**
+ * The matrix by the Matrix's writers, under the heading its figures have. They turn no text, so the column names stand
+ * level, each on its own line over a rule down to its column. As wide as asked; one with too many columns is drawn wider and scaled to it.
+ */
+function matrixFigure({ matrix: m, rule, pal, ...f }: MatrixFigure, theme: ExportPrefs['theme'], layout: SceneOpts): Scene {
+  // Its heading and colours are those of an empty graph of the Matrix's.
+  const base = graphScene({ ...f, xLabel: '', yLabel: ' ', series: [] }, { ...layout, h: undefined, k: undefined }), edge = layout.title === false ? 0 : base.items.findIndex(i => i.t === 'line') + 1
+  const axis = base.items.find(i => i.t === 'line' && i.sw === 2), thin = base.items.find(i => i.t === 'line' && i.sw === 1), quiet = base.items[edge], ink = axis?.t === 'line' ? axis.stroke : '', line = thin?.t === 'line' ? thin.stroke : '', mut = quiet?.t === 'text' ? quiet.fill : ink
+  const L = 28, x0 = L + 14 + Math.max(...m.rows.map(r => textW(r.name, 11))), n = m.cols.length, names = m.cols.map(c => textW(c.name, 10)), asked = layout.w ?? 820
+  // The widest cells, up to 40 px, that leave each name its room at the right.
+  const P = Math.max(24, Math.min(40, ...names.map((w, j) => (asked - L - x0 - w) / (j + 0.5)), (asked - L - x0) / n)), W = Math.max(asked, L + x0 + P * n, ...names.map((w, j) => x0 + P * (j + 0.5) + w + L)), S = P - 4
+  const T = (layout.title === false ? 10 : 100) + 14 * n + 8, top = kit.matrixTop(m, rule), tone = (c: string) => (theme === 'print' ? grey(c) : c)
+  const items: Scene['items'] = [...base.items.slice(0, edge).map(i => (i.t === 'line' ? { ...i, x2: W - L } : i))], put = (x: number, y: number, s: string, size: number, fill: string, anchor: 'start' | 'middle' | 'end' = 'start') => items.push({ t: 'text', x, y, s, size, fill, anchor, bold: false })
+  m.cols.forEach((c, j) => { const x = x0 + P * j + S / 2, y = T - 8 - 14 * (n - 1 - j); items.push({ t: 'line', x1: x, y1: y - 3, x2: x, y2: T - 4, stroke: line, sw: 1 }); put(x + 4, y, c.name, 10, ink) })
+  m.rows.forEach((r, i) => {
+    const y = T + P * i
+    put(x0 - 10, y + S / 2 + 4, r.name, 11, ink, 'end')
+    m.cells[i].forEach((c, j) => {
+      const x = x0 + P * j, v = c?.[rule]
+      if (!v) { items.push({ t: 'rect', x: x + 0.5, y: y + 0.5, w: S - 1, h: S - 1, stroke: line, sw: 1, dash: '3 3' }); return }
+      items.push({ t: 'rect', x, y, w: S, h: S, fill: tone(kit.cellFill(pal, v.g / (top || 1))) })
+      put(x + S / 2, y + S / 2 + 4, kit.cellText(v.g), P < 30 ? 9 : 11, tone(pal.bg), 'middle')
+    })
+  })
+  const y = T + P * m.rows.length + 18
+  if (top) { put(x0 - 10, y, '0', 10, mut, 'end'); for (let i = 0; i < 32; i++) items.push({ t: 'rect', x: x0 + 5 * i, y: y - 8, w: 5, h: 8, fill: tone(kit.cellFill(pal, i / 31)) }); put(x0 + 170, y, kit.cellText(top) + ' · ' + kit.RULES[rule] + ' g(r)', 10, mut) }
+  return { w: W, h: y + 28, bg: base.bg, items, k: ((layout.k ?? 1) * asked) / W }
+}
+
 /** A figure as drawn: the Matrix's graphScene, and under it, over its whole width, what its numbers rest on. The Matrix's legend can't hold that: at the plot's right or inside it, a sentence would take the plot's room (the review). */
-export function figureScene(f: Figure, theme: ExportPrefs['theme'], layout: SceneOpts = {}): Scene {
+export function figureScene(f: Figure | MatrixFigure, theme: ExportPrefs['theme'], layout: SceneOpts = {}): Scene {
+  if ('matrix' in f) return matrixFigure(f, theme, layout)
   // The Matrix's PDF writer has no ∫ and prints a question mark for it: a word in every figure.
   const rows = [...(f.said && !underTitle(f, layout) ? [f.said] : []), ...(f.also ?? [])].flatMap(s => rowsOf(s.replace('∫', 'integral'), (layout.w ?? 820) - 56))
   // Of a height asked for, the plot gives what the rows take.
@@ -97,9 +129,9 @@ export function figureScene(f: Figure, theme: ExportPrefs['theme'], layout: Scen
 }
 const sceneFile = async (s: Scene | Scene[], format: ExportPrefs['format'], p: ExportPrefs) => (format === 'pdf' ? toPDF(s) : format === 'png' ? toPNG([s].flat()[0], p.scale) : new Blob([toSVG([s].flat()[0])], { type: 'image/svg+xml' }))
 /** A figure as a file in a format, laid out by the export settings. */
-export const figureFile = (f: Figure, format: 'svg' | 'pdf' | 'png', p: ExportPrefs) => sceneFile(figureScene(f, p.theme, exportLayout(p)), format, p)
+export const figureFile = (f: Figure | MatrixFigure, format: 'svg' | 'pdf' | 'png', p: ExportPrefs) => sceneFile(figureScene(f, p.theme, exportLayout(p)), format, p)
 /** Several as the settings lay them out, as the Matrix's renderBatch does: a file each, one PDF with a page each, or one grid, the last two named `base`. */
-export async function figureFiles(list: { figure: Figure; name: string }[], p: ExportPrefs, base: string): Promise<{ name: string; blob: Blob; note?: string }[]> {
+export async function figureFiles(list: { figure: Figure | MatrixFigure; name: string }[], p: ExportPrefs, base: string): Promise<{ name: string; blob: Blob; note?: string }[]> {
   const out: { name: string; blob: Blob }[] = [], scenes: Scene[] = [], each = list.length < 2 || p.layout === 'each'
   for (const { figure, name } of list) {
     if (each) out.push({ name, blob: await figureFile(figure, p.format as 'svg', p) }); else scenes.push(figureScene(figure, p.theme, exportLayout(p)))
