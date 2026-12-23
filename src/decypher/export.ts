@@ -80,8 +80,13 @@ export function cardsOf(analyses: Analysis[], morphs: { ids: string[]; on: strin
 export const cardTitle = (members: Analysis[]) => (members.length > 1 ? members.map(m => m.label).join(' + ') : members[0].title)
 
 const round = (v: number, d: number) => +v.toFixed(d)
-/** A note without this machine's folders: an absolute path keeps only its last name. */
-const scrub = (s: string) => s.replace(/(^|[\s(])(\/[^\s/]+)+\/?/g, (m, pre: string) => pre + (m.slice(pre.length).replace(/\/$/, '').split('/').pop() || ''))
+/** A note without this machine's folders: an absolute path keeps only its last name, whatever spaces its folders have. */
+export const scrub = (s: string) => s.replace(/(^|[\s(])(?=\/[^\s/])\/(?:[^/·]*[^/·\s]\/)*[^\s/·]*/g, (m, pre: string) => pre + (m.slice(pre.length).replace(/\/$/, '').split('/').pop() || ''))
+/** An analysis whose words name no folder: also why a PMF's file or run input was not read, which a refusal and its facts repeat. */
+function placeless(a: Analysis): Analysis {
+  const p = a.pmf, off = <T extends string | null | undefined>(s: T) => (s ? scrub(s) : s) as T
+  return { ...a, sub: scrub(a.sub), structNote: scrub(a.structNote), ...(p ? { pmf: { ...p, tempFrom: scrub(p.tempFrom), problem: off(p.problem), unmarked: off(p.unmarked), unsure: off(p.unsure), correction: { ...p.correction, why: scrub(p.correction.why) } } } : {}) }
+}
 
 /** Curve styles (R11b) keyed by the export's analysis ids: a curve's key starts with its analysis's id. Others' are dropped. */
 function renameKeys<T>(styles: Record<string, T>, id: Map<string, string>): Record<string, T> {
@@ -100,7 +105,8 @@ function renamePins(pins: Record<string, Pins>, id: Map<string, string>): Record
   return out
 }
 
-export function exportData(o: ExportInput): ExportData {
+export function exportData(given: ExportInput): ExportData {
+  const o = { ...given, analyses: given.analyses.map(placeless) }
   const id = new Map(o.analyses.map((a, i) => [a.id, 'a' + (i + 1)])), sid = new Map<string, string>(), structs: Record<string, Struct> = {}
   if (o.structures) for (const a of o.analyses) {
     if (!a.struct || !o.structs[a.struct] || sid.has(a.struct)) continue
@@ -113,11 +119,11 @@ export function exportData(o: ExportInput): ExportData {
   // Each chart's title (R3b), by the analysis that leads its card: the heading typed for it, as in SVG, PDF and PNG.
   const cards = cardsOf(o.analyses, o.morphs ?? []), titled = (l: Analysis[], today: string) => chartTitle(o.template ?? TITLE, l.map(a => a.place), today)
   const charts = new Map(cards.map(c => [c.lead, chosen(c.lead) || titled(c.members, cardTitle(c.members))]))
-  const analyses: ExportAnalysis[] = o.analyses.map(a => ({
+  const analyses: ExportAnalysis[] = o.analyses.map((a, i) => ({
     id: id.get(a.id)!, title: chosen(a) || a.title, label: a.label, sub: a.sub, x: a.x.map(v => round(v, 5)), xlabel: a.xlabel, ylabel: a.ylabel,
     ref: a.ref ? { name: a.ref.name, atoms: toRanges(a.ref.atoms), tone: a.ref.tone, ...(a.ref.label ? { label: a.ref.label } : {}) } : null,
     sels: a.sels.map(g => ({ name: g.name, atoms: toRanges(g.atoms), tone: g.tone, y: g.y.map(v => round(v, 4)), ...(g.err ? { err: g.err.map(v => round(v, 4)) } : {}), peak: g.peak && { r: round(g.peak.r, 5), g: round(g.peak.g, 4) }, shell: g.shell ? { r: round(g.shell.r, 5), g: round(g.shell.g, 4) } : null, ...(g.colors ? { colors: g.colors } : {}), ...(g.label ? { label: g.label } : {}) })),
-    struct: a.struct ? sid.get(a.struct) ?? null : null, structNote: scrub(a.structNote), selected: o.selected(a), tone: o.tones[a.id] ?? 'coral', ...(a.plot ? { plot: a.plot } : {}), ...(a.paint ? { paint: a.paint } : {}),
+    struct: a.struct ? sid.get(a.struct) ?? null : null, structNote: a.structNote, selected: o.selected(given.analyses[i]), tone: o.tones[a.id] ?? 'coral', ...(a.plot ? { plot: a.plot } : {}), ...(a.paint ? { paint: a.paint } : {}),
     ...(a.pairs ? { pairs: a.pairs } : {}), ...(a.command ? { command: a.command } : {}),
     ...(a.lines ? { lines: a.lines.map(l => ({ ...l, segs: l.segs.map(g => ({ at: toRanges(g.at), v: g.v.map(v => round(v, 4)) as [number, number, number] })) })) } : {}),
     ...(a.fit ? { fit: { name: a.fit.name, atoms: toRanges(a.fit.atoms) } } : {}), ...(a.place ? { place: a.place } : {}), ...(charts.has(a) ? { chart: charts.get(a) } : {}),

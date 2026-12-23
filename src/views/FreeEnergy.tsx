@@ -97,6 +97,7 @@ export function ResultCorrection({ v, onChange, typed, onTemp, r }: { v: PmfView
       </div>
       {r.suggested.length > 0 && <FieldHint>{r.suggested.join(' · ')}</FieldHint>}
       {r.why && <Status level="warning" word="check" className="text-control">drawn as written: {r.why}</Status>}
+      {r.left.map(w => <Status key={w} level="warning" word="check" className="text-control">not drawn: {w}</Status>)}
       {r.drawn && <p className="m-0 text-caption">{[r.drawn.brief, ...r.drawn.said].join(' · ')}</p>}
     </div>
   )

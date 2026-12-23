@@ -61,7 +61,7 @@ describe('the summary\'s PMF, from a built system', () => {
     const [row] = await report();
     expect(row.pmf).toEqual({
       file: 'solutions/hmr+fast+6/o111/hhhhhhhh/9.multiwalker/1/awh/awh_9.multiwalker_t20.xvg', time: 20, job: expect.any(String), temp: 300, tempFrom: 'the run input', correction: '+2kT ln r: a distance in space (dim 1 1 1)',
-      numbers: pmfNumbers(T20, 300), problem: null,
+      unit: 'nm', numbers: pmfNumbers(T20, 300), problem: null,
     });
     // A record from before 7c has no temperature: the mdout's, as before (T324).
     const at = join(w1, 'awh/awh_9.multiwalker.run.json'), kept = readFileSync(at, 'utf8'), { refT: read, ...older } = JSON.parse(kept);

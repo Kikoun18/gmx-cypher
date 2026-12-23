@@ -2,7 +2,7 @@
 // made by set-up's own jobs on the real fixture pair (one water box, one distance, by AWH and by nine umbrella windows);
 // the card in the overview.
 import { spawn, type ChildProcess } from 'node:child_process'
-import { copyFileSync, cpSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
@@ -193,7 +193,7 @@ test('your formula in compare, and the correction on a result page: off until as
   await one.getByRole('radio', { name: 'your formula', exact: true }).click()
   const field = one.getByLabel('your formula · y′ =')
   await field.fill('y - 2.5')
-  await expect(one.getByText('your formula: y - 2.5 · the zero it gives · each over its own range')).toBeVisible()
+  await expect(one.getByText('your formula: y - 2.5, at 300 K · the zero it gives · each over its own range')).toBeVisible()
   await expect(rows.nth(0)).toContainText('-2.500.300 nm-0.809')
   // What it can't read is said, and the graph keeps the last one it could.
   await field.fill('alert(1)')
@@ -223,5 +223,37 @@ test('your formula in compare, and the correction on a result page: off until as
   await page.getByRole('radio', { name: 'none', exact: true }).click()
   await expect(page.getByText('the band: ± one standard deviation over 10 bootstraps')).toBeVisible()
   expect(await serious(page)).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test('another system\'s graph starts without the lines of the last one; an older record says when its run input is read; a result whose file is gone keeps its page', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', e => errors.push(e.message))
+  await page.goto(url)
+  const open = async (s: string) => { await page.goto(new URL('#symbuilder/overview', url).href); await page.getByRole('button', { name: 'free energy of m/o111/' + s }).click(); await page.getByRole('region', { name: 'free energy of m/o111/' + s }).getByRole('button', { name: 'one graph in compare' }).click() }
+  const one = page.getByRole('region', { name: 'one graph', exact: true })
+  await open('cc')
+  const plot = (await one.locator('svg').filter({ hasText: 'ξ (nm)' }).first().boundingBox())!
+  await page.keyboard.down('Control'); for (const at of [2, 3]) await page.mouse.click(plot.x + plot.width / at, plot.y + plot.height / 2); await page.keyboard.up('Control')
+  await expect(one.getByText(/^∫ from 0\.\d+ to 0\.\d+ nm/)).toBeVisible()
+  await open('aa')
+  await expect(one.getByText('+2kT ln r at 300 K · tail at 0 over 0.300–0.800 nm')).toBeVisible()
+  await expect(one.getByText('-click the graph at two places for ∫ between them')).toBeVisible()
+
+  const dir = join(sol, 'm/o111/aa/7.awh/awh'), at = join(dir, 'awh_7.awh.run.json'), { refT: _, ...older } = JSON.parse(readFileSync(at, 'utf8'))
+  writeFileSync(at, JSON.stringify({ ...older, awhUnits: older.awhUnits.map(({ dim: __, ...u }: { dim: number[] }) => u) }))
+  const id = older.job as string
+  await page.goto(new URL('#results/' + id, url).href)
+  await page.reload()
+  await expect(page.getByText('suggested: +2kT ln r, a distance; whether in space or in a plane isn\'t known: its run input is read once a correction is chosen')).toBeVisible()
+  await page.getByRole('radio', { name: '+2kT ln r', exact: true }).click()
+  await expect(page.getByText('suggested: +2kT ln r, a distance in space (dim 1 1 1)')).toBeVisible()
+
+  rmSync(join(dir, 'awh_7.awh_t20.xvg'))
+  await page.reload()
+  await expect(page.getByText('not drawn: awh_7.awh_t20.xvg holds no points: it is empty, or could not be read')).toBeVisible()
+  await expect(page.getByText('frames written')).toBeVisible()
+  await page.getByRole('radio', { name: '+2kT ln r', exact: true }).click()
+  await expect(page.getByText(/awh_7\.awh_t20\.xvg holds no points/).first()).toBeVisible()
   expect(errors).toEqual([])
 })

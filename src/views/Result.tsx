@@ -179,18 +179,18 @@ function EnergyChart({ job, record }: { job: Job; record: RunRecord }) {
  * 7c lacks, from its own run input (T324). `of` gives any of the run's files as drawn, for the chart and its CSV.
  */
 function usePmfs(job: Job, record: RunRecord, histo: string | null) {
-  const [{ limits, pmf: range }] = useChartPrefs(), [v, setV] = React.useState<PmfView>(PMF_VIEW), [typed, setTyped] = React.useState<number | null>(null), [read, setRead] = React.useState<PmfFiles['read']>({ why: 'reading its run input…' })
-  const asked = v.how !== 'none', path = String(job.meta?.record ?? '')
+  const [{ limits, pmf: range }] = useChartPrefs(), [v, setV] = React.useState<PmfView>(PMF_VIEW), [typed, setTyped] = React.useState<number | null>(null), [got, setGot] = React.useState<{ read?: PmfFiles['read'] } | null>(null)
+  const asked = v.how !== 'none', known = got ? got.read : { why: asked ? 'reading its run input…' : 'its run input is read once a correction is chosen' }, path = String(job.meta?.record ?? '')
   React.useEffect(() => {
     if (!asked) return
     let alive = true
-    postJson<PmfFiles>('/api/pmf', { record: path }).then(f => alive && setRead(f.read), e => alive && setRead({ why: (e as Error).message }))
+    postJson<PmfFiles>('/api/pmf', { record: path }).then(f => alive && setGot({ read: f.read }), e => alive && setGot({ read: { why: (e as Error).message } }))
     return () => { alive = false }
   }, [asked, path])
-  const of = (files: { name: string; text: string }[]) => resultPmfs(record, files, { histo, ...(read ? { read } : {}) }, v, typed, range, limits)
+  const of = (files: { name: string; text: string }[]) => resultPmfs(record, files, { histo, ...(known ? { read: known } : {}) }, v, typed, range, limits)
   /** The chart's export with the correction named, its CSV the points drawn: `points` reads every curve when it is made. */
-  const exported = (exp: ChartExport, d: ResultPmfs['drawn'], source: string, xlabel: string, points: () => Promise<{ name: string; x: number[]; y: number[] }[]>): ChartExport => (d ? {
-    ...exp, said: d.brief, points: 'the points as drawn', csv: async () => { const l = labelsOf('job:' + job.id); return curvesCsv((await points()).map(c => ({ ...c, name: l[c.name] ?? c.name })), xlabel, d.ylabel, { ...csvMeta(record, path, source, g => l[g.name] ?? g.name), notes: [d.brief, ...d.said] }) },
+  const exported = (exp: ChartExport, d: ResultPmfs['drawn'], source: string, xlabel: string, points: () => Promise<{ curves: { name: string; x: number[]; y: number[] }[]; left: string[] }>): ChartExport => (d ? {
+    ...exp, said: d.brief, points: 'the points as drawn', csv: async () => { const l = labelsOf('job:' + job.id), { curves, left } = await points(); return curvesCsv(curves.map(c => ({ ...c, name: l[c.name] ?? c.name })), xlabel, d.ylabel, { ...csvMeta(record, path, source, g => l[g.name] ?? g.name), notes: [d.brief, ...d.said, ...left.map(w => 'not drawn: ' + w)] }) },
   } : exp)
   return { v, of, exported, controls: { v, onChange: (p: Partial<PmfView>) => setV(x => ({ ...x, ...p })), typed, onTemp: setTyped } }
 }
@@ -237,7 +237,7 @@ function AwhChart({ job, record }: { job: Job; record: RunRecord }) {
         exp={pmfs.exported(chartExport(job, record, shown[shown.length - 1], () => Promise.all(names.map(async n => ({ text: texts[n] ?? await read(n), col: 1, name: 't = ' + time(n) + ' ps' }))), xLabel, 'PMF (kJ/mol)'), now.drawn, shown[shown.length - 1], xLabel, async () => {
           const all = await Promise.all(names.map(async name => ({ name, text: texts[name] ?? await read(name) }))), d = pmfs.of(all)
           if (!d.drawn) throw new Error(d.why ?? '')
-          return d.drawn.curves.map((c, i) => ({ name: 't = ' + time(names[i]) + ' ps', ...xy(c) }))
+          return { curves: d.drawn.curves.flatMap((c, i) => (c.length ? [{ name: 't = ' + time(names[i]) + ' ps', ...xy(c) }] : [])), left: d.left }
         })} />
       {names.length > shown.length && <p className="m-0 text-caption text-muted-foreground">{shown.length} of {names.length} frames drawn, evenly spaced; every file is in the folder</p>}
       {axis.why ? <Status level="info" className="text-control">the axis keeps gmx awh's own label: {axis.why}</Status> : <p className="m-0 text-caption text-muted-foreground">ξ read from the run input when the job started · the files keep gmx's own label</p>}
@@ -334,7 +334,7 @@ function WhamChart({ job, record }: { job: Job; record: RunRecord }) {
     <Twins><div className="flex flex-col gap-3">
       <ResultCorrection {...pmfs.controls} r={now} />
       <SeriesChart key={now.drawn?.cut ?? 'whole'} {...shared} series={[{ label: 'profile', points: prof, tone: 'coral', ...(errors ? { err: errors, errFrom: (option('nBootstrap') ?? '') + ' bootstraps' } : {}) }]} xlabel="ξ (nm)" ylabel={now.drawn?.ylabel ?? 'E (kJ/mol)'} height={260} y="data" rule={0}
-        exp={pmfs.exported(chartExport(job, record, outName(job, record, '_profile.xvg'), [{ text: profile, col: 1, name: 'profile' }, ...(errors ? [{ text: bsres, col: 2, name: 'σ (bootstrap)' }] : [])], 'ξ (nm)', 'E (kJ/mol)'), now.drawn, outName(job, record, '_profile.xvg'), 'ξ (nm)', async () => [{ name: 'profile', ...xy(prof) }, ...(errors ? [{ name: 'σ (bootstrap)', x: prof.map(p => p[0]), y: errors }] : [])])} />
+        exp={pmfs.exported(chartExport(job, record, outName(job, record, '_profile.xvg'), [{ text: profile, col: 1, name: 'profile' }, ...(errors ? [{ text: bsres, col: 2, name: 'σ (bootstrap)' }] : [])], 'ξ (nm)', 'E (kJ/mol)'), now.drawn, outName(job, record, '_profile.xvg'), 'ξ (nm)', async () => ({ curves: [{ name: 'profile', ...xy(prof) }, ...(errors ? [{ name: 'σ (bootstrap)', x: prof.map(p => p[0]), y: errors }] : [])], left: [] }))} />
       <p className="m-0 text-caption text-muted-foreground">{errors ? 'the band: ± one standard deviation over ' + (option('nBootstrap') ?? '') + ' bootstraps' : sigma ? 'the bootstrap band is of the PMF as written, so your formula has none' : 'no error estimate: run with bootstraps for one'} · the profile is not sent to the vault: the Matrix would read it as a histogram</p>
       {caveat && <Status level="warning" word="check" className="text-control">{caveat}</Status>}
       {bins.map(n => (n.level === 'info' ? <p key={n.text} className="m-0 text-control text-muted-foreground">{n.text}</p> : <Status key={n.text} level={n.level} className="text-control">{n.text}</Status>))}

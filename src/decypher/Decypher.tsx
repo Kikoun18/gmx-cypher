@@ -30,13 +30,13 @@ import { ChartPanel, ExportMenu, Swatch } from '../core/Chart'
 import { charts, type ChartExport } from '../core/chartState'
 import { curvesCsv, groupNotes } from '../lib/csv'
 import { Choice, CorrectionChoice, FreeEnergyTable } from '../views/FreeEnergy'
-import { linesOf, oneGraph, pinsBack, pinsOn, type OneGraph, type PmfView } from './pmfGraph'
-import { download as downloadBlob, renderBatch } from '../../../matrix/src/lib/export'
-import { graphData } from '../core/export'
+import { alsoOf, linesOf, oneGraph, pinsBack, pinsOn, type OneGraph, type PmfView } from './pmfGraph'
+import { download as downloadBlob } from '../../../matrix/src/lib/export'
+import { figureFiles } from '../core/export'
 import { useChartPrefs } from '../core/chartPrefs'
 import { fileName, useExportPrefs } from '../core/exportPrefs'
 import { chartTitle, type Naming } from '../lib/displayName'
-import { exportLayout, fileBase } from '../../../matrix/src/lib/exportPrefs'
+import { fileBase } from '../../../matrix/src/lib/exportPrefs'
 import { CurveTable, GroupChips, Renames, StructurePanel, type StructureHandle } from './panels'
 import type { LoadedFile } from './parse'
 import { useAnalyses, type Item } from './sources'
@@ -45,7 +45,7 @@ import { activeMorphs, checkView, DEFAULT_VIEW, isRef, joinMorph, refKey, setMor
 import { kit, PALETTES, TOKENS_BY_THEME, usePageTheme } from '../core/theme'
 import type { VaultRdfs } from './vaultTypes'
 import { SavedViews } from './SavedViews'
-import { cardsOf, cardTitle, DEFAULT_HEADER, download, exportData, exportHtml, exportName, fontData } from './export'
+import { cardsOf, cardTitle, DEFAULT_HEADER, download, exportData, exportHtml, exportName, fontData, scrub } from './export'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const plural = (n: number, one: string, many = one + 's') => n + ' ' + (n === 1 ? one : many)
@@ -176,7 +176,7 @@ export function AnalysisCard({ members, on, tone, mol, pal, view, selected, tone
   const note = kit.structureNote(a, mol)
   const lines = React.useMemo(() => a.lines?.filter(l => selected.includes(l.group)).map(l => ({ line: l, tone: a.sels.find(g => g.name === l.group)?.tone ?? tone })), [a, selected, tone])
   const fit = React.useMemo(() => (a.fit ? { label: a.fit.name, atoms: a.fit.atoms } : undefined), [a])
-  const exp: ChartExport = { file: a.label, fields: { command: a.command ?? 'rdf' }, title: charted, ...(a.pmf ? { said: a.sub } : {}), csv: () => curvesCsv(curvesIn(pal).map(c => ({ ...c, name: (c.label ?? c.name) + (c.source ? ' · ' + c.source : '') })), a.xlabel, a.ylabel, { notes: [...(a.pmf ? [a.sub] : []), ...groupNotes(a)] }) }
+  const exp: ChartExport = { file: a.label, fields: { command: a.command ?? 'rdf' }, title: charted, ...(a.pmf ? { said: scrub(a.sub) } : {}), csv: () => curvesCsv(curvesIn(pal).map(c => ({ ...c, name: (c.label ?? c.name) + (c.source ? ' · ' + c.source : '') })), a.xlabel, a.ylabel, { notes: [...(a.pmf ? [a.sub] : []), ...groupNotes(a)] }) }
   // One result page's order (R9b): its actions, its structure beside its chart, its settings and groups, where it came from.
   return (
     <section aria-label={title} className="flex flex-col rounded-xl border border-border bg-card" onMouseEnter={onActive}>
@@ -283,7 +283,7 @@ function CompareView({ shown, focus, setFocus, mols, pal, view, patch, selected,
   // One graph's export (R6a): every curve, named with its RDF, in the export theme's palette.
   const curvesIn = (p: Palette) => kit.styleCurves(kit.withLegend(kit.buildCurves({ focus: first, plotted, selected: names, colorBy: view.colorBy, pal: p, tones })), view.styles, p)
   const told = g.pmf ? plotted.map(a => kit.shownName(a.sels[0])) : kit.resultNames(plotted)
-  const exp: ChartExport = { file: 'one-graph_' + g.count + '-results', fields: { command: focus.command ?? 'rdf' }, title: charted, ...(g.pmf ? { said: g.pmf.brief, points: 'the points as drawn', ...(g.pmf.integral ? { also: [g.pmf.integral] } : {}) } : {}), csv: () => curvesCsv(curvesIn(pal).map(c => ({ ...c, name: g.pmf ? kit.curveName(c).name : (c.label ?? c.name) + ' · ' + c.source })), first.xlabel, first.ylabel, { notes: g.pmf ? [g.pmf.brief, ...g.pmf.said] : groupNotes(focus) }) }
+  const exp: ChartExport = { file: 'one-graph_' + g.count + '-results', fields: { command: focus.command ?? 'rdf' }, title: charted, ...(g.pmf ? { said: g.pmf.brief, points: 'the points as drawn', also: alsoOf(g.pmf) } : {}), csv: () => curvesCsv(curvesIn(pal).map(c => ({ ...c, name: g.pmf ? kit.curveName(c).name : (c.label ?? c.name) + ' · ' + c.source })), first.xlabel, first.ylabel, { notes: g.pmf ? [g.pmf.brief, ...g.pmf.said] : groupNotes(focus) }) }
   const lead = (
     <Select value={focus.id} onValueChange={setFocus}>
       <SelectTrigger size="sm" className="max-w-[300px] font-bold" aria-label="job whose structure and groups lead"><span className="size-2 shrink-0 rounded-full" style={{ background: pal.hues[tones[focus.id] ?? 'coral'].strong }} /><SelectValue /></SelectTrigger>
@@ -491,16 +491,16 @@ function ExportDialog({ open, onOpenChange, analyses, structs, view, theme, tone
       const pal = PALETTES[prefs.theme === 'dark' ? 'dark' : 'light'], taken = new Set<string>(), ext = prefs.layout === 'pdf' ? 'pdf' : prefs.format
       // Each card drawn as its chart is: a result that is not an RDF by its own range and rule; the shared y (R11a) kept.
       const shares = view.mode === 'each' ? cardShares(cards, selectedOf, pal, tones, view) : {}
-      const fig = (title: string, file: string, on: string, a: Analysis, curves: Curve[], share?: Share, pins?: Pins, said = a.pmf && a.sub, also?: string[]) => ({ data: graphData({ title, said, also, file, xlabel: a.xlabel, ylabel: a.ylabel, curves, ...chartOf(a, view.marks), share, pins,
-        steps: charts.steps.get(on) ?? { x: steps[kit.unitOf(a.xlabel)], y: steps[kit.unitOf(a.ylabel)] } }, prefs.theme, exportLayout(prefs)), name: fileName(prefs.name, { file, command: a.command ?? 'rdf' }, ext, taken) })
+      const fig = (title: string, file: string, on: string, a: Analysis, curves: Curve[], share?: Share, pins?: Pins, said = a.pmf && scrub(a.sub), also?: string[]) => ({ figure: { title, said, also, file, xlabel: a.xlabel, ylabel: a.ylabel, curves, ...chartOf(a, view.marks), share, pins,
+        steps: charts.steps.get(on) ?? { x: steps[kit.unitOf(a.xlabel)], y: steps[kit.unitOf(a.ylabel)] } }, name: fileName(prefs.name, { file, command: a.command ?? 'rdf' }, ext, taken) })
       const gs = cards.map(c => fig((titles[c.lead.id] ?? '').trim() || chartTitle(template, c.members.map(m => m.place), cardTitle(c.members)), c.lead.label, c.lead.id, c.lead,
         cardCurves(c.members, c.on, selectedOf(c.lead), tones, view, pal), shares[c.lead.id], view.pins[c.lead.id]))
       if (together) {
         const what = lead.command ? 'result' : 'RDF'
         gs.push(fig(chartTitle(template, plotted.map(a => a.place), 'One graph · ' + plural(g.count, what)), 'one-graph_' + g.count + '-' + what + 's', 'one', g.focus,
-          kit.styleCurves(kit.withLegend(kit.buildCurves({ focus: g.focus, plotted, selected: g.selected, colorBy: view.colorBy, pal, tones })), view.styles, pal), undefined, g.pmf && view.pins.one ? pinsOn(view.pins.one, g.pmf.cuts) : view.pins.one, g.pmf?.brief, g.pmf?.integral ? [g.pmf.integral] : undefined))
+          kit.styleCurves(kit.withLegend(kit.buildCurves({ focus: g.focus, plotted, selected: g.selected, colorBy: view.colorBy, pal, tones })), view.styles, pal), undefined, g.pmf && view.pins.one ? pinsOn(view.pins.one, g.pmf.cuts) : view.pins.one, g.pmf?.brief, g.pmf && alsoOf(g.pmf)))
       }
-      const out = await renderBatch(gs.filter(g => g.data.series.length), prefs, fileName(prefs.name, { file: (name.trim() || exportName(picked)).replace(/\.html?$/i, ''), command: 'rdf' }, 'x').replace(/\.x$/, ''))
+      const out = await figureFiles(gs.filter(g => g.figure.curves.length), prefs, fileName(prefs.name, { file: (name.trim() || exportName(picked)).replace(/\.html?$/i, ''), command: 'rdf' }, 'x').replace(/\.x$/, ''))
       out.forEach(f => downloadBlob(f.blob, f.name))
       setDone(out.length === 1 ? out[0].name + (out[0].note ? ' · ' + out[0].note : '') : plural(out.length, 'file'))
     } finally { setBusy(false) }

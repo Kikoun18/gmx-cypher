@@ -281,7 +281,7 @@ describe('the umbrella windows', () => {
     job('wham_9.us (2)', '2026-12-09T11:00:00Z', '300');
     job('wham_9.us (3)', null, '300', 'running');
     expect(rows()[0].pmf).toEqual({ file: S + '/9.us/wham/wham_9.us (2)_profile.xvg', job: 'job-wham_9.us (2)', temp: 300, tempFrom: 'the WHAM job\'s -temp', correction: "+2kT ln r: its pull coordinate isn't known: its record has none",
-      range: "from 0.25 nm to the profile's end: its record has no window's centre", below: null,
+      range: "from 0.25 nm to the profile's end: its record has no window's centre", below: null, unit: 'nm',
       numbers: { min: expect.closeTo(-5.7605, 4), at: expect.closeTo(0.2763, 4), area: expect.closeTo(-0.7671, 4), points: 200, from: expect.closeTo(0.2574, 4), to: expect.closeTo(0.7946, 4), edge: false }, problem: null });
     // With its windows' centres (T320): from 0.25 nm to the last one, unless you set the range; a minimum below the first centre is said to be.
     job('wham_9.us (4)', '2026-12-09T12:00:00Z', '300', 'done', [0.7, 0.3, 0.5]);

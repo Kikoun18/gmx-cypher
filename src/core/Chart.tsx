@@ -4,14 +4,14 @@
 
 import * as React from 'react'
 import { Download } from 'lucide-react'
-import { download, renderBatch } from '../../../matrix/src/lib/export'
-import { exportLayout, formatHints } from '../../../matrix/src/lib/exportPrefs'
+import { download } from '../../../matrix/src/lib/export'
+import { formatHints } from '../../../matrix/src/lib/exportPrefs'
 import { nearestIndex, roundToAxis } from '../../../matrix/src/lib/interact'
 import { chartKey } from './gestures'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '../ui/select'
 import { Legend } from '../ui/legend'
 import { cn } from '../lib/utils'
-import { figureFile, graphData, resultAnalysis, resultPins } from './export'
+import { figureFile, figureFiles, resultAnalysis, resultPins } from './export'
 import { charts, FiguresContext, LabelsContext, NO_PINS, type ChartExport, type PageFigure } from './chartState'
 import { chartPrefs, useChartPrefs } from './chartPrefs'
 import { fileName, useExportPrefs, type NameFields } from './exportPrefs'
@@ -278,7 +278,7 @@ export function ExportAll({ figures, file, fields }: { figures: Map<string, Page
       const taken = new Set<string>(), name = (f: PageFigure, ext: string) => fileName(prefs.name, { ...f.exp.fields, file: f.exp.file }, ext, taken)
       if (what === 'csv') { for (const f of list) { const g = f.figure(PALETTES.light); download(new Blob([withNotes(await f.exp.csv(), g.pins ? pinNotes(g.pins, g.curves) : [])], { type: 'text/csv;charset=utf-8' }), name(f, 'csv')) } return }
       const pal = PALETTES[prefs.theme === 'dark' ? 'dark' : 'light'], ext = prefs.layout === 'pdf' ? 'pdf' : prefs.format
-      const out = await renderBatch(list.map(f => ({ data: graphData(f.figure(pal), prefs.theme, exportLayout(prefs)), name: name(f, ext) })), prefs, fileName(prefs.name, { ...fields, file }, 'x').replace(/\.x$/, ''))
+      const out = await figureFiles(list.map(f => ({ figure: f.figure(pal), name: name(f, ext) })), prefs, fileName(prefs.name, { ...fields, file }, 'x').replace(/\.x$/, ''))
       out.forEach(f => download(f.blob, f.name))
     } finally { setBusy(false) }
   }

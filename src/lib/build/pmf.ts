@@ -20,9 +20,10 @@ export function refT(mdp: string): number | null {
 }
 
 /** A PMF file's numbers, as the Matrix computes them for a run at `temp` K, over `range` (an umbrella PMF's, T320) or the whole file; a reason when it has no curve there. `how`: the correction it starts with (T330); the tail is at zero either way. */
-export function pmfNumbers(xvg: string, temp: number, range: { from: number; to: number } = { from: -Infinity, to: Infinity }, how: Correction = '2kT'): PmfNumbers | { error: string } {
-  const t = parseTable(xvg), c = within({ x: t.cols[0] ?? [], y: t.cols[1] ?? [] }, range), off = how === 'none' && c.x.length ? zeroOf(c, 'tail', range, null) : 0
-  return numbersOf(typeof off === 'number' ? shifted(corrected(c, how, temp || DEFAULT_TEMP), off) : c)
+export function pmfNumbers(xvg: string, temp: number, range: { from: number; to: number } = { from: -Infinity, to: Infinity }, how: Correction = '2kT', unit = 'nm'): PmfNumbers | { error: string } {
+  const t = parseTable(xvg), lost = (t.cols[1] ?? []).filter(v => !Number.isFinite(v)).length, c = within({ x: t.cols[0] ?? [], y: t.cols[1] ?? [] }, range), off = how === 'none' && c.x.length ? zeroOf(c, 'tail', range, null) : 0
+  const n = numbersOf(typeof off === 'number' ? shifted(corrected(c, how, temp || DEFAULT_TEMP), off) : c, unit)
+  return 'error' in n || !lost ? n : { ...n, lost }
 }
 
 /**

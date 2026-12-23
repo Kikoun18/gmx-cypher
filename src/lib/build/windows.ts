@@ -212,7 +212,7 @@ export interface UmbrellaRow {
 }
 export interface UmbrellaPmf {
   file: string; job: string; temp: number; tempFrom: string; numbers: PmfNumbers | null; problem: string | null
-  /** The correction its numbers have, and why (T330). */ correction: string
+  /** The correction its numbers have, and why (T330). */ correction: string; /** Its coordinate's. */ unit: string
   /** Which points count, in words (T320); `below`: the first window's centre, when the minimum lies below it. */
   range: string; below: number | null
 }

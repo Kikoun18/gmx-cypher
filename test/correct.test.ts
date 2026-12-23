@@ -129,7 +129,7 @@ describe('your formula (R5b, T280): read into a tree, never run as code', () => 
     ['(y + 1', 'a parenthesis is not closed'], ['y + 1)', 'a ")" has no "("'], ['min(y, 1', 'a parenthesis is not closed'], ['()', 'a value is missing before ")"'],
     ['y +', 'it ends where a value should stand'], ['* y', 'a value is missing before "*"'], ['y ** 2', 'a value is missing before "*"'],
     ['2kT', 'an operator is missing before "kT"'], ['y (2)', 'an operator is missing before "("'], ['1.2.3', 'an operator is missing before ".3"'],
-    ['y - 2,5', 'a comma stands only between the values of min and max: write 2.5, not 2,5'],
+    ['y - 2,5', 'a comma stands only between the values of min and max: write 2.5, not 2,5'], ['min(y, 2,5)', 'a comma between two digits can be read two ways: write 2.5, or 2, 5 with a space'],
     ['ln x', 'ln needs parentheses: ln(…)'], ['ln', 'ln needs parentheses: ln(…)'], ['sqrt(x, y)', 'sqrt takes one value'], ['min(y)', 'min takes two values or more'], ['ln()', 'a value is missing before ")"'],
   ])('refused in words: %s', (t, w) => expect(why(t)).toBe(w));
 

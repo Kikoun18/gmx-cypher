@@ -39,7 +39,7 @@ export interface Group { name: string; atoms: number[]; tone: Tone; label?: stri
 /** A group's curve, with both peak rules (R3d): `peak` is the maximum, `shell` the first shell (none if g(r) never rises above 1). */
 /** Ramp colours of an ordered curve (R7a), per theme, in place of its tone's. */
 export interface Colors { light: string; dark: string; print?: string }
-export interface Sel extends Group { y: number[]; err?: number[]; peak: Peak | null; shell?: Peak | null; colors?: Colors }
+export interface Sel extends Group { y: number[]; /** Where its file has no number, and `y` has 0. */ gaps?: number[]; err?: number[]; peak: Peak | null; shell?: Peak | null; colors?: Colors }
 /** Which peak marks a chart draws (R3d): the maximum filled, the first shell hollow. */
 export type Marks = 'both' | 'maximum' | 'first shell' | 'none'
 

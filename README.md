@@ -371,8 +371,9 @@ greys out the one your gmx doesn't have, with the reason. Times are in ps and fi
 **A correction on an AWH or WHAM result**, above its PMF: *none*, which it starts with each time, *+2kT ln r*, *+kT ln r*
 or *your formula* (*Compare* explains them). The page suggests one from the run input's pull coordinate and never puts it
 on by itself. With one on, a line says the correction, its temperature, the zero, and the minimum and area of the last
-frame or of the profile with their range; the figures, the CSV and the HTML page say it too, and the CSV then holds the
-points drawn. The job's files stay as gmx wrote them. WHAM's bootstrap band stays with +2kT ln r and +kT ln r, and is left out with a formula.
+frame or of the profile with their range (of several AWH biases, each one's last frame). The figures and the HTML page
+name the correction, its temperature and the zero; the CSV says all of it and holds the points drawn. A frame whose file
+is gone or empty, or for which a formula gives no numbers, is not drawn and is named. The job's files stay as gmx wrote them. WHAM's bootstrap band stays with +2kT ln r and +kT ln r, and is left out with a formula.
 
 ## Compare
 
@@ -391,15 +392,18 @@ open).
   computed where they differ.
 - **Free energies on one graph**: AWH, multiwalker AWH and umbrella together, each named by its method. An RDF, or a
   file not known to be a PMF, is left out with the reason. One line under the graph, in the figures, the CSV and the
-  HTML page says the correction, the zero and the points; a table gives each PMF's range, minimum, where it is, area,
-  temperature and band.
+  HTML page says the correction, the temperature, the zero and the points; a table gives each PMF's range, minimum, where
+  it is, area, temperature and band. A figure has no table, so it lists each one's range below it. A point for which the
+  file has no number (`nan`, `inf`) is left out and counted. Two files given one name also show their files' names. An
+  AWH file with more columns (`-more`) is drawn by its PMF.
   - *correction*: none, which it starts with; *+2kT ln r*, the Matrix's, for a distance in space; *+kT ln r*, for a
     distance in a plane; or *your formula*; each at the PMF's own temperature. A line suggests one from the pull
     coordinates (its geometry and `dim`). A PMF whose temperature is needed and isn't known is left out until you type it.
   - *your formula*, `y′ = f(x, y, kT, T)`: x the coordinate, y the PMF as written, kT and y′ in kJ/mol, T in kelvin; with
     + − × ÷ ^, parentheses, numbers, and ln, log10, exp, sqrt, abs, min and max. `y + 2*kT*ln(x)` is +2kT ln r. It
     has at most 200 characters and 50 levels of parentheses. What can't be read is said, and the graph keeps the last
-    one that could. A point where it gives no number is left out and counted. It is kept with the view and named in every
+    one that could; a comma between two digits is refused, because `min(y, 2,5)` could mean two things: write 2.5, or 2, 5
+    with a space. A point where it gives no number is left out and counted. It is kept with the view and named in every
     export; it is read by a small parser and never run as code, also when it comes from a view somebody else saved.
   - *zero*: *as written*, each file's own; *minimum at 0*, each one's lowest point in its range; *tail at 0*, the mean
     of the last tenth of its points in the range all of them share; *equal at a line*, at the first vertical line you
@@ -413,7 +417,8 @@ open).
     for each curve as it is drawn, by trapezoids, over the points that count. Above and below zero both count, unlike
     the *area*, which is the Matrix's and counts only what lies below zero. A PMF one of the lines misses is said to have
     none. With *equal at a line*, the first line is the zero's, and the next two are the integral's. The figures, where it
-    is written *integral*, the CSV and the HTML page have it too.
+    is written *integral*, the CSV and the HTML page have it too. *One graph in compare* of another system starts without
+    the lines.
   - a dropped file can be called a PMF beside its name: you name its method, and its first two columns are read as nm
     and kJ/mol.
   - a view saved before batch 7c opens as it was: whole curves, as written, no correction.
@@ -442,7 +447,8 @@ A file has its chart's title and tick steps. The HTML page draws what the page d
 has both its marks, the maximum and the first shell, whatever compare's *marks* says. SVG, PDF and PNG can't draw an
 error band or the red marks yet, so they say them in words, under the title or below the plot: "± σ from 10 bootstraps:
 not drawn in this format", "marked on the page: low overlap between windows 1 and 2; no samples in 9 bins"; in a narrow
-figure shorter, "not drawn here: low overlap, no samples, ± σ". They also keep a legend for one curve and have no light
+figure shorter, "not drawn here: low overlap, no samples, ± σ". What a free energy's numbers rest on (its correction,
+temperature, zero and range) and an integral stand below the figure over its whole width, wherever the legend is. They also keep a legend for one curve and have no light
 lines between the ticks.
 
 *Settings → export* (the Matrix's own export preferences): the default format, the size and text size, the theme (light,

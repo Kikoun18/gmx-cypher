@@ -1,7 +1,7 @@
 // Every chart exports (R6a): the core's curves as the Matrix's GraphData, drawn by its own graphScene into SVG, PDF and
 // PNG (imported, so gmx-cypher's figures are the Matrix's, question 13); a result as the (de)Cypher HTML page.
 
-import { graphScene, grey, renderExport, textW, type GraphData } from '../../../matrix/src/lib/export'
+import { graphScene, grey, gridScene, textW, toPDF, toPNG, toSVG, type GraphData, type Scene } from '../../../matrix/src/lib/export'
 import { exportLayout, type ExportPrefs, type SceneOpts } from '../../../matrix/src/lib/exportPrefs'
 import { fmtValue } from '../../../matrix/src/lib/seq'
 import { kit, type Series } from './index'
@@ -9,7 +9,7 @@ import type { Analysis, Curve, Marks, Pins, Plot } from './kit'
 import { poorNote, poorWords, type Interval } from '../lib/wham'
 
 /** A chart as a figure: its title and file name, axes, curves (in the export theme's palette) and how it is drawn. */
-export interface Figure { title: string; sub?: string; /** What its numbers rest on (R5a: a PMF's correction, zero and range): in place of `sub`, and in lines under the legend where there is no title or it is too long for one line. */ said?: string; /** Lines under the legend: an integral (R5c). */ also?: string[]; file: string; xlabel: string; ylabel: string; curves: Curve[]; y?: 'zero' | 'data'; rule?: number | null; marks?: Marks; xDigits?: number
+export interface Figure { title: string; sub?: string; /** What its numbers rest on (R5a: a PMF's correction, zero and range): in place of `sub`, or in rows under the figure where there is no title or it is too long for one line. */ said?: string; /** More rows under the figure: each PMF's range, an integral (R5c). */ also?: string[]; file: string; xlabel: string; ylabel: string; curves: Curve[]; y?: 'zero' | 'data'; rule?: number | null; marks?: Marks; xDigits?: number
   /** The y range shared with other charts (R11a); the Matrix's figures take no x range, so a shared x stays on the page. */
   share?: { x?: [number, number]; y?: [number, number] }
   /** Marks and lines put on the chart (R11c), as the Matrix's pins: on their curve, named in the legend. */
@@ -19,8 +19,21 @@ export interface Figure { title: string; sub?: string; /** What its numbers rest
   /** The stretches marked on the page (R4a): the Matrix draws none, so the note says them. */
   bands?: Interval[] }
 
-/** A sentence the Matrix can wrap: a long word, a formula typed without spaces, is broken after its signs. */
-const breakable = (s: string) => s.replace(/\S{25,}/g, w => w.replace(/(\d+\.?\d*(?:[eE][+-]?\d+)?)|[-+*/^,()]/g, (m, n) => n ?? m + ' '))
+/** A sentence in rows of `max` px, at its spaces; a word longer than a row, as a formula typed without them, is broken after its signs, and a number longer than a row where the row ends. */
+export function rowsOf(s: string, max: number): string[] {
+  const rows = ['']
+  const put = (w: string, gap: string): void => {
+    const on = rows[rows.length - 1], one = on ? on + gap + w : w
+    if (textW(one, 10) <= max || w.length < 2) { if (textW(one, 10) <= max || !on) rows[rows.length - 1] = one; else rows.push(w); return }
+    if (textW(w, 10) <= max) { rows.push(w); return }
+    const parts = w.match(/(?:\d+\.?\d*(?:[eE][+-]?\d+)?|[^-+*/^,()])+[-+*/^,()]*|[-+*/^,()]+/g) ?? [w]
+    for (const [i, p] of (parts.length > 1 ? parts : [...w]).entries()) put(p, i ? '' : gap)
+  }
+  for (const w of s.split(' ')) put(w, ' ')
+  return rows
+}
+/** What stands in place of the line under the title: `said`, where there is a title and it fits one line at 11 px, 28 px in on both sides. */
+const underTitle = (f: Figure, layout: SceneOpts) => (f.said && layout.title !== false && textW(f.said, 11) <= (layout.w ?? 820) - 56 ? f.said : undefined)
 
 /**
  * A figure as the Matrix's graph: each curve a series in its colour (grey for print) and dash; the peaks pinned as
@@ -37,7 +50,7 @@ export function graphData(f: Figure, theme: ExportPrefs['theme'], layout: SceneO
   const series = f.curves.map(c => ({ x: c.x, y: c.y, label: name(c), color: ink(c), width: (c.width ?? 2) + (theme === 'print' ? 0.5 : 0), dash: c.dash === 'none' ? undefined : c.dash }))
   const band = f.curves.find(c => c.err), sigma = band && '± σ' + (band.errFrom ? ' from ' + band.errFrom : '') + ': not drawn in this format', marked = poorNote(f.bands ?? [])
   // One line each, 28 px in on both sides, as graphScene draws them: the note at 9 px, the line under the title at 11.
-  const fits = (s: string, size: number) => textW(s, size) <= (layout.w ?? 820) - 56, titled = layout.title !== false, own = f.said ? (titled && fits(f.said, 11) ? f.said : undefined) : f.sub, both = [own, sigma].filter(Boolean).join(' · ')
+  const fits = (s: string, size: number) => textW(s, size) <= (layout.w ?? 820) - 56, titled = layout.title !== false, own = f.said ? underTitle(f, layout) : f.sub, both = [own, sigma].filter(Boolean).join(' · ')
   const under = !!marked && !!sigma && titled && fits(both, 11), sub = under ? both : own, inNote = under ? undefined : sigma
   const short = (marks: string[]) => 'not drawn here: ' + [...(marked ? marks : []), ...(inNote ? ['± σ'] : [])].join(', ')
   const note = marked || inNote ? [[marked, inNote].filter(Boolean).join(' · '), short(poorWords(f.bands ?? []))].find(s => fits(s, 9)) ?? short(['marks']) : undefined
@@ -53,10 +66,8 @@ export function graphData(f: Figure, theme: ExportPrefs['theme'], layout: SceneO
   for (const c of f.curves) c.y.forEach((v, i) => { if (v % 1) whole = false; x0 = Math.min(x0, c.x[i]); x1 = Math.max(x1, c.x[i]); lo = Math.min(lo, v); hi = Math.max(hi, v) })
   const zero = (f.y ?? 'zero') === 'zero', sy = f.share?.y, pad = sy ? (sy[1] - sy[0]) * 0.06 || Math.abs(sy[1]) * 0.06 || 1 : 0
   if (sy) hi = sy[1]
-  // The Matrix's PDF writer has no ∫ and prints a question mark for it: a word in every figure.
-  const values = [...(f.said && !own ? [f.said] : []), ...(f.also ?? []).map(s => s.replace('∫', 'integral'))].map(breakable)
   const g: GraphData = {
-    file: f.file, title: f.title, ...(sub ? { sub } : {}), xLabel: f.xlabel, yLabel: f.ylabel, series, ...(note ? { note } : {}), ...(values.length ? { values } : {}),
+    file: f.file, title: f.title, ...(sub ? { sub } : {}), xLabel: f.xlabel, yLabel: f.ylabel, series, ...(note ? { note } : {}),
     ...(zero ? { domain: { lo: 0, hi: Math.max(Number.isFinite(hi) ? hi : 0, rule != null && rule > 0 ? rule : 0) * 1.12 || 1 } } : sy ? { domain: { lo: sy[0] - pad, hi: sy[1] + pad } } : {}),
     pins: {
       marks: [...pins, ...(f.pins?.points ?? []).flatMap(p => { const c = f.curves.find(x => x.key === p.key); return c && p.i < c.x.length ? [{ x: c.x[p.i], y: c.y[p.i], color: ink(c), label: p.label ?? fmtValue(c.y[p.i]), curve: name(c) }] : [] })],
@@ -74,8 +85,30 @@ export function graphData(f: Figure, theme: ExportPrefs['theme'], layout: SceneO
   return { ...g, xTicks: xt.ticks.map(v => ({ v, label: xt.shown.includes(v) ? v.toFixed(xt.decimals) : '' })), yStep: +(yt.step * yt.every).toPrecision(12) }
 }
 
-/** A figure as a file in a format, laid out by the export settings: through the Matrix's renderExport. */
-export const figureFile = (f: Figure, format: 'svg' | 'pdf' | 'png', p: ExportPrefs) => renderExport({ graph: graphData(f, p.theme, exportLayout(p)) }, format, p)
+/** A figure as drawn: the Matrix's graphScene, and under it, over its whole width, what its numbers rest on. The Matrix's legend can't hold that: at the plot's right or inside it, a sentence would take the plot's room (the review). */
+export function figureScene(f: Figure, theme: ExportPrefs['theme'], layout: SceneOpts = {}): Scene {
+  // The Matrix's PDF writer has no ∫ and prints a question mark for it: a word in every figure.
+  const rows = [...(f.said && !underTitle(f, layout) ? [f.said] : []), ...(f.also ?? [])].flatMap(s => rowsOf(s.replace('∫', 'integral'), (layout.w ?? 820) - 56))
+  // Of a height asked for, the plot gives what the rows take.
+  const more = rows.length ? 14 * rows.length + 8 : 0, l = more && layout.h ? { ...layout, h: Math.max(1, layout.h - more) } : layout, s = graphScene(graphData(f, theme, l), l)
+  // In the ink of its axes, which the Matrix gives its words too.
+  const axis = s.items.find(i => i.t === 'line' && i.sw === 2), ink = axis?.t === 'line' ? axis.stroke : ''
+  return more ? { ...s, h: s.h + more, items: [...s.items, ...rows.map((row, i) => ({ t: 'text' as const, x: 28, y: s.h - 6 + 14 * i, s: row, size: 10, fill: ink, anchor: 'start' as const, bold: false }))] } : s
+}
+const sceneFile = async (s: Scene | Scene[], format: ExportPrefs['format'], p: ExportPrefs) => (format === 'pdf' ? toPDF(s) : format === 'png' ? toPNG([s].flat()[0], p.scale) : new Blob([toSVG([s].flat()[0])], { type: 'image/svg+xml' }))
+/** A figure as a file in a format, laid out by the export settings. */
+export const figureFile = (f: Figure, format: 'svg' | 'pdf' | 'png', p: ExportPrefs) => sceneFile(figureScene(f, p.theme, exportLayout(p)), format, p)
+/** Several as the settings lay them out, as the Matrix's renderBatch does: a file each, one PDF with a page each, or one grid, the last two named `base`. */
+export async function figureFiles(list: { figure: Figure; name: string }[], p: ExportPrefs, base: string): Promise<{ name: string; blob: Blob; note?: string }[]> {
+  const out: { name: string; blob: Blob }[] = [], scenes: Scene[] = [], each = list.length < 2 || p.layout === 'each'
+  for (const { figure, name } of list) {
+    if (each) out.push({ name, blob: await figureFile(figure, p.format as 'svg', p) }); else scenes.push(figureScene(figure, p.theme, exportLayout(p)))
+    await new Promise(r => setTimeout(r, 0))
+  }
+  if (each) return out
+  if (p.layout === 'pdf') return [{ name: base + '.pdf', blob: await sceneFile(scenes, 'pdf', p), note: scenes.length + ' pages' }]
+  return [{ name: base + '.' + p.format, blob: await sceneFile(gridScene(scenes, p.gridCols), p.format, p), note: scenes.length + ' graphs, ' + Math.min(p.gridCols, scenes.length) + ' columns' }]
+}
 
 /**
  * A result's chart as an analysis for the HTML page (any result, R6a): its curves as groups without atoms, drawn as

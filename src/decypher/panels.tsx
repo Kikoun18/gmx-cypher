@@ -129,6 +129,8 @@ function StyleMenu({ curve, style, onStyle }: { curve: Curve; style: LineStyle |
   )
 }
 
+/** The lowest and the highest of a curve's values, of any length. */
+const range = (y: number[]) => y.reduce(([lo, hi], v) => (Number.isFinite(v) ? [Math.min(lo, v), Math.max(hi, v)] : [lo, hi]), [Infinity, -Infinity])
 export function CurveTable({ curves, onRemove, onHover, stats = 'peaks', styles, onStyle }: {
   curves: Curve[]; onRemove: (name: string, analysis: string) => void; onHover: (c: Curve | null) => void; /** `none`: a graph of PMFs, whose numbers are in a table of their own (R5a). */ stats?: 'peaks' | 'series' | 'none'
   /** Curves' styles of their own (R11b), and setting one (null: as drawn). */
@@ -153,7 +155,7 @@ export function CurveTable({ curves, onRemove, onHover, stats = 'peaks', styles,
             <span className="text-right">{c.shell ? c.shell.r.toFixed(3) + ' · ' + c.shell.g.toFixed(2) : '—'}</span>
           </> : <>
             <span className="text-right">{fmtStat(mean(c.y))}</span>
-            <span className="text-right">{fmtStat(Math.min(...c.y.filter(Number.isFinite))) + ' – ' + fmtStat(Math.max(...c.y.filter(Number.isFinite)))}</span>
+            <span className="text-right">{range(c.y).map(fmtStat).join(' – ')}</span>
           </>}
           <button type="button" aria-label={'take ' + (stats === 'none' ? who(c) : c.name) + ' off the plot'} onClick={() => onRemove(c.name, c.analysis)} className="grid size-[22px] place-items-center justify-self-end rounded-full text-muted-foreground hover:bg-accent hover:text-foreground">×</button>
         </div>

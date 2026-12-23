@@ -5,7 +5,7 @@ import { useChartPrefs } from '../core/chartPrefs'
 import type { Level } from '../core/contract'
 import type { SummaryRow, WalkerMark } from '../lib/build/report'
 import { timedelta } from '../lib/build/report'
-import { rangeText, type PmfNumbers } from '../lib/correct'
+import { leftOut, rangeText, type PmfNumbers } from '../lib/correct'
 import { analyseOffer, ANALYSE } from '../lib/build/analyse'
 import { toneSoft } from '../lib/tones'
 import { cn } from '../lib/utils'
@@ -28,7 +28,7 @@ export interface BuildReport {
 /** A system's multiwalker PMF (server/build-report.ts). */
 export interface PmfRow {
   name: string; dir: string; edr: string | null; tpr: string | null; refused: string | null
-  pmf: { file: string; time: number; job: string; temp: number; tempFrom: string; correction: string; numbers: PmfNumbers | null; problem: string | null } | null
+  pmf: { file: string; time: number; job: string; temp: number; tempFrom: string; correction: string; unit: string; numbers: PmfNumbers | null; problem: string | null } | null
 }
 /** Set-up on a system's walker 1: its energy file and run input, and the system's name. */
 export type OnPmf = (edr: string, tpr: string, name: string) => void
@@ -51,17 +51,17 @@ export function PmfReport({ rows, onPmf }: { rows: PmfRow[]; onPmf?: OnPmf }) {
       <Head label="PMF · multiwalker" n={rows.length} />
       <div className="overflow-x-auto rounded-2xl border border-border bg-card">
         <table className="w-full text-caption">
-          <thead><tr className="border-b border-border text-left text-label uppercase text-muted-foreground">{['system', 'min kJ/mol', 'at nm', 'area', 'range', 'from', ''].map((h, i) => <th key={i} scope="col" className="px-3 py-1.5 font-normal">{h}</th>)}</tr></thead>
+          <thead><tr className="border-b border-border text-left text-label uppercase text-muted-foreground">{['system', 'min kJ/mol', 'at', 'area', 'range', 'from', ''].map((h, i) => <th key={i} scope="col" className="px-3 py-1.5 font-normal">{h}</th>)}</tr></thead>
           <tbody>{rows.map(p => {
             const n = p.pmf?.numbers
             return (
               <tr key={p.dir} className="border-b border-border/60 last:border-0">
                 <td className="px-3 py-1.5"><b>{p.name}</b></td>
                 <td className="px-3 tabular-nums">{n ? n.min.toFixed(2) : ''}</td>
-                <td className="px-3 tabular-nums">{n ? n.at.toFixed(2) : ''}</td>
+                <td className="whitespace-nowrap px-3 tabular-nums">{n ? n.at.toFixed(2) + ' ' + p.pmf!.unit : ''}</td>
                 <td className="px-3 tabular-nums">{n ? n.area.toFixed(2) : ''}</td>
-                <td className="whitespace-nowrap px-3 tabular-nums">{n ? rangeText(n) : ''}</td>
-                <td className="px-3">{p.pmf ? (p.pmf.problem ? <Status inline level="warning" word="check">{p.pmf.problem}</Status> : <span className="text-muted-foreground">{p.pmf.file.split('/').pop()} · {p.pmf.temp} K, {p.pmf.tempFrom} · {p.pmf.correction}</span>) : <span className="text-muted-foreground">{p.edr ? 'no PMF from set-up yet' : 'the walkers have not made 9.multiwalker/1/9.multiwalker.edr'}</span>}</td>
+                <td className="whitespace-nowrap px-3 tabular-nums">{n ? rangeText(n, p.pmf!.unit) : ''}</td>
+                <td className="px-3">{p.pmf ? (p.pmf.problem ? <Status inline level="warning" word="check">{p.pmf.problem}</Status> : <span className="text-muted-foreground">{p.pmf.file.split('/').pop()} · {p.pmf.temp} K, {p.pmf.tempFrom} · {[p.pmf.correction, ...(n?.edge ? ['its minimum is at the edge of the range'] : []), ...leftOut(n?.lost)].join(' · ')}</span>) : <span className="text-muted-foreground">{p.edr ? 'no PMF from set-up yet' : 'the walkers have not made 9.multiwalker/1/9.multiwalker.edr'}</span>}</td>
                 <td className="px-3 py-1 text-right">{p.edr && p.tpr && (p.refused ? <Status inline level="warning" word="check">{p.refused}</Status>
                   : onPmf && <Button size="sm" variant="outline" aria-label={'PMF of ' + p.name + ' in set-up'} onClick={() => onPmf(p.edr!, p.tpr!, p.name)}>PMF in set-up</Button>)}</td>
               </tr>
@@ -88,12 +88,12 @@ function UmbrellaSystem({ row: u, onWham, onResult }: { row: UmbrellaRow; onWham
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {!p ? <span className="text-muted-foreground">no WHAM job in 9.us/wham/ yet</span>
           : <>
-            {n ? <span className="tabular-nums">min <b>{n.min.toFixed(2)}</b> kJ/mol at <b>{n.at.toFixed(2)}</b> nm · area <b>{n.area.toFixed(2)}</b> · over {rangeText(n)}</span> : <Status inline level="warning" word="check">{p.problem}</Status>}
+            {n ? <span className="tabular-nums">min <b>{n.min.toFixed(2)}</b> kJ/mol at <b>{n.at.toFixed(2)}</b> {p.unit} · area <b>{n.area.toFixed(2)}</b> · over {rangeText(n, p.unit)}</span> : <Status inline level="warning" word="check">{p.problem}</Status>}
             <span className="text-muted-foreground">{p.file.split('/').pop()} · {p.temp} K, {p.tempFrom}</span>
             {onResult && <Button size="sm" variant="outline" className="ml-auto" aria-label={'the WHAM result of ' + u.name} onClick={() => onResult(p.job)}>result</Button>}
           </>}
       </div>
-      {n && <span className="text-muted-foreground">{p.correction} · {p.range}{p.below != null ? " · its minimum lies below the first window's centre, " + p.below + ' nm, where few or no samples may be' : n.edge ? ' · its minimum is at the edge of the range' : ''}</span>}
+      {n && <span className="text-muted-foreground">{p.correction} · {p.range}{p.below != null ? " · its minimum lies below the first window's centre, " + p.below + ' ' + p.unit + ', where few or no samples may be' : n.edge ? ' · its minimum is at the edge of the range' : ''}{leftOut(n.lost).map(s => ' · ' + s)}</span>}
       {onWham && (!whamReady(u) ? <span className="text-muted-foreground">WHAM once two windows have 9.us_pullf.xvg: the cluster writes it as a window runs</span>
         : u.refused ? <Status inline level="warning" word="check">{u.refused}</Status>
         : <div className="flex flex-wrap items-center gap-2"><Button size="sm" variant="outline" aria-label={'WHAM of ' + u.name + ' in set-up'} onClick={() => onWham(u.wham)}>WHAM in set-up</Button>

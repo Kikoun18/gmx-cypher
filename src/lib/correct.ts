@@ -95,6 +95,8 @@ export function parseFormula(raw: string): Formula | { error: string } {
     if (text.length > 200) no('it is ' + text.length + ' characters long, and 200 is the most')
     const tree = sum()
     if (i < tokens.length) junk(tokens[i])
+    // min(y, 2,5) would read as three values where 2.5 was meant.
+    if (/\d,\d/.test(text)) no('a comma between two digits can be read two ways: write 2.5, or 2, 5 with a space')
     return { text, tree }
   } catch (e) { return { error: (e as Error).message } }
 }
@@ -114,9 +116,11 @@ export interface PmfNumbers {
   min: number; at: number; edge: boolean
   /** The area below zero, kJ/mol times the coordinate's unit. */
   area: number
-  /** The points that count, and the first and last of them. */
-  points: number; from: number; to: number
+  /** The points that count, and the first and last of them; `lost`: how many of its file's have no number. */
+  points: number; from: number; to: number; lost?: number
 }
+/** Points not counted, and why; none is nothing to say. */
+export const leftOut = (n: number | undefined, why = 'its file has no number there') => (n ? [n + (n === 1 ? ' point' : ' points') + ' left out: ' + why] : [])
 /** A range as written beside a number: "0.257–0.697 nm". */
 export const rangeText = (r: { from: number; to: number }, unit = 'nm') => r.from.toFixed(3) + '–' + r.to.toFixed(3) + ' ' + unit
 
@@ -154,7 +158,7 @@ export type Zero = 'written' | 'minimum' | 'tail' | 'line'
 /** What to take off a curve for that zero, or why there is none. */
 export function zeroOf(c: Curve, zero: Zero, span: { from: number; to: number } | null, line: number | null): number | { error: string } {
   if (zero === 'written') return 0
-  if (zero === 'minimum') return Math.min(...c.y)
+  if (zero === 'minimum') return c.y.reduce((m, v) => Math.min(m, v), Infinity)
   if (zero === 'line') return (line == null ? null : valueAt(c, line)) ?? { error: 'the line at ' + line + ' is outside its points' }
   if (!span) return { error: 'they share no range, so there is no tail to put at 0' }
   const y = within(c, span).y, tail = y.slice(-Math.max(1, Math.round(0.1 * y.length)))

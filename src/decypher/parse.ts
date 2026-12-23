@@ -14,13 +14,14 @@ export const basename = (s: string) => String(s || '').replace(/['"]/g, '').spli
 export const stemOf = (n: string) => n.replace(/\.run\.json$/i, '').replace(/\.(xvg|ndx|gro|pdb|json|dat|txt)$/i, '')
 
 // ---------- g(r) ----------
-export interface Xvg { x: number[]; ys: number[][]; legends: string[]; xlabel: string; ylabel: string; ndxName: string | null; refIdx: number | null; selIdx: number[] | null }
+export interface Xvg { x: number[]; ys: number[][]; /** By column, the rows where the file has no number (nan, inf), 0 in `ys`. */ gaps: number[][]; legends: string[]; xlabel: string; ylabel: string; ndxName: string | null; refIdx: number | null; selIdx: number[] | null }
 
 /** An .xvg's columns and labels, and from its command line the index file and the groups gmx rdf read. */
 export function parseXvg(text: string): Xvg {
   const t = parseTable(text), x = t.cols[0] || []
   if (t.cols.length < 2 || x.length < 2) throw new Error('no data rows')
   const ys = t.cols.slice(1).map(c => c.map(v => (Number.isFinite(v) ? v : 0)))
+  const gaps = t.cols.slice(1).map(c => c.flatMap((v, i) => (Number.isFinite(v) ? [] : [i])))
   const cmd = /#\s*Command line:\s*\n#\s*(.*)/.exec(text)?.[1] ?? ''
   let ndxName: string | null = null, refIdx: number | null = null, selIdx: number[] | null = null
   if (cmd) {
@@ -31,7 +32,7 @@ export function parseXvg(text: string): Xvg {
     m = /-sel\s+(.*)$/.exec(cmd)
     if (m) selIdx = [...m[1].split(/\s-[a-z]/)[0].matchAll(/group\s+(\d+)/g)].map(q => +q[1])
   }
-  return { x, ys, legends: ys.map((_, i) => t.head.legends[i] || ''), xlabel: t.head.xLabel, ylabel: t.head.yLabel, ndxName, refIdx, selIdx }
+  return { x, ys, gaps, legends: ys.map((_, i) => t.head.legends[i] || ''), xlabel: t.head.xLabel, ylabel: t.head.yLabel, ndxName, refIdx, selIdx }
 }
 
 /** The curve's first shell (T27's rule, R3d): none when g(r) never rises above 1. */
@@ -52,8 +53,8 @@ function withCurves(x: Xvg, groups: Group[]): Sel[] {
   return groups.map((g, i) => {
     let col = x.legends.indexOf(g.name)
     if (col < 0) col = i
-    const y = x.ys[col] || []
-    return { ...g, y, peak: y.length ? peakOf(x.x, y) : null, shell: y.length ? shellOf(x.x, y) : null }
+    const y = x.ys[col] || [], gaps = x.gaps[col]
+    return { ...g, y, ...(gaps?.length ? { gaps } : {}), peak: y.length ? peakOf(x.x, y) : null, shell: y.length ? shellOf(x.x, y) : null }
   }).filter(g => g.y.length)
 }
 
@@ -107,7 +108,7 @@ const QUANTITY: Record<string, string> = { rmsf: 'RMSF', energy: 'energy', dista
 function fromResult(o: RecordSource, x: Xvg, command: string): Analysis {
   const groups = o.record.groups.map((g, i) => ({ role: g.role, name: g.name, atoms: fromRanges(g.atoms), tone: toneOf(g.tone, i) }))
   const of = x.ys.map((_, i) => curveGroup(command, groups, i))
-  const sels: Sel[] = x.ys.map((y, i) => ({ name: of[i]?.name ?? (command.startsWith('gyrate') && i ? 'about ' + 'xyz'[i - 1] : command === 'order' && !i ? 'S_CD' : x.legends[i] || 'series ' + (i + 1)), atoms: of[i]?.atoms ?? [], tone: of[i]?.tone ?? TONES[i % TONES.length], y, peak: null, shell: null }))
+  const sels: Sel[] = x.ys.map((y, i) => ({ name: of[i]?.name ?? (command.startsWith('gyrate') && i ? 'about ' + 'xyz'[i - 1] : command === 'order' && !i ? 'S_CD' : x.legends[i] || 'series ' + (i + 1)), atoms: of[i]?.atoms ?? [], tone: of[i]?.tone ?? TONES[i % TONES.length], y, ...(x.gaps[i].length ? { gaps: x.gaps[i] } : {}), peak: null, shell: null }))
   // gmx order's first group is its first carbon, not a reference (R16b).
   const r = command === 'order' ? undefined : groups.find(g => g.role === 'reference' && !of.includes(g)), ref = r ? { name: r.name, atoms: r.atoms, tone: r.tone } : null
   // gmx rms fits on its first group (R10d), unless -fit none.

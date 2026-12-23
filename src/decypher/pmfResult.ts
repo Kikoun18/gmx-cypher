@@ -9,10 +9,11 @@ import type { Limits } from '../lib/wham'
 import { oneGraph, type PmfView } from './pmfGraph'
 
 export interface ResultPmfs {
-  /** The curves to draw in place of the files', in their order; null: the files' own, as with no correction, or because of `why`. */
-  drawn: { curves: [number, number][][]; ylabel: string; brief: string; /** The last one's numbers. */ said: string[]
+  /** The curves to draw in place of the files', in their order, empty for one in `left`; null: the files' own, as with no correction, or because of `why`. */
+  drawn: { curves: [number, number][][]; ylabel: string; brief: string; /** The last one's numbers; of several biases, each one's last. */ said: string[]
     /** The formula, where it leaves points out: a chart keyed by it drops its marks then, which would else stand on other points. */ cut?: string } | null
-  why: string | null; needsTemp: boolean; suggested: string[]
+  /** Why none is corrected; and each file that is not drawn, with why. */
+  why: string | null; left: string[]; needsTemp: boolean; suggested: string[]
 }
 
 /** `files`: a run's PMFs, oldest first. `more`: WHAM's histograms, and what its own run input said of an older record. `typed`: a temperature typed in. */
@@ -22,15 +23,18 @@ export function resultPmfs(record: RunRecord, files: { name: string; text: strin
     const own = record.analysis === 'awh' ? { ...record, outputs: record.outputs.filter(o => o.path.split('/').pop() === f.name) } : record
     return { ...pmfOf({ record: own, folder: '', name: f.name, xvg: f.text, problem: null, ...more }, limits), id: f.name }
   })
-  const bias = files.map(f => /(\d+)_t-?[\d.]+\.xvg$/.exec(f.name)?.[1]), several = record.analysis === 'awh' && new Set(bias).size > 1
-  const suggested = suggestions(pmfs.map((p, i) => (several ? { ...p, method: 'bias ' + (bias[i] ?? 1) } : p))), none = { drawn: null, why: null, needsTemp: false, suggested }
+  const bias = files.map(f => /(\d+)_t-?[\d.]+\.xvg$/.exec(f.name)?.[1] ?? '1'), several = record.analysis === 'awh' && new Set(bias).size > 1
+  const suggested = suggestions(pmfs.map((p, i) => (several ? { ...p, method: 'bias ' + bias[i] } : p))), empty = pmfs.flatMap(p => (p.problem && !p.curve.x.length ? [p.problem] : []))
+  const none = { drawn: null, why: null, left: empty, needsTemp: false, suggested }
   if (v.how === 'none' || (v.how === 'formula' && !v.formula.trim())) return none
-  const graphs = pmfs.map(p => {
-    const a = { ...resultAnalysis({ id: p.id, title: '', sub: '', xlabel: 'ξ (' + p.unit + ')', ylabel: 'PMF (kJ/mol)', series: [{ label: 'PMF', tone: 'coral', points: p.curve.x.map((x, i): [number, number] => [x, p.curve.y[i]]) }] })!, pmf: { ...p, method: p.method + (p.time == null ? '' : ', t = ' + p.time + ' ps') } }
-    return oneGraph(a, [a], ['PMF'], { ...v, points: 'whole', temps: typed != null ? { [p.id]: typed } : {} }, set, [])
+  const graphs = pmfs.map((p, i) => {
+    const a = { ...resultAnalysis({ id: p.id, title: '', sub: '', xlabel: 'ξ (' + p.unit + ')', ylabel: 'PMF (kJ/mol)', series: [{ label: 'PMF', tone: 'coral', points: p.curve.x.map((x, i): [number, number] => [x, p.curve.y[i]]) }] })!, pmf: { ...p, method: p.method + (several ? ', bias ' + bias[i] : '') + (p.time == null ? '' : ', t = ' + p.time + ' ps') } }
+    return { bias: bias[i], ...oneGraph(a, [a], ['PMF'], { ...v, points: 'whole', temps: typed != null ? { [p.id]: typed } : {} }, set, []) }
   })
-  const refused = graphs.find(g => !g.plotted.length), last = graphs[graphs.length - 1]
-  if (refused) return { ...none, why: refused.refused[0].why, needsTemp: refused.pmf!.rows[0].temp == null && /needs its temperature/.test(refused.refused[0].why) }
-  const curves = graphs.map(g => g.plotted[0].x.map((x, i): [number, number] => [x, g.plotted[0].sels[0].y[i]])), cut = curves.some((c, i) => c.length < pmfs[i].curve.x.length)
-  return { ...none, drawn: { curves, ...(cut ? { cut: v.formula } : {}), ylabel: last.focus.ylabel, brief: last.pmf!.brief, said: last.pmf!.said } }
+  const ok = graphs.filter(g => g.plotted.length), refused = graphs.filter(g => !g.plotted.length).map(g => g.refused[0].why)
+  if (!ok.length) return { ...none, why: refused[0], needsTemp: graphs[0].pmf!.rows[0].temp == null && /needs its temperature/.test(refused[0]) }
+  const curves = graphs.map(g => (g.plotted[0]?.x ?? []).map((x, i): [number, number] => [x, g.plotted[0].sels[0].y[i]])), cut = curves.some((c, i) => c.length < pmfs[i].curve.x.length)
+  // The last frame; of several biases each one's, whose zeros and coordinates are its own.
+  const last = several ? [...new Set(bias)].flatMap(b => ok.filter(g => g.bias === b).slice(-1)) : ok.slice(-1)
+  return { ...none, left: refused, drawn: { curves, ...(cut ? { cut: v.formula } : {}), ylabel: last[0].focus.ylabel, brief: last.map(g => (several ? 'bias ' + g.bias + ': ' : '') + g.pmf!.brief).join('; '), said: last.flatMap(g => g.pmf!.said) } }
 }

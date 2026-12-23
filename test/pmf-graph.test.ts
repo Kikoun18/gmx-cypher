@@ -2,9 +2,9 @@
 // the correction, the range and the differences, all in words, the same on the page and in every export.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { graphScene, toPDF, toSVG } from '../../matrix/src/lib/export';
+import { toPDF, toSVG } from '../../matrix/src/lib/export';
 import type { SceneOpts } from '../../matrix/src/lib/exportPrefs';
-import { graphData } from '../src/core/export';
+import { figureScene, graphData, type Figure } from '../src/core/export';
 import { kit } from '../src/core/index';
 import type { Analysis, Pins, Place } from '../src/core/kit';
 import { themeTokens, type ThemeTokens } from '../src/core/tokens';
@@ -12,7 +12,8 @@ import { exportData, exportHtml } from '../src/decypher/export';
 import { fromFiles, fromRecord, type RecordLike } from '../src/decypher/parse';
 import { asPmf, calledPmf, cleanPmfView, oneGraph, pinsBack, pinsOn, PMF_VIEW, WRITTEN, type PmfView } from '../src/decypher/pmfGraph';
 import { checkView, DEFAULT_VIEW, viewOf } from '../src/decypher/state';
-import { PMF_RANGE } from '../src/lib/correct';
+import { pmfNumbers } from '../src/lib/build/pmf';
+import { PMF_RANGE, umbrellaRange } from '../src/lib/correct';
 import type { PmfFiles } from '../src/lib/freeEnergy';
 import { LIMITS } from '../src/lib/wham';
 import { RUNNER } from './helpers';
@@ -36,7 +37,7 @@ describe('AWH and umbrella on one graph (R5a)', () => {
     const g = graph();
     expect(g.plotted.map(a => a.sels.map(s => s.label))).toEqual([['AWH'], ['umbrella']]);
     expect(g.plotted.map(low)).toEqual([[0, 0.3, 115], [0, 0.6893, 164]]);
-    expect(g.pmf!.brief).toBe("no correction · each one's minimum at 0 · each over its own range");
+    expect(g.pmf!.brief).toBe("no correction, at 300 K · each one's minimum at 0 · each over its own range");
     expect(g.pmf!.said).toEqual([
       'AWH: 300 K (the run input) · 0.300–0.800 nm, 115 points, the whole PMF · minimum 0.00 kJ/mol at 0.300 nm, area 0.000 · its minimum is at the edge of the range',
       "umbrella: 300 K (the WHAM job's -temp) · 0.257–0.697 nm, 164 points, from 0.25 nm to the last window's centre, 0.7 nm · minimum 0.00 kJ/mol at 0.689 nm, area 0.000",
@@ -55,7 +56,7 @@ describe('AWH and umbrella on one graph (R5a)', () => {
     expect(graph({ how: '2kT', points: 'shared' }).pmf!.brief).toBe('+2kT ln r at 300 K · tail at 0 over 0.300–0.697 nm · over the range they share');
     // One alone shares its range with none.
     const alone = graph({ points: 'shared' }, null, [U]);
-    expect([alone.pmf!.brief, alone.pmf!.rows[0].range]).toEqual(['no correction · its minimum at 0 · over its own range', "from 0.25 nm to the last window's centre, 0.7 nm"]);
+    expect([alone.pmf!.brief, alone.pmf!.rows[0].range]).toEqual(['no correction, at 300 K · its minimum at 0 · over its own range', "from 0.25 nm to the last window's centre, 0.7 nm"]);
     expect(graph({ how: '2kT', zero: 'written' }).plotted.map(low)).toEqual([[-6.0062, 0.3, 115], [-12.0363, 0.2763, 164]]);
     expect(graph({ how: '2kT', zero: 'line' }, 0.5).plotted.map(low)).toEqual([[-3.4897, 0.3, 115], [-3.1426, 0.2763, 164]]);
     expect(graph({ how: '2kT', zero: 'line' }, 0.5).pmf!.brief).toContain('equal at 0.5 nm');
@@ -68,7 +69,7 @@ describe('AWH and umbrella on one graph (R5a)', () => {
   it('differences: the others minus one, on its points in the range they share, with the RMS and the largest', () => {
     const g = graph({ minus: A.id });
     expect(g.plotted.map(a => [a.id, a.sels[0].label, a.x.length, a.x[0], a.ylabel])).toEqual([[U.id, 'umbrella − AWH', 91, 0.3, 'difference in PMF (kJ/mol)']]);
-    expect(g.pmf!.brief).toBe("no correction · each one's minimum at 0 · minus AWH, on its points in 0.300–0.697 nm");
+    expect(g.pmf!.brief).toBe("no correction, at 300 K · each one's minimum at 0 · minus AWH, on its points in 0.300–0.697 nm");
     expect(g.pmf!.said.at(-1)).toBe("umbrella − AWH: on AWH's 91 points, 0.300–0.695 nm · RMS 1.564 kJ/mol, largest 3.703 at 0.361 nm, once their mean difference, 2.400, is taken out");
     expect(graph({ minus: U.id }).pmf!.said.at(-1)).toContain("AWH − umbrella: on umbrella's 148 points, 0.301–0.697 nm · RMS 1.693 kJ/mol, largest 5.216 at 0.376 nm");
     expect(graph({ minus: 'gone' }).plotted).toHaveLength(2);
@@ -111,7 +112,7 @@ describe('marks, saved views and dropped files (R5a, T321, T323)', () => {
     expect(checkView(before)!.pmf).toEqual(WRITTEN);
     const g = oneGraph(U, [U], first(U), checkView(before)!.pmf, PMF_RANGE, []);
     expect([g.plotted[0].x, g.plotted[0].sels[0].y]).toEqual([U.x, U.sels[0].y]);
-    expect(g.pmf!.brief).toBe('no correction · the zero its file has · the whole curve, its numbers over its own range');
+    expect(g.pmf!.brief).toBe('no correction, at 300 K · the zero its file has · the whole curve, its numbers over its own range');
     expect(checkView(DEFAULT_VIEW)!.pmf).toEqual(PMF_VIEW);
     // One saved in this batch before formulas.
     const { formula: __, ...first1 } = { ...PMF_VIEW, how: '2kT' as const };
@@ -135,6 +136,8 @@ describe('marks, saved views and dropped files (R5a, T321, T323)', () => {
   });
 });
 
+/** Every word a figure has, as drawn. */
+const words = (f: Figure, layout: SceneOpts = {}) => (toSVG(figureScene(f, 'light', layout)).match(/>[^<]*<\/text>/g) ?? []).map(t => t.slice(1, -7)).join(' ');
 const TOKENS = themeTokens(readFileSync(RUNNER + 'src/tokens.json', 'utf8'), readFileSync(RUNNER + 'src/roles.json', 'utf8')) as ThemeTokens;
 const data = (view: Partial<PmfView>) => exportData({ analyses: [A, U], structs: {}, selected: first, tones: {}, compare: { ids: [A.id, U.id], focus: A.id, selected: first(A), colorBy: 'job', pmf: { ...PMF_VIEW, ...view }, set: PMF_RANGE }, theme: 'light', tokens: TOKENS, structures: false, by: 'x',
   view: { rep: 'sticks', rest: 'grey', labels: true, hydrogens: true, arrange: 'side by side', pins: { one: { points: [{ key: U.id + '|series 1|PMF', i: 20 }], lines: [] } } } });
@@ -153,12 +156,12 @@ describe('every export says the correction, the zero and the range (R5a)', () =>
     expect([one.ids, one.focus, one.selected, one.drawn!.map(x => x.sel.label)]).toEqual([['a2'], 'a2', ['− AWH'], ['umbrella − AWH']]);
   });
 
-  it('SVG, PDF and PNG: under the title; where it has none, or is too narrow, in lines under the legend, never cut', () => {
+  it('SVG, PDF and PNG: under the title; where it has none, or is too narrow, in rows under the figure, never cut', () => {
     const g = graph({ how: '2kT' }), curves = kit.withLegend(kit.buildCurves({ focus: g.focus, plotted: g.plotted, selected: g.selected, colorBy: 'job', pal: kit.palette(false, TOKENS.light), tones: {} }));
     const f = { title: 't', said: g.pmf!.brief, file: 'f', xlabel: g.focus.xlabel, ylabel: g.focus.ylabel, curves, y: 'data' as const, rule: 0, bands: g.focus.plot!.bands };
     expect(graphData(f, 'light')).toMatchObject({ sub: g.pmf!.brief, note: expect.stringContaining('marked on the page') });
     // 85 mm at the default text size is 241 wide. Read back from the drawing: every word of it, and the marks' sentence.
-    const drawn = (layout: SceneOpts) => (toSVG(graphScene(graphData(f, 'light', layout), layout)).match(/>[^<]*<\/text>/g) ?? []).map(t => t.slice(1, -7)).join(' ');
+    const drawn = (layout: SceneOpts) => words(f, layout);
     for (const layout of [{}, { title: false }, { w: 241 }, { w: 241, title: false }]) { expect(drawn(layout)).toContain(g.pmf!.brief); expect(drawn(layout)).toMatch(/marked on the page|not drawn here/) }
   });
 });
@@ -176,7 +179,7 @@ describe('corrections and your formula on the graph (R5b, T279, T280)', () => {
   it('your formula: the zero it gives itself unless another is chosen; named; points without a number left out, counted', () => {
     const g = graph({ how: 'formula', formula: 'y - 2.5' });
     expect(g.plotted.map(low)).toEqual([[-2.5, 0.3, 115], [-9.7899, 0.6893, 164]]);
-    expect([g.pmf!.brief, g.focus.ylabel]).toEqual(['your formula: y - 2.5 · the zero it gives · each over its own range', 'PMF by your formula (kJ/mol)']);
+    expect([g.pmf!.brief, g.focus.ylabel]).toEqual(['your formula: y - 2.5, at 300 K · the zero it gives · each over its own range', 'PMF by your formula (kJ/mol)']);
     expect(graph({ how: 'formula', formula: 'y + 2*kT*ln(x)', zero: 'tail' }).plotted.map(low)).toEqual(graph({ how: '2kT' }).plotted.map(low));
     expect(graph({ how: 'formula', formula: 'y + kT' }).pmf!.brief).toBe('your formula: y + kT at 300 K · the zero it gives · each over its own range');
     const half = graph({ how: 'formula', formula: 'sqrt(y + 2)' });
@@ -204,13 +207,13 @@ describe('corrections and your formula on the graph (R5b, T279, T280)', () => {
   it('the HTML page holds the points drawn and the formula as text, nothing to run; a long one is whole in every figure', () => {
     const long = 'y - ' + Array.from({ length: 24 }, (_, i) => '0.' + (i + 10) + '1').join(' - '), d = data({ how: 'formula', formula: long });
     expect(long.length).toBeLessThanOrEqual(200);
-    expect(d.compare!.said![0]).toBe('your formula: ' + long + ' · the zero it gives · each over its own range');
+    expect(d.compare!.said![0]).toBe('your formula: ' + long + ', at 300 K · the zero it gives · each over its own range');
     expect(Object.keys(d.compare!)).not.toContain('formula');
     const g = graph({ how: 'formula', formula: long }), curves = kit.withLegend(kit.buildCurves({ focus: g.focus, plotted: g.plotted, selected: g.selected, colorBy: 'job', pal: kit.palette(false, TOKENS.light), tones: {} }));
     const f = { title: 't', said: g.pmf!.brief, file: 'f', xlabel: g.focus.xlabel, ylabel: g.focus.ylabel, curves, y: 'data' as const, rule: null };
     // Typed without a space, it has none to wrap at: broken after its operators.
     for (const said of [g.pmf!.brief, g.pmf!.brief.replace(long, long.replaceAll(' ', ''))]) for (const layout of [{}, { w: 241 }])
-      expect((toSVG(graphScene(graphData({ ...f, said }, 'light', layout), layout)).match(/>[^<]*<\/text>/g) ?? []).map(t => t.slice(1, -7)).join('').replaceAll(' ', '')).toContain(long.replaceAll(' ', ''));
+      expect(words({ ...f, said }, layout).replaceAll(' ', '')).toContain(long.replaceAll(' ', ''));
   });
 });
 
@@ -238,13 +241,110 @@ describe('two vertical lines: the integral between them (R5c, T282)', () => {
     const g = graph({ how: '2kT' }, [0.5, 0.6]), curves = kit.withLegend(kit.buildCurves({ focus: g.focus, plotted: g.plotted, selected: g.selected, colorBy: 'job', pal: kit.palette(false, TOKENS.light), tones: {} }));
     expect(g.pmf!.said).toContain(INTEGRAL);
     const f = { title: 't', said: g.pmf!.brief, also: [g.pmf!.integral!], file: 'f', xlabel: g.focus.xlabel, ylabel: g.focus.ylabel, curves, y: 'data' as const, rule: null };
-    for (const layout of [{}, { title: false }, { w: 241 }]) { const d = (toSVG(graphScene(graphData(f, 'light', layout), layout)).match(/>[^<]*<\/text>/g) ?? []).map(t => t.slice(1, -7)).join(' '); expect(d).toContain(g.pmf!.brief); expect(d).toContain(WORDS) }
-    const pdf = await toPDF(graphScene(graphData(f, 'light', {}), {})).text();
+    for (const layout of [{}, { title: false }, { w: 241 }]) { const d = words(f, layout); expect(d).toContain(g.pmf!.brief); expect(d).toContain(WORDS) }
+    const pdf = await toPDF(figureScene(f, 'light')).text();
     expect(pdf).toContain('integral from 0.5 to 0.6 nm, in kJ/mol');
     expect(pdf).not.toMatch(/\(\? from/);
     // Also of one curve alone, which has no legend of its own.
-    const one = graphData({ ...f, curves: curves.slice(0, 1) }, 'light', { title: false });
-    expect(toSVG(graphScene(one, { title: false }))).toContain('integral from 0.5 to 0.6 nm');
-    expect(toSVG(graphScene(one, { title: false }))).toContain('tail at 0 over');
+    const one = figureScene({ ...f, curves: curves.slice(0, 1) }, 'light', { title: false });
+    expect(toSVG(one)).toContain('integral from 0.5 to 0.6 nm');
+    expect(toSVG(one)).toContain('tail at 0 over');
+  });
+});
+
+describe('what the review of 7c\'s first half found', () => {
+  const figure = (g: ReturnType<typeof graph>, o: Partial<Figure> = {}): Figure => ({ title: 't', said: g.pmf!.brief, also: [g.pmf!.over, ...(g.pmf!.integral ? [g.pmf!.integral] : [])], file: 'f', xlabel: g.focus.xlabel, ylabel: g.focus.ylabel, y: 'data', rule: null,
+    curves: kit.withLegend(kit.buildCurves({ focus: g.focus, plotted: g.plotted, selected: g.selected, colorBy: 'job', pal: kit.palette(false, TOKENS.light), tones: {} })), ...o });
+  const fes = (text: string, name = 'metadynamics', path = 'fes.dat') => calledPmf(fromFiles([{ path, text }]).analyses[0], name);
+
+  it('a figure\'s words take no room from its plot, wherever the legend is and however narrow it is; nor from a height asked for', () => {
+    const g = graph({ how: '2kT' }, [0.5, 0.6]), said = figure(g), bare = figure(g, { said: undefined, also: undefined });
+    const plot = (f: Figure, layout: SceneOpts) => { const axis = figureScene(f, 'light', layout).items.filter(i => i.t === 'line' && i.sw === 2); return axis.map(i => (i.t === 'line' ? [i.x1, i.x2] : [])) };
+    for (const at of ['below', 'right', 'inside'] as const) for (const w of [241, 323, 493, undefined]) {
+      const layout: SceneOpts = { w, legend: { at, marks: false } };
+      expect(plot(said, layout), at + ' ' + w).toEqual(plot(bare, layout));
+      for (const s of [g.pmf!.brief, g.pmf!.over, g.pmf!.integral!.replace('∫', 'integral')]) expect(words(said, layout), at + ' ' + w).toContain(s);
+    }
+    expect(figureScene(said, 'light', { w: 493, h: 600 }).h).toBe(600);
+  });
+
+  it('no word of the sentence is cut: a formula without a space, a number longer than a row', () => {
+    for (const formula of ['y+2*kT*ln(x)-min(y,0.5)', 'y-0.' + '3'.repeat(60), 'y*1.5e-3-2.25e-5*ln(x)*x*x*x*x*x*x']) for (const at of ['below', 'right', 'inside'] as const) for (const w of [150, 241, 323]) {
+      const g = graph({ how: 'formula', formula }), d = words(figure(g), { w, title: false, legend: { at, marks: false } });
+      expect(d.replaceAll(' ', '')).toContain((g.pmf!.brief + g.pmf!.over).replaceAll(' ', ''));
+      // A number that fits a row is never broken at its own sign.
+      expect(d).not.toMatch(/\de- /);
+    }
+  });
+
+  it('a figure says the temperature and each one\'s range also without a correction; one whose temperature is not known is named', () => {
+    const g = graph({}, [0.5, 0.6]);
+    expect([g.pmf!.brief, g.pmf!.over]).toEqual(["no correction, at 300 K · each one's minimum at 0 · each over its own range", 'range: AWH 0.300–0.800 nm, umbrella 0.257–0.697 nm']);
+    const m = fes('0.30 0.0\n0.45 1.0\n0.60 3.0\n0.70 3.5\n');
+    expect(graph({}, null, [A, m]).pmf!.brief).toContain('no correction, at 300 K and a temperature not known for metadynamics ·');
+    expect(graph({}, null, [m]).pmf!.brief).toContain('no correction, at a temperature not known ·');
+    expect(graph({ how: 'formula', formula: 'y - 1' }, null, [m]).pmf!.brief).toContain('your formula: y - 1, at a temperature not known ·');
+  });
+
+  it('points without a number are left out and counted, not drawn at 0: one PMF, one number', () => {
+    let k = 0;
+    const holes = text('wham/out/profile.xvg').split('\n').map(l => { const [x] = l.trim().split(/\s+/).map(Number); return !'#@'.includes(l[0]) && x >= 0.67 && x <= 0.7 ? x + '\t' + (k++ % 2 ? 'inf' : 'nan') : l }).join('\n');
+    const h = asPmf({ ...fromRecord({ id: 'h', kind: 'record', title: 'h', label: 'h', source: '', record: FILES.wham.record as unknown as RecordLike, xvg: holes, struct: null, structNote: '' }), place: place('umbrella') }, { ...FILES.wham, xvg: holes }, LIMITS), g = graph({ how: '2kT' }, null, [h]);
+    const n = pmfNumbers(holes, 300, umbrellaRange(W, 'nm'));
+    expect('error' in n || [four(n.min), n.points, n.lost]).toEqual([low(g.focus)[0], 164 - k, k]);
+    expect(low(g.focus)[2]).toBe(164 - k);
+    expect([g.pmf!.said[0], h.x.length]).toEqual([expect.stringContaining(k + ' points left out: its file has no number there'), 200 - k]);
+    const m = graph({ zero: 'tail' }, null, [fes('0.30 -4\n0.45 1.0\n0.60 3.0\n0.70 3.5\n0.80 inf\n0.90 inf\n')]);
+    expect([low(m.focus), m.pmf!.said[0]]).toEqual([[-7.5, 0.3, 4], expect.stringContaining('2 points left out')]);
+  });
+
+  it('an AWH file with more columns: its PMF is drawn as asked, and the others are named; without its PMF, no curve is called one', () => {
+    const more = { ...A, sels: [A.sels[0], { ...A.sels[0], name: 'Coord bias', y: A.x.map(() => 7) }] };
+    const g = oneGraph(more, [more, U], ['PMF', 'Coord bias'], { ...PMF_VIEW, how: '2kT' }, PMF_RANGE, []);
+    expect([g.plotted.map(low), g.selected]).toEqual([[[-4.9736, 0.3, 115], [-4.3296, 0.2763, 164]], ['PMF']]);
+    expect(g.pmf!.notes).toEqual(['only the PMFs are drawn here, not Coord bias']);
+    const other = oneGraph(more, [more, U], ['Coord bias'], { ...PMF_VIEW, how: '2kT' }, PMF_RANGE, []);
+    expect([other.pmf, other.focus.ylabel]).toEqual([undefined, 'Coord bias']);
+  });
+
+  it('no folder of this machine in an HTML page, also in a refusal, in a folder with a space, and a formula left as it is', () => {
+    const why = '7.awh.tpr is gone from /home/me/my secret/7.awh', old = load('awh', { record: { ...FILES.awh.record, refT: undefined } as PmfFiles['record'], read: { why } });
+    const page = (pmf: Partial<PmfView>) => JSON.stringify(exportData({ analyses: [old, U, { ...U, id: 'w' }], structs: {}, selected: first, tones: {}, compare: { ids: [old.id, U.id, 'w'], focus: old.id, selected: first(old), colorBy: 'job', pmf: { ...PMF_VIEW, ...pmf }, set: PMF_RANGE }, theme: 'light', tokens: TOKENS, structures: false, by: 'x', view: { rep: 'sticks', rest: 'grey', labels: true, hydrogens: true, arrange: 'side by side' } }));
+    for (const d of [page({}), page({ how: '2kT' })]) { expect(d).not.toMatch(/\/home|secret/); expect(d).toContain('7.awh.tpr is gone from 7.awh') }
+    expect(page({ how: 'formula', formula: 'y /2 /3' })).toContain('your formula: y /2 /3');
+  });
+
+  it('the sentence says the range the numbers are of, also when one is left out of it', () => {
+    const m = fes('0.75 0\n0.79 1\n0.80 1\n0.90 2\n0.95 2\n1.00 3\n'), g = graph({ points: 'shared' }, null, [A, m]);
+    expect([g.count, g.pmf!.brief]).toEqual([1, 'no correction, at 300 K · its minimum at 0 · over the range they share, 0.750–0.800 nm']);
+    expect(graph({ how: 'formula', formula: 'y[0]', points: 'shared' }).pmf!.brief).not.toContain('share, ');
+  });
+
+  it('a formula that leaves points out: the tail and its range are those of the points left', () => {
+    const g = graph({ how: 'formula', formula: 'sqrt(0.55 - x) + 0*y', zero: 'tail' }, null, [A]), n = g.pmf!.rows[0].numbers;
+    expect('error' in n ? n : g.pmf!.brief).toContain('tail at 0 over 0.300–' + (n as { to: number }).to.toFixed(3) + ' nm');
+  });
+
+  it('a range that holds no points is named', () => {
+    expect(graph({}, null, [U], { from: 0.9, to: null }).refused[0].why).toBe("umbrella: fewer than four points from 0.9 nm to the last window's centre, 0.7 nm");
+  });
+
+  it('a file from the largest x to the smallest reads as the same curve', () => {
+    const rows = ['0.30 -4', '0.45 -1', '0.60 -0.5', '0.70 -0.1', '0.80 0'], up = graph({ zero: 'tail' }, [0.4, 0.5], [fes(rows.join('\n'))]), down = graph({ zero: 'tail' }, [0.4, 0.5], [fes([...rows].reverse().join('\n'))]);
+    expect(down.pmf!.said).toEqual(up.pmf!.said);
+    expect(down.pmf!.rows[0].numbers).toMatchObject({ from: 0.3, to: 0.8, min: -4 });
+  });
+
+  it('two files given one name are told apart, and a mark does not move between their differences', () => {
+    const at = (path: string) => fes('0.30 0\n0.45 1\n0.60 3\n0.70 3.5\n0.80 3.5\n', 'metadynamics', path), a = at('run1.dat'), b = at('run2.dat'), g = graph({}, null, [A, a, b]);
+    expect(g.plotted.map(x => x.sels[0].label)).toEqual(['AWH', 'metadynamics (run1.dat)', 'metadynamics (run2.dat)']);
+    expect(graph({ minus: a.id }, null, [A, a, b]).plotted[0].sels[0].name).not.toBe(graph({ minus: b.id }, null, [A, a, b]).plotted[0].sels[0].name);
+    const same = graph({}, null, [at('x/fes.dat'), at('y/fes.dat')]).plotted.map(x => x.sels[0].label);
+    expect(new Set(same).size).toBe(2);
+  });
+
+  it('a large dropped file is read, with its minimum', () => {
+    const n = 200_000, g = graph({}, null, [fes(Array.from({ length: n }, (_, i) => i / n + ' ' + Math.abs(i - 5)).join('\n'))]);
+    expect([g.focus.x.length, g.pmf!.rows[0].numbers]).toEqual([n, expect.objectContaining({ min: 0, at: 5 / n })]);
   });
 });

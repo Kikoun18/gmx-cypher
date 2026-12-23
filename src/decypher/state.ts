@@ -125,6 +125,8 @@ const lastView = () => load(VIEW, v => checkView({ pmf: PMF_VIEW, ...(v as objec
 export function openGraph(sources: DecypherSources, records: string[], how: Correction, temps: Record<string, number>) {
   const refs = records.map((path): SourceRef => ({ kind: 'record', path })), ids = refs.map(refKey), v = lastView(), rest = (l: string[]) => l.filter(x => !ids.includes(x))
   save(VIEW, { ...v, mode: 'one', colorBy: 'job', focus: ids[0], hidden: rest([...new Set([...v.hidden, ...sources.refs.map(refKey)])]), selected: Object.fromEntries(rest(Object.keys(v.selected)).map(k => [k, v.selected[k]])),
+    // The vertical lines were placed on the graph before: here they would give an integral nobody asked for.
+    pins: v.pins.one ? { ...v.pins, one: { ...v.pins.one, lines: v.pins.one.lines.filter(l => l.axis !== 'x') } } : v.pins,
     pmf: { ...PMF_VIEW, called: v.pmf.called, how, temps: { ...v.pmf.temps, ...Object.fromEntries(Object.entries(temps).map(([p, t]) => ['record:' + p, t])) } } })
   sources.add(refs)
 }

@@ -21,7 +21,7 @@ const wham = (v: Partial<PmfView>, typed: number | null = null) => resultPmfs(WH
 
 describe('a result page\'s correction', () => {
   it('none: the files\' own points, with what the pull suggests', () => {
-    expect(awh({})).toEqual({ drawn: null, why: null, needsTemp: false, suggested: ['suggested: +2kT ln r, a distance in space (dim 1 1 1)'] });
+    expect(awh({})).toEqual({ drawn: null, why: null, left: [], needsTemp: false, suggested: ['suggested: +2kT ln r, a distance in space (dim 1 1 1)'] });
   });
 
   it('+2kT ln r on every frame, as compare draws the same PMF: named, with the last frame\'s numbers', () => {
@@ -35,7 +35,7 @@ describe('a result page\'s correction', () => {
     const c = wham({ how: 'kT' }).drawn!, raw = PROFILE.split('\n').filter(l => /^\s*[\d-]/.test(l)).length;
     expect([c.curves[0].length, c.said[0]]).toEqual([raw, expect.stringContaining('minimum -2.09 kJ/mol at 0.276 nm, area -0.036')]);
     const f = wham({ how: 'formula', formula: 'y - 2.5' }).drawn!;
-    expect([f.brief, f.said[0]]).toEqual(['your formula: y - 2.5 · the zero it gives · the whole curve, its numbers over its own range', expect.stringContaining('minimum -9.79 kJ/mol at 0.689 nm, area -2.836')]);
+    expect([f.brief, f.said[0]]).toEqual(['your formula: y - 2.5, at 300 K · the zero it gives · the whole curve, its numbers over its own range', expect.stringContaining('minimum -9.79 kJ/mol at 0.689 nm, area -2.836')]);
   });
 
   it('what can\'t be corrected stays as written, in words; a typed temperature is enough', () => {
@@ -51,5 +51,28 @@ describe('a result page\'s correction', () => {
     const two = { ...AWH, awhUnits: [unit, { ...unit, bias: 2, dim: [1, 1, 0] }], outputs: ['awh1_t20.xvg', 'awh2_t20.xvg'].map(path => ({ path, kind: 'xvg', size: 1, sha256: '0' })) } as unknown as RunRecord;
     expect(resultPmfs(two, [{ name: 'awh1_t20.xvg', text: T20 }, { name: 'awh2_t20.xvg', text: T20 }], { histo: null }, PMF_VIEW, null, PMF_RANGE, LIMITS).suggested).toEqual([
       'suggested for bias 1: +2kT ln r, a distance in space (dim 1 1 1)', 'suggested for bias 2: +kT ln r, a distance in a plane (dim 1 1 0)']);
+  });
+
+  it('a file that is gone or empty is named, and the others are drawn (the review: the page went blank)', () => {
+    const half = [{ name: 'awh_t10.xvg', text: '' }, frames[1]], of = (v: Partial<PmfView>, l = half) => resultPmfs(AWH, l, { histo: null }, { ...PMF_VIEW, ...v }, null, PMF_RANGE, LIMITS);
+    expect(of({})).toMatchObject({ drawn: null, why: null, left: ['awh_t10.xvg holds no points: it is empty, or could not be read'] });
+    const c = of({ how: '2kT' });
+    expect([c.drawn!.curves.map(p => p.length), c.why, c.left]).toEqual([[0, 115], null, ['AWH, t = 10 ps: awh_t10.xvg holds no points: it is empty, or could not be read']]);
+    expect(of({ how: '2kT' }, half.map(f => ({ ...f, text: '@ title "x"\n' })))).toMatchObject({ drawn: null, why: expect.stringContaining('awh_t10.xvg holds no points') });
+    expect(resultPmfs(WHAM, [{ name: 'profile.xvg', text: '' }], { histo: null }, PMF_VIEW, null, PMF_RANGE, LIMITS)).toMatchObject({ drawn: null, left: [expect.stringContaining('profile.xvg holds no points')] });
+  });
+
+  it('a frame the formula has no numbers for is left out by name, the others drawn', () => {
+    const flat = T20.split('\n').map(l => (/^\s*[\d-]/.test(l) ? l.trim().split(/\s+/)[0] + ' 0' : l)).join('\n');
+    const c = resultPmfs(AWH, [{ name: 'awh_t10.xvg', text: flat }, frames[1]], { histo: null }, { ...PMF_VIEW, how: 'formula', formula: 'sqrt(y - 0.3)' }, null, PMF_RANGE, LIMITS);
+    expect([c.drawn!.curves[0].length, c.drawn!.curves[1].length > 4, c.left]).toEqual([0, true, [expect.stringMatching(/^AWH, t = 10 ps: fewer than four points.* · 115 points left out: the formula gives no number there$/)]]);
+  });
+
+  it('several biases: the numbers and the zero of each one\'s last frame, by name', () => {
+    const names = ['awh1_t10.xvg', 'awh2_t10.xvg', 'awh1_t20.xvg', 'awh2_t20.xvg'], short = T20.split('\n').filter(l => !/^\s*0\.[67]/.test(l)).join('\n');
+    const two = { ...AWH, awhUnits: [unit, { ...unit, bias: 2, unit: 'deg' }], outputs: names.map(path => ({ path, kind: 'xvg', size: 1, sha256: '0' })) } as unknown as RunRecord;
+    const { drawn } = resultPmfs(two, names.map(name => ({ name, text: name.includes('awh2') ? short : T20 })), { histo: null }, { ...PMF_VIEW, how: 'formula', formula: 'y', zero: 'tail' }, null, PMF_RANGE, LIMITS);
+    expect(drawn!.said.map(s => s.slice(0, s.indexOf(' K')))).toEqual(['AWH, bias 1, t = 20 ps: 300', 'AWH, bias 2, t = 20 ps: 300']);
+    expect(drawn!.brief).toMatch(/^bias 1: your formula: y, at 300 K · tail at 0 over 0\.300–0\.800 nm .*; bias 2: .* deg /);
   });
 });
