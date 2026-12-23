@@ -69,3 +69,25 @@ Found while fixing them: *with another k or centre*, and *add a window…* with 
 - **A number never given again in the system's folder** (R1) came with R4 (T385), where a window is added on the page.
 - **One browser test failed once** in R4's first full run (compare, *one graph*; roadmap, backlog). It passed 6 of 6 alone and in the next full run. No code of compare changed in this batch.
 - **Another failed once** in Phase 4 (the two WHAM charts' shared pointer): the test read the second chart before it had drawn. It now waits for both, and passed 9 of 9 with three at a time.
+
+## 6. Batch 8c
+
+The spec is [`batch-8c.md`](batch-8c.md), the plan, trials and questions are in [`batch-8c-phase0.md`](batch-8c-phase0.md), and the decisions start at T402.
+
+| Item | Status | Commit | Code lines (src, server) | Test lines (test, e2e) | Tests passing after it | Decisions |
+|---|---|---|---|---|---|---|
+| Phase 0 | done; answered on 2026-12-23 | `28e0790`, `88f76f9` | 0 | 0 | the same as 8b's | T402–T411 |
+| R1 What each step was made from | done | `ccf706b` | +188 −23 | +2035 −6, of which 1,820 are a `build.json` kept as it was before R1 | Vitest 2027, 1 skipped | T412–T415 |
+| R2 What would change | done | `6219886` | +398 −32 | +233 −1 | Vitest 2065, 1 skipped; Playwright 35 | T416–T420 |
+
+R1 in code: +188 −23 lines, of a budget of 190. R2: +398 −32, of 260, so 53 % over by the lines added, as 8b counted them (41 % net). That is 8 lines past the 50 % at which the spec says to ask first; it was counted net while working, and seen only here. The comparison itself is larger than planned: a record from before R1 has to be compared by its commands, and *also different* and the walkers and windows have their own rules. The panel stands in two places.
+
+**Checked:** each commit alone in a clone of the repository (lint, build, Vitest). The overview and progress were looked at in Chromium, light and dark, at 1280 and 1024 px, with nothing in the console. The overview's words for 2,000 copies of a system with eight walkers and eight windows took 4.9 s here, after its rows are shown.
+
+**Not run:** your GROMACS, the cluster, qq and your data. `build_peptide.py` was run with the real PyMOL; `hmr.py` was only compiled, and its version read from the real gromologist.
+
+**Not as the plan had it:**
+
+- **The version stands in each step's record** (`version`), not once per build: one system can be continued with another gmx.
+- **A continued system's `build.json` has the stages of the last plan it was continued with.** What ran is in its steps, and the comparison reads those.
+- **The comparison looks at a build's inputs, not at its products.** A topology or `.itp` file in the system's own folder that was edited by hand is not noticed; the record has its SHA-256 as it was written, so R4's check could say it.
