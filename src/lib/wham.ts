@@ -79,7 +79,7 @@ export function overlapNotes(measured: Overlap[], limit: number, name = (place: 
   const widen = ': a window between them, or a smaller k, widens it', low = pairs.filter(p => p.overlap > 0 && isLow(p.overlap, limit));
   const notes = [
     ...pairs.filter(p => p.overlap === 0).map(p => 'windows ' + p.a + ' and ' + p.b + ' do not overlap at all: WHAM across a gap is not reliable'),
-    ...(low.length > 2 ? [low.length + ' of ' + pairs.length + ' pairs overlap less than ' + limit + ', marked in the table: windows ' + low.map(p => p.a + '–' + p.b).join(', ') + widen]
+    ...(low.length > 2 ? [low.length + ' of ' + pairs.length + ' pairs overlap less than ' + limit + ', marked in the table: windows ' + low.map(p => p.a + ' and ' + p.b).join(', ') + widen]
       : low.map(p => 'windows ' + p.a + ' and ' + p.b + ' overlap ' + p.overlap.toFixed(3) + ', below ' + limit + widen)),
   ].map(text => ({ low: true, text }));
   if (notes.length || !pairs.length) return notes;

@@ -14,17 +14,56 @@ Started in session 8 (batch 8b): session 7 (batch 8a) isn't on the remote yet. T
 | R2 Rerun one window | done | `27e43b9` | +581 −109 | +487 −65 | Vitest 1960, 1 skipped; Playwright 35 | T379–T384 |
 | R4 Add, take out, put back | done | `c6fad69` | +477 −162 | +322 −25 | Vitest 1978, 1 skipped; Playwright 34 of 35, then 35 | T385–T390 |
 | R3 Run longer | waits for sample 3 | – | – | – | – | T363, T370 |
-| R5 WHAM again | done | this commit | +170 −74 | +165 −6 | Vitest 1983, 1 skipped; Playwright 35 | T391–T395 |
+| R5 WHAM again | done | `45baeb4` | +170 −74 | +165 −6 | Vitest 1983, 1 skipped; Playwright 35 | T391–T395 |
+| Phase 4: README, contract, the fresh-context review and its fixes | done | this commit | +147 −70 | +301 −8 | Vitest 2001, 1 skipped; Playwright 35 | T396–T401 |
 
 R1 in code: +229 −139 lines, of a budget of 260. R2: +581 −109, of 480, so 21 % over: the page's part (the card in three places, the panel) is larger than planned. R4: +477 −162, of 330, so 45 % over: about 100 of its lines are R2's, split into pieces both use; the rest is the panel, and what WHAM sampled. R5: +170 −74, of 190.
 
-## 2. Not run
+## 2. The acceptance criteria
+
+| Criterion (section 12 of the spec) | State | Shown by |
+|---|---|---|
+| Eight finished windows; 5 rerun with another k, one added at 0.9 nm, 8 taken out: the other six the same by SHA-256, every folder one run with its own run input, WHAM uses the windows chosen | met, with the fake tools | `test/window-add.test.ts`, *the batch's acceptance* (their times are the same too) |
+| Old plans, drafts and built systems open, and their windows keep their folders | met | the frozen version 2 plan and `build.json` (R1a), `test/build-plan-v3.test.ts` |
+| A window that runs, or was submitted a minute ago, can't be changed from the page | met, with constructed answers in qq's real format | `test/window-actions.test.ts`; more kinds of "no answer" in `test/window-review.test.ts` |
+| A finished window runs 100 ns longer into its own files; or the item says which sample it waits for | **waits for sample 3**: what `qq submit` prints in a finished window's folder | roadmap, R3; the plan is in section 5 of the Phase 0 report |
+| Every replaced or removed run can be found, with why | met | `build.json`'s `moved`, the *changes* column, the folder's name |
+| Lint, build, Vitest and Playwright pass; no console errors; light and dark at 1024 px | met | the table above; the summary, the overview, set-up and both panels looked at in Chromium at 1280 and 1024 px |
+
+## 3. The fresh-context review
+
+A reviewer that hadn't written the code read the whole batch and ran 238 random sequences of up to 16 actions, looking first for a run beside a run input that isn't its own. In normal use it found none, nothing deleted or overwritten, no other window changed, no number given twice, and no wrong overlap. It found 15 defects, all in rarer situations. Each now has a test that failed first (`test/window-review.test.ts`, `wham-again`, `wham`, and the browser test of the windows).
+
+| # | Found | Now |
+|---|---|---|
+| 1, critical | After one base folder was copied over another, a press on the copy's page moved a window of the original | refused (T400) |
+| 2 | gmx-cypher stopped in the middle of a rerun or addition: *continue* finished it with the template's settings, while the page said "as it was" | undone at the next start (T396); the same without a stop, when a run input was lost: its own mdp stays (T397) |
+| 3 | A window put back as the 65th made the system unreadable | refused |
+| 4 | A window that failed on the cluster and was rerun still read *failed* | *prepared* |
+| 5 | With the umbrella stage off, a rerun moved the run and prepared nothing | refused (T400) |
+| 6 | After a move that failed half-way, `build.json` could describe another run than the folder's | the record of the run that is there (T396) |
+| 7 | A job listed without its folder, and an error text in place of the list, counted as "no job" | no answer (T398) |
+| 8 | A new PMF was called older because of a window left out before its WHAM | only since it (T401) |
+| 9 | A window not submitted for you didn't say why | says it |
+| 10 | A relative link in a window's folder led nowhere after the move | refused, with what to do (T399) |
+| 11 | More than two low pairs were still named "1–9, 9–2" | "1 and 9, 9 and 2" (T375) |
+| 12 | *As it was* for an mdp whose k you had edited: `build.json` said the old k | refused, with what to do (T399) |
+| 13 | An edited `build.json` could name a folder outside the system to put back | not followed |
+| 14 | An offered centre kept the settings of the neighbour chosen for another | the template's again |
+| 15 | A button armed for one reason stayed armed for another | armed for that reason only |
+
+Found while fixing them: *with another k or centre*, and *add a window…* with nothing offered, showed a refusal before anything was typed; the page now asks for a value. And the vault's copy of a WHAM record had lost each window's own number (T392).
+
+**Older than this batch, not fixed:** *rebuild* of a failed or cancelled system moves its whole folder without asking qq, so a job of it that still runs has its folder moved. It belongs to batch 8c (R3), and is in the backlog.
+
+## 4. Not run
 
 - Your GROMACS, the cluster, qq and your data. The trials in the Phase 0 report used GROMACS 2025.4 from conda-forge on the repository's own fixture; what qq does comes from the source of qq 0.10.1.
 
-## 3. Not as the plan had it
+## 5. Not as the plan had it
 
 - **A window's menu** opens as lines under its row, not as the mock-up's floating box (T384).
-- **gmx-cypher stopped in the middle of a rerun** isn't recovered from: the old folder is whole in `9.us/replaced/`, `build.json` names it, and *continue* prepares the window from the template (backlog).
+- **gmx-cypher stopped in the middle of a rerun** wasn't recovered from until the review (T396).
 - **A number never given again in the system's folder** (R1) came with R4 (T385), where a window is added on the page.
 - **One browser test failed once** in R4's first full run (compare, *one graph*; roadmap, backlog). It passed 6 of 6 alone and in the next full run. No code of compare changed in this batch.
+- **Another failed once** in Phase 4 (the two WHAM charts' shared pointer): the test read the second chart before it had drawn. It now waits for both, and passed 9 of 9 with three at a time.

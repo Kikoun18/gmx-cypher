@@ -2,7 +2,7 @@
 // each window changed; which windows set-up ticks; the last two profiles for compare. The WHAM records are constructed,
 // with the real sizes, times and SHA-256 of the windows' files; what a run left is constructed.
 import { createHash } from 'node:crypto';
-import { appendFileSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { umbrellaRows } from '../server/build-report';
@@ -37,7 +37,12 @@ describe('a PMF older than its windows (8b R5)', () => {
     expect(row(g).pmf).toMatchObject({ since: [], when: expect.stringMatching(/^\d{4}-\d\d-\d\d \d\d:\d\d$/) });
     await later();
     await takeOut(b, win(g, 5)); await leaveOut(b, win(g, 6));
-    expect(since(g)).toEqual(['window 6 left out by you', 'window 5 taken out DATE']);
+    expect(since(g)).toEqual(['window 6 left out by you DATE', 'window 5 taken out DATE']);
+    // Ticked by hand all the same, in a WHAM made since: that PMF lacks nothing, and has nothing it shouldn't.
+    await later();
+    wham(g, [1, 2, 3, 4, 6, 7], 'wham_9.us (0)');
+    expect(since(g)).toEqual([]);
+    unlinkSync(join(g.base, US, 'wham/wham_9.us (0).run.json'));
     await putBack(b, win(g, 5)); await putBack(b, win(g, 6));
     expect(since(g)).toEqual([]);
     await rerun(b, win(g, 3), { why: 'values', at: 0.8, k: 1500 });

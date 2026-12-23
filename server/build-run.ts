@@ -63,6 +63,8 @@ export interface BuildRun {
   systems: SystemRun[];
   /** The stages after the pull its plan has on (T247), which go on prepares; a run saved before batch 6 has none recorded. */
   afterPull?: ('walkers' | 'us')[];
+  /** The system of it one of whose windows is being changed on the page (T396). */
+  changing?: string;
 }
 
 export interface FileRecord { size: number; sha256: string; step: number }
@@ -90,8 +92,13 @@ export interface BuildRecord {
   moved?: Moved[];
   /** When its windows were last changed on the page (8b R2): it keeps its own when another plan continues it (T366). */
   windowsChanged?: string;
-  /** The windows left out of WHAM on the page (8b R4): their folders stay where they are. */
-  whamWithout?: number[];
+  /** The windows left out of WHAM on the page (8b R4), and when: their folders stay where they are. */
+  whamWithout?: { window: number; when: string }[];
+  /**
+   * A change to one window under way (T396): where its folder goes, relative to the system's (none for one added), and
+   * the record as it was. Gone once the change is made; found later, gmx-cypher was stopped in it.
+   */
+  changing?: { window: number; to?: string; why: string; was: BuildRecord };
   /** GROMACS's WARNING and NOTE lines per stage (R9), as the notebook's summary counts them: { SB: 7, MIN: 4, … }. */
   warnings?: Record<string, number>;
   /**
@@ -195,6 +202,30 @@ class Stop extends Error {
   constructor(status: 'failed' | 'cancelled' | 'cluster', message: string) { super(message); this.status = status; }
 }
 
+const STOPPED = 'gmx-cypher stopped in the middle';
+/**
+ * A window's rerun or addition undone (T396): what was half prepared goes to 9.us/failed/ (`half`), the folder that was
+ * moved comes back, and the record is as it was but for that and a note with `why` it was not made.
+ */
+export function undoChange(base: string, rec: BuildRecord, why: string): { rec: BuildRecord; half: string | null } {
+  const c = rec.changing!, was = c.was, S = rec.system.dir + '/', dir = NAMES.us + '/' + c.window, when = new Date();
+  const half = existsSync(join(base, S + dir)), job = half && readdirSync(join(base, S + dir)).find(f => f.endsWith('.qqinfo'));
+  if (job) throw new Error(dir + ' holds a qq job\'s files, ' + job + ': it is not moved');
+  if (half) moveAside(base, rec, { from: S + dir, to: S + NAMES.us + '/failed/' + quarantineName(String(c.window), when), window: c.window, when: when.toISOString(), why: (c.to ? 'rerun, ' : '') + c.why + ': not prepared' });
+  const link = c.to && linkIn(base, join(base, S + c.to));
+  if (link) throw new Error(link + ' is a link: nothing is moved through it');
+  if (c.to) renameSync(join(base, S + c.to), join(base, S + dir));
+  const halves = (rec.moved ?? []).slice(was.moved?.length ?? 0).filter(m => m.to.startsWith(S + NAMES.us + '/failed/')), left = (p: string) => halves.some(m => p.startsWith(m.to + '/'));
+  const now: BuildRecord = {
+    ...was, folders: [...new Set([...was.folders, ...rec.folders])], backups: [...was.backups, ...rec.backups.filter(left)], files: { ...was.files, ...Object.fromEntries(Object.entries(rec.files).filter(([p]) => left(p))) },
+    moved: [...(was.moved ?? []), ...halves], notes: [...was.notes, 'window ' + c.window + (c.to ? ' was not rerun (' + c.why + '): ' + why + ', and its folder is back as it was' : ' was not added: ' + why)],
+  };
+  writeJson(join(base, S, 'build.json'), now);
+  return { rec: now, half: halves.at(-1)?.to.slice(S.length) ?? null };
+}
+/** The record a build goes on from: a change to a window that gmx-cypher was stopped in is undone first. */
+const settled = (base: string, rec: BuildRecord | null) => (rec?.changing ? undoChange(base, rec, STOPPED).rec : rec);
+
 export class Builder extends EventEmitter {
   private readonly runs = new Map<string, BuildRun>();
   private readonly dir: string;
@@ -215,6 +246,13 @@ export class Builder extends EventEmitter {
       if (r.status === 'running') {
         r.status = 'interrupted'; r.ended = now();
         for (const s of r.systems) if (s.status === 'building' || s.status === 'waiting') { s.status = 'cancelled'; s.error = 'gmx-cypher stopped while this build ran'; }
+        writeJson(join(this.dir, f), r);
+      }
+      // Stopped while a window of its system was being changed: undone now, or, when that fails, said at the next change.
+      const s = r.changing && r.systems.find(x => x.dir === r.changing);
+      if (s) {
+        try { const root = join(r.base, s.dir), rec = settled(r.base, readRecord(root)); if (rec) { writeJson(join(root, 'build.json'), rec); s.notes = rec.notes; } } catch { /* windowsOf says so */ }
+        delete r.changing;
         writeJson(join(this.dir, f), r);
       }
       this.runs.set(r.id, r);
@@ -282,7 +320,7 @@ export class Builder extends EventEmitter {
     if (s.retried || s.wentOn) throw new Error(dir + ' was taken again by build ' + (s.retried ?? s.wentOn) + ': retry that one');
     if (s.status === 'failed' && !s.steps) throw new Error(dir + ' stopped before its first step, its folder as it was: nothing to resume or rebuild');
     this.alone();
-    const root = join(old.base, dir), rec = readRecord(root);
+    const root = join(old.base, dir), rec = settled(old.base, readRecord(root));
     if (!rec) throw new Error(dir + ' has no build.json of gmx-cypher\'s: nothing to retry from');
     if (rec.build !== runId) throw new Error(dir + ' was taken again by build ' + rec.build + ': retry that one');
     const link = linkIn(old.base, root);
@@ -312,7 +350,7 @@ export class Builder extends EventEmitter {
     if (s.status !== 'cluster') throw new Error(dir + ' does not wait for the cluster: it is ' + s.status);
     if (s.retried || s.wentOn) throw new Error(dir + ' was taken on already by build ' + (s.wentOn ?? s.retried) + ': go on from that one');
     this.alone();
-    const rec = readRecord(join(old.base, dir));
+    const rec = settled(old.base, readRecord(join(old.base, dir)));
     if (!rec) throw new Error(dir + ' has no build.json of gmx-cypher\'s');
     if (rec.build !== runId) throw new Error(dir + ' was taken on already by build ' + rec.build + ': go on from that one');
     if (!afterPull(rec.plan).length) throw new Error(dir + ': its build plan has neither the walkers nor the umbrella windows on, so there is no stage after the pull to prepare');
@@ -332,6 +370,14 @@ export class Builder extends EventEmitter {
     if (!rec) throw new Error(dir + ' has no build.json of gmx-cypher\'s');
     const run = this.runs.get(rec.build), s = run?.systems.find(x => x.dir === dir);
     if (!run || !s) throw unknown(rec.build);
+    // A base folder copied over another: the build it names made the other one, whose files would be moved.
+    if (run.base !== asked.base) throw new Error(dir + ' was made by a build in another base folder, ' + run.base + ': continue the system first (systems, if a folder already exists: continue)');
+    if (!afterPull(rec.plan).includes('us')) throw new Error('the umbrella windows are off in its build plan: turn the stage on, and continue the system first');
+    const c = rec.changing;
+    if (c) {
+      this.alone();
+      throw new Error('a change to window ' + c.window + ' was not finished, and could not be undone: ' + (c.to ? 'its folder is whole in ' + c.to + ' · move what is in ' + NAMES.us + '/' + c.window + ' away, and that folder back there' : 'what was half prepared is in ' + NAMES.us + '/' + c.window + ' · continue the system, which tries again'));
+    }
     const [sys] = systemsOf({ methods: [rec.system.method], saccharides: [rec.system.saccharide], sequences: [rec.system.sequence], repeats: 0 });
     return { run, s, base: run.base, root, sys, rec };
   }
@@ -344,9 +390,11 @@ export class Builder extends EventEmitter {
     this.alone();
     const w = this.windowsOf(id, dir);
     this.current = { id: w.run.id, cancelled: false, windows: dir };
+    w.run.changing = dir; this.save(w.run);
     try { return await work(w, async (x, i) => { await this.step(w.run, w.rec.plan, w.sys, x, i, w.rec.values ??= {}, w.rec); writeJson(join(w.root, 'build.json'), w.rec); }); }
     finally {
       this.current = null;
+      delete w.run.changing;
       w.s.job = undefined; w.s.notes = w.rec.notes; w.s.submit = offered(w.rec.submit, w.sys, w.rec.plan);
       this.save(w.run);
     }
@@ -417,7 +465,7 @@ export class Builder extends EventEmitter {
         s.notes.push(asked.dir + ' exists: built as the repeat ' + m + ' beside it');
         s.dir = sys.dir; s.method = m;
       } else {
-        prev = readRecord(root);
+        prev = settled(base, readRecord(root));
         if (!prev) return leave(sys.dir + ' exists, and no gmx-cypher build made it (no build.json of its own): it is left as it is · choose repeat to build beside it');
       }
     }
@@ -765,7 +813,7 @@ export class Builder extends EventEmitter {
 /** The folder a window taken out on the page went to (8b R4), while its plan is without it. */
 export const removedTo = (rec: BuildRecord, n: number): string | null => {
   const m = rec.plan.science.umbrella.windows.some(w => w.n === n) ? undefined : rec.moved?.findLast(x => x.window === n);
-  return m?.to.startsWith(rec.system.dir + '/' + NAMES.us + '/removed/') ? m.to : null;
+  return m && dirname(m.to) === rec.system.dir + '/' + NAMES.us + '/removed' && basename(m.to) !== '..' ? m.to : null;
 };
 /** The pull as the cluster left it, which the walkers and the windows start from; or, in words, what isn't there yet. */
 export function pullOf(root: string): ReturnType<typeof pullx> | string {
@@ -825,7 +873,7 @@ function member(step: Step): { group: Group; n: number } | null {
   return m && (step.stage === 'walkers' || step.stage === 'us') ? { group: step.stage, n: Number(m[2]) } : null;
 }
 /** A step that writes a qq script, and for an umbrella window's, the window ("qq script for window 3"); null for any other. */
-function scriptOf(step: Step): { window?: number } | null {
+export function scriptOf(step: Step): { window?: number } | null {
   const m = /^qq script(?: for window (\d+))?$/.exec(step.label);
   return m ? (m[1] ? { window: Number(m[1]) } : {}) : null;
 }
@@ -897,7 +945,6 @@ export function jobsExec(jobs: Jobs): { exec: Exec; cancel: (id: string) => void
   };
 }
 
-/** A system's record, when a gmx-cypher build of this version or older wrote it; null otherwise. */
 /**
  * A system's record, when a gmx-cypher build of this version or older wrote it and it is whole: its lists are lists, its
  * plan a build plan, its names names, its folder this one (the review's findings 5 and 7: a retry moves folders by it).
@@ -917,6 +964,13 @@ export function recordOf(text: string, root: string): BuildRecord | null {
     const { method, saccharide, sequence, dir } = r.system;
     if (nameProblem('method', method) || nameProblem('saccharide', saccharide) || nameProblem('sequence', sequence)) return null;
     if (dir !== [BASE.solutions, method, saccharide, sequence].join('/') || !root.replace(/\/+$/, '').endsWith('/' + dir)) return null;
+    // One left out of WHAM by its number alone, before each had its time.
+    r.whamWithout = r.whamWithout?.map(x => (typeof x === 'number' ? { window: x, when: '' } : x));
+    // A window's folder that isn't where its change moves it: not moved, or back by your hand, so the record is the one before.
+    const c = r.changing;
+    if (c?.to && !existsSync(join(root, c.to))) return recordOf(JSON.stringify(c.was), root);
+    // Only a rerun has steps to do after the move: one taken out or put back is done.
+    if (c?.to && !c.to.startsWith(NAMES.us + '/replaced/')) delete r.changing;
     return r;
   } catch { return null; }
 }

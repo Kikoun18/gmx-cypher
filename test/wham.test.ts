@@ -70,7 +70,7 @@ describe('the overlap check (R6): neighbouring windows, sorted by where each his
     const said = (limit: number) => overlapNotes(yours.pairs, limit).map(n => [n.low, n.text]);
     expect(said(0.03)).toEqual([[false, 'lowest overlap: windows 18 and 19, 0.036']]);
     expect(said(0.037)).toEqual([[true, 'windows 18 and 19 overlap 0.036, below 0.037: a window between them, or a smaller k, widens it']]);
-    expect(said(0.1)).toEqual([[true, expect.stringMatching(/^19 of 20 pairs overlap less than 0\.1, marked in the table: windows 1–12, 12–14, .*: a window between them, or a smaller k, widens it$/)]]);
+    expect(said(0.1)).toEqual([[true, expect.stringMatching(/^19 of 20 pairs overlap less than 0\.1, marked in the table: windows 1 and 12, 12 and 14, .*: a window between them, or a smaller k, widens it$/)]]);
   });
 
   it('a gap is named by its windows: WHAM across it is not reliable', () => {

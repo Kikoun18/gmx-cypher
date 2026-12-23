@@ -113,7 +113,9 @@ function changedSince(base: string, rec: BuildRecord, job: WhamJob): string[] {
   const gone = [...read.keys()].filter(n => n && !planned.some(w => w.n === n)).sort((a, b) => a - b);
   const says = ({ n }: { n: number }): string | null => {
     const was = read.get(n), file = (f: string) => join(base, rec.system.dir, NAMES.us, String(n), f), at = (f: string) => statSync(file(f)).mtime.toISOString(), tpr = NAMES.us + '.tpr', gro = NAMES.us + '.gro';
-    if (rec.whamWithout?.includes(n)) return was ? 'left out by you' : null;
+    const out = rec.whamWithout?.find(x => x.window === n);
+    // Left out before that job, and read by it all the same: ticked by your hand.
+    if (out && (!was || out.when >= from)) return was ? 'left out by you ' + stamp(out.when) : null;
     // One made anew is another run, whatever its files' bytes: with a fixed seed its run input can be the same.
     const made = last(n, ['added', 'rerun']);
     if (made) return made;
@@ -186,7 +188,7 @@ function pmfRow(run: BuildRun, s: SystemRun, roots: string[] | null): PmfRow {
  * Each system's umbrella windows, for the systems whose plan has them: done by its 9.us.gro, else by its jobs in `read`
  * (the cluster tab's last answered qq jobs -e, the read that prints each job's folder; null when there has been none
  * since gmx-cypher started), else prepared
- * by its 9.us.tpr. A job is a window's by the input folder qq printed for it, 9.us/<n> (jobSystem). With each, set-up's
+ * by its 9.us.tpr. A job is a window's by the input folder qq printed for it, 9.us/<n> (jobSystem), and not by one that ended there before a rerun moved the folder. With each, set-up's
  * WHAM over its 9.us folder (R5a), not offered when that folder is outside `roots`, the allowed folders.
  */
 export function umbrellaRows(run: BuildRun, read: ClusterRead | null, roots: string[] | null = null, set: PmfRange = PMF_RANGE): UmbrellaRow[] {
@@ -202,7 +204,7 @@ export function umbrellaRows(run: BuildRun, read: ClusterRead | null, roots: str
     const removed = windowsInOrder((rec.windows ?? []).filter(w => removedTo(rec, w.window) && existsSync(join(run.base, removedTo(rec, w.window)!))).map(w => ({ n: w.window, at: w.centre, k: w.k }))).map(w => ({ ...w, said: said(w.n).at(-1)! }));
     return [{ name: s.method + '/' + s.saccharide + '/' + s.sequence, dir: s.dir, wham, refused, pmf: newestWham(run.base, rec, whams, set), temp, aside: aside(us), removed, sampled: sampledBy(run.base, rec, whams[0]), windows: windowsInOrder(rec.plan.science.umbrella.windows).map(w => {
       const n = w.n, d = join(run.base, s.dir, NAMES.us, String(n)), tpr = existsSync(join(d, NAMES.us + '.tpr')), b = rec.windows?.find(x => x.window === n);
-      return { n, at: w.at, k: w.k, said: said(n), ...(rec.whamWithout?.includes(n) ? { leftOut: true } : {}), tpr, pullf: existsSync(join(d, NAMES.us + '_pullf.xvg')), built: b ? { k: b.k, time: b.time ?? null, pullx: b.pullx ?? null, start: b.start ?? null, donor: b.donor ?? null, ...(b.last ? { last: true } : {}) } : null, ...windowState({ gro: existsSync(join(d, NAMES.us + '.gro')), tpr, jobs: jobs.filter(j => of(j.inputDir) === n), failed: ended.filter(e => e.word === 'failed' && of(e.inputDir) === n).map(e => e.key) }) };
+      return { n, at: w.at, k: w.k, said: said(n), ...(rec.whamWithout?.some(x => x.window === n) ? { leftOut: true } : {}), tpr, pullf: existsSync(join(d, NAMES.us + '_pullf.xvg')), built: b ? { k: b.k, time: b.time ?? null, pullx: b.pullx ?? null, start: b.start ?? null, donor: b.donor ?? null, ...(b.last ? { last: true } : {}) } : null, ...windowState({ gro: existsSync(join(d, NAMES.us + '.gro')), tpr, jobs: jobs.filter(j => of(j.inputDir) === n), failed: ended.filter(e => e.word === 'failed' && of(e.inputDir) === n && !windowChanges(rec, n).some(c => c.what === 'rerun' && c.when > e.at)).map(e => e.key) }) };
     }) }];
   });
 }

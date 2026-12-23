@@ -131,12 +131,14 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   with umbrella windows lists each one: its centre and its state (done once its `9.us.gro` exists; running, queued or
   failed as `qq jobs -e` said when the cluster tab last read it, with the job; a read that failed, or one of the
   finished list (which prints no folders), changes nothing; else prepared once its `9.us.tpr` exists, or missing). A failed window says what to do: qq refuses a folder that holds another job's runtime files, so run
-  `qq clear` in its folder, then submit its script there again. gmx-cypher runs neither.
+  `qq clear` in its folder, then submit its script there again. gmx-cypher runs neither. Each window can be changed from
+  this list, as from the summary and the overview (*Changing one window*, below).
 - **summary**: the last build's summary (each system's charge before the salt, its ions, the pull's shortest
   distance, its time, its status and GROMACS's warnings by stage, as your notebook counts them), the pull report, the
   walker report (x output, o run input ready, – missing), *PMF · umbrella* (per system: a mark per window in its
   state, and each state's windows in words beside them, such as *done 1 · running 2 · queued 4, 5*; the newest WHAM job's minimum, where it is and its area, by the
-  Matrix's own code at that job's temperature, with *result*; *WHAM in set-up*; a failed window's line; and each
+  Matrix's own code at that job's temperature, with *result*; what changed in its windows since that job, when anything did; *WHAM in set-up*; *compare the last two
+  profiles*, once there are two; a failed window's line; its windows, each of which can be changed there; and each
   window as the build prepared it: centre, k, the pull's frame it starts from and that frame's distance, and grompp's
   distance at the start) and the termini check; the summary is also
   written, once per build, to `<base>/logs/build_summary_<date>_<time>.log`.
@@ -158,6 +160,8 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
     named, as in "9.multiwalker/3: 212 of 250 ns". A `.log` that doesn't end as a finished mdrun's does is named without
     a length: it is still running, or was cut short. The `.log` of a later part (`mdrun -noappend`) counts only its own
     part, so when that is shorter than asked, the check says that how far it got in all is not known.
+  - **windows** (under *stages*) opens the umbrella windows of a system built here, whichever build made it, with
+    what can be done to one (*Changing one window*, below) and its *WHAM in set-up*.
   - **analyse** opens set-up's batch mode with the overview's root, its template followed by the walkers', AWH's or
     the windows' trajectories (`9.multiwalker/{run}/9.multiwalker.xtc`, `7.awh/7.awh.xtc`, `9.us/{run}/9.us.xtc`),
     and only the matches in the systems shown ticked. You choose the recipe there, preview, and press run.
@@ -191,8 +195,10 @@ Umbrella sampling from the pull, a second way to a PMF beside the walkers; the s
 either or both may be on.
 
 - **The windows** are yours, in the build plan: each a centre (nm) and a force constant k (kJ mol⁻¹ nm⁻²). The default
-  is the walkers' eight distances at k = 1000; a second preset is 0.40–1.10 nm. Centres are unique and above 0; window
-  n keeps its number, also when another is added or left out, and its folder is `9.us/<n>`.
+  is the walkers' eight distances at k = 1000; a second preset is 0.40–1.10 nm. Centres are unique and above 0. Each
+  window has a number of its own and the folder `9.us/<n>`. It keeps both when another window is added, moved or taken
+  out, and its number is not given to another. The lists are in order of the centres, so a window 9 added between 3 and 4
+  stands between them.
 - **The predicted overlap** of each pair of neighbours is shown in the build tool and in systems, with *how the
   predicted overlap is calculated*: kT from your template's `ref_t` (310.15 K until it is read), σ = √(kT/k), and the
   shared area of the two Gaussians, one pair worked through. It assumes a flat profile. A card under the table draws
@@ -211,22 +217,55 @@ either or both may be on.
   system's `build.json`. A window whose grompp fails is set aside in `9.us/failed/` and prepared once more from the
   start of the nearest working window. Continued with a centre changed, that window takes its frame again, nearest the
   new centre; with a k changed, its `9.us.mdp` and what comes after it are made again; the other windows' files stay as
-  they are. Once that window has a cluster job, the build stops instead. A window added gets its own folder and its own
-  submit line; one taken out of the plan keeps its folder, and its submit line is no longer offered. A resume after you put the template right writes the failed window's
+  they are. Once that window has a cluster job, the build stops instead: change it as below. A window added gets its own folder and its own
+  submit line; one taken out of the plan keeps its folder, and its submit line is no longer offered. A system whose
+  windows you changed on the page keeps its own when a build plan is continued on it, and the preview says so. A resume after you put the template right writes the failed window's
   mdp again from it.
 - **What it submits**: one qq job per window. Once every window is prepared (a failed one rebuilt first), each gets
   its own script, `<base>/scripts/us/<method>_us_<sequence>_<n>.sh` (kept if it exists), copied into `9.us/<n>/`:
   `mdrun -deffnm 9.us -cpi 9.us.cpt -px 9.us_pullx.xvg -pf 9.us_pullf.xvg`, resubmitted until `9.us.gro` exists. Its
   submit line runs it in its own folder; with *submit them for me* on, gmx-cypher runs that line, once per window. The
   stage's profile is MetaCentrum's GROMACS 2025.4 unless settings say otherwise.
+- **Changing one window** of a built system, also after it ran: *change* on its line in progress, the summary or the
+  overview. Before each press the page says what will be moved and written, and it never touches another window's files.
+  - **rerun…** moves the window's folder whole to `9.us/replaced/<n>_<stamp>/` and prepares the window again: *as it
+    was* (its own mdp and start frame, and grompp again: a new random seed if the mdp draws one); *from another
+    start frame* (the pull's nearest its centre, or a finished neighbour's last frame, after which the two are no
+    longer independent starts); *with another k or centre* (its own mdp with only these changed; another centre takes the pull's frame nearest it); or *after I changed
+    the mdp template*, with the settings that change listed. The overlaps with both neighbours stand beside the ones
+    it has now.
+  - **add a window…** takes a centre and a k, and shows the overlap with both neighbours as you type. Where two
+    neighbours overlap too little it offers the centre that overlaps both equally. Its mdp is your template as it is
+    now; settings that differ from a neighbour's are listed, with a button that takes the neighbour's. It starts from
+    the pull's frame nearest its centre, or from the nearest finished neighbour's last frame when the pull's
+    trajectory is gone.
+  - **leave it out of WHAM** moves nothing: set-up names the window and doesn't tick it. **take it out** moves its
+    folder to `9.us/removed/<n>_<stamp>/`. **put back** undoes either.
+  - Once WHAM has run, an overlap says *sampled* where it comes from both windows' histograms, and *half sampled* for
+    one window's histogram against the other's predicted curve.
+  - **A window whose job waits or runs is not touched.** Before a folder is moved, gmx-cypher runs `qq jobs -e` again
+    and reads qq's `.qqinfo` in it, and names the job; it doesn't end one. When qq can't be read, nothing is moved until
+    you tick that you looked and the window isn't running. If a step fails, or gmx-cypher is stopped in
+    the middle, the folder that was there is put back (at the next start) and the half-prepared one goes to
+    `9.us/failed/`.
+  - The system's `build.json` keeps the windows as they are now, and each move with when and why. Your saved build plan
+    stays as it is. gmx-cypher submits the window only with *submit them for me* on; otherwise it shows the submit line.
+  - Not there yet: running a finished window longer, and putting a *replaced* folder back from the page. A single walker
+    can't be changed this way at all, since the walkers share one bias.
 - **WHAM in set-up**: once two of a system's windows have their run input and their pull forces (`9.us_pullf.xvg`,
   written by the cluster as the window runs), the summary's *WHAM in set-up* opens set-up's `gmx wham` on that
   system's `9.us` folder with the template `*/9.us.tpr` and the pull forces, as your notebook's WHAM reads them, and
-  finds the windows at once: a window without its pull forces is named and left out, and a window set aside in
-  `9.us/failed/` is a folder further down, so it is not one. The outputs go to `9.us/wham/`. The options of the last
+  finds the windows at once. It ticks the finished ones (those with their `9.us.gro`). A window that hasn't finished,
+  that has no pull forces, that you left out or that the system's plan doesn't have is named and not ticked; you can
+  tick any that has its pull forces. One in `9.us/failed/`, `replaced/` or `removed/` is a folder further down, so it is
+  not found. Windows that were added or rerun are named, because their first part is equilibration, and `-b` leaves out
+  that time of every window. The outputs go to `9.us/wham/`. The options of the last
   WHAM job are kept, except its range (`-min`, `-max`, `-e`), which belongs to another set of windows; *more options*
   opens when one of its options is set. Nothing runs until you press run; positions (`pullx`) are one click away. Outside the allowed folders, the summary says so in place of the
   button.
+- **When the PMF is older than its windows**, the summary and the overview say which window was rerun, added, taken out
+  or left out since its WHAM job, or has finished or run on, with the date where one is known. Make WHAM again: the
+  older result stays, and *compare the last two profiles* draws both on compare's one graph.
 - **The umbrella PMF's numbers in the summary changed in batch 7c.** They are now taken from 0.25 nm, where the
   project's AWH starts, to the last window's centre; the zero, the mean of the last tenth of the points, comes from
   that range too. Before, they were taken from the whole profile, whose far end can be bins without a sample. On the
@@ -370,7 +409,8 @@ greys out the one your gmx doesn't have, with the reason. Times are in ps and fi
   the mean count (GROMACS's own rule, which gmx wham applies to the last 5 % of the bins alone). Both thresholds are in
   *settings → charts*. What lies beyond the first and last window is grey. The marks change no number. Vault: the histograms, typed Histogram; the profile stays here until the Matrix
   has a PMF type for it (asked in `docs/batch-7-report.md`, *For the Matrix*). Each window's
-  centre and k, read from its run input (`gmx dump -s`, pull-coord 0), stand beside its histogram's peak; a window
+  centre and k, read from its run input (`gmx dump -s`, pull-coord 0), stand beside its histogram's peak. A built
+  system's windows are named by their own numbers, others by their place in the lists with their folder; a window
   whose centre could not be read is named, and its histogram's peak stands in for it. The marked bins between the
   windows' centres are also named under the profile, by number and place; those beyond, at its ends, are counted. A bin
   is empty when the histogram file has no count in it or gmx wham says *no data point in bin*. With a b-hist bootstrap, the result says when fewer than 10 histograms cover a point,
@@ -543,7 +583,9 @@ words when it needs more than its walltime left.
 | Build plans (SymBuilder) | `~/.gmx-cypher/builds/<name>.json` |
 | A built system | `<base>/solutions/<method>/<saccharide>/<sequence>/`, the notebook's names, with its record `build.json` (every file written or replaced, with its size and SHA-256) |
 | Its qq scripts | `<base>/scripts/<stage>/<method>_<stage>_<sequence>.sh` (an umbrella window's `<base>/scripts/us/<method>_us_<sequence>_<n>.sh`), kept if it exists, copied into the step's folder (a window's into `9.us/<n>/`) |
-| Its umbrella windows | `<system>/9.us/<n>/` (`start.gro`, `9.us.mdp`, `9.us.tpr`, `9.us_mdout.mdp`, its qq script), n by centre |
+| Its umbrella windows | `<system>/9.us/<n>/` (`start.gro`, `9.us.mdp`, `9.us.tpr`, `9.us_mdout.mdp`, its qq script), n the window's own number |
+| A window rerun | its folder before, whole, in `<system>/9.us/replaced/<n>_<stamp>/`; yours to delete |
+| A window taken out | its folder, whole, in `<system>/9.us/removed/<n>_<stamp>/`, until you put it back; yours to delete |
 | A system rebuilt, a walker or window rebuilt | its old folder moved to `<base>/solutions/<method>/<saccharide>/failed/<sequence>_<stamp>/` with `FAILED.txt`; a walker's to `9.multiwalker/failed/<n>_<stamp>/`, a window's to `9.us/failed/<n>_<stamp>/` |
 | Builds and their steps' logs | `~/.gmx-cypher/builds/runs/<id>.json`, `~/.gmx-cypher/builds/jobs/<id>.ndjson` |
 | A build's summary | `<base>/logs/build_summary_<YYYYMMDD_HHMM>.log`, a new file each build (`_2` if the minute's is taken) |
@@ -564,7 +606,7 @@ reads only project folders and `.matrix/`, so it never sees it (proved with the 
 holds `space.json` (what wrote it), a `README.md`, a **record copy** for each result sent (named by the sent file's
 SHA-256; every path it names, the gmx, the command's arguments and option values included, relative to its allowed
 folder or `~`, and its environment's names only, since a vault may be shared or put in Git; a WHAM record keeps each
-window's centre and k), and the **saved compare
+window's number, centre and k), and the **saved compare
 views** of each project. A send whose copy can't be kept still lands, and says why there is no copy. Every file there is created once and never changed or
 deleted; a folder of that name that isn't gmx-cypher's (no `space.json`) is refused, in words.
 
@@ -588,8 +630,10 @@ job (`format: "gmx-cypher run"`, `version: 3`; versions 1 and 2 are read as RDF)
 - `groups`: name, role, hue, the steps that built it, its atoms as ranges (`43-3239:4`), its count and `gmx select`'s;
 - `options`: every option of the form with its value, its default, and whether it is the default;
 - `outputs`: each file with its size and SHA-256; `problems`: anything that went against the rules;
-- what gmx printed that the result shows (energy statistics, distances, H-bond donors and acceptors, wham windows, AWH
-  frames and its axis unit);
+- what gmx printed that the result shows (energy statistics, distances, H-bond donors and acceptors, AWH frames and its
+  axis unit);
+- `windows` (gmx wham): each window's run input and pull file with size, time and SHA-256, its centre and k as
+  `gmx dump -s` read them, and `n`, its own number, for a built system's window;
 - `recipe`: what *open in set-up* fills the steps with (a new job gets new names).
 
 A job whose record says `running` when gmx-cypher starts again is marked *interrupted*; its record is not shown as
@@ -601,7 +645,8 @@ gmx-cypher can:
 - read files inside the allowed folders, and read your Matrix vault through a reader whose every write throws;
 - start `gmx` and the GROMACS tools it knows (never through a shell), in a trajectory's folder;
 - in the cluster view: start `qq jobs -e`, `qq jobs -a` and `gmx-eta -a` on this machine, with fixed arguments, one
-  at a time; and, only with *submit them for me* on, `qq submit -q <queue> <script>` for a build's cluster stages;
+  at a time; `qq jobs -e` also right before a window's folder is moved; and, only with *submit them for me* on,
+  `qq submit -q <queue> <script>` for a build's cluster stages and a window you rerun or add;
 - in SymBuilder: look up (stat) the files a build reads in the base folder, read an mdp or topology file there (at most
   256 kB, never through a link that leaves it), and read the connected project to say where results would land;
 - in compare: read the records and files you add, as above; a free energy's as the *free energy* card reads them, with
@@ -623,7 +668,11 @@ gmx-cypher can:
   frame or mdp file into a folder that holds a cluster job's files, or whose job waited or ran when the cluster tab last
   read qq: it stops before its first step; the overview's check writes only its report,
   `<base>/logs/check_*.log`, under a name that is free. Retrying **moves** a folder a build created to `failed/`,
-  as does rebuilding a walker or an umbrella window that failed to prepare; nothing is deleted.
+  as does rebuilding a walker or an umbrella window that failed to prepare; nothing is deleted;
+- move one umbrella window's folder, when you press for it, inside its system's `9.us/`: to `replaced/` (*rerun*), to
+  `removed/` (*take it out*) and back (*put back*). Only a folder gmx-cypher made, never through a link, never while its
+  job waits or runs, and never into a folder that exists. Files a run left are moved with their run input, never
+  changed.
 
 It cannot, by design:
 - overwrite or delete any of your files (new names are created exclusively; archive moves a job's file without copying

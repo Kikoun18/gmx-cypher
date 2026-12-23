@@ -108,8 +108,8 @@ test('from a built system\'s pull to its WHAM result: go on in the cluster tab, 
   await expect(charts.locator('pattern')).toHaveCount(0)
   await expect.poll(async () => { const [a, b] = await plots(); return a.join() === b.join() }).toBe(true)
   await charts.first().hover({ position: { x: 300, y: 120 } })
-  const said = await charts.locator('[data-slot="readout"] > div:first-child').allTextContents()
-  expect(said.map(t => /at (ξ = [\d.]+ nm)$/.exec(t)?.[1])).toEqual([expect.stringMatching(/^ξ/), /at (ξ = [\d.]+ nm)$/.exec(said[0])?.[1]])
+  // Both draw it, the second a moment after the first: the same place in each.
+  await expect.poll(async () => { const said = (await charts.locator('[data-slot="readout"] > div:first-child').allTextContents()).map(t => /at (ξ = [\d.]+ nm)$/.exec(t)?.[1]); return [said.length, !!said[0], new Set(said).size] }).toEqual([2, true, 1])
   // A threshold of its own, set in settings → charts: the pair below it is red, in the charts and in the table.
   await page.keyboard.press('Escape')
   await page.evaluate(() => localStorage.setItem('gmx-cypher-charts', JSON.stringify({ limits: { overlap: 0.37 } })))
@@ -144,7 +144,14 @@ test('from a built system\'s pull to its WHAM result: go on in the cluster tab, 
   await card.getByRole('button', { name: 'rerun…' }).click()
   const panel = page.getByRole('region', { name: 'rerun window 3' })
   await expect(panel.getByText('the start frame it had')).toBeVisible()
+  // Armed for this reason only: another one asks for its own two presses.
+  await panel.getByRole('button', { name: 'move and prepare window 3', exact: true }).click()
+  await expect(panel.getByRole('button', { name: 'press once more: move and prepare window 3' })).toBeVisible()
   await panel.getByRole('radio', { name: 'with another k or centre' }).click()
+  // At once, not when the first press runs out (2.6 s); and nothing is asked, or refused, before another value is typed.
+  await expect(panel.getByRole('button', { name: 'move and prepare window 3', exact: true })).toBeVisible({ timeout: 1000 })
+  await expect(panel.getByText('type another centre or another k')).toBeVisible()
+  await page.waitForTimeout(400)
   await panel.getByLabel(/^k ·/).fill('1500')
   await expect(panel.getByRole('row', { name: 'pull_coord1_k 1000 1500' })).toBeVisible()
   await expect(panel.getByText(/9\.us\/3\/ → 9\.us\/replaced\/3_/)).toBeVisible()
@@ -160,8 +167,17 @@ test('from a built system\'s pull to its WHAM result: go on in the cluster tab, 
   expect(readFileSync(win(4, '9.us.tpr')).equals(other)).toBe(true)
   // One added where the overlap is low, as offered; then taken out, and put back (8b R4).
   await page.getByRole('button', { name: 'add a window…' }).click()
-  const adds = page.getByRole('region', { name: 'add a window' })
+  const adds = page.getByRole('region', { name: 'add a window' }), template = join(base, 'inputs/10.us.1.mdp'), its = readFileSync(template, 'utf8')
+  // With a template edited since: a neighbour's settings taken, then another offered centre, which starts from the template again.
+  writeFileSync(template, its.replace(/^(nsteps\s*=\s*)\d+/m, '$11000'))
+  await adds.getByLabel(/^centre/).fill('')
+  await expect(adds.getByText('type a centre and a k, both above 0')).toBeVisible()
+  await adds.getByLabel(/^centre/).fill('3.3')
+  await adds.getByRole('button', { name: "take window 9's settings instead" }).click()
+  await expect(adds.getByText("window 9's, with this centre and k")).toBeVisible()
   await adds.getByRole('button', { name: /between 8 and 9/ }).click()
+  await expect(adds.getByText('inputs/10.us.1.mdp as it is now')).toBeVisible()
+  writeFileSync(template, its)
   await expect(adds.getByLabel(/^centre/)).toHaveValue('3.25')
   await expect(adds.getByText('with window 8, 3.00 nm, predicted')).toBeVisible()
   await expect(adds.getByRole('button', { name: 'add window 13' })).toBeEnabled()
@@ -188,7 +204,7 @@ test('from a built system\'s pull to its WHAM result: go on in the cluster tab, 
   await umb.getByText('its windows, and changing one').click()
   await expect(card.getByText(/k 1000 → 1500/)).toBeVisible()
   // The PMF is older than its windows now (8b R5): what changed; set-up's WHAM names what hasn't finished and leaves it out.
-  await expect(umb.getByText(/^this PMF, of .*, is older than its windows: window 2 left out by you · window 3 rerun .*, k 1000 → 1500 · window 13 added /)).toBeVisible()
+  await expect(umb.getByText(/^this PMF, of .*, is older than its windows: window 2 left out by you .* · window 3 rerun .*, k 1000 → 1500 · window 13 added /)).toBeVisible()
   await expect(umb.getByText(/^7 of 10 windows ticked · not ticked: 2 \(left out by you\) · 3, 13 \(prepared\)/)).toBeVisible()
   expect(await serious(page)).toEqual([])
   await umb.getByRole('button', { name: 'WHAM of ' + NAME + ' in set-up' }).click()

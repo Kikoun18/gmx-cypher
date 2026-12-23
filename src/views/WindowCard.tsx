@@ -66,10 +66,11 @@ const HINT: Record<RerunAsk['why'], string> = {
   values: 'its own mdp with these two values; another centre takes the pull\'s frame nearest it', template: 'the template in inputs/ as it is now, with its own centre and k',
 }
 const num = (t: string) => (t.trim() ? Number(t.trim().replace(',', '.')) : NaN)
-/** The preview of what is asked, read 0.25 s after the last change; `now`: whether it answers what is asked at this moment. */
-function usePreview<P>(path: string, body: object) {
+/** The preview of what is asked, read 0.25 s after the last change; `now`: whether it answers what is asked at this moment. Null: nothing to ask yet. */
+function usePreview<P>(path: string, body: object | null) {
   const key = JSON.stringify(body), [seen, setSeen] = React.useState<{ key: string; p: P | null; error: string } | null>(null)
   React.useEffect(() => {
+    if (key === 'null') return
     let alive = true
     const t = setTimeout(() => postJson<P>('/api/build/window/' + path, JSON.parse(key)).then(p => alive && setSeen({ key, p, error: '' }), e => alive && setSeen({ key, p: null, error: (e as Error).message })), 250)
     return () => { alive = false; clearTimeout(t) }
@@ -106,9 +107,9 @@ function Values({ at, k, setAt, setK, disabled }: { at: string; k: string; setAt
 
 /** One window rerun: why, what that would do, and the button, armed on the first press. */
 function RerunPanel({ run, row, n, onDone, onClose }: { run: string; row: UmbrellaRow; n: number; onDone: (said: string) => void; onClose: () => void }) {
-  const w = row.windows.find(x => x.n === n)!, [{ limits }] = useChartPrefs(), [armed, press] = useArmed(), { busy, send, said } = useChange()
+  const w = row.windows.find(x => x.n === n)!, [{ limits }] = useChartPrefs(), { busy, send, said } = useChange()
   const [why, setWhy] = React.useState<RerunAsk['why']>('same'), [from, setFrom] = React.useState('pull'), [at, setAt] = React.useState(String(w.at)), [k, setK] = React.useState(String(w.k))
-  const ask: RerunAsk = why === 'start' ? { why, from: from === 'pull' ? 'pull' : Number(from) } : why === 'values' ? { why, at: num(at), k: num(k) } : { why }, body = { run, dir: row.dir, window: n, ask }, seen = usePreview<RerunPreview>('preview', body)
+  const ask: RerunAsk = why === 'start' ? { why, from: from === 'pull' ? 'pull' : Number(from) } : why === 'values' ? { why, at: num(at), k: num(k) } : { why }, body = { run, dir: row.dir, window: n, ask }, as = why === 'values' && num(at) === w.at && num(k) === w.k, seen = usePreview<RerunPreview>('preview', as ? null : body), [armed, press] = useArmed(JSON.stringify(ask))
   const go = () => { if (press()) send<Prepared & { moved: string }>('rerun', body, r => onDone('window ' + n + ' is prepared again; its last files are in ' + r.moved + ' · ' + next(r))) }
   return (
     <section aria-label={'rerun window ' + n} className={panel}>
@@ -124,7 +125,8 @@ function RerunPanel({ run, row, n, onDone, onClose }: { run: string; row: Umbrel
         {neighbours(row.windows, n).map(x => <ToggleGroupItem key={x.n} value={String(x.n)}>window {x.n}&apos;s last</ToggleGroupItem>)}
       </ToggleGroup>}
       {why === 'values' && <Values at={at} k={k} setAt={setAt} setK={setK} disabled={busy} />}
-      {seen.error ? <Status level="error"><span className="whitespace-pre-wrap">{seen.error}</span></Status>
+      {as ? <span className="text-caption text-muted-foreground">type another centre or another k</span>
+        : seen.error ? <Status level="error"><span className="whitespace-pre-wrap">{seen.error}</span></Status>
         : seen.p ? <div className={cn(!seen.now && 'opacity-60')}><RerunFacts p={seen.p} limit={limits.overlap} /></div> : <span className="text-caption text-muted-foreground">reading its folder…</span>}
       {said(n)}
       <div className="flex flex-wrap items-center gap-2">
@@ -159,7 +161,7 @@ export function AddFacts({ p, onTake }: { p: AddPreview; onTake?: (mdp: number |
 export function AddPanel({ run, row, onDone, onClose }: { run: string; row: UmbrellaRow; onDone: (said: string) => void; onClose: () => void }) {
   const [{ limits }] = useChartPrefs(), low = offers(row.windows, row.temp, limits.overlap, row.sampled), { busy, send, said } = useChange()
   const [at, setAt] = React.useState(low[0] ? String(low[0].at) : ''), [k, setK] = React.useState(String(low[0]?.k ?? row.windows[0].k)), [mdp, setMdp] = React.useState<number | null>(null)
-  const typed = { n: 0, at: num(at), k: num(k) }, usable = typed.at > 0 && typed.k > 0, ask: AddAsk = { at: typed.at, k: typed.k, ...(mdp != null ? { mdp } : {}) }, body = { run, dir: row.dir, ask }, seen = usePreview<AddPreview>('preview-add', body)
+  const typed = { n: 0, at: num(at), k: num(k) }, usable = typed.at > 0 && typed.k > 0, ask: AddAsk = { at: typed.at, k: typed.k, ...(mdp != null ? { mdp } : {}) }, body = { run, dir: row.dir, ask }, seen = usePreview<AddPreview>('preview-add', usable ? body : null)
   const all = React.useMemo(() => [...row.windows, ...(usable ? [{ n: 0, at: typed.at, k: typed.k }] : [])], [row.windows, usable, typed.at, typed.k]), by = usable ? neighbours(all, 0).map(x => ({ ...x, ...overlapIn(typed, x, row.temp, row.sampled) })) : []
   const n = seen.p?.window.n
   return (
@@ -167,13 +169,14 @@ export function AddPanel({ run, row, onDone, onClose }: { run: string; row: Umbr
       <div className="flex flex-col"><b className="text-control">add a window</b><span className="text-caption text-muted-foreground">{n ? 'it will be window ' + n + ', in 9.us/' + n + '/: no other window\'s number changes' : 'the others keep their numbers'}</span></div>
       {low.length > 0 && <div className="flex flex-col items-start gap-1 text-caption">
         <span className="text-muted-foreground">offered where two neighbours overlap below {limits.overlap}: the centre whose overlaps with both are equal, with the smaller k of the two</span>
-        <span className="flex flex-wrap gap-1.5">{low.map(o => <Button key={o.a} size="sm" variant="outline" disabled={busy} aria-pressed={typed.at === o.at && typed.k === o.k} onClick={() => { setAt(String(o.at)); setK(String(o.k)) }}><b>{centreText(o.at)} nm, k {o.k}</b>between {o.a} and {o.b}: {overlapText(o.overlap)} {source(o.sampled)}</Button>)}</span>
+        <span className="flex flex-wrap gap-1.5">{low.map(o => <Button key={o.a} size="sm" variant="outline" disabled={busy} aria-pressed={typed.at === o.at && typed.k === o.k} onClick={() => { setAt(String(o.at)); setK(String(o.k)); setMdp(null) }}><b>{centreText(o.at)} nm, k {o.k}</b>between {o.a} and {o.b}: {overlapText(o.overlap)} {source(o.sampled)}</Button>)}</span>
       </div>}
       <Values at={at} k={k} setAt={v => { setAt(v); setMdp(null) }} setK={setK} disabled={busy} />
       {by.length > 0 && <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-caption" aria-live="polite">{by.map(x => <span key={x.n} className="inline-flex items-baseline gap-1.5"><Overlap value={x.overlap} limit={limits.overlap} /><span className="text-muted-foreground">with window {x.n}, {centreText(x.at)} nm, {source(x.sampled)}</span></span>)}</span>}
       {by.some(x => x.sampled) && <span className="text-caption text-muted-foreground">half sampled: this window&apos;s predicted curve against its neighbour&apos;s histogram, as WHAM read it</span>}
       {usable && <PredictedOverlap windows={all} temp={row.temp} limit={limits.overlap} fresh={0} />}
-      {seen.error ? <Status level="error"><span className="whitespace-pre-wrap">{seen.error}</span></Status>
+      {!usable ? <span className="text-caption text-muted-foreground">type a centre and a k, both above 0</span>
+        : seen.error ? <Status level="error"><span className="whitespace-pre-wrap">{seen.error}</span></Status>
         : seen.p ? <div className={cn(!seen.now && 'opacity-60')}><AddFacts p={seen.p} onTake={busy ? undefined : setMdp} /></div> : <span className="text-caption text-muted-foreground">reading the system&apos;s folder…</span>}
       {said(n ?? 0)}
       <div className="flex flex-wrap items-center gap-2">

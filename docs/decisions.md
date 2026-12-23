@@ -497,3 +497,14 @@ Decided by the spec ([`batch-8b.md`](batch-8b.md)). Your answers to the question
 | T393 | **WHAM and the "older" line are in the overview too**, above the windows of the opened system. | The summary shows the last build only, and an older system is the one rerun weeks later (T360). |
 | T394 | ***Compare the last two profiles*** takes the two newest finished WHAM results of the system, with the correction the summary's numbers have. It shows once there are two. | One press; the older result stays where it is. |
 | T395 | **"Not finished" in set-up's WHAM** (T368) means a built system's window without its `9.us.gro`. Windows of other folders are ticked as before. | gmx-cypher knows the file that ends a run only for the windows it prepared. |
+
+### Phase 4: the fresh-context review
+
+| | Decision | Why |
+|---|---|---|
+| T396 | **A change that gmx-cypher was stopped in the middle of is undone** at its next start (or on *continue*), as one whose step failed is (T381): `build.json` holds the change under way, with the record as it was, until the window's run input is made. From there the change stands, because the next step may submit the job. A folder that is back where it was, moved by your hand too, has its old record at once. | *Continue* finished such a rerun from the template, while the page still said "as it was"; the backlog had it as a known gap. |
+| T397 | **A window's own mdp stays when its run input is made again** on *continue*: one rerun as it was or with another k or centre, and one added with a neighbour's settings. A window from the template takes the template as it is now, as before. | The run would have had other settings than the page says. |
+| T398 | **More counts as no answer from qq** (completes T380): a job listed without its folder, and text with no job in it other than qq's "No jobs found." | Either could hide this window's job. |
+| T399 | **A rerun or a take out is refused** when a relative link in the window's folder leads out of it, and *as it was* or *from another start frame* when its `9.us.mdp` no longer has the window's centre and k. The message says what to do. | The link would lead nowhere from a folder one level deeper; `build.json` would say another k than the one that runs. |
+| T400 | **Only the page's own base folder is changed.** A system whose `build.json` names a build of another base folder (one copied over the other) is refused, as in the overview (T384); so is any change while the umbrella stage is off, and a window put back when there are 64. | A press on the copy moved a window of the original. |
+| T401 | **A window left out of WHAM has its time** (`whamWithout: { window, when }`), and makes a PMF older only when left out since that job started. A number alone, as R4 wrote it, is read without a time. | A new PMF was called older because of a window left out before it, and ticked by hand. |

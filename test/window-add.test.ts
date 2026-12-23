@@ -205,3 +205,23 @@ describe('what WHAM sampled, for the window offered', () => {
     expect(sampled()).toBeNull();
   }, 60_000);
 });
+
+describe('the batch\'s acceptance: eight finished windows; window 5 rerun with another k, one added at 0.9 nm, window 8 taken out', () => {
+  it('the other six are the same by SHA-256 and time, every folder holds one run with its own run input, and WHAM uses the windows chosen', async () => {
+    const g = await finished(), { b, base } = g, was = stamps(base), root = join(base, US), tpr = (d: string) => readFileSync(join(root, d, '9.us.tpr'), 'utf8'), ran = { 5: tpr('5'), 8: tpr('8') };
+    await rerun(b, win(g, 5), { why: 'values', at: 1.5, k: 2000 });
+    const { window } = await add(b, sys(g), { at: 0.9, k: 1000 });
+    await takeOut(b, win(g, 8));
+    expect(others(base, was, /^9\.us\/(5|10|8|replaced|removed)\//)).toEqual([]);
+    // What ran is whole in its new folder, beside the run input it ran with; the two made anew hold no file of a run.
+    const [five] = readdirSync(join(root, 'replaced')), [eight] = readdirSync(join(root, 'removed'));
+    expect([tpr('replaced/' + five), tpr('removed/' + eight)]).toEqual([ran[5], ran[8]]);
+    for (const d of ['replaced/' + five, 'removed/' + eight]) expect(RUN.every(f => existsSync(join(root, d, f)))).toBe(true);
+    for (const n of [5, window]) expect(RUN.filter(f => existsSync(join(root, String(n), f)))).toEqual([]);
+    expect(readFileSync(join(root, '5/9.us.mdp'), 'utf8')).toMatch(/pull[_-]coord1[_-]k\s*=\s*2000/);
+    expect([window, existsSync(join(root, '8')), record(base).plan.science.umbrella.windows.map(w => w.n).sort((a, b) => a - b)]).toEqual([10, false, [1, 2, 3, 4, 5, 6, 7, 10]]);
+    expect(pages(g).wham).toEqual([1, 2, 3, 4, 6, 7]);
+    for (const n of ['5', '10']) put(base, '9.us/' + n, RUN);
+    expect(pages(g).wham).toEqual([1, 2, 3, 4, 5, 6, 7, 10]);
+  }, 60_000);
+});

@@ -443,11 +443,12 @@ From [`batch-8b.md`](batch-8b.md) (session 8 of 11): run one umbrella window aga
 - [x] R5 WHAM again (T391–T395) — **stop**
 
 ### Phase 4: Finish
-- [ ] README (*Umbrella windows*, *Where files go*, *Safety*: what may now be moved), the contract's words, a fresh-context review told to look first for a run beside a run input that isn't its own, the report extended — **stop**
+- [x] README (*Umbrella windows*, *Where files go*, *Safety*: what may now be moved), the contract's words, a fresh-context review told to look first for a run beside a run input that isn't its own (15 findings, all fixed; one older one handed to batch 8c), the report extended (T396–T401) — **stop**
 
 ### Backlog (Batch 8b: add to it, don't do it)
 - Putting a *replaced* run back from the page.
-- gmx-cypher stopped in the middle of a rerun: the old folder is in `9.us/replaced/`, and *continue* prepares the window from the template, not from what the rerun chose.
+- *Rebuild* of a failed or cancelled system moves its whole folder to `failed/` without asking qq, so a window or walker whose job runs moves with it (older than this batch, found by the review). For batch 8c, R3.
+- A window with an mdp of its own whose grompp fails on *continue* is rebuilt from a neighbour's start with the template's mdp, not its own (T248, T397).
 - The other stages' steps have the same fault as the windows' before R1c: a value changed back isn't noticed, and a walker's centre isn't in its step's name (session 9; T260).
 - Compare can lose a press on *one graph* while its results still load: seen once, in one of two full Playwright runs of R4 (`e2e/compare-kinds.spec.ts:93`; 6 of 6 alone). The press had the focus and *each result* stayed chosen.
 - The windows' script name has no saccharide in it, so two saccharides share one file in `scripts/us/`.

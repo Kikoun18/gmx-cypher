@@ -43,9 +43,10 @@ export const stepsDone = (steps: Step[], prev: { steps: { i: number; label: stri
  * The steps still to do in a folder an earlier build made, by their places: from the first one not done (resumeAt), but
  * each umbrella window's by themselves (T376), since no window reads another's files. A window goes on from its first
  * step whose newest record isn't that step, done after the one before it, or whose file isn't there; its start frame
- * comes after every stage before the windows but the walkers, which share only the pull with them.
+ * comes after every stage before the windows but the walkers, which share only the pull with them. An mdp that isn't the
+ * template's (one rerun with its own, or added with a neighbour's: its step's record names another source) stays (T397).
  */
-export function stepsLeft(steps: Step[], prev: { steps: { i: number; stage: string; label: string; status: string }[]; files: Record<string, { step: number }> }, exists: (path: string) => boolean): number[] {
+export function stepsLeft(steps: Step[], prev: { steps: { i: number; stage: string; label: string; status: string; argv?: string[] }[]; files: Record<string, { step: number }> }, exists: (path: string) => boolean): number[] {
   const rest = steps.filter(s => s.stage !== 'us'), from = resumeAt(rest, stepsDone(rest, prev), p => p in prev.files && !exists(p)), left = rest.slice(from).map((_, k) => from + k)
   const reads = (x: { stage: string }) => x.stage !== 'us' && x.stage !== 'walkers', before = prev.steps.findLastIndex(reads), all = rest.slice(from).some(reads)
   // What a window's step does, whatever its centre and k: "window 3: 9.us.mdp".
@@ -61,7 +62,9 @@ export function stepsLeft(steps: Step[], prev: { steps: { i: number; stage: stri
     })
     // Its mdp is written from the template, which may have been put right since its grompp failed: it is written again
     // before that grompp runs again (batch 6 review, finding 1).
-    if (k >= 0) left.push(...own.slice(steps[own[k - 1]]?.make === 'us-mdp' ? k - 1 : k))
+    if (k < 0) continue
+    const its = (i: number) => { const s = steps[i], last = prev.steps.findLast(x => x.stage === 'us' && what(x.label) === what(s.label)); return s.make === 'us-mdp' && last?.status === 'done' && last.label === s.label && !!last.argv && last.argv.join('\n') !== s.argv.join('\n') && s.writes.every(exists) }
+    left.push(...own.slice(steps[own[k - 1]]?.make === 'us-mdp' ? k - 1 : k).filter(i => !its(i)))
   }
   return left.sort((a, b) => a - b)
 }

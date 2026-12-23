@@ -26,7 +26,7 @@ export function ownWindow(tpr: string, roots: string[], plans: Map<string, Build
   if (!rec) return {};
   const anew = windowChanges(rec, n).filter(c => c.what === 'added' || c.what === 'rerun').at(-1);
   return {
-    n, ...(plannedWindows(rec.plan)?.includes(n) === false ? { notInPlan: true } : {}), ...(rec.whamWithout?.includes(n) ? { leftOut: true } : {}),
+    n, ...(plannedWindows(rec.plan)?.includes(n) === false ? { notInPlan: true } : {}), ...(rec.whamWithout?.some(x => x.window === n) ? { leftOut: true } : {}),
     ...(existsSync(join(dirname(tpr), NAMES.us + '.gro')) ? {} : { unfinished: true }), ...(anew ? { anew: anew.what + ' ' + stamp(anew.when) } : {}),
   };
 }
