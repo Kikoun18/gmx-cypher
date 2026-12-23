@@ -1,0 +1,2578 @@
+{
+  "format": "gmx-cypher build",
+  "version": 1,
+  "runner": "0",
+  "build": "bmy0bn4x06wf4",
+  "system": {
+    "dir": "solutions/hmr+fast+6/o111/hhhhhhhh",
+    "method": "hmr+fast+6",
+    "saccharide": "o111",
+    "sequence": "hhhhhhhh"
+  },
+  "plan": {
+    "format": "gmx-cypher build plan",
+    "version": 2,
+    "name": "windows added out of order",
+    "science": {
+      "forcefield": "charmm36s-jul2022-prosECCo75",
+      "answers": "1 8 0 0",
+      "answersBySequence": {},
+      "ionCharge": 0.75,
+      "salt": 0.15,
+      "waterMolarity": 55.5,
+      "positive": "NA_s",
+      "negative": "CL_2s",
+      "shift": [
+        0,
+        1.5,
+        0
+      ],
+      "box": 7,
+      "walkers": [
+        0.4,
+        0.6,
+        0.8,
+        1,
+        1.5,
+        2,
+        2.5,
+        3
+      ],
+      "maxwarn": 6,
+      "strict": false,
+      "restraints": {
+        "POSRES_FC_BB": 400,
+        "POSRES_FC_SC": 40,
+        "DIHRES_FC": 4
+      },
+      "mdp": {
+        "min": "minim.mdp",
+        "nvt": "eq_nvt.mdp",
+        "npt": "eq_npt.mdp",
+        "awh": "awh.mdp",
+        "awhHmr": "awh_hmr.mdp",
+        "pull": "pull.mdp",
+        "walkers": "hmr_multi.mdp",
+        "us": "10.us.1.mdp"
+      },
+      "glucose": {
+        "file": "aglc.gro",
+        "conc": 1,
+        "tries": 1000
+      },
+      "umbrella": {
+        "windows": [
+          {
+            "at": 0.4,
+            "k": 1000
+          },
+          {
+            "at": 0.6,
+            "k": 1000
+          },
+          {
+            "at": 0.8,
+            "k": 1000
+          },
+          {
+            "at": 1,
+            "k": 1000
+          },
+          {
+            "at": 1.5,
+            "k": 1000
+          },
+          {
+            "at": 2,
+            "k": 1000
+          },
+          {
+            "at": 2.5,
+            "k": 1000
+          },
+          {
+            "at": 3,
+            "k": 1000
+          },
+          {
+            "at": 0.5,
+            "k": 2000
+          }
+        ]
+      }
+    },
+    "stages": [
+      {
+        "id": "sb",
+        "on": true,
+        "tiles": [
+          {
+            "type": "sequence",
+            "on": true
+          },
+          {
+            "type": "trjconv",
+            "on": true,
+            "mol": "peptide"
+          },
+          {
+            "type": "saccharide",
+            "on": true
+          },
+          {
+            "type": "trjconv",
+            "on": true,
+            "mol": "saccharide"
+          },
+          {
+            "type": "editconf",
+            "on": true,
+            "mol": "saccharide"
+          },
+          {
+            "type": "pdb2gmx",
+            "on": true
+          },
+          {
+            "type": "termini",
+            "on": true
+          },
+          {
+            "type": "editconf",
+            "on": true,
+            "mol": "peptide"
+          },
+          {
+            "type": "merge",
+            "on": true
+          },
+          {
+            "type": "topology",
+            "on": true
+          },
+          {
+            "type": "solvate",
+            "on": true
+          },
+          {
+            "type": "genion",
+            "on": true
+          },
+          {
+            "type": "hmr",
+            "on": true
+          },
+          {
+            "type": "glucose",
+            "on": false
+          }
+        ]
+      },
+      {
+        "id": "min",
+        "on": true,
+        "tiles": [
+          {
+            "type": "md",
+            "on": true
+          }
+        ]
+      },
+      {
+        "id": "nvt",
+        "on": true,
+        "tiles": [
+          {
+            "type": "md",
+            "on": true
+          }
+        ]
+      },
+      {
+        "id": "npt",
+        "on": true,
+        "tiles": [
+          {
+            "type": "md",
+            "on": true
+          },
+          {
+            "type": "charge",
+            "on": true
+          }
+        ]
+      },
+      {
+        "id": "awh",
+        "on": true,
+        "tiles": [
+          {
+            "type": "awh",
+            "on": true
+          }
+        ]
+      },
+      {
+        "id": "pull",
+        "on": true,
+        "tiles": [
+          {
+            "type": "pull",
+            "on": true
+          }
+        ]
+      },
+      {
+        "id": "walkers",
+        "on": false,
+        "tiles": [
+          {
+            "type": "walkers",
+            "on": true
+          }
+        ]
+      },
+      {
+        "id": "us",
+        "on": true,
+        "tiles": [
+          {
+            "type": "us",
+            "on": true
+          }
+        ]
+      }
+    ]
+  },
+  "started": "2026-12-23T16:02:44.772Z",
+  "status": "cluster",
+  "steps": [
+    {
+      "i": 0,
+      "stage": "sb",
+      "label": "build the peptide (PyMOL)",
+      "program": "python",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh",
+      "argv": [
+        "build_peptide.py",
+        "HHHHHHHH",
+        "hhhhhhhh.pdb",
+        "visualization/hhhhhhhh.png"
+      ],
+      "started": "2026-12-23T16:02:43.259Z",
+      "status": "done",
+      "job": "jmy0bn3r1tdw4",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:43.324Z"
+    },
+    {
+      "i": 1,
+      "stage": "sb",
+      "label": "centre the peptide",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh",
+      "argv": [
+        "trjconv",
+        "-f",
+        "./hhhhhhhh.pdb",
+        "-s",
+        "./hhhhhhhh.pdb",
+        "-o",
+        "hhhhhhhh.gro",
+        "-center",
+        "-box",
+        "1",
+        "1",
+        "1"
+      ],
+      "stdin": "0 0\n",
+      "started": "2026-12-23T16:02:43.325Z",
+      "status": "done",
+      "job": "jmy0bn3sto2pd",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:43.402Z"
+    },
+    {
+      "i": 2,
+      "stage": "sb",
+      "label": "copy the saccharide",
+      "program": "copy",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh",
+      "argv": [
+        "molecules/saccharides/o111.gro",
+        "o111.gro"
+      ],
+      "started": "2026-12-23T16:02:43.404Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:43.406Z"
+    },
+    {
+      "i": 3,
+      "stage": "sb",
+      "label": "centre the saccharide",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh",
+      "argv": [
+        "trjconv",
+        "-f",
+        "./o111.gro",
+        "-s",
+        "./o111.gro",
+        "-o",
+        "o111.gro",
+        "-center",
+        "-box",
+        "1",
+        "1",
+        "1"
+      ],
+      "stdin": "0 0\n",
+      "started": "2026-12-23T16:02:43.407Z",
+      "status": "done",
+      "job": "jmy0bn3v4x8xw",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:43.459Z"
+    },
+    {
+      "i": 4,
+      "stage": "sb",
+      "label": "shift and align the saccharide",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh",
+      "argv": [
+        "editconf",
+        "-f",
+        "o111.gro",
+        "-o",
+        "o111_princ.gro",
+        "-translate",
+        "0",
+        "1.5",
+        "0",
+        "-princ"
+      ],
+      "stdin": "0\n",
+      "started": "2026-12-23T16:02:43.461Z",
+      "status": "done",
+      "job": "jmy0bn3wl64ur",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:43.515Z"
+    },
+    {
+      "i": 5,
+      "stage": "sb",
+      "label": "o111_princ.gro → o111.gro",
+      "program": "rename",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh",
+      "argv": [
+        "o111_princ.gro",
+        "o111.gro"
+      ],
+      "started": "2026-12-23T16:02:43.517Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:43.519Z"
+    },
+    {
+      "i": 6,
+      "stage": "sb",
+      "label": "pdb2gmx, inside ff/",
+      "program": "gmx",
+      "cwd": "ff",
+      "argv": [
+        "pdb2gmx",
+        "-f",
+        "../solutions/hmr+fast+6/o111/hhhhhhhh/hhhhhhhh.gro",
+        "-v",
+        "-ignh",
+        "-i",
+        "../solutions/hmr+fast+6/o111/hhhhhhhh/hhhhhhhh_restraints.itp",
+        "-p",
+        "../solutions/hmr+fast+6/o111/hhhhhhhh/hhhhhhhh.top",
+        "-o",
+        "../solutions/hmr+fast+6/o111/hhhhhhhh/pre.gro",
+        "-ter"
+      ],
+      "stdin": "1\n8\n0\n0\n",
+      "started": "2026-12-23T16:02:43.520Z",
+      "status": "done",
+      "job": "jmy0bn3y9xcxu",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:43.585Z"
+    },
+    {
+      "i": 7,
+      "stage": "sb",
+      "label": "the peptide's [ moleculetype ] → hhhhhhhh.itp",
+      "program": "write",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh",
+      "argv": [
+        "hhhhhhhh.itp"
+      ],
+      "started": "2026-12-23T16:02:43.588Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:43.598Z"
+    },
+    {
+      "i": 8,
+      "stage": "sb",
+      "label": "check the termini",
+      "program": "read",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh",
+      "argv": [
+        "hhhhhhhh.itp"
+      ],
+      "started": "2026-12-23T16:02:43.600Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:43.601Z"
+    },
+    {
+      "i": 9,
+      "stage": "sb",
+      "label": "align the peptide",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh",
+      "argv": [
+        "editconf",
+        "-f",
+        "pre.gro",
+        "-o",
+        "pre_princ.gro",
+        "-princ"
+      ],
+      "stdin": "0\n",
+      "started": "2026-12-23T16:02:43.603Z",
+      "status": "done",
+      "job": "jmy0bn40jauxs",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:43.658Z"
+    },
+    {
+      "i": 10,
+      "stage": "sb",
+      "label": "pre_princ.gro → pre.gro",
+      "program": "rename",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh",
+      "argv": [
+        "pre_princ.gro",
+        "pre.gro"
+      ],
+      "started": "2026-12-23T16:02:43.659Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:43.661Z"
+    },
+    {
+      "i": 11,
+      "stage": "sb",
+      "label": "merge into a 7.0 nm box",
+      "program": "write",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh",
+      "argv": [
+        "01.conf.gro"
+      ],
+      "started": "2026-12-23T16:02:43.662Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:43.665Z"
+    },
+    {
+      "i": 12,
+      "stage": "sb",
+      "label": "write the topology",
+      "program": "write",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh",
+      "argv": [
+        "hhhhhhhh.top"
+      ],
+      "started": "2026-12-23T16:02:43.666Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:43.667Z"
+    },
+    {
+      "i": 13,
+      "stage": "sb",
+      "label": "add water",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh",
+      "argv": [
+        "solvate",
+        "-cp",
+        "01.conf.gro",
+        "-cs",
+        "-o",
+        "2.solvated.gro",
+        "-p",
+        "hhhhhhhh.top",
+        "-quiet"
+      ],
+      "started": "2026-12-23T16:02:43.668Z",
+      "status": "done",
+      "job": "jmy0bn42d20nr",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:43.734Z"
+    },
+    {
+      "i": 14,
+      "stage": "sb",
+      "label": "water named TIP3F",
+      "program": "write",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh",
+      "argv": [
+        "hhhhhhhh.top"
+      ],
+      "started": "2026-12-23T16:02:43.735Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:43.737Z"
+    },
+    {
+      "i": 15,
+      "stage": "sb",
+      "label": "grompp before the salt",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh",
+      "argv": [
+        "grompp",
+        "-f",
+        "/base/inputs/minim.mdp",
+        "-p",
+        "hhhhhhhh.top",
+        "-c",
+        "2.solvated.gro",
+        "-r",
+        "2.solvated.gro",
+        "-o",
+        "3.pre_salted.tpr",
+        "-po",
+        "3.pre_salted_mdout.mdp",
+        "-quiet",
+        "-maxwarn",
+        "6"
+      ],
+      "started": "2026-12-23T16:02:43.739Z",
+      "status": "done",
+      "job": "jmy0bn44czy0f",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:43.809Z"
+    },
+    {
+      "i": 16,
+      "stage": "sb",
+      "label": "water named SOL",
+      "program": "write",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh",
+      "argv": [
+        "hhhhhhhh.top"
+      ],
+      "started": "2026-12-23T16:02:43.811Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:43.813Z"
+    },
+    {
+      "i": 17,
+      "stage": "sb",
+      "label": "add salt",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh",
+      "argv": [
+        "genion",
+        "-s",
+        "3.pre_salted.tpr",
+        "-p",
+        "hhhhhhhh.top",
+        "-o",
+        "3.salted.gro",
+        "-pname",
+        "NA_s",
+        "-nname",
+        "CL_2s",
+        "-np",
+        "30",
+        "-nn",
+        "30",
+        "-quiet"
+      ],
+      "stdin": "SOL\n",
+      "started": "2026-12-23T16:02:43.816Z",
+      "status": "done",
+      "job": "jmy0bn46hv4um",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:43.876Z"
+    },
+    {
+      "i": 18,
+      "stage": "sb",
+      "label": "water named TIP3F",
+      "program": "write",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh",
+      "argv": [
+        "hhhhhhhh.top"
+      ],
+      "started": "2026-12-23T16:02:43.877Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:43.879Z"
+    },
+    {
+      "i": 19,
+      "stage": "sb",
+      "label": "hydrogen masses (gromologist)",
+      "program": "python",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh",
+      "argv": [
+        "hmr.py",
+        "hhhhhhhh.top",
+        "hhhhhhhh_hmr.top",
+        "POSRES_FC_BB=400",
+        "POSRES_FC_SC=40",
+        "DIHRES_FC=4"
+      ],
+      "started": "2026-12-23T16:02:43.880Z",
+      "status": "done",
+      "job": "jmy0bn48a3nle",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:43.932Z"
+    },
+    {
+      "i": 20,
+      "stage": "sb",
+      "label": "the topology on Protein.itp and CARB.itp",
+      "program": "write",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh",
+      "argv": [
+        "hhhhhhhh.top"
+      ],
+      "started": "2026-12-23T16:02:43.934Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:43.936Z"
+    },
+    {
+      "i": 21,
+      "stage": "min",
+      "label": "qq script",
+      "program": "copy",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/4.minim",
+      "argv": [
+        "scripts/minim/hmr+fast+6_minim_hhhhhhhh.sh",
+        "hmr+fast+6_minim_hhhhhhhh.sh"
+      ],
+      "started": "2026-12-23T16:02:43.938Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:43.941Z"
+    },
+    {
+      "i": 22,
+      "stage": "min",
+      "label": "grompp 4.minim",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/4.minim",
+      "argv": [
+        "grompp",
+        "-f",
+        "/base/inputs/minim.mdp",
+        "-p",
+        "../hhhhhhhh.top",
+        "-c",
+        "../3.salted.gro",
+        "-r",
+        "../3.salted.gro",
+        "-o",
+        "4.minim.tpr",
+        "-po",
+        "4.min_mdout.mdp",
+        "-quiet",
+        "-maxwarn",
+        "6"
+      ],
+      "started": "2026-12-23T16:02:43.943Z",
+      "status": "done",
+      "job": "jmy0bn49z83x5",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:44.001Z"
+    },
+    {
+      "i": 23,
+      "stage": "min",
+      "label": "mdrun 4.minim",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/4.minim",
+      "argv": [
+        "mdrun",
+        "-deffnm",
+        "4.minim",
+        "-v",
+        "-quiet"
+      ],
+      "started": "2026-12-23T16:02:44.004Z",
+      "status": "done",
+      "job": "jmy0bn4bpxs78",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:44.061Z"
+    },
+    {
+      "i": 24,
+      "stage": "min",
+      "label": "wait for 4.minim.gro",
+      "program": "wait",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/4.minim",
+      "argv": [
+        "4.minim.gro"
+      ],
+      "started": "2026-12-23T16:02:44.063Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:44.066Z"
+    },
+    {
+      "i": 25,
+      "stage": "min",
+      "label": "potential energy",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh",
+      "argv": [
+        "energy",
+        "-f",
+        "./4.minim/4.minim.edr",
+        "-o",
+        "visualization/4.potE_minim.xvg",
+        "-quiet"
+      ],
+      "stdin": "Potential\n",
+      "started": "2026-12-23T16:02:44.067Z",
+      "status": "done",
+      "job": "jmy0bn4dgnnkf",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:44.135Z"
+    },
+    {
+      "i": 26,
+      "stage": "nvt",
+      "label": "qq script",
+      "program": "copy",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/5.eqnvt",
+      "argv": [
+        "scripts/nvt/hmr+fast+6_nvt_hhhhhhhh.sh",
+        "hmr+fast+6_nvt_hhhhhhhh.sh"
+      ],
+      "started": "2026-12-23T16:02:44.137Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:44.149Z"
+    },
+    {
+      "i": 27,
+      "stage": "nvt",
+      "label": "grompp 5.eqnvt",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/5.eqnvt",
+      "argv": [
+        "grompp",
+        "-f",
+        "/base/inputs/eq_nvt.mdp",
+        "-p",
+        "../hhhhhhhh.top",
+        "-c",
+        "../4.minim/4.minim.gro",
+        "-r",
+        "../4.minim/4.minim.gro",
+        "-o",
+        "5.eqnvt.tpr",
+        "-po",
+        "5.eqnvt_mdout.mdp",
+        "-quiet",
+        "-maxwarn",
+        "6"
+      ],
+      "started": "2026-12-23T16:02:44.152Z",
+      "status": "done",
+      "job": "jmy0bn4fs0kki",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:44.206Z"
+    },
+    {
+      "i": 28,
+      "stage": "nvt",
+      "label": "mdrun 5.eqnvt",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/5.eqnvt",
+      "argv": [
+        "mdrun",
+        "-deffnm",
+        "5.eqnvt",
+        "-v",
+        "-quiet"
+      ],
+      "started": "2026-12-23T16:02:44.208Z",
+      "status": "done",
+      "job": "jmy0bn4hcaac6",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:44.267Z"
+    },
+    {
+      "i": 29,
+      "stage": "nvt",
+      "label": "wait for 5.eqnvt.gro",
+      "program": "wait",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/5.eqnvt",
+      "argv": [
+        "5.eqnvt.gro"
+      ],
+      "started": "2026-12-23T16:02:44.269Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:44.270Z"
+    },
+    {
+      "i": 30,
+      "stage": "npt",
+      "label": "qq script",
+      "program": "copy",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/6.eqnpt",
+      "argv": [
+        "scripts/npt/hmr+fast+6_npt_hhhhhhhh.sh",
+        "hmr+fast+6_npt_hhhhhhhh.sh"
+      ],
+      "started": "2026-12-23T16:02:44.272Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:44.275Z"
+    },
+    {
+      "i": 31,
+      "stage": "npt",
+      "label": "grompp 6.eqnpt",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/6.eqnpt",
+      "argv": [
+        "grompp",
+        "-f",
+        "/base/inputs/eq_npt.mdp",
+        "-p",
+        "../hhhhhhhh.top",
+        "-c",
+        "../5.eqnvt/5.eqnvt.gro",
+        "-r",
+        "../5.eqnvt/5.eqnvt.gro",
+        "-o",
+        "6.eqnpt.tpr",
+        "-po",
+        "6.eqnpt_mdout.mdp",
+        "-maxwarn",
+        "6",
+        "-quiet"
+      ],
+      "started": "2026-12-23T16:02:44.276Z",
+      "status": "done",
+      "job": "jmy0bn4j9cqzv",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:44.352Z"
+    },
+    {
+      "i": 32,
+      "stage": "npt",
+      "label": "mdrun 6.eqnpt",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/6.eqnpt",
+      "argv": [
+        "mdrun",
+        "-deffnm",
+        "6.eqnpt",
+        "-v",
+        "-quiet"
+      ],
+      "started": "2026-12-23T16:02:44.354Z",
+      "status": "done",
+      "job": "jmy0bn4lfq2zr",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:44.415Z"
+    },
+    {
+      "i": 33,
+      "stage": "npt",
+      "label": "wait for 6.eqnpt.gro",
+      "program": "wait",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/6.eqnpt",
+      "argv": [
+        "6.eqnpt.gro"
+      ],
+      "started": "2026-12-23T16:02:44.416Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:44.418Z"
+    },
+    {
+      "i": 34,
+      "stage": "npt",
+      "label": "charge check (in a temporary folder)",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh",
+      "argv": [
+        "grompp",
+        "-f",
+        "/base/inputs/minim.mdp",
+        "-p",
+        "hhhhhhhh.top",
+        "-c",
+        "6.eqnpt/6.eqnpt.gro",
+        "-r",
+        "6.eqnpt/6.eqnpt.gro",
+        "-o",
+        "/tmp/gmx-cypher-charge-FKrL6b/_charge_check.tpr",
+        "-po",
+        "/tmp/gmx-cypher-charge-FKrL6b/_charge_check_mdout.mdp",
+        "-maxwarn",
+        "6",
+        "-quiet"
+      ],
+      "started": "2026-12-23T16:02:44.419Z",
+      "status": "done",
+      "job": "jmy0bn4n7vt5l",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:44.471Z"
+    },
+    {
+      "i": 35,
+      "stage": "awh",
+      "label": "make_ndx",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/7.awh",
+      "argv": [
+        "make_ndx",
+        "-f",
+        "../6.eqnpt/6.eqnpt.gro",
+        "-o",
+        "index.ndx",
+        "-quiet"
+      ],
+      "stdin": "q\n",
+      "started": "2026-12-23T16:02:44.473Z",
+      "status": "done",
+      "job": "jmy0bn4op187z",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:44.533Z"
+    },
+    {
+      "i": 36,
+      "stage": "awh",
+      "label": "[ CARB ] appended",
+      "program": "write",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/7.awh",
+      "argv": [
+        "index.ndx"
+      ],
+      "started": "2026-12-23T16:02:44.535Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:44.544Z"
+    },
+    {
+      "i": 37,
+      "stage": "awh",
+      "label": "grompp 7.awh",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/7.awh",
+      "argv": [
+        "grompp",
+        "-f",
+        "/base/inputs/awh_hmr.mdp",
+        "-p",
+        "../hhhhhhhh.top",
+        "-n",
+        "index.ndx",
+        "-c",
+        "../6.eqnpt/6.eqnpt.gro",
+        "-r",
+        "../6.eqnpt/6.eqnpt.gro",
+        "-o",
+        "7.awh.tpr",
+        "-po",
+        "7.awh_mdout.mdp",
+        "-maxwarn",
+        "6",
+        "-quiet"
+      ],
+      "started": "2026-12-23T16:02:44.547Z",
+      "status": "done",
+      "job": "jmy0bn4qrd1x8",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:44.615Z"
+    },
+    {
+      "i": 38,
+      "stage": "awh",
+      "label": "qq script",
+      "program": "copy",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/7.awh",
+      "argv": [
+        "scripts/awh/hmr+fast+6_awh_hhhhhhhh.sh",
+        "hmr+fast+6_awh_hhhhhhhh.sh"
+      ],
+      "started": "2026-12-23T16:02:44.617Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:44.620Z"
+    },
+    {
+      "i": 39,
+      "stage": "pull",
+      "label": "make_ndx",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh",
+      "argv": [
+        "make_ndx",
+        "-f",
+        "6.eqnpt/6.eqnpt.gro",
+        "-o",
+        "8.pull/index.ndx",
+        "-quiet"
+      ],
+      "stdin": "q\n",
+      "started": "2026-12-23T16:02:44.622Z",
+      "status": "done",
+      "job": "jmy0bn4su3qak",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:44.674Z"
+    },
+    {
+      "i": 40,
+      "stage": "pull",
+      "label": "[ CARB ] appended",
+      "program": "write",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh",
+      "argv": [
+        "8.pull/index.ndx"
+      ],
+      "started": "2026-12-23T16:02:44.676Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:44.677Z"
+    },
+    {
+      "i": 41,
+      "stage": "pull",
+      "label": "grompp 8.pull",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/8.pull",
+      "argv": [
+        "grompp",
+        "-f",
+        "/base/inputs/pull.mdp",
+        "-p",
+        "../hhhhhhhh.top",
+        "-n",
+        "index.ndx",
+        "-c",
+        "../6.eqnpt/6.eqnpt.gro",
+        "-r",
+        "../6.eqnpt/6.eqnpt.gro",
+        "-o",
+        "8.pull.tpr",
+        "-po",
+        "8.pull_mdout.mdp",
+        "-maxwarn",
+        "6",
+        "-quiet"
+      ],
+      "started": "2026-12-23T16:02:44.679Z",
+      "status": "done",
+      "job": "jmy0bn4uf3elv",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:44.734Z"
+    },
+    {
+      "i": 42,
+      "stage": "pull",
+      "label": "qq script",
+      "program": "copy",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/8.pull",
+      "argv": [
+        "scripts/pull/hmr+fast+6_pull_hhhhhhhh.sh",
+        "hmr+fast+6_pull_hhhhhhhh.sh"
+      ],
+      "started": "2026-12-23T16:02:44.735Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:44.738Z"
+    },
+    {
+      "i": 43,
+      "stage": "us",
+      "label": "window 1: its start frame, nearest 0.4 nm",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/1",
+      "argv": [
+        "trjconv",
+        "-f",
+        "../../8.pull/8.pull.xtc",
+        "-s",
+        "../../8.pull/8.pull.tpr",
+        "-o",
+        "start.gro",
+        "-dump",
+        "0",
+        "-pbc",
+        "whole",
+        "-n",
+        "../../8.pull/index.ndx",
+        "-quiet"
+      ],
+      "stdin": "System\n",
+      "started": "2026-12-23T16:02:44.802Z",
+      "status": "done",
+      "job": "jmy0bn4xvjczj",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:44.861Z"
+    },
+    {
+      "i": 44,
+      "stage": "us",
+      "label": "window 1: 9.us.mdp, centre 0.4 nm, k 1000",
+      "program": "write",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/1",
+      "argv": [
+        "9.us.mdp"
+      ],
+      "started": "2026-12-23T16:02:44.863Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:44.865Z"
+    },
+    {
+      "i": 45,
+      "stage": "us",
+      "label": "window 1: grompp",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/1",
+      "argv": [
+        "grompp",
+        "-f",
+        "9.us.mdp",
+        "-p",
+        "../../hhhhhhhh.top",
+        "-n",
+        "../../8.pull/index.ndx",
+        "-c",
+        "start.gro",
+        "-r",
+        "start.gro",
+        "-o",
+        "9.us.tpr",
+        "-po",
+        "9.us_mdout.mdp",
+        "-maxwarn",
+        "6",
+        "-quiet"
+      ],
+      "started": "2026-12-23T16:02:44.866Z",
+      "status": "done",
+      "job": "jmy0bn4znmc0p",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:44.935Z"
+    },
+    {
+      "i": 46,
+      "stage": "us",
+      "label": "window 2: its start frame, nearest 0.5 nm",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/2",
+      "argv": [
+        "trjconv",
+        "-f",
+        "../../8.pull/8.pull.xtc",
+        "-s",
+        "../../8.pull/8.pull.tpr",
+        "-o",
+        "start.gro",
+        "-dump",
+        "1040",
+        "-pbc",
+        "whole",
+        "-n",
+        "../../8.pull/index.ndx",
+        "-quiet"
+      ],
+      "stdin": "System\n",
+      "started": "2026-12-23T16:02:44.937Z",
+      "status": "done",
+      "job": "jmy0bn51lgg0q",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:44.994Z"
+    },
+    {
+      "i": 47,
+      "stage": "us",
+      "label": "window 2: 9.us.mdp, centre 0.5 nm, k 2000",
+      "program": "write",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/2",
+      "argv": [
+        "9.us.mdp"
+      ],
+      "started": "2026-12-23T16:02:44.995Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:44.997Z"
+    },
+    {
+      "i": 48,
+      "stage": "us",
+      "label": "window 2: grompp",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/2",
+      "argv": [
+        "grompp",
+        "-f",
+        "9.us.mdp",
+        "-p",
+        "../../hhhhhhhh.top",
+        "-n",
+        "../../8.pull/index.ndx",
+        "-c",
+        "start.gro",
+        "-r",
+        "start.gro",
+        "-o",
+        "9.us.tpr",
+        "-po",
+        "9.us_mdout.mdp",
+        "-maxwarn",
+        "6",
+        "-quiet"
+      ],
+      "started": "2026-12-23T16:02:44.999Z",
+      "status": "done",
+      "job": "jmy0bn53byh83",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:45.060Z"
+    },
+    {
+      "i": 49,
+      "stage": "us",
+      "label": "window 3: its start frame, nearest 0.6 nm",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/3",
+      "argv": [
+        "trjconv",
+        "-f",
+        "../../8.pull/8.pull.xtc",
+        "-s",
+        "../../8.pull/8.pull.tpr",
+        "-o",
+        "start.gro",
+        "-dump",
+        "2080",
+        "-pbc",
+        "whole",
+        "-n",
+        "../../8.pull/index.ndx",
+        "-quiet"
+      ],
+      "stdin": "System\n",
+      "started": "2026-12-23T16:02:45.062Z",
+      "status": "done",
+      "job": "jmy0bn553maud",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:45.124Z"
+    },
+    {
+      "i": 50,
+      "stage": "us",
+      "label": "window 3: 9.us.mdp, centre 0.6 nm, k 1000",
+      "program": "write",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/3",
+      "argv": [
+        "9.us.mdp"
+      ],
+      "started": "2026-12-23T16:02:45.128Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:45.131Z"
+    },
+    {
+      "i": 51,
+      "stage": "us",
+      "label": "window 3: grompp",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/3",
+      "argv": [
+        "grompp",
+        "-f",
+        "9.us.mdp",
+        "-p",
+        "../../hhhhhhhh.top",
+        "-n",
+        "../../8.pull/index.ndx",
+        "-c",
+        "start.gro",
+        "-r",
+        "start.gro",
+        "-o",
+        "9.us.tpr",
+        "-po",
+        "9.us_mdout.mdp",
+        "-maxwarn",
+        "6",
+        "-quiet"
+      ],
+      "started": "2026-12-23T16:02:45.137Z",
+      "status": "done",
+      "job": "jmy0bn575ecah",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:45.214Z"
+    },
+    {
+      "i": 52,
+      "stage": "us",
+      "label": "window 4: its start frame, nearest 0.8 nm",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/4",
+      "argv": [
+        "trjconv",
+        "-f",
+        "../../8.pull/8.pull.xtc",
+        "-s",
+        "../../8.pull/8.pull.tpr",
+        "-o",
+        "start.gro",
+        "-dump",
+        "4200",
+        "-pbc",
+        "whole",
+        "-n",
+        "../../8.pull/index.ndx",
+        "-quiet"
+      ],
+      "stdin": "System\n",
+      "started": "2026-12-23T16:02:45.216Z",
+      "status": "done",
+      "job": "jmy0bn59dxyad",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:45.271Z"
+    },
+    {
+      "i": 53,
+      "stage": "us",
+      "label": "window 4: 9.us.mdp, centre 0.8 nm, k 1000",
+      "program": "write",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/4",
+      "argv": [
+        "9.us.mdp"
+      ],
+      "started": "2026-12-23T16:02:45.273Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:45.275Z"
+    },
+    {
+      "i": 54,
+      "stage": "us",
+      "label": "window 4: grompp",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/4",
+      "argv": [
+        "grompp",
+        "-f",
+        "9.us.mdp",
+        "-p",
+        "../../hhhhhhhh.top",
+        "-n",
+        "../../8.pull/index.ndx",
+        "-c",
+        "start.gro",
+        "-r",
+        "start.gro",
+        "-o",
+        "9.us.tpr",
+        "-po",
+        "9.us_mdout.mdp",
+        "-maxwarn",
+        "6",
+        "-quiet"
+      ],
+      "started": "2026-12-23T16:02:45.280Z",
+      "status": "done",
+      "job": "jmy0bn5b5htig",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:45.346Z"
+    },
+    {
+      "i": 55,
+      "stage": "us",
+      "label": "window 5: its start frame, nearest 1 nm",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/5",
+      "argv": [
+        "trjconv",
+        "-f",
+        "../../8.pull/8.pull.xtc",
+        "-s",
+        "../../8.pull/8.pull.tpr",
+        "-o",
+        "start.gro",
+        "-dump",
+        "6280",
+        "-pbc",
+        "whole",
+        "-n",
+        "../../8.pull/index.ndx",
+        "-quiet"
+      ],
+      "stdin": "System\n",
+      "started": "2026-12-23T16:02:45.347Z",
+      "status": "done",
+      "job": "jmy0bn5d0znb2",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:45.416Z"
+    },
+    {
+      "i": 56,
+      "stage": "us",
+      "label": "window 5: 9.us.mdp, centre 1 nm, k 1000",
+      "program": "write",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/5",
+      "argv": [
+        "9.us.mdp"
+      ],
+      "started": "2026-12-23T16:02:45.418Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:45.421Z"
+    },
+    {
+      "i": 57,
+      "stage": "us",
+      "label": "window 5: grompp",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/5",
+      "argv": [
+        "grompp",
+        "-f",
+        "9.us.mdp",
+        "-p",
+        "../../hhhhhhhh.top",
+        "-n",
+        "../../8.pull/index.ndx",
+        "-c",
+        "start.gro",
+        "-r",
+        "start.gro",
+        "-o",
+        "9.us.tpr",
+        "-po",
+        "9.us_mdout.mdp",
+        "-maxwarn",
+        "6",
+        "-quiet"
+      ],
+      "started": "2026-12-23T16:02:45.423Z",
+      "status": "done",
+      "job": "jmy0bn5f3pbqu",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:45.482Z"
+    },
+    {
+      "i": 58,
+      "stage": "us",
+      "label": "window 6: its start frame, nearest 1.5 nm",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/6",
+      "argv": [
+        "trjconv",
+        "-f",
+        "../../8.pull/8.pull.xtc",
+        "-s",
+        "../../8.pull/8.pull.tpr",
+        "-o",
+        "start.gro",
+        "-dump",
+        "11480",
+        "-pbc",
+        "whole",
+        "-n",
+        "../../8.pull/index.ndx",
+        "-quiet"
+      ],
+      "stdin": "System\n",
+      "started": "2026-12-23T16:02:45.484Z",
+      "status": "done",
+      "job": "jmy0bn5gsml8o",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:45.544Z"
+    },
+    {
+      "i": 59,
+      "stage": "us",
+      "label": "window 6: 9.us.mdp, centre 1.5 nm, k 1000",
+      "program": "write",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/6",
+      "argv": [
+        "9.us.mdp"
+      ],
+      "started": "2026-12-23T16:02:45.547Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:45.549Z"
+    },
+    {
+      "i": 60,
+      "stage": "us",
+      "label": "window 6: grompp",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/6",
+      "argv": [
+        "grompp",
+        "-f",
+        "9.us.mdp",
+        "-p",
+        "../../hhhhhhhh.top",
+        "-n",
+        "../../8.pull/index.ndx",
+        "-c",
+        "start.gro",
+        "-r",
+        "start.gro",
+        "-o",
+        "9.us.tpr",
+        "-po",
+        "9.us_mdout.mdp",
+        "-maxwarn",
+        "6",
+        "-quiet"
+      ],
+      "started": "2026-12-23T16:02:45.552Z",
+      "status": "done",
+      "job": "jmy0bn5io9i6o",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:45.617Z"
+    },
+    {
+      "i": 61,
+      "stage": "us",
+      "label": "window 7: its start frame, nearest 2 nm",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/7",
+      "argv": [
+        "trjconv",
+        "-f",
+        "../../8.pull/8.pull.xtc",
+        "-s",
+        "../../8.pull/8.pull.tpr",
+        "-o",
+        "start.gro",
+        "-dump",
+        "16720",
+        "-pbc",
+        "whole",
+        "-n",
+        "../../8.pull/index.ndx",
+        "-quiet"
+      ],
+      "stdin": "System\n",
+      "started": "2026-12-23T16:02:45.619Z",
+      "status": "done",
+      "job": "jmy0bn5kjim9o",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:45.681Z"
+    },
+    {
+      "i": 62,
+      "stage": "us",
+      "label": "window 7: 9.us.mdp, centre 2 nm, k 1000",
+      "program": "write",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/7",
+      "argv": [
+        "9.us.mdp"
+      ],
+      "started": "2026-12-23T16:02:45.683Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:45.685Z"
+    },
+    {
+      "i": 63,
+      "stage": "us",
+      "label": "window 7: grompp",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/7",
+      "argv": [
+        "grompp",
+        "-f",
+        "9.us.mdp",
+        "-p",
+        "../../hhhhhhhh.top",
+        "-n",
+        "../../8.pull/index.ndx",
+        "-c",
+        "start.gro",
+        "-r",
+        "start.gro",
+        "-o",
+        "9.us.tpr",
+        "-po",
+        "9.us_mdout.mdp",
+        "-maxwarn",
+        "6",
+        "-quiet"
+      ],
+      "started": "2026-12-23T16:02:45.686Z",
+      "status": "done",
+      "job": "jmy0bn5mf3ovv",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:45.741Z"
+    },
+    {
+      "i": 64,
+      "stage": "us",
+      "label": "window 8: its start frame, nearest 2.5 nm",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/8",
+      "argv": [
+        "trjconv",
+        "-f",
+        "../../8.pull/8.pull.xtc",
+        "-s",
+        "../../8.pull/8.pull.tpr",
+        "-o",
+        "start.gro",
+        "-dump",
+        "21960",
+        "-pbc",
+        "whole",
+        "-n",
+        "../../8.pull/index.ndx",
+        "-quiet"
+      ],
+      "stdin": "System\n",
+      "started": "2026-12-23T16:02:45.744Z",
+      "status": "done",
+      "job": "jmy0bn5o1zzgm",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:45.796Z"
+    },
+    {
+      "i": 65,
+      "stage": "us",
+      "label": "window 8: 9.us.mdp, centre 2.5 nm, k 1000",
+      "program": "write",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/8",
+      "argv": [
+        "9.us.mdp"
+      ],
+      "started": "2026-12-23T16:02:45.798Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:45.800Z"
+    },
+    {
+      "i": 66,
+      "stage": "us",
+      "label": "window 8: grompp",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/8",
+      "argv": [
+        "grompp",
+        "-f",
+        "9.us.mdp",
+        "-p",
+        "../../hhhhhhhh.top",
+        "-n",
+        "../../8.pull/index.ndx",
+        "-c",
+        "start.gro",
+        "-r",
+        "start.gro",
+        "-o",
+        "9.us.tpr",
+        "-po",
+        "9.us_mdout.mdp",
+        "-maxwarn",
+        "6",
+        "-quiet"
+      ],
+      "started": "2026-12-23T16:02:45.802Z",
+      "status": "done",
+      "job": "jmy0bn5pm94wl",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:45.855Z"
+    },
+    {
+      "i": 67,
+      "stage": "us",
+      "label": "window 9: its start frame, nearest 3 nm",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/9",
+      "argv": [
+        "trjconv",
+        "-f",
+        "../../8.pull/8.pull.xtc",
+        "-s",
+        "../../8.pull/8.pull.tpr",
+        "-o",
+        "start.gro",
+        "-dump",
+        "27160",
+        "-pbc",
+        "whole",
+        "-n",
+        "../../8.pull/index.ndx",
+        "-quiet"
+      ],
+      "stdin": "System\n",
+      "started": "2026-12-23T16:02:45.857Z",
+      "status": "done",
+      "job": "jmy0bn5r6psfz",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:45.913Z"
+    },
+    {
+      "i": 68,
+      "stage": "us",
+      "label": "window 9: 9.us.mdp, centre 3 nm, k 1000",
+      "program": "write",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/9",
+      "argv": [
+        "9.us.mdp"
+      ],
+      "started": "2026-12-23T16:02:45.914Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:45.916Z"
+    },
+    {
+      "i": 69,
+      "stage": "us",
+      "label": "window 9: grompp",
+      "program": "gmx",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/9",
+      "argv": [
+        "grompp",
+        "-f",
+        "9.us.mdp",
+        "-p",
+        "../../hhhhhhhh.top",
+        "-n",
+        "../../8.pull/index.ndx",
+        "-c",
+        "start.gro",
+        "-r",
+        "start.gro",
+        "-o",
+        "9.us.tpr",
+        "-po",
+        "9.us_mdout.mdp",
+        "-maxwarn",
+        "6",
+        "-quiet"
+      ],
+      "started": "2026-12-23T16:02:45.917Z",
+      "status": "done",
+      "job": "jmy0bn5sue5ph",
+      "exit": 0,
+      "ended": "2026-12-23T16:02:45.977Z"
+    },
+    {
+      "i": 70,
+      "stage": "us",
+      "label": "qq script for window 1",
+      "program": "copy",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/1",
+      "argv": [
+        "scripts/us/hmr+fast+6_us_hhhhhhhh_1.sh",
+        "hmr+fast+6_us_hhhhhhhh_1.sh"
+      ],
+      "started": "2026-12-23T16:02:45.980Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:45.984Z"
+    },
+    {
+      "i": 71,
+      "stage": "us",
+      "label": "qq script for window 2",
+      "program": "copy",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/2",
+      "argv": [
+        "scripts/us/hmr+fast+6_us_hhhhhhhh_2.sh",
+        "hmr+fast+6_us_hhhhhhhh_2.sh"
+      ],
+      "started": "2026-12-23T16:02:45.986Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:45.990Z"
+    },
+    {
+      "i": 72,
+      "stage": "us",
+      "label": "qq script for window 3",
+      "program": "copy",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/3",
+      "argv": [
+        "scripts/us/hmr+fast+6_us_hhhhhhhh_3.sh",
+        "hmr+fast+6_us_hhhhhhhh_3.sh"
+      ],
+      "started": "2026-12-23T16:02:45.992Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:45.995Z"
+    },
+    {
+      "i": 73,
+      "stage": "us",
+      "label": "qq script for window 4",
+      "program": "copy",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/4",
+      "argv": [
+        "scripts/us/hmr+fast+6_us_hhhhhhhh_4.sh",
+        "hmr+fast+6_us_hhhhhhhh_4.sh"
+      ],
+      "started": "2026-12-23T16:02:45.998Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:46.001Z"
+    },
+    {
+      "i": 74,
+      "stage": "us",
+      "label": "qq script for window 5",
+      "program": "copy",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/5",
+      "argv": [
+        "scripts/us/hmr+fast+6_us_hhhhhhhh_5.sh",
+        "hmr+fast+6_us_hhhhhhhh_5.sh"
+      ],
+      "started": "2026-12-23T16:02:46.004Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:46.006Z"
+    },
+    {
+      "i": 75,
+      "stage": "us",
+      "label": "qq script for window 6",
+      "program": "copy",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/6",
+      "argv": [
+        "scripts/us/hmr+fast+6_us_hhhhhhhh_6.sh",
+        "hmr+fast+6_us_hhhhhhhh_6.sh"
+      ],
+      "started": "2026-12-23T16:02:46.033Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:46.036Z"
+    },
+    {
+      "i": 76,
+      "stage": "us",
+      "label": "qq script for window 7",
+      "program": "copy",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/7",
+      "argv": [
+        "scripts/us/hmr+fast+6_us_hhhhhhhh_7.sh",
+        "hmr+fast+6_us_hhhhhhhh_7.sh"
+      ],
+      "started": "2026-12-23T16:02:46.045Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:46.048Z"
+    },
+    {
+      "i": 77,
+      "stage": "us",
+      "label": "qq script for window 8",
+      "program": "copy",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/8",
+      "argv": [
+        "scripts/us/hmr+fast+6_us_hhhhhhhh_8.sh",
+        "hmr+fast+6_us_hhhhhhhh_8.sh"
+      ],
+      "started": "2026-12-23T16:02:46.050Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:46.054Z"
+    },
+    {
+      "i": 78,
+      "stage": "us",
+      "label": "qq script for window 9",
+      "program": "copy",
+      "cwd": "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/9",
+      "argv": [
+        "scripts/us/hmr+fast+6_us_hhhhhhhh_9.sh",
+        "hmr+fast+6_us_hhhhhhhh_9.sh"
+      ],
+      "started": "2026-12-23T16:02:46.056Z",
+      "status": "done",
+      "ended": "2026-12-23T16:02:46.060Z"
+    }
+  ],
+  "files": {
+    "solutions/hmr+fast+6/o111/hhhhhhhh/hhhhhhhh.pdb": {
+      "size": 75,
+      "sha256": "be20cc9a8a2fb2ab1298b415a949ff183f4ef17df914743a6633aaac49f8fe5d",
+      "step": 0
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/visualization/hhhhhhhh.png": {
+      "size": 66,
+      "sha256": "62d7693d527ce6e5cf4a4f54478b889fe3e01a144d09a0a0482ca512d4225b3a",
+      "step": 0
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/hhhhhhhh.gro": {
+      "size": 6313,
+      "sha256": "9885f0bd01b56425de59aa45ce775b41a0efa9d126681542ff7f18f0f44091d2",
+      "step": 1
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/o111.gro": {
+      "size": 7632,
+      "sha256": "5eb8d6e2234d32be8de61142ccb0ddc9561afb034f7149b927653c8332a132b4",
+      "step": 5
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/#o111.gro.1#": {
+      "size": 7632,
+      "sha256": "5eb8d6e2234d32be8de61142ccb0ddc9561afb034f7149b927653c8332a132b4",
+      "step": 3
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/hhhhhhhh_restraints.itp": {
+      "size": 87,
+      "sha256": "5c382e678f09c0a3739b0e5d0ee5f397894ff024797540e78c209b22ea463110",
+      "step": 6
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/hhhhhhhh.top": {
+      "size": 644,
+      "sha256": "a132cb88177e074f620ca17fdd86a53863aa16e0355637519c6a2d856efc56cb",
+      "step": 20
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/pre.gro": {
+      "size": 6313,
+      "sha256": "9885f0bd01b56425de59aa45ce775b41a0efa9d126681542ff7f18f0f44091d2",
+      "step": 10
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/hhhhhhhh.itp": {
+      "size": 5405,
+      "sha256": "ef2777d440b0513f7fb1acae781db2a66fbfd5d3da4bde494306f172fc22a10d",
+      "step": 7
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/01.conf.gro": {
+      "size": 13921,
+      "sha256": "4fb96d94f5022046fd3b9aa310fb1ae8e2c560b1efea6547ed5e4c1504cbff78",
+      "step": 11
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/2.solvated.gro": {
+      "size": 13921,
+      "sha256": "4fb96d94f5022046fd3b9aa310fb1ae8e2c560b1efea6547ed5e4c1504cbff78",
+      "step": 13
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/#hhhhhhhh.top.1#": {
+      "size": 599,
+      "sha256": "f1b546485c3bfd413c5920e893417a6026ab2691b07bcdfcbd97a7d6422f8f3a",
+      "step": 13
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/3.pre_salted.tpr": {
+      "size": 35,
+      "sha256": "55f4355ca97e0d3c4ebb7b5a81cb3617db8bed08b06f22b198ab1015823ac593",
+      "step": 15
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/3.pre_salted_mdout.mdp": {
+      "size": 113,
+      "sha256": "11f06c9dd363cc2c8f4e34fcdf2744d2dfc72d5c5f12af7854f09c8f87516404",
+      "step": 15
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/3.salted.gro": {
+      "size": 13921,
+      "sha256": "4fb96d94f5022046fd3b9aa310fb1ae8e2c560b1efea6547ed5e4c1504cbff78",
+      "step": 17
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/#hhhhhhhh.top.2#": {
+      "size": 619,
+      "sha256": "e0b4935d474d19816774b398850091f993db9a52cfe80ea3e9f3238b7ef35da9",
+      "step": 17
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/hhhhhhhh_hmr.top": {
+      "size": 735,
+      "sha256": "1186364da187dd9210adfe34ff84a6f884eb335a34e415fffaa5146727d4e653",
+      "step": 19
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/Protein.itp": {
+      "size": 72,
+      "sha256": "c9f851cd99aec2669981cf3fef80495d999e768882dbc237d5364d9eb268c18f",
+      "step": 19
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/CARB.itp": {
+      "size": 72,
+      "sha256": "1cedfdc6201dad9c38f11aa953e886362c7cc7b12e78f308411869e11ba2059e",
+      "step": 19
+    },
+    "scripts/minim/hmr+fast+6_minim_hhhhhhhh.sh": {
+      "size": 392,
+      "sha256": "fdbc55b1e1f7abdbacc0834ce1b968282095803b0e71e8c7b0d780a4844d7246",
+      "step": 21
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/4.minim/hmr+fast+6_minim_hhhhhhhh.sh": {
+      "size": 392,
+      "sha256": "fdbc55b1e1f7abdbacc0834ce1b968282095803b0e71e8c7b0d780a4844d7246",
+      "step": 21
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/4.minim/4.minim.tpr": {
+      "size": 35,
+      "sha256": "55f4355ca97e0d3c4ebb7b5a81cb3617db8bed08b06f22b198ab1015823ac593",
+      "step": 22
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/4.minim/4.min_mdout.mdp": {
+      "size": 113,
+      "sha256": "11f06c9dd363cc2c8f4e34fcdf2744d2dfc72d5c5f12af7854f09c8f87516404",
+      "step": 22
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/4.minim/4.minim.gro": {
+      "size": 19323,
+      "sha256": "fe5e85fcec3ac56d4c5677481defe51310b6a9e7555c4fdb860b6cb05b452226",
+      "step": 23
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/4.minim/4.minim.edr": {
+      "size": 38,
+      "sha256": "051bbb81c50fa127b95d7981498c534dec93b566331c14cc43dfe545917926f9",
+      "step": 23
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/4.minim/4.minim.log": {
+      "size": 651,
+      "sha256": "0d43dd292515b64aea4c60d59a8629d437a838fb2869473411f8fb51f10f6831",
+      "step": 23
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/visualization/4.potE_minim.xvg": {
+      "size": 118,
+      "sha256": "1dac463a8711843f9a3cd5c94cd85645de46ded734cbe3fe0fdb3ee0208a041b",
+      "step": 25
+    },
+    "scripts/nvt/hmr+fast+6_nvt_hhhhhhhh.sh": {
+      "size": 392,
+      "sha256": "e805503b292e815b5977ca2ae8094f40646c5017478e00783fca26b3f43910b0",
+      "step": 26
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/5.eqnvt/hmr+fast+6_nvt_hhhhhhhh.sh": {
+      "size": 392,
+      "sha256": "e805503b292e815b5977ca2ae8094f40646c5017478e00783fca26b3f43910b0",
+      "step": 26
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/5.eqnvt/5.eqnvt.tpr": {
+      "size": 35,
+      "sha256": "55f4355ca97e0d3c4ebb7b5a81cb3617db8bed08b06f22b198ab1015823ac593",
+      "step": 27
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/5.eqnvt/5.eqnvt_mdout.mdp": {
+      "size": 114,
+      "sha256": "eb5119c2604b16e771dde60d4f5c401ccc308332c873eab234acc735318b92f7",
+      "step": 27
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/5.eqnvt/5.eqnvt.gro": {
+      "size": 19323,
+      "sha256": "fe5e85fcec3ac56d4c5677481defe51310b6a9e7555c4fdb860b6cb05b452226",
+      "step": 28
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/5.eqnvt/5.eqnvt.edr": {
+      "size": 38,
+      "sha256": "051bbb81c50fa127b95d7981498c534dec93b566331c14cc43dfe545917926f9",
+      "step": 28
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/5.eqnvt/5.eqnvt.log": {
+      "size": 1279,
+      "sha256": "5beb1b2c4b7cd8b7124ab5d75e5aec1014ce9d538c79ad1b9e383fb8b41a0968",
+      "step": 28
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/5.eqnvt/5.eqnvt.trr": {
+      "size": 36,
+      "sha256": "5ca2f398fe1d5e89c3cda7e3f0a456a65b01a19b0d280b07a74d50dc6465c8e1",
+      "step": 28
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/5.eqnvt/5.eqnvt.cpt": {
+      "size": 36,
+      "sha256": "a0b101aa2b80ad1b76d0b0f6eae27a5dab6f39073f1a7544a9bc82be1012858f",
+      "step": 28
+    },
+    "scripts/npt/hmr+fast+6_npt_hhhhhhhh.sh": {
+      "size": 392,
+      "sha256": "e542c3bbf900eb754a33cfde983d9464f2c40c24fc5061beb2f09bd818543cf5",
+      "step": 30
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/6.eqnpt/hmr+fast+6_npt_hhhhhhhh.sh": {
+      "size": 392,
+      "sha256": "e542c3bbf900eb754a33cfde983d9464f2c40c24fc5061beb2f09bd818543cf5",
+      "step": 30
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/6.eqnpt/6.eqnpt.tpr": {
+      "size": 35,
+      "sha256": "55f4355ca97e0d3c4ebb7b5a81cb3617db8bed08b06f22b198ab1015823ac593",
+      "step": 31
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/6.eqnpt/6.eqnpt_mdout.mdp": {
+      "size": 13,
+      "sha256": "1b9fcdbd53e2681a7e4b08c16a89b5b038675984fd9e1d98f8910a0ae2249b4d",
+      "step": 31
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/6.eqnpt/6.eqnpt.gro": {
+      "size": 19323,
+      "sha256": "fe5e85fcec3ac56d4c5677481defe51310b6a9e7555c4fdb860b6cb05b452226",
+      "step": 32
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/6.eqnpt/6.eqnpt.edr": {
+      "size": 38,
+      "sha256": "051bbb81c50fa127b95d7981498c534dec93b566331c14cc43dfe545917926f9",
+      "step": 32
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/6.eqnpt/6.eqnpt.log": {
+      "size": 1124,
+      "sha256": "82cc2cf6cb83853841531c3b369f1a09c7f7649becd8c1861499ca4ddba23bd9",
+      "step": 32
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/6.eqnpt/6.eqnpt.trr": {
+      "size": 36,
+      "sha256": "5ca2f398fe1d5e89c3cda7e3f0a456a65b01a19b0d280b07a74d50dc6465c8e1",
+      "step": 32
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/6.eqnpt/6.eqnpt.cpt": {
+      "size": 36,
+      "sha256": "a0b101aa2b80ad1b76d0b0f6eae27a5dab6f39073f1a7544a9bc82be1012858f",
+      "step": 32
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/7.awh/index.ndx": {
+      "size": 1361,
+      "sha256": "f47484a53f3ecc402f5debc69ab06dde364a7ef11855f4afa7678061b931c3c4",
+      "step": 36
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/7.awh/7.awh.tpr": {
+      "size": 35,
+      "sha256": "55f4355ca97e0d3c4ebb7b5a81cb3617db8bed08b06f22b198ab1015823ac593",
+      "step": 37
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/7.awh/7.awh_mdout.mdp": {
+      "size": 14,
+      "sha256": "3ddcad9131cd0f2528cb974d1968f9b3efc5941207873f138cee6a343faa9cef",
+      "step": 37
+    },
+    "scripts/awh/hmr+fast+6_awh_hhhhhhhh.sh": {
+      "size": 426,
+      "sha256": "43ad5bf6db6f7f7f0d0ea99c67b0d56ac11cca3a10bb7842ddb59a47a7faf65d",
+      "step": 38
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/7.awh/hmr+fast+6_awh_hhhhhhhh.sh": {
+      "size": 426,
+      "sha256": "43ad5bf6db6f7f7f0d0ea99c67b0d56ac11cca3a10bb7842ddb59a47a7faf65d",
+      "step": 38
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/8.pull/index.ndx": {
+      "size": 1361,
+      "sha256": "f47484a53f3ecc402f5debc69ab06dde364a7ef11855f4afa7678061b931c3c4",
+      "step": 40
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/8.pull/8.pull.tpr": {
+      "size": 35,
+      "sha256": "55f4355ca97e0d3c4ebb7b5a81cb3617db8bed08b06f22b198ab1015823ac593",
+      "step": 41
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/8.pull/8.pull_mdout.mdp": {
+      "size": 75,
+      "sha256": "44d2a244a6fccb4dbce43694f2255247f2e4a2245d44276b593f285e65a46b08",
+      "step": 41
+    },
+    "scripts/pull/hmr+fast+6_pull_hhhhhhhh.sh": {
+      "size": 417,
+      "sha256": "37a477b2568dfa99a36948aff3d42000c0e98ad2e7369944ef406576d6ccfda3",
+      "step": 42
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/8.pull/hmr+fast+6_pull_hhhhhhhh.sh": {
+      "size": 417,
+      "sha256": "37a477b2568dfa99a36948aff3d42000c0e98ad2e7369944ef406576d6ccfda3",
+      "step": 42
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/1/start.gro": {
+      "size": 19323,
+      "sha256": "fe5e85fcec3ac56d4c5677481defe51310b6a9e7555c4fdb860b6cb05b452226",
+      "step": 43
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/1/9.us.mdp": {
+      "size": 1703,
+      "sha256": "36116be398d291599d153aa212d0d1860e3b4e0448f142e8142d8f4e74c2bca5",
+      "step": 44
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/1/9.us.tpr": {
+      "size": 35,
+      "sha256": "55f4355ca97e0d3c4ebb7b5a81cb3617db8bed08b06f22b198ab1015823ac593",
+      "step": 45
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/1/9.us_mdout.mdp": {
+      "size": 1703,
+      "sha256": "36116be398d291599d153aa212d0d1860e3b4e0448f142e8142d8f4e74c2bca5",
+      "step": 45
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/2/start.gro": {
+      "size": 19323,
+      "sha256": "fe5e85fcec3ac56d4c5677481defe51310b6a9e7555c4fdb860b6cb05b452226",
+      "step": 46
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/2/9.us.mdp": {
+      "size": 1703,
+      "sha256": "e4e4e377df379e63354871bf54a6963e16c0bd583858228f42446ff5db772290",
+      "step": 47
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/2/9.us.tpr": {
+      "size": 35,
+      "sha256": "55f4355ca97e0d3c4ebb7b5a81cb3617db8bed08b06f22b198ab1015823ac593",
+      "step": 48
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/2/9.us_mdout.mdp": {
+      "size": 1703,
+      "sha256": "e4e4e377df379e63354871bf54a6963e16c0bd583858228f42446ff5db772290",
+      "step": 48
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/3/start.gro": {
+      "size": 19323,
+      "sha256": "fe5e85fcec3ac56d4c5677481defe51310b6a9e7555c4fdb860b6cb05b452226",
+      "step": 49
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/3/9.us.mdp": {
+      "size": 1703,
+      "sha256": "f7888e936aa55659fb4bfdcc3dae1b7bc5bf22426a350bd45fc6256aacd8ee62",
+      "step": 50
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/3/9.us.tpr": {
+      "size": 35,
+      "sha256": "55f4355ca97e0d3c4ebb7b5a81cb3617db8bed08b06f22b198ab1015823ac593",
+      "step": 51
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/3/9.us_mdout.mdp": {
+      "size": 1703,
+      "sha256": "f7888e936aa55659fb4bfdcc3dae1b7bc5bf22426a350bd45fc6256aacd8ee62",
+      "step": 51
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/4/start.gro": {
+      "size": 19323,
+      "sha256": "fe5e85fcec3ac56d4c5677481defe51310b6a9e7555c4fdb860b6cb05b452226",
+      "step": 52
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/4/9.us.mdp": {
+      "size": 1703,
+      "sha256": "cc2f2dcc58b02f96fcad1b2a9eb1c9648eb8c95f90f2415662d63e205424596b",
+      "step": 53
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/4/9.us.tpr": {
+      "size": 35,
+      "sha256": "55f4355ca97e0d3c4ebb7b5a81cb3617db8bed08b06f22b198ab1015823ac593",
+      "step": 54
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/4/9.us_mdout.mdp": {
+      "size": 1703,
+      "sha256": "cc2f2dcc58b02f96fcad1b2a9eb1c9648eb8c95f90f2415662d63e205424596b",
+      "step": 54
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/5/start.gro": {
+      "size": 19323,
+      "sha256": "fe5e85fcec3ac56d4c5677481defe51310b6a9e7555c4fdb860b6cb05b452226",
+      "step": 55
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/5/9.us.mdp": {
+      "size": 1701,
+      "sha256": "08826bf6da6b02824178d543208d7027fe016e384442ab00f76e5bb7a9566db7",
+      "step": 56
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/5/9.us.tpr": {
+      "size": 35,
+      "sha256": "55f4355ca97e0d3c4ebb7b5a81cb3617db8bed08b06f22b198ab1015823ac593",
+      "step": 57
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/5/9.us_mdout.mdp": {
+      "size": 1701,
+      "sha256": "08826bf6da6b02824178d543208d7027fe016e384442ab00f76e5bb7a9566db7",
+      "step": 57
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/6/start.gro": {
+      "size": 19323,
+      "sha256": "fe5e85fcec3ac56d4c5677481defe51310b6a9e7555c4fdb860b6cb05b452226",
+      "step": 58
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/6/9.us.mdp": {
+      "size": 1703,
+      "sha256": "2b1f1b35fc89fefe9744f14b8e250f1af7ae84fa67050482c5fc6cd79f1303d2",
+      "step": 59
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/6/9.us.tpr": {
+      "size": 35,
+      "sha256": "55f4355ca97e0d3c4ebb7b5a81cb3617db8bed08b06f22b198ab1015823ac593",
+      "step": 60
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/6/9.us_mdout.mdp": {
+      "size": 1703,
+      "sha256": "2b1f1b35fc89fefe9744f14b8e250f1af7ae84fa67050482c5fc6cd79f1303d2",
+      "step": 60
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/7/start.gro": {
+      "size": 19323,
+      "sha256": "fe5e85fcec3ac56d4c5677481defe51310b6a9e7555c4fdb860b6cb05b452226",
+      "step": 61
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/7/9.us.mdp": {
+      "size": 1701,
+      "sha256": "722f7f2673269410bb3c2f988762d5f89fcdd57ff6f6baa623d4ee4957684276",
+      "step": 62
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/7/9.us.tpr": {
+      "size": 35,
+      "sha256": "55f4355ca97e0d3c4ebb7b5a81cb3617db8bed08b06f22b198ab1015823ac593",
+      "step": 63
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/7/9.us_mdout.mdp": {
+      "size": 1701,
+      "sha256": "722f7f2673269410bb3c2f988762d5f89fcdd57ff6f6baa623d4ee4957684276",
+      "step": 63
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/8/start.gro": {
+      "size": 19323,
+      "sha256": "fe5e85fcec3ac56d4c5677481defe51310b6a9e7555c4fdb860b6cb05b452226",
+      "step": 64
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/8/9.us.mdp": {
+      "size": 1703,
+      "sha256": "5b15777db243d3de9cf7eba909e6af95c1cca24326c8f2bedbeb0ca20486949c",
+      "step": 65
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/8/9.us.tpr": {
+      "size": 35,
+      "sha256": "55f4355ca97e0d3c4ebb7b5a81cb3617db8bed08b06f22b198ab1015823ac593",
+      "step": 66
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/8/9.us_mdout.mdp": {
+      "size": 1703,
+      "sha256": "5b15777db243d3de9cf7eba909e6af95c1cca24326c8f2bedbeb0ca20486949c",
+      "step": 66
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/9/start.gro": {
+      "size": 19323,
+      "sha256": "fe5e85fcec3ac56d4c5677481defe51310b6a9e7555c4fdb860b6cb05b452226",
+      "step": 67
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/9/9.us.mdp": {
+      "size": 1701,
+      "sha256": "1efc3456f6a82840afd4e8a195f6db711d3347ff1166fcee26abbd85243f0da8",
+      "step": 68
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/9/9.us.tpr": {
+      "size": 35,
+      "sha256": "55f4355ca97e0d3c4ebb7b5a81cb3617db8bed08b06f22b198ab1015823ac593",
+      "step": 69
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/9/9.us_mdout.mdp": {
+      "size": 1701,
+      "sha256": "1efc3456f6a82840afd4e8a195f6db711d3347ff1166fcee26abbd85243f0da8",
+      "step": 69
+    },
+    "scripts/us/hmr+fast+6_us_hhhhhhhh_1.sh": {
+      "size": 421,
+      "sha256": "f64ec2a51441ac65fc402b6f8f47d02abe6e1098f58bca1bc1d5ae7e004fee69",
+      "step": 70
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/1/hmr+fast+6_us_hhhhhhhh_1.sh": {
+      "size": 421,
+      "sha256": "f64ec2a51441ac65fc402b6f8f47d02abe6e1098f58bca1bc1d5ae7e004fee69",
+      "step": 70
+    },
+    "scripts/us/hmr+fast+6_us_hhhhhhhh_2.sh": {
+      "size": 421,
+      "sha256": "f64ec2a51441ac65fc402b6f8f47d02abe6e1098f58bca1bc1d5ae7e004fee69",
+      "step": 71
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/2/hmr+fast+6_us_hhhhhhhh_2.sh": {
+      "size": 421,
+      "sha256": "f64ec2a51441ac65fc402b6f8f47d02abe6e1098f58bca1bc1d5ae7e004fee69",
+      "step": 71
+    },
+    "scripts/us/hmr+fast+6_us_hhhhhhhh_3.sh": {
+      "size": 421,
+      "sha256": "f64ec2a51441ac65fc402b6f8f47d02abe6e1098f58bca1bc1d5ae7e004fee69",
+      "step": 72
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/3/hmr+fast+6_us_hhhhhhhh_3.sh": {
+      "size": 421,
+      "sha256": "f64ec2a51441ac65fc402b6f8f47d02abe6e1098f58bca1bc1d5ae7e004fee69",
+      "step": 72
+    },
+    "scripts/us/hmr+fast+6_us_hhhhhhhh_4.sh": {
+      "size": 421,
+      "sha256": "f64ec2a51441ac65fc402b6f8f47d02abe6e1098f58bca1bc1d5ae7e004fee69",
+      "step": 73
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/4/hmr+fast+6_us_hhhhhhhh_4.sh": {
+      "size": 421,
+      "sha256": "f64ec2a51441ac65fc402b6f8f47d02abe6e1098f58bca1bc1d5ae7e004fee69",
+      "step": 73
+    },
+    "scripts/us/hmr+fast+6_us_hhhhhhhh_5.sh": {
+      "size": 421,
+      "sha256": "f64ec2a51441ac65fc402b6f8f47d02abe6e1098f58bca1bc1d5ae7e004fee69",
+      "step": 74
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/5/hmr+fast+6_us_hhhhhhhh_5.sh": {
+      "size": 421,
+      "sha256": "f64ec2a51441ac65fc402b6f8f47d02abe6e1098f58bca1bc1d5ae7e004fee69",
+      "step": 74
+    },
+    "scripts/us/hmr+fast+6_us_hhhhhhhh_6.sh": {
+      "size": 421,
+      "sha256": "f64ec2a51441ac65fc402b6f8f47d02abe6e1098f58bca1bc1d5ae7e004fee69",
+      "step": 75
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/6/hmr+fast+6_us_hhhhhhhh_6.sh": {
+      "size": 421,
+      "sha256": "f64ec2a51441ac65fc402b6f8f47d02abe6e1098f58bca1bc1d5ae7e004fee69",
+      "step": 75
+    },
+    "scripts/us/hmr+fast+6_us_hhhhhhhh_7.sh": {
+      "size": 421,
+      "sha256": "f64ec2a51441ac65fc402b6f8f47d02abe6e1098f58bca1bc1d5ae7e004fee69",
+      "step": 76
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/7/hmr+fast+6_us_hhhhhhhh_7.sh": {
+      "size": 421,
+      "sha256": "f64ec2a51441ac65fc402b6f8f47d02abe6e1098f58bca1bc1d5ae7e004fee69",
+      "step": 76
+    },
+    "scripts/us/hmr+fast+6_us_hhhhhhhh_8.sh": {
+      "size": 421,
+      "sha256": "f64ec2a51441ac65fc402b6f8f47d02abe6e1098f58bca1bc1d5ae7e004fee69",
+      "step": 77
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/8/hmr+fast+6_us_hhhhhhhh_8.sh": {
+      "size": 421,
+      "sha256": "f64ec2a51441ac65fc402b6f8f47d02abe6e1098f58bca1bc1d5ae7e004fee69",
+      "step": 77
+    },
+    "scripts/us/hmr+fast+6_us_hhhhhhhh_9.sh": {
+      "size": 421,
+      "sha256": "f64ec2a51441ac65fc402b6f8f47d02abe6e1098f58bca1bc1d5ae7e004fee69",
+      "step": 78
+    },
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/9/hmr+fast+6_us_hhhhhhhh_9.sh": {
+      "size": 421,
+      "sha256": "f64ec2a51441ac65fc402b6f8f47d02abe6e1098f58bca1bc1d5ae7e004fee69",
+      "step": 78
+    }
+  },
+  "backups": [
+    "solutions/hmr+fast+6/o111/hhhhhhhh/#o111.gro.1#",
+    "solutions/hmr+fast+6/o111/hhhhhhhh/#hhhhhhhh.top.1#",
+    "solutions/hmr+fast+6/o111/hhhhhhhh/#hhhhhhhh.top.2#"
+  ],
+  "folders": [
+    "solutions",
+    "solutions/hmr+fast+6",
+    "solutions/hmr+fast+6/o111",
+    "solutions/hmr+fast+6/o111/hhhhhhhh",
+    "solutions/hmr+fast+6/o111/hhhhhhhh/visualization",
+    "solutions/hmr+fast+6/o111/hhhhhhhh/4.minim",
+    "solutions/hmr+fast+6/o111/hhhhhhhh/5.eqnvt",
+    "solutions/hmr+fast+6/o111/hhhhhhhh/6.eqnpt",
+    "solutions/hmr+fast+6/o111/hhhhhhhh/7.awh",
+    "solutions/hmr+fast+6/o111/hhhhhhhh/8.pull",
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us",
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/1",
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/2",
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/3",
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/4",
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/5",
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/6",
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/7",
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/8",
+    "solutions/hmr+fast+6/o111/hhhhhhhh/9.us/9"
+  ],
+  "notes": [
+    "net charge 0.00 e: 30 NA_s and 30 CL_2s",
+    "net charge after npt: 0.00 e",
+    "continued at step 44 of 79: window 1: its start frame, nearest 0.4 nm",
+    "waits for the cluster: its umbrella windows"
+  ],
+  "submit": [
+    "qq submit -q gpu solutions/hmr+fast+6/o111/hhhhhhhh/7.awh/hmr+fast+6_awh_hhhhhhhh.sh",
+    "qq submit -q gpu solutions/hmr+fast+6/o111/hhhhhhhh/8.pull/hmr+fast+6_pull_hhhhhhhh.sh",
+    "qq submit -q gpu solutions/hmr+fast+6/o111/hhhhhhhh/9.us/1/hmr+fast+6_us_hhhhhhhh_1.sh",
+    "qq submit -q gpu solutions/hmr+fast+6/o111/hhhhhhhh/9.us/2/hmr+fast+6_us_hhhhhhhh_2.sh",
+    "qq submit -q gpu solutions/hmr+fast+6/o111/hhhhhhhh/9.us/3/hmr+fast+6_us_hhhhhhhh_3.sh",
+    "qq submit -q gpu solutions/hmr+fast+6/o111/hhhhhhhh/9.us/4/hmr+fast+6_us_hhhhhhhh_4.sh",
+    "qq submit -q gpu solutions/hmr+fast+6/o111/hhhhhhhh/9.us/5/hmr+fast+6_us_hhhhhhhh_5.sh",
+    "qq submit -q gpu solutions/hmr+fast+6/o111/hhhhhhhh/9.us/6/hmr+fast+6_us_hhhhhhhh_6.sh",
+    "qq submit -q gpu solutions/hmr+fast+6/o111/hhhhhhhh/9.us/7/hmr+fast+6_us_hhhhhhhh_7.sh",
+    "qq submit -q gpu solutions/hmr+fast+6/o111/hhhhhhhh/9.us/8/hmr+fast+6_us_hhhhhhhh_8.sh",
+    "qq submit -q gpu solutions/hmr+fast+6/o111/hhhhhhhh/9.us/9/hmr+fast+6_us_hhhhhhhh_9.sh"
+  ],
+  "values": {
+    "net": "0",
+    "np": "30",
+    "nn": "30",
+    "tmp": "/tmp/gmx-cypher-charge-FKrL6b",
+    "u1": "0",
+    "u2": "1040",
+    "u3": "2080",
+    "u4": "4200",
+    "u5": "6280",
+    "u6": "11480",
+    "u7": "16720",
+    "u8": "21960",
+    "u9": "27160"
+  },
+  "warnings": {
+    "SB": 7,
+    "MIN": 4,
+    "NVT": 4,
+    "NPT": 4,
+    "AWH": 4,
+    "PULL": 3,
+    "US": 36
+  },
+  "ended": "2026-12-23T16:02:46.061Z",
+  "windows": [
+    {
+      "window": 1,
+      "centre": 0.4,
+      "k": 1000,
+      "time": 0,
+      "pullx": 0.4,
+      "start": 0.4,
+      "reference": 0.4
+    },
+    {
+      "window": 2,
+      "centre": 0.5,
+      "k": 2000,
+      "time": 1040,
+      "pullx": 0.4995,
+      "start": 0.5,
+      "reference": 0.5
+    },
+    {
+      "window": 3,
+      "centre": 0.6,
+      "k": 1000,
+      "time": 2080,
+      "pullx": 0.599,
+      "start": 0.6,
+      "reference": 0.6
+    },
+    {
+      "window": 4,
+      "centre": 0.8,
+      "k": 1000,
+      "time": 4200,
+      "pullx": 0.8018,
+      "start": 0.8,
+      "reference": 0.8
+    },
+    {
+      "window": 5,
+      "centre": 1,
+      "k": 1000,
+      "time": 6280,
+      "pullx": 1.0008,
+      "start": 1,
+      "reference": 1
+    },
+    {
+      "window": 6,
+      "centre": 1.5,
+      "k": 1000,
+      "time": 11480,
+      "pullx": 1.4983,
+      "start": 1.5,
+      "reference": 1.5
+    },
+    {
+      "window": 7,
+      "centre": 2,
+      "k": 1000,
+      "time": 16720,
+      "pullx": 1.9995,
+      "start": 2,
+      "reference": 2
+    },
+    {
+      "window": 8,
+      "centre": 2.5,
+      "k": 1000,
+      "time": 21960,
+      "pullx": 2.5008,
+      "start": 2.5,
+      "reference": 2.5
+    },
+    {
+      "window": 9,
+      "centre": 3,
+      "k": 1000,
+      "time": 27160,
+      "pullx": 2.9983,
+      "start": 3,
+      "reference": 3
+    }
+  ]
+}

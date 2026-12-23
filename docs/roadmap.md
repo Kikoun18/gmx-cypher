@@ -421,7 +421,7 @@ From [`batch-8b.md`](batch-8b.md) (session 8 of 11): run one umbrella window aga
 
 **Why this order:**
 - **The numbers first:** every other request moves, adds or names one window, which is only safe once a window's number is its own.
-- **Run again and add before longer:** they need no sample to start; running longer needs samples 1 to 3.
+- **Rerun and add before longer:** they need no more samples; running longer needs sample 3.
 - **WHAM last:** it says what the other actions changed.
 
 ### Phase 0: Plan and design
@@ -430,7 +430,7 @@ From [`batch-8b.md`](batch-8b.md) (session 8 of 11): run one umbrella window aga
 - [x] Questions answered (T360–T372); sample 1 (samples 2 and 3 are still to come)
 
 ### Phase 1: The numbers (R1)
-- [ ] R1a Frozen files
+- [x] R1a Frozen files
 - [ ] R1b The plan's new format, the number everywhere
 - [ ] R1c Steps matched by what they do — **stop**
 

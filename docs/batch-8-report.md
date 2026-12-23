@@ -8,6 +8,7 @@ Started in session 8 (batch 8b): session 7 (batch 8a) isn't on the remote yet. T
 |---|---|---|---|---|---|---|
 | The baseline's failing browser test | fixed | `40deeec` | 0 | +2 | Vitest 1906, 1 skipped; Playwright 35 | T359 |
 | Phase 0 | done; answered on 2026-12-23 | `fa87e14` | 0 | 0 | the same | T356–T358, T360–T372 |
+| R1a Frozen files | done | this commit | 0 | +36 | Vitest 1908, 1 skipped | — |
 
 ## 2. Not run
 
