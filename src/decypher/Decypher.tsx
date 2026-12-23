@@ -469,8 +469,10 @@ function ExportDialog({ open, onOpenChange, analyses, structs, view, theme, tone
   // The one graph, led as on the page: like quantities only, and one result alone is its card's chart already.
   const lead = picked.find(a => a === focus) ?? picked[0], [{ steps, title: template, pmf: range }] = useChartPrefs()
   const g = lead && oneGraph(lead, picked, selectedOf(lead), view.pmf, range, linesOf(view.pins.one)), { plotted, refused } = g ?? { plotted: [], refused: [] }, several = !!g && g.count > 1 && plotted.length > 0, together = withCompare && several, rdfs = picked.filter(isRdf), topped = withMatrix && rdfs.length > 0
+  // A difference of other fingerprints than the page's, whose RDFs aren't all ticked, is said.
+  const shownPrints = topped ? interactionMatrix(rdfs) : null, two = shownPrints && printsOf(shownPrints, view), other = two?.show === 'difference' && two.instead ? two.pair.map(i => shownPrints!.prints![i].name).join(' − ') : ''
   const build = (headings: { header?: string; titles?: Record<string, string> }) => exportData({
-    analyses: picked, structs, selected: selectedOf, tones, theme, tokens: TOKENS_BY_THEME, structures, by: 'gmx-cypher ' + version, morphs, steps, template, ...headings, ...(topped ? { matrix: view.matrix, matrixR: view.matrixR, prints: printsOf(interactionMatrix(rdfs), view) } : {}),
+    analyses: picked, structs, selected: selectedOf, tones, theme, tokens: TOKENS_BY_THEME, structures, by: 'gmx-cypher ' + version, morphs, steps, template, ...headings, ...(topped ? { matrix: view.matrix, matrixR: view.matrixR, prints: two! } : {}),
     compare: together ? { ids: [lead, ...picked.filter(a => a !== lead)].map(a => a.id), focus: lead.id, selected: selectedOf(lead), colorBy: view.colorBy, pmf: view.pmf, set: range } : null,
     view: { rep: view.rep, rest: view.rest, labels: view.labels, hydrogens: view.hydrogens, arrange: view.arrange, scale: view.mode === 'each' ? view.scale : 'own', ownScale: view.ownScale, styles: view.styles, pins: view.pins },
   })
@@ -535,6 +537,7 @@ function ExportDialog({ open, onOpenChange, analyses, structs, view, theme, tone
           <div className="flex flex-col gap-2">
             <label className="flex items-center gap-2.5 text-control"><Checkbox checked={structures} onCheckedChange={v => setStructures(v === true)} />structures · rotate, zoom, click a group to plot it (solvent left out)</label>
             <label className={cn('flex items-center gap-2.5 text-control', !rdfs.length && 'opacity-45')}><Checkbox checked={topped} disabled={!rdfs.length} onCheckedChange={v => setWithMatrix(v === true)} />interaction matrix · its references by its selections, each cell's value and r</label>
+            {other && <Status level="info">the difference will be {other}: no RDF of one of the two you chose is ticked here</Status>}
             <label className={cn('flex items-center gap-2.5 text-control', !several && 'opacity-45')}><Checkbox checked={together} disabled={!several} onCheckedChange={v => setWithCompare(v === true)} />one graph · the groups compared across RDFs, curves shown → dimmed → hidden</label>
             {refused.map(r => <Status key={r.a.id} level="info">{r.why}</Status>)}
           </div>

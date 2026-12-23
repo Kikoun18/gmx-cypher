@@ -56,11 +56,11 @@ export interface RunRecord {
   windows?: { tpr: FileInfo; pull: FileInfo; coord?: PullCoord | null }[];
   /** gmx distance's averages per selection, as it printed them (version 3, R7). */
   distances?: DistanceStat[];
-  /** The lines of gmx's output a result shows (version 3, R8): the donors and acceptors gmx hbond found. */
   /** What gmx awh's ξ is for each bias, read with `gmx dump -s` when the job started (version 3, R7c, question 22). */
   awhUnits?: AwhUnit[];
   /** The run input's temperatures, one per coupling group, for gmx awh (R5, T324): what a correction of its PMF needs. */
   refT?: number[];
+  /** The lines of gmx's output a result shows (version 3, R8): the donors and acceptors gmx hbond found. */
   summary?: string[];
   /** Every option of the form this gmx has, with its value and whether that is the installed default. */
   options: { flag: string; value: string | boolean | null; default: string | boolean | null; isDefault: boolean }[];

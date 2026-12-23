@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { exportData, exportHtml } from '../src/decypher/export'
 import { figureScene, graphData } from '../src/core/export'
-import { interactionMatrix, isRdf, matrixCsv, matrixFigureOf, rowNote, rulesOf } from '../src/decypher/matrix'
+import { interactionMatrix, isRdf, matrixCsv, matrixFigureOf, matrixGroups, rowNote, rulesOf } from '../src/decypher/matrix'
 import { fromFiles, fromVault, peakOf, seekShell, shellOf } from '../src/decypher/parse'
 import { checkView } from '../src/decypher/state'
 import { kit } from '../src/core/index'
@@ -38,6 +38,21 @@ describe('the interaction matrix (R6a)', () => {
     // Two references of one name with other atoms: said, with the atoms of each.
     expect(rowNote(l)).toMatch(/^two references are named H_Met with different atoms \(Methionine_H: 125-127[^)]*; Methionine_S: 123-242:17\)/)
     expect(rowNote(l.slice(0, 1))).toBeNull()
+    // Atoms of files without a structure can't be compared: nothing is said of them.
+    expect(rowNote(l.map(a => ({ ...a, struct: null })))).toBeNull()
+  })
+
+  it('two RDFs whose groups are as many but not the same: a column each, never by their place', () => {
+    const [h, s] = rdfs(), other = { ...s, struct: null, sels: s.sels.map((g, i) => ({ ...g, name: 'x' + i, atoms: [i + 1] })) }
+    expect(kit.matchGroup(h.sels[0], other, h)).toBe(other.sels[0])
+    expect(matrixGroups([h, other]).cols).toHaveLength(26)
+    expect(interactionMatrix([h, other]).cells[0].slice(13)).toEqual(Array(13).fill(null))
+  })
+  it('two groups of one name in one RDF: each has its own curve and column', () => {
+    const text = '# Working dir:  /d\n@TYPE xy\n@ yaxis label "g(r)"\n@ s0 legend "A"\n@ s1 legend "A"\n0 0 0\n0.3 5 2\n0.6 1 1\n', rec = JSON.stringify({ job: 'j', groups: [{ index: 0, role: 'reference', name: 'R', atoms: '1' }, { index: 1, role: 'selection', name: 'A', atoms: '2' }, { index: 2, role: 'selection', name: 'A', atoms: '3' }] })
+    const [a] = fromFiles([{ path: 'a.xvg', text }, { path: 'a.run.json', text: rec }]).analyses
+    expect(a.sels.map(g => [g.name, g.atoms, g.y[1]])).toEqual([['A', [2], 5], ['A', [3], 2]])
+    expect(interactionMatrix([a]).cells[0].map(c => c!.peak!.g)).toEqual([5, 2])
   })
 
   it('columns: the same group of another RDF by its atoms on the same structure or its name, never by its place; what an RDF lacks is empty', () => {
@@ -104,15 +119,18 @@ describe('the coordination number at one r (T344)', () => {
     expect([rulesOf([a]), rulesOf(rdfs())]).toEqual([['peak', 'shell', 'number'], ['peak', 'shell']])
     const none = interactionMatrix([a])
     expect(none.cells[0].map(c => c!.number)).toEqual([null, null])
-    expect(kit.matrixHint(none, 'number')).toContain('type the r')
+    expect(kit.matrixHint(none, 'number', ', press it to open it')).toContain('type the r')
+    // The HTML page has no field to type it in.
+    expect(kit.matrixHint(none, 'number')).toBe('no r was set for the coordination number, so its cells are empty')
     const texts = figureScene(matrixFigureOf([a], 'number', '', pal, 0.35), 'light').items.flatMap(i => (i.t === 'text' ? [i.s] : []))
     expect(texts).toEqual(expect.arrayContaining(['coordination number at r = 0.35 nm of 1 RDF', '0.93', '0.29', '0.93 · coordination number at r = 0.35 nm']))
     expect(checkView({ matrix: 'number', matrixR: 0.35 })).toMatchObject({ matrix: 'number', matrixR: 0.35 })
     expect(checkView({ matrixR: -1 })).toMatchObject({ matrix: 'peak', matrixR: null })
   })
-  it('the HTML page has it at the r set, and no choice for it without one', () => {
+  it('the HTML page has what the page shows: it at the r set, and empty cells without one or past the curves\' end', () => {
     const of = (matrixR: number | null) => exportData({ analyses: [a], structs: {}, selected: x => [x.sels[0].name], tones: {}, compare: null, matrix: 'number', matrixR, view: { rep: 'ball & stick', rest: 'grey', labels: true, hydrogens: true, arrange: 'side by side' }, by: 'gmx-cypher 0.1.0', theme: 'light', tokens: TOKENS, structures: false }).matrix!
-    expect([of(0.35).rule, of(0.35).m.cells[0][0]!.number, of(null).rule]).toEqual(['number', { r: 0.35, g: 0.929 }, 'peak'])
+    expect([of(0.35).rule, of(0.35).m.cells[0][0]!.number, of(null).rule]).toEqual(['number', { r: 0.35, g: 0.929 }, 'number'])
+    expect([of(99).rule, of(99).m.cells[0][0]!.number, of(99).m.numberAt]).toEqual(['number', null, 99])
   })
 })
 
@@ -132,10 +150,12 @@ describe('the matrix drawn (R6a): the page, the HTML page and the figures', () =
       // One stop for Tab, the arrows move among them.
       expect(cells.filter(c => c[1].tabIndex === 0)).toHaveLength(1)
     }
-    expect(kit.matrixStep(m, [0, 0], 'ArrowRight')).toEqual([0, 1])
-    expect(kit.matrixStep(m, [0, 0], 'ArrowUp')).toEqual([0, 0])
-    expect(kit.matrixStep(m, [1, 12], 'Home')).toEqual([1, 0])
-    expect(kit.matrixStep(m, [0, 0], 'a')).toBeNull()
+    expect(kit.matrixStep(m, [0, 0], { key: 'ArrowRight' })).toEqual([0, 1])
+    expect(kit.matrixStep(m, [0, 0], { key: 'ArrowUp' })).toEqual([0, 0])
+    expect(kit.matrixStep(m, [1, 12], { key: 'Home' })).toEqual([1, 0])
+    expect(kit.matrixStep(m, [0, 0], { key: 'a' })).toBeNull()
+    // With Alt, Ctrl or Meta an arrow is the browser's: back, or the end of the page.
+    for (const held of ['altKey', 'ctrlKey', 'metaKey']) expect(kit.matrixStep(m, [0, 0], { key: 'ArrowRight', [held]: true })).toBeNull()
   })
 
   it('what a cell without a value says', () => {

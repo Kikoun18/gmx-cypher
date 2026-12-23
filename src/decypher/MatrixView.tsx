@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Status } from '../ui/status'
 import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group'
 import { ShellFields } from '../views/ChartSettings'
-import { interactionMatrix, matrixCsv, matrixFigureOf, matrixGroups, printsOf, rowNote, rulesOf } from './matrix'
+import { interactionMatrix, matrixCsv, matrixFigureOf, matrixGroups, printsOf, rowNotes, rulesOf } from './matrix'
 import type { View } from './state'
 
 /** One matrix drawn: Tab stops at one cell, the arrows move from it, and a cell opens when it is pressed. `onRead`: the cell pointed at or focused. */
@@ -24,7 +24,7 @@ function Sheet({ onRead, onPress, ...o }: Omit<Parameters<typeof kit.matrixChart
   const press = (t: EventTarget) => { const c = cell(t); if (c && grid.faces[c[0]][c[1]].opens) onPress?.(c) }
   const onKey = (e: React.KeyboardEvent) => {
     if (pressed(e, 'enter') || pressed(e, 'space')) { e.preventDefault(); press(e.target); return }
-    const to = cell(e.target) && kit.matrixStep(grid, at, e.key)
+    const to = cell(e.target) && kit.matrixStep(grid, at, e)
     if (!to) return
     e.preventDefault()
     box.current?.querySelector<SVGElement>('[data-cell="' + to.join() + '"]')?.focus()
@@ -49,16 +49,18 @@ type Kept = Pick<View, 'matrix' | 'matrixR' | 'prints' | 'pair'>
 /** `cell`: what is shown below the matrix for an open one, by its RDF and group. */
 export function MatrixCard({ rdfs, view, onView, pal, template, cell: below }: { rdfs: Analysis[]; view: Kept; onView: (v: Partial<Kept>) => void; pal: Palette; template: string; cell: (o: { m: Matrix; at: [number, number]; a: Analysis; g: Sel; onClose: () => void }) => React.ReactNode }) {
   const r = view.matrixR, rules = rulesOf(rdfs), rule = rules.includes(view.matrix) ? view.matrix : 'peak'
-  const m = React.useMemo(() => interactionMatrix(rdfs, r), [rdfs, r]), note = React.useMemo(() => rowNote(rdfs), [rdfs]), { show, pair } = printsOf(m, view), minus = show === 'difference' ? pair : undefined
+  const m = React.useMemo(() => interactionMatrix(rdfs, r), [rdfs, r]), { show, pair } = printsOf(m, view), minus = show === 'difference' ? pair : undefined, note = rowNotes(rdfs, m, pair)[show]
   // The cell pointed at or focused is read out under the matrix.
   const [told, setTold] = React.useState<string | null>(null), read = (words: (i: number, j: number) => string) => (c: [number, number] | null) => setTold(c && words(...c))
-  // The open cell by its RDF and its group, so it stays open while other RDFs come and go, and closes with its own.
-  const [opened, setOpen] = React.useState<{ id: string; name: string } | null>(null), groups = React.useMemo(() => matrixGroups(rdfs).rows, [rdfs]), row = rdfs.findIndex(a => a.id === opened?.id), col = row < 0 ? -1 : groups[row].findIndex(g => g?.name === opened!.name), open: [number, number] | null = col < 0 ? null : [row, col]
-  const press = ([i, j]: [number, number]) => { const g = groups[i][j]; if (g) setOpen(open?.join() === [i, j].join() ? null : { id: rdfs[i].id, name: g.name }) }
+  // The open cell by its RDF and its group's place in it (two can be named alike), so it stays open while other RDFs come and go, and closes with its own.
+  const [opened, setOpen] = React.useState<{ id: string; nth: number } | null>(null), groups = React.useMemo(() => matrixGroups(rdfs).rows, [rdfs]), row = rdfs.findIndex(a => a.id === opened?.id), col = row < 0 ? -1 : groups[row].findIndex(g => g && rdfs[row].sels.indexOf(g) === opened!.nth), open: [number, number] | null = col < 0 ? null : [row, col]
+  const press = ([i, j]: [number, number]) => { const g = groups[i][j]; if (g) setOpen(open?.join() === [i, j].join() ? null : { id: rdfs[i].id, nth: rdfs[i].sels.indexOf(g) }) }
+  // Closed by its ×, the cell it was opened from has the focus again.
+  const [box, setBox] = React.useState<HTMLElement | null>(null), close = () => { box?.querySelector<SVGElement>('[data-cell][aria-pressed=true]')?.focus(); setOpen(null) }
   const figure = (p: Palette) => matrixFigureOf(rdfs, rule, template, p, r, { show, pair }), exp: ChartExport = { ...figure(pal), fields: { command: 'rdf' }, points: 'every value and its r', csv: () => matrixCsv(m, rdfs, rule, minus) }
   const sheets = show === 'side by side' ? m.prints! : [null], left = Math.max(0, ...sheets.flatMap(p => p?.rows.map(i => m.rows[i].own!.length) ?? []))
   return (
-    <section aria-label="interaction matrix" data-slot="chart" className="flex min-w-0 flex-col rounded-xl border border-border bg-card" onMouseEnter={e => { charts.pointed = e.currentTarget }} onMouseLeave={e => { if (charts.pointed === e.currentTarget) charts.pointed = null }}>
+    <section ref={setBox} aria-label="interaction matrix" data-slot="chart" className="flex min-w-0 flex-col rounded-xl border border-border bg-card" onMouseEnter={e => { charts.pointed = e.currentTarget }} onMouseLeave={e => { if (charts.pointed === e.currentTarget) charts.pointed = null }}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border px-4 py-2">
         <span className="text-label uppercase text-muted-foreground">Interaction matrix · {m.rows.length} × {m.cols.length}</span>
         <span className="flex-1" />
@@ -68,7 +70,7 @@ export function MatrixCard({ rdfs, view, onView, pal, template, cell: below }: {
       {m.prints && <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 pt-3">
         <span className="text-label uppercase text-muted-foreground">{m.prints.length} fingerprints</span>
         <ToggleGroup type="single" size="sm" value={show} onValueChange={v => v && onView({ prints: v as Prints })} aria-label="the fingerprints">{PRINTS.map(x => <ToggleGroupItem key={x} value={x}>{x}</ToggleGroupItem>)}</ToggleGroup>
-        {minus && <Pair names={m.prints.map(p => p.name)} pair={minus} onPair={p => onView({ pair: p.map(i => m.rows[m.prints![i].rows[0]].id) as [string, string] })} />}
+        {minus && <Pair names={m.prints.map(p => p.name)} pair={minus} onPair={p => onView({ pair: p.map(i => m.prints![i].rows.map(k => m.rows[k].id)) as [string[], string[]] })} />}
       </div>}
       {rule === 'shell' && <div className="grid max-w-md grid-cols-2 gap-3 px-4 pt-3"><ShellFields id="matrix" /></div>}
       {rule === 'number' && <div className="grid max-w-md grid-cols-2 gap-3 px-4 pt-3"><NumberField id="matrix-r" label="coordination number at r" unit="nm" value={r ?? undefined} unset="none" ok={v => v > 0} onValue={v => onView({ matrixR: v ?? null })} /></div>}
@@ -87,7 +89,7 @@ export function MatrixCard({ rdfs, view, onView, pal, template, cell: below }: {
         {minus && kit.diffNotes(kit.matrixDiff(m, rule, minus)).map(n => <Status key={n} level="info">{n}</Status>)}
         {note && <Status level="warning">{note}</Status>}
       </div>
-      {open && !minus && below({ m, at: open, a: rdfs[row], g: groups[row][col]!, onClose: () => setOpen(null) })}
+      {open && !minus && below({ m, at: open, a: rdfs[row], g: groups[row][col]!, onClose: close })}
     </section>
   )
 }

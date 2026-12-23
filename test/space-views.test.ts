@@ -101,6 +101,8 @@ describe('what compare keeps of dropped files, and of what it held before (revie
     expect(withoutFiles(v, []).pmf).toMatchObject({ called: {}, temps: { 'record:/s/a.run.json': 310 } })
     expect(withoutFiles(v, ['file:fes.dat']).pmf).toMatchObject({ called: { 'file:fes.dat': 'metadynamics' }, temps: { 'file:fes.dat': 300, 'record:/s/a.run.json': 310 } })
     expect(withoutFiles(v, []).hidden).toEqual(['file:fes.dat'])
+    const minus = (m: string, files: string[]) => withoutFiles({ ...v, pmf: { ...pmf, minus: m } }, files).pmf.minus
+    expect([minus('file:fes.dat', []), minus('file:fes.dat', ['file:fes.dat']), minus('job:j', [])]).toEqual([null, 'file:fes.dat', 'job:j'])
   })
   it('the overview\'s PMFs open on one graph alone: what compare held stays, hidden, a dropped file called a PMF too', () => {
     const kept: Record<string, string> = { 'gmx-cypher-decypher-view': JSON.stringify({ ...DEFAULT_VIEW, selected: { 'record:/s/a.run.json': ['PMF'], 'job:j': ['w'] }, pins: { one: { points: [], lines: [{ axis: 'x', v: 0.4 }, { axis: 'y', v: 0 }] } }, pmf }) }, was = globalThis.localStorage, added: unknown[] = []
@@ -127,7 +129,7 @@ describe('a saved view carries only its sources, each by one path (review)', () 
   it('the page leaves out what a removed source left behind', () => {
     const A = 'record:/s/a.run.json', B = 'record:/s/gone.run.json', J = 'job:jmk2abcd1x9z'
     const v = { ...DEFAULT_VIEW, hidden: [B], selected: { [A]: ['w'], [B]: ['x'] }, focus: B, morphed: [{ ids: [A, B], off: [] }, { ids: [A, J], off: [J] }], ownScale: [B, J],
-      styles: { [A + '|w|w']: { dash: 'dot' }, [B + '|x|x']: { dash: 'dot' } }, pins: { one: { marks: [] }, [B]: { marks: [] } }, pair: [A, B] } as unknown as View
+      styles: { [A + '|w|w']: { dash: 'dot' }, [B + '|x|x']: { dash: 'dot' } }, pins: { one: { marks: [] }, [B]: { marks: [] } }, pair: [[A], [B]] } as unknown as View
     expect(viewOf(v, new Set([A, J]))).toMatchObject({ hidden: [], selected: { [A]: ['w'] }, focus: null, morphed: [{ ids: [A, J], off: [J] }], ownScale: [J], styles: { [A + '|w|w']: { dash: 'dot' } }, pins: { one: { marks: [] } }, pair: null })
   });
 });

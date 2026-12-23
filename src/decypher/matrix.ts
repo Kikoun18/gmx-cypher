@@ -30,8 +30,8 @@ function countAt({ x, y }: { x: number[]; y: number[] }, r: number): Peak | null
 /** What its cells can show: the coordination number only where an RDF of it was run with `-cn`. */
 export const rulesOf = (rdfs: Analysis[]): Rule[] => ['peak', 'shell', ...(rdfs.some(a => a.sels.some(g => g.count)) ? ['number' as const] : [])]
 
-/** The RDFs of one trajectory make one fingerprint (R6c); a vault RDF without a record goes by its place in the project, a file that names no trajectory by itself. */
-const printKey = (a: Analysis) => a.run?.trajectory ?? a.traj ?? (a.kind === 'vault' && a.place ? 'vault:' + [a.place.project, a.place.column, a.place.sequence, a.place.run].join('/') : a.id)
+/** The RDFs of one trajectory make one fingerprint (R6c); a vault RDF without a record goes by its row and run, a file that names no trajectory by itself. */
+const printKey = (a: Analysis) => a.run?.trajectory ?? a.traj ?? (a.kind === 'vault' && a.place ? a.id.replace(/[^/]*$/, '') + a.place.run : a.id)
 /** Fingerprints named by the last folders of their trajectories, the ones they all share left out: two, or as many more as tell each from the others; never a whole path when less will do. */
 function printNames(first: Analysis[]): string[] {
   const paths = first.map(a => (a.run?.trajectory ?? a.traj)?.replace(/\.\w+$/, '').split('/').filter(Boolean)), known = paths.filter(p => !!p)
@@ -50,16 +50,16 @@ function printNames(first: Analysis[]): string[] {
   })
   return names.map((n, i) => (names.indexOf(n) === i && names.lastIndexOf(n) === i ? n : n + ' · ' + (i + 1)))
 }
-/** The two fingerprints with most references of one name, the first such pair: the difference first shown. */
+/** The two fingerprints with most references paired, the first such pair: the difference first shown. */
 export function bestPair(m: Matrix): [number, number] {
   let best: [number, number] = [0, 1], most = -1
-  m.prints?.forEach((a, i) => m.prints!.slice(i + 1).forEach((b, k) => { const n = a.rows.filter(x => b.rows.some(y => m.rows[x].own === m.rows[y].own)).length; if (n > most) { most = n; best = [i, i + 1 + k] } }))
+  m.prints?.forEach((a, i) => m.prints!.slice(i + 1).forEach((b, k) => { const n = kit.pairRows(m, a.rows, b.rows).filter(r => r[0] != null && r[1] != null).length; if (n > most) { most = n; best = [i, i + 1 + k] } }))
   return best
 }
-/** What the view shows of a matrix with several fingerprints; its pair is kept by an RDF of each. */
-export function printsOf(m: Matrix, v: { prints: Prints; pair: [string, string] | null }): { show: Prints; pair: [number, number] } {
-  const at = v.pair?.map(id => m.prints?.findIndex(p => p.rows.some(i => m.rows[i].id === id)) ?? -1) ?? []
-  return { show: m.prints ? v.prints : 'all in one', pair: at.length === 2 && at.every(i => i >= 0) && at[0] !== at[1] ? [at[0], at[1]] : bestPair(m) }
+/** What the view shows of a matrix with several fingerprints; its pair is kept by the RDFs of each. `instead`: the pair chosen isn't among them, so another is shown. */
+export function printsOf(m: Matrix, v: { prints: Prints; pair: [string[], string[]] | null }): { show: Prints; pair: [number, number]; instead?: true } {
+  const at = v.pair?.map(ids => m.prints?.findIndex(p => p.rows.some(i => ids.includes(m.rows[i].id))) ?? -1) ?? [], kept = at.length === 2 && at.every(i => i >= 0) && at[0] !== at[1]
+  return { show: m.prints ? v.prints : 'all in one', pair: kept ? [at[0], at[1]] : bestPair(m), ...(v.pair && !kept ? { instead: true } : {}) }
 }
 
 /** The matrix of those groups: each cell with its curve's own two peaks, and its coordination number at `r`. */
@@ -69,17 +69,23 @@ export function interactionMatrix(rdfs: Analysis[], r: number | null = null): Ma
   const of = (g: Sel | undefined) => (g ? { peak: g.peak, shell: g.shell ?? null, number: r != null && g.count ? countAt(g.count, r) : null } : null)
   const keys = [...new Set(rdfs.map(printKey))], prints = keys.map(k => rdfs.flatMap((a, i) => (printKey(a) === k ? [i] : []))), called = keys.length > 1 ? printNames(prints.map(l => rdfs[l[0]])) : []
   const own = Object.assign({}, ...prints.map(l => kit.refLabels(l.map(i => named[i])))) as Record<string, string>
-  return { ...(called.length ? { prints: called.map((name, i) => ({ name, rows: prints[i] })) } : {}), rows: rdfs.map(a => ({ id: a.id, name: names[a.id], ...(called.length ? { own: own[a.id] } : {}) })), cols: cols.map(g => ({ name: kit.shownName(g) })), cells: rows.map(row => row.map(of)), ...(within ? { shellIn: within } : {}), ...(r != null ? { numberAt: r } : {}) }
+  return { ...(called.length ? { prints: called.map((name, i) => ({ name, rows: prints[i] })) } : {}), rows: rdfs.map(a => ({ id: a.id, name: names[a.id], ...(called.length ? { own: own[a.id], ref: { name: a.ref?.name ?? a.refName ?? '', of: a.label } } : {}) })), cols: cols.map(g => ({ name: kit.shownName(g) })), cells: rows.map(row => row.map(of)), ...(within ? { shellIn: within } : {}), ...(r != null ? { numberAt: r } : {}) }
 }
 
 /** References of one name with different atoms, in one structure (T290): said, with the atoms of each. */
 export function rowNote(rdfs: Analysis[]): string | null {
   const atoms = (a: Analysis) => toRanges(a.ref!.atoms), short = (s: string) => (s.length > 28 ? s.slice(0, s.lastIndexOf(',', 28) + 1 || 28) + '…' : s)
   for (const a of rdfs) {
-    const alike = a.ref ? rdfs.filter(b => b.ref?.name === a.ref!.name && b.struct === a.struct) : []
+    const alike = a.ref && a.struct ? rdfs.filter(b => b.ref?.name === a.ref!.name && b.struct === a.struct) : []
     if (new Set(alike.map(atoms)).size > 1) return (['two', 'three', 'four'][alike.length - 2] ?? alike.length) + ' references are named ' + a.ref!.name + ' with different atoms (' + alike.map(b => b.label + ': ' + short(atoms(b))).join('; ') + '): their rows are told apart by what follows the name'
   }
   return null
+}
+
+/** That note for each way of showing them: the names are told apart within the matrix each row stands in, so it is said of the RDFs of one. */
+export function rowNotes(rdfs: Analysis[], m: Matrix, pair?: [number, number]): Partial<Record<Prints, string>> {
+  const of = (l: { rows: number[] }[]) => l.map(p => rowNote(p.rows.map(i => rdfs[i]))).find(Boolean), all: [Prints, string | null | undefined][] = [['all in one', rowNote(rdfs)], ['side by side', of(m.prints ?? [])], ['difference', of(pair && m.prints ? pair.map(i => m.prints![i]) : [])]]
+  return Object.fromEntries(all.filter(([, n]) => n))
 }
 
 /** Its CSV: a line for each cell, every value with its r as read, and which RDF each row is. With `pair`, the first of these fingerprints less the second by one rule. */

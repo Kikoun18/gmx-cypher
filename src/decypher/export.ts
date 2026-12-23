@@ -7,7 +7,7 @@ import { KIT_DATA, kit, toRanges } from '../core/index'
 import { decypherKit, type Analysis, type ColorBy, type ExportAnalysis, type ExportData, type Peak, type Pins, type Prints, type Rule, type Struct, type Tone } from '../core/kit'
 import type { ThemeTokens } from '../core/tokens'
 import { PMF_RANGE, type PmfRange } from '../lib/correct'
-import { interactionMatrix, isRdf, rowNote } from './matrix'
+import { interactionMatrix, isRdf, rowNotes, rulesOf } from './matrix'
 import { linesOf, oneGraph, PMF_VIEW, pinsOn, type PmfView } from './pmfGraph'
 import { chartTitle, TITLE } from '../lib/displayName'
 
@@ -142,8 +142,8 @@ export function exportData(given: ExportInput): ExportData {
   const compare = g && g.count > 1 && plotted.length
     ? { ids: (g.pmf ? plotted : asked.filter(a => plotted.includes(a))).map(a => id.get(a.id)!), focus: id.get(g.focus.id)!, selected: g.selected, ...(g.pmf ? { drawn, said: [g.pmf.brief, ...g.pmf.said] } : {}), colorBy: o.compare!.colorBy, ...(shared ? { chart: shared } : {}), ...(refused.length ? { refused: refused.map(r => r.why) } : {}) }
     : null
-  const rdfs = o.matrix ? o.analyses.filter(isRdf) : [], m = interactionMatrix(rdfs, o.matrixR), near = (p: Peak | null) => p && { r: round(p.r, 5), g: round(p.g, 4) }, note = rowNote(rdfs)
-  const matrix = rdfs.length ? { rule: o.matrix === 'number' && !m.cells.flat().some(c => c?.number) ? 'peak' as const : o.matrix!, m: { ...m, rows: m.rows.map(r => ({ ...r, id: id.get(r.id)! })), cells: m.cells.map(l => l.map(c => c && { peak: near(c.peak), shell: near(c.shell), number: near(c.number) })) }, ...(note ? { note } : {}), ...(m.prints ? o.prints : {}) } : null
+  const rdfs = o.matrix ? o.analyses.filter(isRdf) : [], m = interactionMatrix(rdfs, o.matrixR), near = (p: Peak | null) => p && { r: round(p.r, 5), g: round(p.g, 4) }, notes = rowNotes(rdfs, m, o.prints?.pair)
+  const matrix = rdfs.length ? { rule: o.matrix === 'number' && !rulesOf(rdfs).includes('number') ? 'peak' as const : o.matrix!, m: { ...m, rows: m.rows.map(r => ({ ...r, id: id.get(r.id)! })), cells: m.cells.map(l => l.map(c => c && { peak: near(c.peak), shell: near(c.shell), number: near(c.number) })) }, ...(Object.keys(notes).length ? { notes } : {}), ...(m.prints ? o.prints && { show: o.prints.show, pair: o.prints.pair } : {}) } : null
   // A morph keeps the RDFs that are in the export, the first of them leading; fewer than two is no morph.
   const morphs = cards.filter(c => c.members.length > 1)
     .map(c => ({ ids: c.members.map(a => id.get(a.id)!), on: c.on.map(x => id.get(x)!), title: chosen(c.lead) || cardTitle(c.members) }))

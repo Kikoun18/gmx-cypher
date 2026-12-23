@@ -19,10 +19,12 @@ export const stemOf = (n: string) => n.replace(/\.run\.json$/i, '').replace(/\.(
 // ---------- g(r) ----------
 export interface Xvg { x: number[]; ys: number[][]; /** By column, the rows where the file has no number (nan, inf), 0 in `ys`. */ gaps: number[][]; legends: string[]; xlabel: string; ylabel: string; ndxName: string | null; refIdx: number | null; selIdx: number[] | null; /** The trajectory it was made from, by the folder gmx ran in and its -f; and gmx rdf's reference, as its subtitle names it (R6c). */ traj?: string; refName?: string }
 
-/** What an .xvg's header says of its run (R6c): the trajectory, and gmx rdf's reference by name. */
+/** A path without its . and .. */
+const plainPath = (p: string) => '/' + p.split('/').reduce<string[]>((out, x) => (x === '..' ? out.slice(0, -1) : !x || x === '.' ? out : [...out, x]), []).join('/')
+/** What an .xvg's header says of its run (R6c): the trajectory, its -f quoted when it has a space, and gmx rdf's reference by name. */
 function headerOf(text: string): Pick<Xvg, 'traj' | 'refName'> {
-  const cmd = /#\s*Command line:\s*\n#\s*(.*)/.exec(text)?.[1] ?? '', dir = /^#\s*Working dir:\s*(\S.*?)\s*$/m.exec(text)?.[1], f = /\s-f\s+'?([^\s']+)/.exec(cmd)?.[1], refName = /^@\s*subtitle\s+"reference (.+)"/m.exec(text)?.[1]
-  return { ...(f && (f.startsWith('/') || dir) ? { traj: f.startsWith('/') ? f : dir + '/' + f } : {}), ...(refName ? { refName } : {}) }
+  const cmd = /#\s*Command line:\s*\n#\s*(.*)/.exec(text)?.[1] ?? '', dir = /^#[ \t]*Working dir:(.*)$/m.exec(text)?.[1].trim(), q = /\s-f\s+(?:'([^']+)'|"([^"]+)"|(\S+))/.exec(cmd), f = q?.[1] ?? q?.[2] ?? q?.[3], refName = /^@\s*subtitle\s+"reference (.+)"/m.exec(text)?.[1]
+  return { ...(f && (f.startsWith('/') || dir) ? { traj: plainPath(f.startsWith('/') ? f : dir + '/' + f) } : {}), ...(refName ? { refName } : {}) }
 }
 
 /** An .xvg's columns and labels, and from its command line the index file and the groups gmx rdf read. */
@@ -63,11 +65,13 @@ export const seekShell = (a: Analysis, range: ShellRange): Analysis => (!shellIn
 /** The `-cn` file's columns (T344); none where there is none, or it can't be read. */
 const cnOf = (text: string | null | undefined): Xvg | null => { try { return text ? parseXvg(text) : null } catch { return null } }
 
-/** Groups with their curves, and their n(r) where `-cn` was written: by legend when the legends are the groups' names, else in order. */
+/** Groups with their curves, and their n(r) where `-cn` was written: by legend when the legends are the groups' names, one named twice in their order, else in order. */
 function withCurves(x: Xvg, groups: Group[], cn: Xvg | null = null): Sel[] {
+  const used = new Set<number>()
   return groups.map((g, i) => {
-    let col = x.legends.indexOf(g.name)
+    let col = x.legends.findIndex((l, j) => l === g.name && !used.has(j))
     if (col < 0) col = i
+    used.add(col)
     const y = x.ys[col] || [], gaps = x.gaps[col]
     return { ...g, y, ...(gaps?.length ? { gaps } : {}), peak: y.length ? peakOf(x.x, y) : null, shell: y.length ? shellOf(x.x, y) : null, ...(cn?.ys[col] ? { count: { x: cn.x, y: cn.ys[col] } } : {}) }
   }).filter(g => g.y.length)

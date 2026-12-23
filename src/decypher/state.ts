@@ -84,9 +84,9 @@ export interface View {
   matrix: Rule
   /** The r, in nm, its coordination numbers are read at (T344). */
   matrixR: number | null
-  /** How the fingerprints of several trajectories show (R6c), and the two of a difference, each by one of its RDFs' id. */
+  /** How the fingerprints of several trajectories show (R6c), and the two of a difference, each by the ids of its RDFs: it stays while one of them is shown. */
   prints: Prints
-  pair: [string, string] | null
+  pair: [string[], string[]] | null
   /** How the one graph shows PMFs (R5a). */
   pmf: PmfView
 }
@@ -100,6 +100,7 @@ export function checkView(v: unknown): View | null {
   const selected: Record<string, string[]> = {}
   for (const [k, l] of Object.entries(o.selected && typeof o.selected === 'object' ? o.selected : {})) if (Array.isArray(l)) selected[k] = l.filter(x => typeof x === 'string')
   const strs = (x: unknown) => (Array.isArray(x) ? x.filter((s): s is string => typeof s === 'string') : [])
+  const pair = (Array.isArray(o.pair) ? (o.pair as unknown[]) : []).map(p => strs(typeof p === 'string' ? [p] : p))
   const morphed = (Array.isArray(o.morphed) ? o.morphed : []).map(m => ({ ids: strs((m as Morph)?.ids), off: strs((m as Morph)?.off) })).filter(m => m.ids.length > 1)
   return {
     mode: one(o.mode, ['each', 'one'] as const, d.mode), colorBy: one(o.colorBy, ['group', 'job'] as const, d.colorBy),
@@ -110,7 +111,7 @@ export function checkView(v: unknown): View | null {
     hidden: Array.isArray(o.hidden) ? o.hidden.filter(x => typeof x === 'string') : [], selected, focus: typeof o.focus === 'string' ? o.focus : null, morphed,
     scale: one(o.scale, ['own', 'x', 'y', 'both'] as const, d.scale), ownScale: strs(o.ownScale), styles: kit.cleanStyles(o.styles),
     pins: Object.fromEntries(Object.entries(o.pins && typeof o.pins === 'object' ? o.pins : {}).map(([k, p]) => [k, kit.cleanPins(p)])), matrix: one(o.matrix, ['peak', 'shell', 'number'] as const, d.matrix), matrixR: typeof o.matrixR === 'number' && o.matrixR > 0 && Number.isFinite(o.matrixR) ? o.matrixR : null,
-    prints: one(o.prints, ['all in one', 'side by side', 'difference'] as const, d.prints), pair: strs(o.pair).length === 2 ? strs(o.pair) as [string, string] : null, pmf: cleanPmfView(o.pmf),
+    prints: one(o.prints, ['all in one', 'side by side', 'difference'] as const, d.prints), pair: pair.length === 2 && pair.every(p => p.length) ? [pair[0], pair[1]] : null, pmf: cleanPmfView(o.pmf),
   }
 }
 
@@ -119,17 +120,17 @@ export function viewOf(v: View, ids: Set<string>): View {
   const keep = (id: string) => ids.has(id), only = <T>(o: Record<string, T>, ok: (k: string) => boolean) => Object.fromEntries(Object.entries(o).filter(([k]) => ok(k)))
   return {
     ...v, hidden: v.hidden.filter(keep), selected: only(v.selected, keep), focus: v.focus && keep(v.focus) ? v.focus : null,
-    morphed: v.morphed.map(m => ({ ids: m.ids.filter(keep), off: m.off.filter(keep) })).filter(m => m.ids.length > 1), ownScale: v.ownScale.filter(keep), pair: v.pair?.every(keep) ? v.pair : null,
+    morphed: v.morphed.map(m => ({ ids: m.ids.filter(keep), off: m.off.filter(keep) })).filter(m => m.ids.length > 1), ownScale: v.ownScale.filter(keep), pair: v.pair?.every(p => p.some(keep)) ? [v.pair[0].filter(keep), v.pair[1].filter(keep)] : null,
     // A curve's style is keyed by its result's id, its group and its name; the one graph's marks by `one`.
     styles: only(v.styles, k => keep(k.split('|')[0])), pins: only(v.pins, k => k === 'one' || keep(k)),
     pmf: { ...v.pmf, minus: v.pmf.minus && keep(v.pmf.minus) ? v.pmf.minus : null, temps: only(v.pmf.temps, keep), called: only(v.pmf.called, keep) },
   }
 }
 
-/** The view without what it says of dropped files that are gone (`files`: those there are): their being a PMF and their typed temperature, which a new file of the same name would get (review). */
+/** The view without what it says of dropped files that are gone (`files`: those there are): their being a PMF, their typed temperature and the difference counted from them, which a new file of the same name would get (review). */
 export function withoutFiles(v: View, files: string[]): View {
-  const only = <T>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith('file:') || files.includes(k)))
-  return { ...v, pmf: { ...v.pmf, temps: only(v.pmf.temps), called: only(v.pmf.called) } }
+  const there = (k: string) => !k.startsWith('file:') || files.includes(k), only = <T>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).filter(([k]) => there(k)))
+  return { ...v, pmf: { ...v.pmf, minus: v.pmf.minus && there(v.pmf.minus) ? v.pmf.minus : null, temps: only(v.pmf.temps), called: only(v.pmf.called) } }
 }
 
 /** The view as compare was left; one from before PMFs had a view of their own starts as a new one does. */

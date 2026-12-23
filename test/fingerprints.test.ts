@@ -5,10 +5,10 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { figureScene } from '../src/core/export'
 import { kit } from '../src/core/index'
-import type { VNode } from '../src/core/kit'
+import type { Analysis, VNode } from '../src/core/kit'
 import { themeTokens } from '../src/core/tokens'
 import { exportData, exportHtml } from '../src/decypher/export'
-import { bestPair, interactionMatrix, matrixCsv, matrixFigureOf } from '../src/decypher/matrix'
+import { bestPair, interactionMatrix, matrixCsv, matrixFigureOf, printsOf, rowNotes } from '../src/decypher/matrix'
 import { fromFiles, fromVault, parseXvg } from '../src/decypher/parse'
 import { checkView } from '../src/decypher/state'
 import { RUNNER } from './helpers'
@@ -48,9 +48,18 @@ describe('which RDFs make one fingerprint (R6c)', () => {
     const bare = fromFiles([{ path: 'bare.xvg', text: FILES['sa_m_H.xvg'].split('\n').filter(l => !l.startsWith('#')).join('\n') }]).analyses[0]
     expect(interactionMatrix([...load(['sa_m_H.xvg', 'sa_m_S.xvg']), bare]).prints!.map(p => p.rows)).toEqual([[0, 1], [2]])
   })
-  it('vault RDFs without a record: those of one place in the project', () => {
+  it('a header\'s -f with spaces in quotes, and one that goes up a folder, name the same trajectory as the plain path', () => {
+    const of = (f: string, dir = '/data/walkers/sa m/3') => parseXvg(xvg(dir, 'H_Met', { N: 1 }).replace('-f 9.multiwalker.xtc', '-f ' + f)).traj
+    expect(['md.xtc', "'md.xtc'", '../3/./md.xtc', "'/data/walkers/sa m/3/md.xtc'", '"../../sa m/3/md.xtc"'].map(f => of(f))).toEqual(Array(5).fill('/data/walkers/sa m/3/md.xtc'))
+    // A long run of blanks in the header is read in no time.
+    const t = performance.now()
+    parseXvg('# Working dir:' + ' '.repeat(60_000) + 'x\ty\n' + xvg('/data', 'H', { N: 1 }))
+    expect(performance.now() - t).toBeLessThan(500)
+  })
+  it('vault RDFs without a record: those of one row and run; two rows that differ in their method alone are two', () => {
     const v = (id: string, run: string) => ({ ...fromVault({ id, title: id, label: id, source: 'vault', curves: [{ label: 'N', text: '0 0\n0.3 5\n0.6 1\n', xCol: 1, yCol: 2, xScale: 1 }], record: null, struct: null, structNote: '' }), place: { analysis: 'RDF', by: '', project: 'p', method: '', column: 'o111', sequence: 'WRW', run } })
-    expect(interactionMatrix([v('a', '1'), v('b', '2'), v('c', '1')]).prints!.map(p => [p.name, p.rows])).toEqual([['WRW × o111 · 1', [0, 2]], ['WRW × o111 · 2', [1]]])
+    expect(interactionMatrix([v('vault:p/r1/a', '1'), v('vault:p/r1/b', '2'), v('vault:p/r1/c', '1')]).prints!.map(p => [p.name, p.rows])).toEqual([['WRW × o111 · 1', [0, 2]], ['WRW × o111 · 2', [1]]])
+    expect(interactionMatrix([v('vault:p/r1/a', '1'), v('vault:p/r2/a', '1')]).prints!.map(p => p.rows)).toEqual([[0], [1]])
   })
 })
 
@@ -77,6 +86,35 @@ describe('one fingerprint less another (R6c, T288)', () => {
     const low = interactionMatrix([...load(['sa_m_H.xvg']), fromFiles([{ path: 'low.xvg', text: xvg(at('sb/m'), 'H_Met', { N: 0.5 }) }]).analyses[0]]), s = kit.matrixDiff(low, 'shell', [0, 1])
     expect(s.cells[0][0].d).toBeNull()
     expect(kit.diffWords(s, 0, 0)).toBe('H_Met × N: first shell g(r) 10.00 at r = 0.300 nm in sa, none in sb')
+  })
+})
+
+describe('which references a difference pairs (review)', () => {
+  const rdf = (sys: string, file: string, ref: string, N: number) => fromFiles([{ path: file + '.xvg', text: xvg(at(sys), ref, { N }) }]).analyses[0]
+  const diff = (l: Analysis[]) => { const m = interactionMatrix(l); return kit.matrixDiff(m, 'peak', bestPair(m)) }, rows = (l: Analysis[]) => { const d = diff(l); return [d.rows.map((r, i) => [r.name, d.cells[i][0].d]), kit.diffNotes(d)] }
+  it('by gmx\'s own name, whatever a reference was renamed to on one side', () => {
+    const [a, b] = [rdf('sa/m', 'x', 'H_Met', 10), rdf('sb/m', 'y', 'H_Met', 16)], as = (x: Analysis, label: string): Analysis => ({ ...x, ref: { name: 'H_Met', label, atoms: [1], tone: 'stone' } })
+    expect(rows([as(a, 'the sulphur\'s H'), b])).toEqual([[['the sulphur\'s H', -6]], []])
+    // Two references of other names called alike are not one.
+    expect(rows([as(a, 'mine'), { ...b, ref: { name: 'S_Met', label: 'mine', atoms: [2], tone: 'stone' } }])[0]).toEqual([['mine', null], ['mine', null]])
+  })
+  it('a name twice on a side is paired by the name of the RDF too, each once; else it is said, and no number made', () => {
+    const two = [rdf('sa/m', 'rdf_H', 'H_Met', 10), rdf('sa/m', 'rdf_H2', 'H_Met', 3)]
+    const l = (x: Analysis, label: string) => ({ ...x, label })
+    expect(rows([...two, l(rdf('sb/m', 'q', 'H_Met', 16), 'rdf_H'), l(rdf('sb/m', 'q', 'H_Met', 1), 'rdf_H2')])).toEqual([[['H_Met · rdf_H', -6], ['H_Met · rdf_H2', 2]], []])
+    const one = [...two, rdf('sb/m', 'other', 'H_Met', 16)]
+    expect(rows(one)).toEqual([[['H_Met · rdf_H', null], ['H_Met · rdf_H2', null], ['H_Met', null]], ['H_Met is in both, more than once in sa: which of them go together is not known, so no difference is made']])
+    expect(kit.diffWords(diff(one), 0, 0)).toBe('H_Met · rdf_H × N: maximum g(r) 10.00 at r = 0.300 nm in sa, not paired with one of sb')
+  })
+  it('the chosen pair stays while any RDF of each is shown; one of the vault or none of it falls back to the best', () => {
+    const l = load(), m = interactionMatrix(l), ids = (i: number) => m.prints![i].rows.map(k => l[k].id), pair: [string[], string[]] = [ids(0), ids(2)], of = (x: Analysis[], p = pair) => { const y = interactionMatrix(x); return printsOf(y, { prints: 'difference', pair: p }).pair.map(i => y.prints![i].name) }
+    expect(of(l)).toEqual(['sa/m', 'sb/c'])
+    // The first RDF of sa/m hidden: its other one still is of sa/m.
+    expect(of(l.slice(1))).toEqual(['sa/m', 'sb/c'])
+    expect(of(l.slice(0, 3))).toEqual(['sa', 'sb'])
+    expect(printsOf(interactionMatrix(l.slice(0, 3)), { prints: 'difference', pair }).instead).toBe(true)
+    expect(printsOf(m, { prints: 'difference', pair }).instead).toBeUndefined()
+    expect(printsOf(m, { prints: 'difference', pair: null }).instead).toBeUndefined()
   })
 })
 
@@ -115,8 +153,14 @@ describe('fingerprints drawn, exported and kept (R6c)', () => {
     expect([d.matrix!.show, d.matrix!.pair, d.matrix!.m.prints]).toEqual(['difference', [0, 1], m.prints])
     expect(exportHtml(d)).not.toContain('/data/someone')
   })
+  it('two references of one name with other atoms are said where their rows stand in one matrix, not where each has its own (review)', () => {
+    const as = (a: Analysis, atoms: number[]): Analysis => ({ ...a, struct: 's', ref: { name: 'H_Met', atoms, tone: 'stone' } }), of = (x: Analysis[]) => { const y = interactionMatrix(x); return Object.keys(rowNotes(x, y, [0, 1])) }
+    expect(of([as(l[0], [1]), as(l[1], [2])])).toEqual(['all in one'])
+    expect(of([as(l[0], [1]), as(l[2], [2]), l[1]])).toEqual(['all in one', 'side by side', 'difference'])
+  })
   it('the view keeps which is shown; one saved before shows them all in one', () => {
-    expect(checkView({ prints: 'difference', pair: ['file:a', 'file:b'] })).toMatchObject({ prints: 'difference', pair: ['file:a', 'file:b'] })
-    expect(checkView({ prints: 'x', pair: ['a'] })).toMatchObject({ prints: 'all in one', pair: null })
+    expect(checkView({ prints: 'difference', pair: [['file:a', 'file:c'], ['file:b']] })).toMatchObject({ prints: 'difference', pair: [['file:a', 'file:c'], ['file:b']] })
+    expect(checkView({ prints: 'difference', pair: ['file:a', 'file:b'] })).toMatchObject({ pair: [['file:a'], ['file:b']] })
+    for (const pair of [['a'], [['a'], []], [['a'], [1]], 'ab', null]) expect(checkView({ prints: 'x', pair })).toMatchObject({ prints: 'all in one', pair: null })
   })
 })

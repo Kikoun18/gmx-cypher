@@ -42,7 +42,7 @@ function Bonds({ a, g, m, rdfs, shown, jobs, allow, struct, onBatch, onOpenJob }
   const [read, setRead] = React.useState<Record<string, ReturnType<typeof bonded> | string>>({}), id = run?.id, known = run?.y
   React.useEffect(() => {
     if (!id || known || read[id]) return
-    text('/api/jobs/' + id.replace(/^job:/, '') + '/output?kind=xvg').then(t => setRead(x => ({ ...x, [id]: occupancy(t) })), e => setRead(x => ({ ...x, [id]: (e as Error).message })))
+    text('/api/jobs/' + id.replace(/^job:/, '') + '/output?kind=xvg').then(occupancy).then(o => setRead(x => ({ ...x, [id]: o })), e => setRead(x => ({ ...x, [id]: (e as Error).message })))
   }, [id, known, read])
   const got = run && (run.y ? bonded(run.y) : read[run.id]), offer = hbondOffer(a, g, rdfs, allow), none = noBondWhy(a, g, struct), cells = m.cells.flat().filter(Boolean).length
   return (
@@ -72,7 +72,7 @@ export function CellView({ m, at, a, g, rdfs, shown, jobs, allow, mol, struct, p
 }) {
   // Both groups drawn as their RDF's card draws them, and ringed; nothing else of the RDF.
   const sels = React.useMemo(() => [g], [g]), refs = React.useMemo(() => (a.ref ? [{ label: a.ref.name, atoms: a.ref.atoms }] : []), [a]), ring = React.useMemo(() => cellRing(a, g), [a, g])
-  const curves = React.useMemo(() => kit.withLegend(kit.buildCurves({ focus: a, plotted: [a], selected: [g.name], colorBy: 'group', pal, tones: {} })), [a, g, pal]), why = ringWhy(a, g)
+  const curves = React.useMemo(() => { const one = { ...a, sels: [g] }; return kit.withLegend(kit.buildCurves({ focus: one, plotted: [one], selected: [g.name], colorBy: 'group', pal, tones: {} })) }, [a, g, pal]), why = ringWhy(a, g)
   return (
     <section aria-label={'cell ' + m.rows[at[0]].name + ' × ' + m.cols[at[1]].name} className="flex flex-col gap-3 border-t border-border px-4 py-3">
       <div className="flex items-start gap-3">
