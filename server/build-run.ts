@@ -91,7 +91,7 @@ export interface BuildRecord {
   /** GROMACS's WARNING and NOTE lines per stage (R9), as the notebook's summary counts them: { SB: 7, MIN: 4, … }. */
   warnings?: Record<string, number>;
   /**
-   * The umbrella windows (R3b), numbered by centre: the pull's time and distance (pullx.xvg) of each one's start frame,
+   * The umbrella windows (R3b), by their own numbers (T356): the pull's time and distance (pullx.xvg) of each one's start frame,
    * and grompp's distance at start and reference at t=0 once its grompp ran, nm.
    */
   windows?: WindowRecord[];
@@ -510,11 +510,11 @@ export class Builder extends EventEmitter {
    */
   private async rebuild(run: BuildRun, plan: BuildPlan, sys: System, steps: Step[], g: Group, failed: Map<number, string>, values: Record<string, string>, record: BuildRecord, s: SystemRun) {
     const base = run.base, root = join(base, sys.dir), rel = (abs: string) => relative(base, abs), word = WORD[g];
-    const dirName = g === 'walkers' ? NAMES.walkers : NAMES.us, at = g === 'walkers' ? plan.science.walkers : windowsInOrder(plan.science.umbrella.windows).map(w => w.at);
+    const dirName = g === 'walkers' ? NAMES.walkers : NAMES.us, at = new Map(g === 'walkers' ? plan.science.walkers.map((x, k) => [k + 1, x]) : windowsInOrder(plan.science.umbrella.windows).map(w => [w.n, w.at]));
     const folder = (n: number | string) => join(root, dirName, String(n)), say = (n: number, m: string) => new Stop('failed', TAG[g] + ' · ' + word + ' ' + n + ': ' + m);
-    const working = at.map((_, k) => k + 1).filter(n => !failed.has(n) && existsSync(join(folder(n), dirName + '.tpr')));
+    const working = [...at.keys()].filter(n => !failed.has(n) && existsSync(join(folder(n), dirName + '.tpr')));
     for (const n of [...failed.keys()].sort((a, b) => a - b)) {
-      const donor = nearestWalker(n, working, at);
+      const donor = nearestWalker(n, working, k => at.get(k)!);
       // Why it failed (its step's words, which name it), then that none can stand in.
       if (donor == null) throw new Stop('failed', failed.get(n) + ' · no working ' + word + ' to rebuild it from');
       const dir = folder(n), to = join(root, dirName, 'failed', quarantineName(String(n), new Date()));
@@ -545,7 +545,7 @@ export class Builder extends EventEmitter {
         try { await this.step(run, plan, sys, steps[k], k, values, record); }
         catch (e) { if (e instanceof Stop && e.status === 'cancelled') throw e; throw new Stop('failed', word + ' ' + n + ', rebuilt from ' + word + ' ' + donor + '\'s start: ' + (e as Error).message); }
       }
-      s.notes.push(word + ' ' + n + ' (' + at[n - 1] + ' nm) rebuilt once from ' + word + ' ' + donor + '\'s start (' + at[donor - 1] + ' nm); its failed folder is ' + rel(to));
+      s.notes.push(word + ' ' + n + ' (' + at.get(n) + ' nm) rebuilt once from ' + word + ' ' + donor + '\'s start (' + at.get(donor) + ' nm); its failed folder is ' + rel(to));
     }
   }
 
@@ -704,8 +704,8 @@ export class Builder extends EventEmitter {
         return read(step.argv[0]) + carbGroup(Number(carb.split('\n')[1].trim()));
       }
       case 'us-mdp': {
-        // Window n is the plan's n-th by centre (9.us/<n>, T250); its template is the one the step reads.
-        const w = windowsInOrder(plan.science.umbrella.windows)[Number(basename(cwd)) - 1];
+        // The window of the folder's number (T356); its template is the one the step reads.
+        const w = plan.science.umbrella.windows.find(x => x.n === Number(basename(cwd)));
         if (!w) throw new Error('no window ' + basename(cwd) + ' in the build plan');
         return windowMdp(readFileSync(resolve(base, step.reads[0]), 'utf8'), w, step.reads[0]);
       }
@@ -755,7 +755,7 @@ function askedOf(base: string, step: Step, plan: BuildPlan, was: BuildPlan): str
   const said = (a: string, b: string) => 'prepared for ' + a + ' · the plan now asks for ' + (a === b ? 'the same' : b);
   if (step.stage === 'walkers') return said(...[was, plan].map(p => 'walkers at ' + p.science.walkers.join(', ') + ' nm') as [string, string]);
   if (step.stage !== 'us') return 'the plan prepares it again';
-  const w = windowsInOrder(plan.science.umbrella.windows)[Number(basename(step.cwd)) - 1], mdp = join(base, step.cwd, NAMES.us + '.mdp');
+  const w = plan.science.umbrella.windows.find(x => x.n === Number(basename(step.cwd)))!, mdp = join(base, step.cwd, NAMES.us + '.mdp');
   const set = existsSync(mdp) ? mdpSettings(readFileSync(mdp, 'utf8')) : [], get = (k: string) => set.findLast(x => x.key === k)?.value ?? '?';
   return said(get('pull_coord1_init') + ' nm, k ' + get('pull_coord1_k'), w.at + ' nm, k ' + w.k);
 }

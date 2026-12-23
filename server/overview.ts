@@ -9,7 +9,7 @@ import { join, relative } from 'node:path';
 import { parsePath } from '../../matrix/src/lib/seq';
 import { lastFrame } from '../src/lib/build/pmf';
 import { OVERVIEW_MAX, overviewTemplateProblem, type FoundPmf, type ListedFolder, type OverviewListing } from '../src/lib/build/overview';
-import { NAMES } from '../src/lib/build/plan';
+import { NAMES, plannedWindows } from '../src/lib/build/plan';
 import { methodKind } from '../src/lib/displayName';
 import { STEP_FOLDER } from '../src/lib/build/qq';
 import { recordOf } from './build-run';
@@ -93,7 +93,7 @@ export function listOverview(rootPath: string, template: string, roots: string[]
     // build.json only as names listed it: a file, through no link out of the allowed folders, and not too large.
     const own = here.find(e => e.name === 'build.json' && e.file), body = own ? text(own) : null, rec = body != null ? recordOf(body, d) : null;
     return {
-      rel, method, saccharide, sequence, plan: rec ? rec.plan.stages.filter(s => s.on).map(s => s.id) : null,
+      rel, method, saccharide, sequence, plan: rec ? rec.plan.stages.filter(s => s.on).map(s => s.id) : null, windows: rec ? plannedWindows(rec.plan) : null,
       files: here.filter(e => e.file).map(e => e.name), stages, parts, pmfs: pmfs.sort((a, b) => a.path.localeCompare(b.path)),
     };
   };

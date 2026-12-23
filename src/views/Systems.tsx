@@ -203,8 +203,8 @@ export function SystemsView({ draft, setDraft, missing = null, answers = null, t
       {us && (
         <Panel aria-label="umbrella windows" className="col-span-full">
           <Head label="umbrella windows" n={plan.science.umbrella.windows.length} />
-          <span className="text-caption text-muted-foreground">each window's centre and force constant are the build plan's: change them on the umbrella windows tile in build · numbered by centre · each window starts from the pull's frame nearest its centre</span>
-          <WindowsTable windows={plan.science.umbrella.windows} temp={usCheck.temp} tempFrom={usCheck.tempFrom} />
+          <span className="text-caption text-muted-foreground">each window's centre and force constant are the build plan's: change them on the umbrella windows tile in build · listed by centre, each with its own number, which its folder has too · each window starts from the pull's frame nearest its centre</span>
+          <WindowsTable umbrella={plan.science.umbrella} temp={usCheck.temp} tempFrom={usCheck.tempFrom} />
           <WindowChecks windows={plan.science.umbrella.windows} temp={usCheck.temp} checks={usCheck.checks} />
         </Panel>
       )}

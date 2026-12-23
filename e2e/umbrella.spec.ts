@@ -3,7 +3,7 @@
 // 8.pull), go on there; the windows prepared; the fixture set's real run inputs and pull forces in their place, as the
 // cluster would leave them; WHAM in set-up from the summary, run, its result; back to the summary's numbers and link.
 import { spawn, type ChildProcess } from 'node:child_process'
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
@@ -83,6 +83,8 @@ test('from a built system\'s pull to its WHAM result: go on in the cluster tab, 
     copyFileSync(join(f, 'umbrella.tpr'), win(n, '9.us.tpr')); copyFileSync(join(f, 'umbrella_pullf.xvg'), win(n, '9.us_pullf.xvg'))
     writeFileSync(win(n, '9.us.gro'), 'placeholder: the window ran\n')
   }
+  // A window's folder the plan doesn't have: WHAM names it and leaves it out until it is ticked (8b R1).
+  cpSync(join(base, S, '9.us/9'), join(base, S, '9.us/12'), { recursive: true })
   // The summary: WHAM in set-up, its windows found in 9.us/<n>/, run.
   await page.goto(url + '#symbuilder/summary')
   const umb = page.getByRole('region', { name: 'PMF · umbrella' })
@@ -90,6 +92,8 @@ test('from a built system\'s pull to its WHAM result: go on in the cluster tab, 
   await umb.getByRole('button', { name: 'WHAM of ' + NAME + ' in set-up' }).click()
   await expect(page).toHaveURL(/#setup\/command$/)
   await expect(page.getByText('9/9.us.tpr').first()).toBeVisible()
+  await expect(page.getByRole('row').filter({ hasText: '12/9.us.tpr' })).toContainText('not in the plan')
+  await expect(page.getByRole('checkbox', { name: 'use 12/9.us.tpr' })).not.toBeChecked()
   await page.getByRole('button', { name: 'run', exact: true }).click()
   await expect(page).toHaveURL(/#results\//)
   // The result: each window's centre and k from its run input, beside its histogram's peak.

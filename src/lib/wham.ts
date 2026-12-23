@@ -23,6 +23,11 @@ export function pullFileOf(tpr: string, kind: 'pullx' | 'pullf', siblings: strin
   return siblings.includes(own) ? own : siblings.includes(kind + '.xvg') ? kind + '.xvg' : null;
 }
 
+/** A window found under a folder: its run input, the pull file beside it, and whether its system's build plan lacks it (T356). */
+export interface FoundWindow { rel: string; tpr: string; pull: string | null; notInPlan?: boolean }
+/** The windows WHAM uses until you change it: each with its pull file, but one the build plan doesn't have. */
+export const ticked = (found: FoundWindow[]) => found.flatMap(w => (w.pull && !w.notInPlan ? [{ tpr: w.tpr, pull: w.pull }] : []));
+
 /** A window list as gmx wham reads it: one path per line. */
 export const listFile = (paths: string[]) => paths.map(p => p + '\n').join('');
 

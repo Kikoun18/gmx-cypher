@@ -11,7 +11,7 @@ describe('build plan format', () => {
     expect(upgradePlan(V1)).toEqual(DEFAULT_PLAN);
   });
   it('refuses a newer version in words, and anything that is not a build plan', () => {
-    expect(planProblems({ ...V1, version: 3 })).toEqual(['this build plan was made by a newer gmx-cypher (version 3); this one reads version 2']);
+    expect(planProblems({ ...V1, version: 4 })).toEqual(['this build plan was made by a newer gmx-cypher (version 4); this one reads version 3']);
     expect(planProblems({ ...V1, format: 'gmx-cypher run' })[0]).toMatch(/^not a build plan/);
     expect(planProblems(null)).toEqual(['not a build plan: no JSON object']);
     expect(planProblems({ ...V1, stages: V1.stages.slice(1) })[0]).toMatch(/^its stages are not solution builder/);

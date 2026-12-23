@@ -158,10 +158,11 @@ export function walkerFrames(pull: { times: number[]; dists: number[] }, targets
 /**
  * The working walker (or window) nearest a failed one by target distance (retry_failed_walkers), or null when none
  * worked. Of two as near, the first: distances within 1e-9 nm are equal (|1.0 − 0.8| and |0.6 − 0.8| differ in floating point).
+ * `at`: the distance of a walker or window by its number.
  */
-export function nearestWalker(failed: number, working: number[], targets: number[]): number | null {
+export function nearestWalker(failed: number, working: number[], at: (n: number) => number): number | null {
   if (!working.length) return null
-  const off = (k: number) => Math.abs(targets[k - 1] - targets[failed - 1])
+  const off = (k: number) => Math.abs(at(k) - at(failed))
   return working.reduce((best, k) => (off(k) < off(best) - 1e-9 ? k : best))
 }
 
@@ -171,7 +172,7 @@ export function nearestWalker(failed: number, working: number[], targets: number
  * is grompp's only comment mark (a value runs to the `;`, so grompp would read `1000 # words` as the value). Every
  * other byte is kept. A template that sets either key nowhere is refused, in words, with its file.
  */
-export function windowMdp(template: string, w: Window, file: string): string {
+export function windowMdp(template: string, w: Pick<Window, 'at' | 'k'>, file: string): string {
   const seen = { k: false, init: false }
   const out = template.split('\n').map(raw => {
     const cr = raw.endsWith('\r') ? '\r' : '', line = cr ? raw.slice(0, -1) : raw
@@ -203,18 +204,18 @@ export function xtcFrames(mdout: string, file: string): { tinit: number; every: 
 }
 
 /**
- * Each umbrella window's start (T239), numbered by centre: of the pull's rows at the .xtc's frame times, the one whose
+ * Each umbrella window's start (T239), in order of centre: of the pull's rows at the .xtc's frame times, the one whose
  * distance is nearest the centre, the first of equals, so that trjconv -dump writes the frame of that very row. `off`
  * is how far it is from the centre; above 0.10 nm it is said, as for the walkers.
  */
 export function windowFrames(pull: { times: number[]; dists: number[] }, frames: { tinit: number; every: number }, windows: Window[]) {
   const at = pull.times.flatMap((t, i) => (Math.abs(t - frames.tinit - Math.round((t - frames.tinit) / frames.every) * frames.every) < 1e-3 && t >= frames.tinit ? [i] : []))
   if (!at.length) throw new Error('8.pull/pullx.xvg has no row at the .xtc\'s frame times (every ' + frames.every + ' ps from ' + frames.tinit + ' ps): no frame to start the windows from')
-  return windowsInOrder(windows).map((w, k) => {
+  return windowsInOrder(windows).map(w => {
     // The first of equals: distances within 1e-9 nm are equal, as for the rebuilds' donors.
     const j = at.reduce((best, i) => (Math.abs(pull.dists[i] - w.at) < Math.abs(pull.dists[best] - w.at) - 1e-9 ? i : best))
     const off = Math.abs(pull.dists[j] - w.at)
-    return { window: k + 1, centre: w.at, k: w.k, time: pull.times[j], distance: pull.dists[j], off, far: off > 0.10 }
+    return { window: w.n, centre: w.at, k: w.k, time: pull.times[j], distance: pull.dists[j], off, far: off > 0.10 }
   })
 }
 

@@ -1,9 +1,10 @@
-import { cpSync, existsSync, readdirSync, readFileSync, utimesSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { recordProblems } from '../src/lib/record';
 import { planRun, startRun, type RunRequest } from '../server/runs';
 import { findWindows } from '../server/wham';
+import { ticked } from '../src/lib/wham';
 import { apiServer, FAKE_GMX, RUNNER, tmp } from './helpers';
 
 // gmx wham (R6) on the real umbrella set in test/fixtures/wham (9 windows, 300 K), through the fake gmx (which writes
@@ -36,6 +37,18 @@ describe('finding the windows (R6): a folder template, each run input with its p
     expect(() => findWindows(us, '*/umbrella_pullx.xvg', 'pullx', [us])).toThrow('the template must end in a .tpr name');
     expect(findWindows(us, 'nothing*/umbrella.tpr', 'pullx', [us])).toEqual([]);
     await s.close();
+  });
+
+  it('a built system\'s windows: a folder its build plan doesn\'t have is marked, and not ticked; nothing is marked without a build.json, or with one outside the allowed folders (8b R1)', () => {
+    const base = tmp('built'), S = 'solutions/hmr+fast+6/o111/hhhhhhhh', us = join(base, S, '9.us');
+    for (const n of [2, 9, 12]) { mkdirSync(join(us, String(n)), { recursive: true }); for (const f of ['9.us.tpr', '9.us_pullf.xvg']) writeFileSync(join(us, String(n), f), ''); }
+    const found = (roots: string[]) => findWindows(us, '*/9.us.tpr', 'pullf', roots), marked = (roots: string[]) => found(roots).map(w => [w.rel, !!w.notInPlan]);
+    const none = [['2/9.us.tpr', false], ['9/9.us.tpr', false], ['12/9.us.tpr', false]];
+    expect(marked([base])).toEqual(none);
+    cpSync(RUNNER + 'test/fixtures/build/build-json-plan-v2.json', join(base, S, 'build.json'));
+    expect(marked([base])).toEqual([['2/9.us.tpr', false], ['9/9.us.tpr', false], ['12/9.us.tpr', true]]);
+    expect(ticked(found([base])).map(w => w.tpr)).toEqual(['2', '9'].map(n => join(us, n, '9.us.tpr')));
+    expect(marked([us])).toEqual(none);
   });
 
   it('through the API', async () => {

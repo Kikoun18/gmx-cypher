@@ -343,7 +343,7 @@ describe('the umbrella windows', () => {
     failOnce('3/9.us.tpr');
     expect((await b.start(UMBRELLA, ONE, opts(base)).done).systems[0].error).toBeUndefined();
     const was: BuildRecord = JSON.parse(readFileSync(join(base, S, 'build.json'), 'utf8'));
-    const moved = { ...UMBRELLA, science: { ...UMBRELLA.science, umbrella: { windows: UMBRELLA.science.umbrella.windows.map(w => (w.at === 1.5 ? { ...w, at: 1.4 } : w)) } } };
+    const moved = { ...UMBRELLA, science: { ...UMBRELLA.science, umbrella: { ...UMBRELLA.science.umbrella, windows: UMBRELLA.science.umbrella.windows.map(w => (w.at === 1.5 ? { ...w, at: 1.4 } : w)) } } };
     const s = (await b.start(moved, ONE, opts(base)).done).systems[0];
     expect(s.error).toBeUndefined();
     expect(s.notes.find(n => n.startsWith('continued'))).toBe('continued at step ' + (was.steps.find(x => x.label === 'window 5: its start frame, nearest 1.5 nm')!.i + 1) + ' of ' + s.steps + ': window 5: its start frame, nearest 1.4 nm');

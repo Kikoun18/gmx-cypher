@@ -459,3 +459,11 @@ Decided by the spec ([`batch-8b.md`](batch-8b.md)). Your answers to the question
 | T370 | **The tests use the text of the trial with GROMACS 2025.4** for `convert-tpr` and the restart (question 11 a). Sample 2 confirms it when it comes. | Your `convert-tpr -h` is 2025.4 too and has the same options. |
 | T371 | **An added window's overlap, once WHAM has run,** is its predicted curve against the neighbours' sampled histograms (question 12 a), and the page says so. | WHAM's profile is least certain where the overlap is low. |
 | T372 | **Sample 1 is in the tests** (`test/fixtures/build/us/finished/`), with invented names for you, your group, the path, the job and the machines. This branch is pushed after each item. | Your answers. The container is not kept. |
+
+### Phase 1: the numbers (R1)
+
+| ID | Decision | Why |
+|---|---|---|
+| T373 | **Build plan format 3** (R1b). A window is `{ n, at, k }`, and `umbrella.last` is the highest number one was ever given. Versions 1 and 2 are read with n by centre, which their folders have; no file is rewritten for it. Two windows with one number, or a `last` below one, are refused in words. | T356. The highest number has to be kept, or a window left out would give its number to the next. |
+| T374 | **A folder `9.us/<n>` the plan doesn't have** is named *not in the plan*: in the overview, beside what is missing and not counted; in set-up's WHAM, unticked. A system without a build record has no plan, so all its folders count, as before. | A window taken out of the plan must not go into its WHAM unseen. |
+| T375 | **Low pairs are named "1 and 9, 9 and 2"**, not "1–9, 9–2". | With numbers of their own, a dash reads as a range. |

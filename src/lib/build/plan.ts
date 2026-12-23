@@ -4,7 +4,7 @@
 // builds what the notebook builds.
 
 export const PLAN_FORMAT = 'gmx-cypher build plan'
-export const PLAN_VERSION = 2
+export const PLAN_VERSION = 3
 
 /** The notebook's processes (T202: stages), in order, and since format 2 the umbrella windows (T246). */
 export type StageId = 'sb' | 'min' | 'nvt' | 'npt' | 'awh' | 'pull' | 'walkers' | 'us'
@@ -20,8 +20,12 @@ export type TileType =
 export type Molecule = 'peptide' | 'saccharide'
 export interface Tile { type: TileType; on: boolean; mol?: Molecule }
 export interface Stage { id: StageId; on: boolean; tiles: Tile[] }
-/** An umbrella window (T234): its centre, nm, and its force constant, kJ mol⁻¹ nm⁻². */
-export interface Window { at: number; k: number }
+/** An umbrella window (T234): its number, given once and its folder's too (9.us/<n>, T356), its centre, nm, and its force constant, kJ mol⁻¹ nm⁻². */
+export interface Window { n: number; at: number; k: number }
+/** The umbrella windows, and the highest number one was ever given: the next takes the one after it, also when that window was left out since. */
+export interface Umbrella { windows: Window[]; last: number }
+/** Windows without a number of their own (a preset's, a version 2 plan's) numbered from 1 by centre. */
+export const numberWindows = (w: readonly Omit<Window, 'n'>[]): Umbrella => ({ windows: [...w].sort((a, b) => a.at - b.at).map((x, i) => ({ n: i + 1, at: x.at, k: x.k })), last: w.length })
 
 /** Everything that changes a number or a command, kept with the plan (T203). */
 export interface Science {
@@ -49,8 +53,8 @@ export interface Science {
   /** inputs/ mdp file per stage; awh's for methods with hmr apart (T212); the umbrella windows' template (T246). */
   mdp: { min: string; nvt: string; npt: string; awh: string; awhHmr: string; pull: string; walkers: string; us: string }
   glucose: { file: string; conc: number; tries: number }
-  /** The umbrella windows (T234), each with its own centre and force constant. */
-  umbrella: { windows: Window[] }
+  /** The umbrella windows (T234), each with its own number, centre and force constant. */
+  umbrella: Umbrella
 }
 
 export interface BuildPlan { format: typeof PLAN_FORMAT; version: number; name: string; science: Science; stages: Stage[] }
@@ -65,7 +69,7 @@ export const SCIENCE: Science = {
   mdp: { min: 'minim.mdp', nvt: 'eq_nvt.mdp', npt: 'eq_npt.mdp', awh: 'awh.mdp', awhHmr: 'awh_hmr.mdp', pull: 'pull.mdp', walkers: 'hmr_multi.mdp', us: '10.us.1.mdp' },
   glucose: { file: 'aglc.gro', conc: 1.0, tries: 1000 },
   // The walkers' distances, each at your template's k (T234).
-  umbrella: { windows: WALKERS.map(at => ({ at, k: 1000 })) },
+  umbrella: numberWindows(WALKERS.map(at => ({ at, k: 1000 }))),
 }
 /** The notebook's stack, tile for tile (sol_creation, then one tile per process). */
 export const DEFAULT_PLAN: BuildPlan = {
@@ -88,6 +92,8 @@ export const DEFAULT_PLAN: BuildPlan = {
 export function afterPull(plan: Pick<BuildPlan, 'stages'>): ('walkers' | 'us')[] {
   return (['walkers', 'us'] as const).filter(id => plan.stages.some(st => st.id === id && st.on && st.tiles.some(t => t.on)))
 }
+/** The numbers of the windows a plan has, null when its umbrella stage is off: a folder 9.us/<n> of another number is not in the plan (T356). */
+export const plannedWindows = (plan: BuildPlan): number[] | null => (afterPull(plan).includes('us') ? plan.science.umbrella.windows.map(w => w.n) : null)
 /** What go on prepares, in words: "the walkers", "the umbrella windows", or both; null for neither (T247). */
 export function afterPullWords(after: readonly string[]): string | null {
   const w = after.map(id => (id === 'walkers' ? 'the walkers' : 'the umbrella windows'))
@@ -179,21 +185,25 @@ export function repeatClashes(s: Pick<Systems, 'methods' | 'repeats'>): string[]
 }
 
 /**
- * A version 1 plan as version 2 (R2a): the umbrella stage, off, after the walkers, the template's default name and the
- * default windows; anything else is returned as it is. A new object: the one read is never changed, nor its file.
+ * A version 1 or 2 plan as version 3. Version 1 (R2a) gains the umbrella stage, off, after the walkers, the template's
+ * default name and the default windows. Version 2's windows (T356) get the numbers their places by centre gave them,
+ * which their folders have. Anything else is returned as it is. A new object: the one read is never changed, nor its file.
  */
 export function upgradePlan(p: unknown): unknown {
   const o = p as Partial<BuildPlan> | null
-  if (!o || typeof o !== 'object' || o.format !== PLAN_FORMAT || o.version !== 1) return p
-  const sc = o.science as Partial<Science> | undefined
+  if (!o || typeof o !== 'object' || o.format !== PLAN_FORMAT || (o.version !== 1 && o.version !== 2)) return p
+  const sc = o.science as Partial<Science> | undefined, u = sc?.umbrella ?? (o.version === 1 ? SCIENCE.umbrella : undefined), w: unknown = u?.windows
+  // Windows that can't be put in order are left as they are, and planProblems says why.
+  const umbrella = Array.isArray(w) && w.every(x => isObject(x) && finite(x.at)) ? numberWindows(w) : u
+  if (o.version === 2) return { ...o, version: PLAN_VERSION, science: isObject(sc) ? { ...sc, umbrella } : sc }
   return {
     ...o, version: PLAN_VERSION,
     stages: Array.isArray(o.stages) && !o.stages.some(s => s?.id === 'us') ? [...o.stages, { id: 'us', on: false, tiles: [t('us')] }] : o.stages,
-    science: isObject(sc) ? { ...sc, ...(isObject(sc.mdp) ? { mdp: { ...sc.mdp, us: sc.mdp.us ?? SCIENCE.mdp.us } } : {}), umbrella: sc.umbrella ?? SCIENCE.umbrella } : sc,
+    science: isObject(sc) ? { ...sc, ...(isObject(sc.mdp) ? { mdp: { ...sc.mdp, us: sc.mdp.us ?? SCIENCE.mdp.us } } : {}), umbrella } : sc,
   }
 }
 
-/** Why an object is not a build plan this gmx-cypher can read, in words; empty when it is one (a version 1 plan is read as version 2). */
+/** Why an object is not a build plan this gmx-cypher can read, in words; empty when it is one (an older plan is read as today's version). */
 export function planProblems(raw: unknown): string[] {
   const p = upgradePlan(raw)
   if (!p || typeof p !== 'object') return ['not a build plan: no JSON object']
@@ -248,13 +258,18 @@ function scienceProblems(sc: Partial<Science>): string[] {
     if (!finite(s.glucose.conc) || !Number.isInteger(s.glucose.tries) || s.glucose.tries < 0) out.push('science value glucose has a concentration or tries that is not a number')
   }
   // Each window as what it becomes (T234): a centre and a force constant that grompp reads as numbers above 0.
-  const w = s.umbrella.windows
+  const w = s.umbrella.windows, last = s.umbrella.last, whole = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 1
   if (!Array.isArray(w)) out.push('science value umbrella.windows is not a list of windows')
   else if (!w.length || w.length > 64) out.push('science value umbrella.windows holds 1 to 64 windows')
   else {
-    w.forEach((x, i) => { if (!isObject(x) || !finite(x.at) || !finite(x.k) || x.at <= 0 || x.k <= 0) out.push('science value umbrella.windows: window ' + (i + 1) + ' needs a centre above 0 nm and a force constant above 0') })
+    w.forEach((x, i) => { if (!isObject(x) || !finite(x.at) || !finite(x.k) || x.at <= 0 || x.k <= 0) out.push('science value umbrella.windows: window ' + (whole(x?.n) ? x.n : i + 1) + ' needs a centre above 0 nm and a force constant above 0') })
     const at = w.map(x => x?.at), twice = at.find((a, i) => finite(a) && at.indexOf(a) !== i)
     if (twice !== undefined) out.push('science value umbrella.windows: two windows at ' + twice + ' nm')
+    // Its number is its folder's name (T356): one of its own, and none above the highest given.
+    const n = w.map(x => x?.n), same = n.find((v, i) => n.indexOf(v) !== i)
+    if (!n.every(whole)) { if (!out.length) out.push('science value umbrella.windows: a window needs a number of its own, a whole one from 1') }
+    else if (same !== undefined) out.push('science value umbrella.windows: two windows have the number ' + same)
+    else if (!whole(last) || last < Math.max(...n)) out.push('science value umbrella.last is not the highest number a window was given: ' + q(last ?? null))
   }
   return out
 }

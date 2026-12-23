@@ -190,7 +190,7 @@ either or both may be on.
 
 - **The windows** are yours, in the build plan: each a centre (nm) and a force constant k (kJ mol⁻¹ nm⁻²). The default
   is the walkers' eight distances at k = 1000; a second preset is 0.40–1.10 nm. Centres are unique and above 0; window
-  n is the n-th by centre, in `9.us/<n>`.
+  n keeps its number, also when another is added or left out, and its folder is `9.us/<n>`.
 - **The predicted overlap** of each pair of neighbours is shown in the build tool and in systems, with *how the
   predicted overlap is calculated*: kT from your template's `ref_t` (310.15 K until it is read), σ = √(kT/k), and the
   shared area of the two Gaussians, one pair worked through. It assumes a flat profile. A card under the table draws

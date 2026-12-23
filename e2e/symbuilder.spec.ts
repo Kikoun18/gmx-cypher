@@ -154,7 +154,7 @@ test('the umbrella windows: the predicted overlap and how it is calculated, in s
   const panel = page.getByRole('region', { name: 'umbrella windows' })
   // The walkers' distances at k 1000: every pair below 0.05, named; the template's checks at its own ref_t.
   await expect(panel.getByRole('row').nth(1)).toContainText('0.20 nm · 3.9 σ')
-  await expect(panel).toContainText('7 of 7 pairs predicted below 0.05, marked in the table: windows 1–2, 2–3')
+  await expect(panel).toContainText('7 of 7 pairs predicted below 0.05, marked in the table: windows 1 and 2, 2 and 3')
   await expect(panel).toContainText('inputs/10.us.1.mdp, lines 54 and 56: a # comment')
   await panel.getByText('how the predicted overlap is calculated').click()
   await expect(panel).toContainText('(ref_t of inputs/10.us.1.mdp)')
@@ -168,12 +168,12 @@ test('the umbrella windows: the predicted overlap and how it is calculated, in s
   await expect(inspector.locator('pre')).toContainText('trjconv -f ../../8.pull/8.pull.xtc -s ../../8.pull/8.pull.tpr -o start.gro -dump {u1}')
   await expect(inspector.locator('pre')).not.toContainText('{u2}')
   await expect(inspector).toContainText('in solutions/hmr+fast+6/o111/aaaaaaaa/9.us/1')
-  await expect(inspector).toContainText('window 1 of 8: each window runs the same in its own folder')
+  await expect(inspector).toContainText('window 1, one of 8: each runs the same in its own folder')
   // The recommended preset: 0.10 nm apart, 0.325 each, no pair low.
   await inspector.getByLabel('replace the windows with a preset').selectOption({ label: '0.40 to 1.10 nm, 0.10 apart, k 1000' })
   await expect(inspector).toContainText('every pair is at 0.05 or above')
   await expect(inspector.getByRole('row').nth(1)).toContainText('0.325')
-  // Window 8 moved to 1.40 nm: the pair 7 and 8 is low, and the windows stay numbered by centre.
+  // Window 8 moved to 1.40 nm: the pair 7 and 8 is low.
   await inspector.getByLabel('window 8: centre, nm').fill('1.4'); await inspector.getByLabel('window 8: centre, nm').blur()
   await expect(inspector).toContainText('1 pair is below 0.05')
   // The same as a picture (R4b): small, that pair red with its word; a press opens it larger, Esc closes it.
@@ -194,6 +194,12 @@ test('the umbrella windows: the predicted overlap and how it is calculated, in s
   await expect(inspector.getByLabel('window 9: centre, nm')).toHaveValue('1.8')
   await inspector.getByRole('button', { name: 'leave out window 9' }).click()
   await expect(inspector.getByLabel('window 9: centre, nm')).toHaveCount(0)
+  // One added again has a number never given before (8b R1), and keeps it where its centre puts it.
+  await inspector.getByRole('button', { name: '+ window' }).click()
+  await inspector.getByLabel('window 10: centre, nm').fill('0.45'); await inspector.getByLabel('window 10: centre, nm').blur()
+  await expect(inspector.getByRole('row').nth(2).getByLabel('window 10: centre, nm')).toHaveValue('0.45')
+  await expect(inspector.getByRole('row').nth(3).getByLabel('window 2: centre, nm')).toHaveValue('0.5')
+  await inspector.getByRole('button', { name: 'leave out window 10' }).click()
   // The same plan, read in systems.
   await page.getByRole('tab', { name: /^systems/ }).click()
   await expect(page.getByRole('region', { name: 'umbrella windows' })).toContainText('windows 7 and 8: 0.40 nm apart')

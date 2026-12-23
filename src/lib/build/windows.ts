@@ -8,15 +8,15 @@ import type { JobState } from '../cluster'
 import type { PmfNumbers } from '../correct'
 import { isLow, LIMITS, pairBand, type Interval } from '../wham'
 import { mdpSettings } from './mdp'
-import { SCIENCE, type Window } from './plan'
+import { numberWindows, SCIENCE, type Umbrella, type Window } from './plan'
 
 /** The temperature the windows are read at while the template's ref_t is not known: yours. */
 export const UMBRELLA_TEMP = 310.15
 
-/** The windows a plan can start from: the walkers' distances (the default), and 0.40 to 1.10 nm, 0.10 nm apart. */
-export const PRESETS: { name: string; windows: Window[] }[] = [
-  { name: 'the walkers\' distances, k 1000', windows: SCIENCE.umbrella.windows },
-  { name: '0.40 to 1.10 nm, 0.10 apart, k 1000', windows: Array.from({ length: 8 }, (_, i) => ({ at: +(0.4 + 0.1 * i).toFixed(2), k: 1000 })) },
+/** The windows a plan can start from: the walkers' distances (the default), and 0.40 to 1.10 nm, 0.10 nm apart; numbered from 1 (T367). */
+export const PRESETS: ({ name: string } & Umbrella)[] = [
+  { name: 'the walkers\' distances, k 1000', ...SCIENCE.umbrella },
+  { name: '0.40 to 1.10 nm, 0.10 apart, k 1000', ...numberWindows(Array.from({ length: 8 }, (_, i) => ({ at: +(0.4 + 0.1 * i).toFixed(2), k: 1000 }))) },
 ]
 
 /** erfc(x), to a relative error below 1.2 × 10⁻⁷ (Numerical Recipes' erfcc, a Chebyshev fit). */
@@ -35,7 +35,7 @@ const below = (x: number, m: number, s: number) => 0.5 * erfc((m - x) / (s * Mat
  * Two windows' predicted overlap: the area their Gaussians share, ∫ min(p₁, p₂) dx, on a flat profile (1 for one
  * window twice, 0 for none), as `neighbourOverlaps` measures WHAM's histograms. With one k it is erfc(d / (2√2 σ)).
  */
-export function overlap(a: Window, b: Window, temp: number): number {
+export function overlap(a: Pick<Window, 'at' | 'k'>, b: Pick<Window, 'at' | 'k'>, temp: number): number {
   const sa = sigma(a.k, temp), sb = sigma(b.k, temp), d = Math.abs(b.at - a.at)
   // An area of shared probability: at most 1, which erfc's fit can pass by 3 × 10⁻⁸ near 0.
   if (Math.abs(sa - sb) <= 1e-12 * Math.max(sa, sb)) return Math.min(1, erfc(d / (2 * Math.SQRT2 * sa)))
@@ -47,35 +47,42 @@ export function overlap(a: Window, b: Window, temp: number): number {
   return Math.min(1, below(x1, n.m, n.s) + 1 - below(x2, n.m, n.s) + below(x2, w.m, w.s) - below(x1, w.m, w.s))
 }
 
-/** The windows in order of centre: window 1 is the nearest. */
+/** The windows in order of centre, as the page lists them; each keeps its number (T356). */
 export const windowsInOrder = (windows: Window[]) => [...windows].sort((a, b) => a.at - b.at)
+/** One window more, as far beyond the last as that one is from its neighbour, with the next number never given (T356). */
+export function addWindow(u: Umbrella): Umbrella {
+  const w = windowsInOrder(u.windows), end = w[w.length - 1], step = w.length > 1 ? end.at - w[w.length - 2].at : 0.1
+  return { windows: [...w, { n: u.last + 1, at: +(end.at + step).toFixed(3), k: end.k }], last: u.last + 1 }
+}
+/** The windows without one: the others keep their numbers, and its own is not given again. */
+export const leaveOut = (u: Umbrella, n: number): Umbrella => ({ ...u, windows: u.windows.filter(w => w.n !== n) })
 
 export interface WindowRow {
   n: number; at: number; k: number; sigma: number
-  /** To the next window: its distance, nm, and in the pair's mean σ; the predicted overlap; below the threshold. */
-  next: { d: number; inSigma: number; overlap: number; low: boolean } | null
+  /** To the next window by centre: its number, its distance, nm, and in the pair's mean σ; the predicted overlap; below the threshold. */
+  next: { n: number; d: number; inSigma: number; overlap: number; low: boolean } | null
 }
 /** Each window in order of centre, with its width and what it shares with the next; low below `limit`, the threshold of settings → charts (T303). */
 export function windowRows(windows: Window[], temp: number, limit = LIMITS.overlap): WindowRow[] {
   const w = windowsInOrder(windows)
   return w.map((x, i) => {
     const s = sigma(x.k, temp), y = w[i + 1]
-    if (!y) return { n: i + 1, at: x.at, k: x.k, sigma: s, next: null }
+    if (!y) return { n: x.n, at: x.at, k: x.k, sigma: s, next: null }
     const d = y.at - x.at, o = overlap(x, y, temp)
-    return { n: i + 1, at: x.at, k: x.k, sigma: s, next: { d, inSigma: d / ((s + sigma(y.k, temp)) / 2), overlap: o, low: isLow(o, limit) } }
+    return { n: x.n, at: x.at, k: x.k, sigma: s, next: { n: y.n, d, inSigma: d / ((s + sigma(y.k, temp)) / 2), overlap: o, low: isLow(o, limit) } }
   })
 }
 
 /** Each window's predicted distribution on a flat profile (R4b), nm⁻¹: its Gaussian. All on one grid, 4 σ beyond the first and the last, 8 points to the narrowest σ, at most 2000. */
 export function predictedCurves(windows: Window[], temp: number): { n: number; at: number; x: number[]; y: number[] }[] {
-  const w = windowsInOrder(windows).map(v => ({ at: v.at, s: sigma(v.k, temp) })), x0 = Math.min(...w.map(v => v.at - 4 * v.s)), x1 = Math.max(...w.map(v => v.at + 4 * v.s))
+  const w = windowsInOrder(windows).map(v => ({ n: v.n, at: v.at, s: sigma(v.k, temp) })), x0 = Math.min(...w.map(v => v.at - 4 * v.s)), x1 = Math.max(...w.map(v => v.at + 4 * v.s))
   if (!w.length) return []
   const n = Math.min(2000, Math.ceil((8 * (x1 - x0)) / Math.min(...w.map(v => v.s))) + 1), x = Array.from({ length: n }, (_, i) => x0 + ((x1 - x0) * i) / (n - 1))
-  return w.map((v, i) => ({ n: i + 1, at: v.at, x, y: x.map(z => Math.exp(-((z - v.at) ** 2) / (2 * v.s ** 2)) / (v.s * Math.sqrt(2 * Math.PI))) }))
+  return w.map(v => ({ n: v.n, at: v.at, x, y: x.map(z => Math.exp(-((z - v.at) ** 2) / (2 * v.s ** 2)) / (v.s * Math.sqrt(2 * Math.PI))) }))
 }
 /** The pairs predicted low, as the stretches a chart marks (T303). */
 export const predictedLow = (windows: Window[], temp: number, limit = LIMITS.overlap): Interval[] =>
-  windowRows(windows, temp, limit).flatMap(r => (r.next?.low ? [{ ...pairBand(r.at, r.at + r.next.d), word: 'predicted ' + overlapText(r.next.overlap), more: 'windows ' + r.n + ' and ' + (r.n + 1) }] : []))
+  windowRows(windows, temp, limit).flatMap(r => (r.next?.low ? [{ ...pairBand(r.at, r.at + r.next.d), word: 'predicted ' + overlapText(r.next.overlap), more: 'windows ' + r.n + ' and ' + r.next.n }] : []))
 
 /** A centre as the page writes it: two decimals, up to four when it has them (0.40, 0.425), never rounded to two (batch 6 review, finding 6). */
 export function centreText(at: number): string {
@@ -93,8 +100,8 @@ const WIDEN = ' · a window between them, or a smaller k, widens it'
  */
 export function lowPairs(windows: Window[], temp: number, limit = LIMITS.overlap): string[] {
   const low = windowRows(windows, temp, limit).filter(r => r.next?.low)
-  if (low.length > 2) return [low.length + ' of ' + (windows.length - 1) + ' pairs predicted below ' + limit + ', marked in the table: windows ' + low.map(r => r.n + '–' + (r.n + 1)).join(', ') + WIDEN]
-  return low.map(r => 'windows ' + r.n + ' and ' + (r.n + 1) + ': ' + r.next!.d.toFixed(2) + ' nm apart (' + r.next!.inSigma.toFixed(1) + ' σ), predicted overlap ' + overlapText(r.next!.overlap) + ', below ' + limit + WIDEN)
+  if (low.length > 2) return [low.length + ' of ' + (windows.length - 1) + ' pairs predicted below ' + limit + ', marked in the table: windows ' + low.map(r => r.n + ' and ' + r.next!.n).join(', ') + WIDEN]
+  return low.map(r => 'windows ' + r.n + ' and ' + r.next!.n + ': ' + r.next!.d.toFixed(2) + ' nm apart (' + r.next!.inSigma.toFixed(1) + ' σ), predicted overlap ' + overlapText(r.next!.overlap) + ', below ' + limit + WIDEN)
 }
 
 /** How the predicted overlap is calculated, in words, with the numbers of a pair of each kind among the windows. */
@@ -106,9 +113,9 @@ export function overlapHow(windows: Window[], temp: number, tempFrom: string, li
     'two neighbours\' overlap is the area their two Gaussians share, ∫ min(p₁, p₂) dx: 1 for one window twice, 0 for none',
   ]
   const one = rows.find((r, i) => r.next && rows[i + 1].k === r.k), two = rows.find((r, i) => r.next && rows[i + 1].k !== r.k)
-  if (one) out.push('windows ' + one.n + ' and ' + (one.n + 1) + ', one k: erfc(d / (2√2 σ)) = erfc(' + one.next!.d.toFixed(3) + ' / (2√2 × ' + one.sigma.toFixed(4) + ')) = erfc('
+  if (one) out.push('windows ' + one.n + ' and ' + one.next!.n + ', one k: erfc(d / (2√2 σ)) = erfc(' + one.next!.d.toFixed(3) + ' / (2√2 × ' + one.sigma.toFixed(4) + ')) = erfc('
     + (one.next!.d / (2 * Math.SQRT2 * one.sigma)).toFixed(3) + ') = ' + overlapText(one.next!.overlap))
-  if (two) out.push('windows ' + two.n + ' and ' + (two.n + 1) + ', two k: the two Gaussians cross twice, and the shared area is summed between and beyond the crossings = ' + overlapText(two.next!.overlap))
+  if (two) out.push('windows ' + two.n + ' and ' + two.next!.n + ', two k: the two Gaussians cross twice, and the shared area is summed between and beyond the crossings = ' + overlapText(two.next!.overlap))
   out.push('an estimate for a flat profile: where the PMF slopes, a window\'s histogram moves off its centre, and WHAM\'s own histograms show the real overlap · pairs below ' + limit + ' are named, and the build goes on')
   return out
 }
@@ -172,7 +179,7 @@ export function boxLimit(gro: string): number | null {
 }
 /** The windows whose centre is past a system's limit, in words (grompp: "larger than 0.49 times the box size"). */
 export function boxProblems(windows: Window[], limit: number, system: string): string[] {
-  return windowsInOrder(windows).flatMap((w, i) => (w.at > limit ? [system + ': window ' + (i + 1) + ' at ' + w.at + ' nm is past 0.49 × the smallest box edge of 6.eqnpt.gro (' + limit.toFixed(3) + ' nm): grompp refuses a longer distance'] : []))
+  return windowsInOrder(windows).flatMap(w => (w.at > limit ? [system + ': window ' + w.n + ' at ' + w.at + ' nm is past 0.49 × the smallest box edge of 6.eqnpt.gro (' + limit.toFixed(3) + ' nm): grompp refuses a longer distance'] : []))
 }
 
 /** A built window on the cluster (R4b): its run input missing or ready, its job queued, running or failed, or done. */

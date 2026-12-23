@@ -23,6 +23,8 @@ export interface ListedFolder {
   method: string; saccharide: string; sequence: string
   /** Its build.json is gmx-cypher's (readRecord): the stages its plan has; null when it has none or another's. */
   plan: StageId[] | null
+  /** The umbrella windows' numbers in that plan; null without a build.json of gmx-cypher's or with the stage off. */
+  windows: number[] | null
   /** The file names in the folder itself. */
   files: string[]
   /** Each stage folder there (4.minim … 9.us): its file names. */
@@ -62,6 +64,8 @@ export interface OverviewRow {
   origin: 'built here' | 'found'
   stages: StageMark[]
   findings: string[]
+  /** The windows' folders its build plan doesn't have (9.us/4): not counted, and named (T356). */
+  notInPlan: string[]
   jobs: (OverviewJob & { stage: StageId; window?: number })[]
   pmfs: FoundPmf[]
 }
@@ -71,6 +75,8 @@ const doneFile = (folder: string) => folder + '.gro'
 const SOLUTION = [NAMES.conf, NAMES.solvated, NAMES.preSalted, NAMES.salted, NAMES.pre]
 const numbered = (parts: Record<string, string[]> | undefined) => Object.keys(parts ?? {}).filter(n => /^[1-9]\d*$/.test(n)).sort((a, b) => Number(a) - Number(b))
 
+const inPlan = (f: ListedFolder, n: string) => !f.windows || f.windows.includes(Number(n))
+
 function stageMark(f: ListedFolder, id: StageId): StageMark {
   const folder = STEP_FOLDER[id], planned = !f.plan || f.plan.includes(id)
   if (id === 'sb') {
@@ -79,7 +85,7 @@ function stageMark(f: ListedFolder, id: StageId): StageMark {
   }
   if (!(folder in f.stages)) return { id, folder, state: 'none', planned }
   if (id === 'walkers' || id === 'us') {
-    const ns = numbered(f.parts[folder]), done = ns.filter(n => f.parts[folder][n].includes(doneFile(folder))).length
+    const ns = numbered(f.parts[folder]).filter(n => id === 'walkers' || inPlan(f, n)), done = ns.filter(n => f.parts[folder][n].includes(doneFile(folder))).length
     return { id, folder, state: ns.length && done === ns.length ? 'done' : 'started', planned, done, of: ns.length }
   }
   return { id, folder, state: f.stages[folder].includes(doneFile(folder)) ? 'done' : 'started', planned }
@@ -119,7 +125,7 @@ export function overviewRows(l: OverviewListing, jobs: OverviewJob[] = []): { ro
     const stages = STAGES.map(s => stageMark(f, s.id)), dir = l.at + '/' + f.rel
     return {
       rel: f.rel, method: f.method, saccharide: f.saccharide, sequence: f.sequence, ...repeatOf(f.method, methods),
-      origin: f.plan ? 'built here' : 'found', stages, findings: findingsOf(stages),
+      origin: f.plan ? 'built here' : 'found', stages, findings: findingsOf(stages), notInPlan: numbered(f.parts[NAMES.us]).filter(n => !inPlan(f, n)).map(n => NAMES.us + '/' + n),
       jobs: jobs.flatMap(j => { const s = jobSystem(j.inputDir, [{ dir }]); return s ? [{ ...j, stage: s.stage, ...(s.window ? { window: s.window } : {}) }] : [] }),
       pmfs: f.pmfs,
     }

@@ -12,12 +12,11 @@ import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group'
 import { postJson, type GmxState } from '../api'
 import type { Draft } from '../draft'
 import { commandText } from '../lib/command'
-import { WHAM_FORM } from '../lib/wham'
+import { ticked, WHAM_FORM, type FoundWindow } from '../lib/wham'
 import { usePlan } from '../plan'
 import { Code } from './Code'
 import { Status } from '../ui/status'
 
-interface Found { rel: string; tpr: string; pull: string | null }
 type Pull = 'pullx' | 'pullf'
 
 const FIRST = ['b', 'temp', 'nBootstrap'], MORE = ['e', 'bs-method', 'bins', 'min', 'max', 'zprof0', 'cycl', 'ac'], SWITCHES = new Set(['cycl', 'ac'])
@@ -28,7 +27,7 @@ export function Wham({ gmx, draft, setDraft, onStarted }: { gmx: GmxState; draft
   const w = draft.wham ?? { pull: 'pullx' as Pull, windows: [] }
   const [root, setRoot] = React.useState(w.root ?? '')
   const [glob, setGlob] = React.useState(w.glob ?? '*/umbrella.tpr')
-  const [found, setFound] = React.useState<Found[] | null>(null)
+  const [found, setFound] = React.useState<FoundWindow[] | null>(null)
   const [unread, setUnread] = React.useState<string[]>([])
   const [finding, setFinding] = React.useState(!!(w.find && w.root))
   // Open when one of its options is set, so none is hidden (the review).
@@ -44,10 +43,9 @@ export function Wham({ gmx, draft, setDraft, onStarted }: { gmx: GmxState; draft
     const { [flag]: _gone, ...rest } = d.options
     return { ...d, options: v === undefined || v === '' || v === false ? rest : { ...rest, [flag]: v } }
   })
-  const look = (pull: Pull) => postJson<{ windows: Found[]; unread: string[] }>('/api/wham/windows', { root, glob, pull }).then(r => {
+  const look = (pull: Pull) => postJson<{ windows: FoundWindow[]; unread: string[] }>('/api/wham/windows', { root, glob, pull }).then(r => {
     setFound(r.windows); setUnread(r.unread)
-    // Every window with its pull file is used until you leave it out.
-    setWham({ root, glob, pull, windows: r.windows.filter(x => x.pull).map(x => ({ tpr: x.tpr, pull: x.pull! })) })
+    setWham({ root, glob, pull, windows: ticked(r.windows) })
   }, e => { toast.error((e as Error).message) }).finally(() => { setFinding(false); setDraft(d => (d.wham?.find ? { ...d, wham: { ...d.wham, find: undefined } } : d)) })
   const find = (pull: Pull = w.pull) => { setFinding(true); return look(pull) }
   // From the summary's WHAM in set-up (R5a): its folder and template are filled in, so the windows are looked for at once.
@@ -56,9 +54,9 @@ export function Wham({ gmx, draft, setDraft, onStarted }: { gmx: GmxState; draft
     if (w.find && root) void look(w.pull)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps -- once, as set-up opens
   const used = new Set(w.windows.map(x => x.tpr))
-  const toggle = (f: Found) => setWham({ windows: used.has(f.tpr) ? w.windows.filter(x => x.tpr !== f.tpr) : (found ?? []).filter(x => x.pull && (used.has(x.tpr) || x.tpr === f.tpr)).map(x => ({ tpr: x.tpr, pull: x.pull! })) })
+  const toggle = (f: FoundWindow) => setWham({ windows: used.has(f.tpr) ? w.windows.filter(x => x.tpr !== f.tpr) : (found ?? []).filter(x => x.pull && (used.has(x.tpr) || x.tpr === f.tpr)).map(x => ({ tpr: x.tpr, pull: x.pull! })) })
   // Windows from a run again or an earlier visit, before a new search: shown as they are.
-  const rows: Found[] = found ?? w.windows.map(x => ({ rel: x.tpr.split('/').slice(-2).join('/'), tpr: x.tpr, pull: x.pull }))
+  const rows: FoundWindow[] = found ?? w.windows.map(x => ({ rel: x.tpr.split('/').slice(-2).join('/'), tpr: x.tpr, pull: x.pull }))
   const start = async () => {
     setStarting(true)
     try { onStarted((await postJson<{ id: string }>('/api/runs', body)).id) }
@@ -116,7 +114,7 @@ export function Wham({ gmx, draft, setDraft, onStarted }: { gmx: GmxState; draft
                   <tr key={f.tpr} className="border-t border-border">
                     <td className="py-1 pr-3"><Checkbox aria-label={'use ' + f.rel} checked={n >= 0} disabled={!f.pull || !found} onCheckedChange={() => toggle(f)} /></td>
                     <td className="pr-3 text-muted-foreground">{n >= 0 ? n + 1 : '—'}</td>
-                    <td className="pr-3">{f.rel}</td>
+                    <td className="pr-3">{f.rel}{f.notInPlan && <Status inline level="info" word="not in the plan" className="ml-2" />}</td>
                     <td>{f.pull ? <Status inline level="ok" word={f.pull.split('/').pop()!} /> : <Status inline level="warning" word="none beside it" />}</td>
                   </tr>
                 )

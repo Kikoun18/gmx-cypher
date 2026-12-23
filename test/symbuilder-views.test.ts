@@ -73,7 +73,7 @@ describe('symbuilder · the umbrella windows (R2b): the predicted overlap, and h
   const US: BuildDraft = { ...draft, plan: { ...draft.plan, stages: draft.plan.stages.map(s => (s.id === 'us' ? { ...s, on: true } : s)) } };
   const unq = (h: string) => h.replace(/&#x27;/g, "'");
   it('the inspector\'s table: each centre and k an input, σ and the overlap with the next, low pairs marked, a preset, how it is calculated', () => {
-    const h = unq(renderToStaticMarkup(createElement(WindowsTable, { compact: true, windows: PRESETS[1].windows.slice(0, 7).concat({ at: 1.3, k: 1000 }), temp: 310.15, tempFrom: 'ref_t of inputs/10.us.1.mdp', onChange: noop })));
+    const h = unq(renderToStaticMarkup(createElement(WindowsTable, { compact: true, umbrella: { last: 8, windows: PRESETS[1].windows.slice(0, 7).concat({ n: 8, at: 1.3, k: 1000 }) }, temp: 310.15, tempFrom: 'ref_t of inputs/10.us.1.mdp', onChange: noop })));
     expect(h.match(/aria-label="window \d: centre, nm"/g)).toHaveLength(8);
     expect(h).toContain('aria-label="window 8: force constant, kJ mol⁻¹ nm⁻²"');
     expect(h).toContain('σ = √(kT/k) at 310.15 K, on a flat profile: 0.051 nm at k 1000 · the overlap');
@@ -473,7 +473,7 @@ describe('WHAM in set-up from a built system (R5a, the review)', () => {
 describe('symbuilder · overview (R2a, T271)', () => {
   const sys = (rel: string, o: Partial<import('../src/lib/build/overview').ListedFolder> = {}) => {
     const [method, saccharide, sequence] = rel.split('/');
-    return { rel, method, saccharide, sequence, plan: null, files: ['3.salted.gro'], stages: {}, parts: {}, pmfs: [], ...o };
+    return { rel, method, saccharide, sequence, plan: null, windows: null, files: ['3.salted.gro'], stages: {}, parts: {}, pmfs: [], ...o };
   };
   const answer: OverviewAnswer = {
     root: '/data/base/solutions', template: '{method}/{column}/{seq}', at: 'solutions', unread: ['out: a link out of the allowed folders'], more: false, read: '2026-12-11T09:30:00Z',
@@ -496,6 +496,11 @@ describe('symbuilder · overview (R2a, T271)', () => {
     expect(html).toContain('aria-label="7.awh: not in its plan"');
     // Its free-energy card (R5a), closed until pressed: nothing is read before.
     expect(html).toMatch(/aria-expanded="false"[^>]*aria-label="free energy of m\/ha\/aa"|aria-label="free energy of m\/ha\/aa"[^>]*aria-expanded="false"/);
+  });
+  it('a window\'s folder its build plan doesn\'t have: named, not called missing (8b R1)', () => {
+    const folders = [sys('m/ha/aa', { plan: ['sb', 'us'], windows: [1, 9], stages: { '9.us': [] }, parts: { '9.us': { 1: ['9.us.gro'], 4: ['9.us.gro'], 9: ['9.us.gro'], 12: [] } } })];
+    const cell = renderToStaticMarkup(createElement(OverviewBody, { answer: { ...answer, folders }, hidden: new Set<string>(), onTick: noop })).split('<td').at(-1)!;
+    expect(cell.split('</tbody>')[0].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')).toMatch(/> not in the plan 9\.us\/4, 9\.us\/12 $/);
   });
   it('the grid: a cell per system found, unticked ones left out of the table; no box where nothing was found', () => {
     expect(boxState(html, 'show m/ha/aa')).toBe('true');

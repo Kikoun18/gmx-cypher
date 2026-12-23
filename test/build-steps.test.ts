@@ -100,7 +100,7 @@ describe('what each step reads, writes and replaces', () => {
   });
 });
 
-describe('the umbrella windows\' steps (R3a, T246, T250): window n in 9.us/<n>, numbered by centre', () => {
+describe('the umbrella windows\' steps (R3a, T246, T356): window n in 9.us/<n>, by its own number', () => {
   const us = planSystem(ALL, SYS, { base: BASE }).filter(s => s.stage === 'us'), W = S + '/9.us/';
   // [label, program, argv, stdin] for window n at centre `at`, k 1000, as the walkers' start frame and grompp (-quiet kept).
   const window = (n: number, at: number) => [
@@ -129,10 +129,10 @@ describe('the umbrella windows\' steps (R3a, T246, T250): window n in 9.us/<n>, 
       [[S + '/' + P + '.top', W + '1/start.gro', W + '1/9.us.mdp'], [W + '1/9.us.tpr', W + '1/9.us_mdout.mdp'], [], undefined, undefined],
     ]);
   });
-  it('numbered by centre, whatever order the plan lists them in', () => {
-    const plan = { ...ALL, science: { ...ALL.science, umbrella: { windows: [{ at: 1.2, k: 500 }, { at: 0.45, k: 2000 }] } } };
+  it('in order of centre, whatever order the plan lists them in, each in its number\'s folder', () => {
+    const plan = { ...ALL, science: { ...ALL.science, umbrella: { last: 7, windows: [{ n: 1, at: 1.2, k: 500 }, { n: 7, at: 0.45, k: 2000 }] } } };
     expect(planSystem(plan, SYS, { base: BASE }).filter(s => s.stage === 'us' && s.program === 'write').map(s => [s.label, s.cwd]))
-      .toEqual([['window 1: 9.us.mdp, centre 0.45 nm, k 2000', W + '1'], ['window 2: 9.us.mdp, centre 1.2 nm, k 500', W + '2']]);
+      .toEqual([['window 7: 9.us.mdp, centre 0.45 nm, k 2000', W + '7'], ['window 1: 9.us.mdp, centre 1.2 nm, k 500', W + '1']]);
   });
   it('the default plan leaves the umbrella windows out', () => {
     expect(planSystem(DEFAULT_PLAN, SYS, { base: BASE }).some(s => s.stage === 'us')).toBe(false);

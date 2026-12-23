@@ -15,9 +15,9 @@ import { baseFolder, FAKE_GMX, RUNNER, tmp } from './helpers';
 
 const ONE = { methods: ['hmr+fast+6'], saccharides: ['o111'], sequences: ['hhhhhhhh'], repeats: 0 };
 const S = 'solutions/hmr+fast+6/o111/hhhhhhhh', RUN = ['9.us.gro', '9.us.xtc', '9.us_pullf.xvg'];
-const EIGHT: Window[] = [0.4, 0.6, 0.8, 1, 1.5, 2, 2.5, 3].map(at => ({ at, k: 1000 }));
+const EIGHT: Window[] = [0.4, 0.6, 0.8, 1, 1.5, 2, 2.5, 3].map((at, i) => ({ n: i + 1, at, k: 1000 }));
 const plan = (windows: Window[], stages: string[] = ['us'], walkers = DEFAULT_PLAN.science.walkers): BuildPlan => ({
-  ...DEFAULT_PLAN, science: { ...DEFAULT_PLAN.science, walkers, umbrella: { windows } },
+  ...DEFAULT_PLAN, science: { ...DEFAULT_PLAN.science, walkers, umbrella: { windows, last: 9 } },
   stages: DEFAULT_PLAN.stages.map(s => ({ ...s, on: !['walkers', 'us'].includes(s.id) || stages.includes(s.id), tiles: s.tiles.map(t => ({ ...t, on: t.type !== 'glucose' })) })),
 });
 const opts = (base: string) => ({ base, ifExists: 'continue' as const, onFailure: 'next' as const });
@@ -69,7 +69,7 @@ async function stopped(base: string, p: BuildPlan, more: Parameters<typeof build
   expect(s.error).toMatch(/^stopped before its first step, and nothing was changed: /);
   return s.error!;
 }
-const ADDED = [...EIGHT, { at: 0.9, k: 1000 }], LAST = [...EIGHT, { at: 3.2, k: 1000 }];
+const ADDED = [...EIGHT, { n: 9, at: 0.9, k: 1000 }], LAST = [...EIGHT, { n: 9, at: 3.2, k: 1000 }];
 beforeAll(async () => { await Promise.all([prepared(plan(EIGHT)), prepared(plan(EIGHT, ['walkers', 'us']))]); }, 60_000);
 afterEach(() => { delete process.env.FAKE_QQ_LOG; delete process.env.FAKE_GMX_FATAL; });
 
@@ -79,14 +79,14 @@ describe('continue, where windows already ran', () => {
     put(base, '9.us/4', RUN); put(base, '9.us/5', RUN);
     expect((await stopped(base, plan(ADDED))).split('\n')).toEqual([
       'stopped before its first step, and nothing was changed: the plan writes a new run input where a cluster job already ran, runs or waits',
-      '9.us/4 holds 9.us.gro, 9.us.xtc, 9.us_pullf.xvg · prepared for 1 nm, k 1000 · the plan now asks for 0.9 nm, k 1000',
-      '9.us/5 holds 9.us.gro, 9.us.xtc, 9.us_pullf.xvg · prepared for 1.5 nm, k 1000 · the plan now asks for 1 nm, k 1000',
+      '9.us/4 holds 9.us.gro, 9.us.xtc, 9.us_pullf.xvg · prepared for 1 nm, k 1000 · the plan now asks for the same',
+      '9.us/5 holds 9.us.gro, 9.us.xtc, 9.us_pullf.xvg · prepared for 1.5 nm, k 1000 · the plan now asks for the same',
       'the plan these were prepared with still continues, and so does it with a window added whose centre is above all the others: that renumbers nothing',
     ]);
   }, 60_000);
 
   it.each([
-    ['a window removed', EIGHT.filter(w => w.at !== 0.8), '5', 'prepared for 1.5 nm, k 1000 · the plan now asks for 2 nm, k 1000'],
+    ['a window removed', EIGHT.filter(w => w.at !== 0.8), '5', 'prepared for 1.5 nm, k 1000 · the plan now asks for the same'],
     ['one k changed', EIGHT.map(w => (w.at === 0.6 ? { ...w, k: 2000 } : w)), '2', 'prepared for 0.6 nm, k 1000 · the plan now asks for 0.6 nm, k 2000'],
     ['a k changed before it: prepared again as it was', EIGHT.map(w => (w.at === 0.6 ? { ...w, k: 2000 } : w)), '7', 'prepared for 2.5 nm, k 1000 · the plan now asks for the same'],
   ])('%s: stopped', async (_, windows, n, words) => {
@@ -112,12 +112,12 @@ describe('continue, where windows already ran', () => {
     put(base, '9.us/6', ['#9.us.tpr.1#']);
     const s = (await builder().start(plan(ADDED), ONE, opts(base)).done).systems[0];
     expect(s).toMatchObject({ status: 'cluster' });
-    expect(readFileSync(join(base, S, '9.us/4/9.us.mdp'), 'utf8')).toContain('pull_coord1_init        = 0.9 ;');
+    expect(readFileSync(join(base, S, '9.us/9/9.us.mdp'), 'utf8')).toContain('pull_coord1_init        = 0.9 ;');
   }, 60_000);
 
   it('a file of qq\'s alone, or an empty folder whose job is queued or running: stopped; a job that ended, or no read: continued', async () => {
     const base = await prepared(plan(EIGHT));
-    expect((await stopped(base, plan(ADDED), { jobs: () => queued('9.us/5', 'Q') })).split('\n')[1]).toMatch(/^9\.us\/5 holds qq job 1500135, queued as qq said at 2026-12-22 \d\d:\d\d · in \S+\/9\.us\/5 · prepared for 1\.5 nm, k 1000 · the plan now asks for 1 nm, k 1000$/);
+    expect((await stopped(base, plan(ADDED), { jobs: () => queued('9.us/5', 'Q') })).split('\n')[1]).toMatch(/^9\.us\/5 holds qq job 1500135, queued as qq said at 2026-12-22 \d\d:\d\d · in \S+\/9\.us\/5 · prepared for 1\.5 nm, k 1000 · the plan now asks for the same$/);
     expect(await stopped(base, plan(ADDED), { jobs: () => queued('9.us/8', 'R') })).toContain('\n9.us/8 holds qq job 1500135, running as qq said at ');
     const finished = await prepared(plan(EIGHT));
     expect((await builder({ jobs: () => queued('9.us/5', 'F') }).start(plan(ADDED), ONE, opts(finished)).done).systems[0].status).toBe('cluster');
@@ -142,7 +142,7 @@ describe('continue, where windows already ran', () => {
     const built = (await builder().start(plan(LAST), ONE, opts(base)).done).systems[0];
     delete process.env.FAKE_GMX_FATAL;
     expect(built).toMatchObject({ status: 'cluster', notes: expect.arrayContaining([expect.stringMatching(/^window 9 \(3\.2 nm\) rebuilt once from window 8's start/)]) });
-    const moved = (await builder().start(plan([...EIGHT, { at: 3.1, k: 1000 }]), ONE, opts(await copied(base))).done).systems[0];
+    const moved = (await builder().start(plan([...EIGHT, { n: 9, at: 3.1, k: 1000 }]), ONE, opts(await copied(base))).done).systems[0];
     expect(moved.notes.find(n => n.startsWith('continued'))).toMatch(/: window 9: its start frame, nearest 3\.1 nm$/);
     for (let n = 1; n <= 9; n++) put(base, '9.us/' + n, RUN);
     const was = hashes(base), s = (await builder().start(plan(LAST), ONE, opts(base)).done).systems[0], now = hashes(base);

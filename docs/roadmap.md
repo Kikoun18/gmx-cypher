@@ -431,7 +431,7 @@ From [`batch-8b.md`](batch-8b.md) (session 8 of 11): run one umbrella window aga
 
 ### Phase 1: The numbers (R1)
 - [x] R1a Frozen files
-- [ ] R1b The plan's new format, the number everywhere
+- [x] R1b The plan's new format, the number everywhere (T373–T375)
 - [ ] R1c Steps matched by what they do — **stop**
 
 ### Phase 2: One window (R2, R4)
