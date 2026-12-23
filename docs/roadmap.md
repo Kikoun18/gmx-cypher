@@ -427,7 +427,7 @@ From [`batch-8b.md`](batch-8b.md) (session 8 of 11): run one umbrella window aga
 ### Phase 0: Plan and design
 - [x] Baseline recorded; section 3 checked, with one correction; A → B → A reproduced; `convert-tpr -extend` tried with a real GROMACS 2025.4
 - [x] The numbers' migration planned; mock-ups (a window's menu, *run again*, *add a window* with its overlaps)
-- [ ] Questions answered; samples 1 to 3
+- [x] Questions answered (T360–T372); sample 1 (samples 2 and 3 are still to come)
 
 ### Phase 1: The numbers (R1)
 - [ ] R1a Frozen files
@@ -435,11 +435,11 @@ From [`batch-8b.md`](batch-8b.md) (session 8 of 11): run one umbrella window aga
 - [ ] R1c Steps matched by what they do — **stop**
 
 ### Phase 2: One window (R2, R4)
-- [ ] R2 Run again
+- [ ] R2 Rerun one window
 - [ ] R4 Add, take out, put back — **stop**
 
 ### Phase 3: Longer, and WHAM (R3, R5)
-- [ ] R3 Run longer (needs samples 1 to 3)
+- [ ] R3 Run longer (needs sample 3)
 - [ ] R5 WHAM again — **stop**
 
 ### Phase 4: Finish

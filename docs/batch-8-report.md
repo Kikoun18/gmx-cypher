@@ -7,7 +7,7 @@ Started in session 8 (batch 8b): session 7 (batch 8a) isn't on the remote yet. T
 | Item | Status | Commit | Code lines (src, server) | Test lines (test, e2e) | Tests passing after it | Decisions |
 |---|---|---|---|---|---|---|
 | The baseline's failing browser test | fixed | `40deeec` | 0 | +2 | Vitest 1906, 1 skipped; Playwright 35 | T359 |
-| Phase 0 | waits for your answers | this commit | 0 | 0 | the same | T356–T358 |
+| Phase 0 | done; answered on 2026-12-23 | `fa87e14` | 0 | 0 | the same | T356–T358, T360–T372 |
 
 ## 2. Not run
 

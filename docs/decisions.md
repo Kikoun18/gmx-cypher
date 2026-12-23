@@ -441,3 +441,21 @@ Decided by the spec ([`batch-8b.md`](batch-8b.md)). Your answers to the question
 | T357 | **Nothing is deleted, and only the chosen window changes** (section 1). What is replaced or taken out moves inside the system's `9.us/`, and `build.json` says what, when and why. | A mistake here can cost weeks of cluster time, or give a wrong PMF. |
 | T358 | **qq is read again right before anything moves** (section 1), with `qq jobs -e`. A window whose folder holds qq's files of a job that hasn't ended counts as running. gmx-cypher doesn't kill jobs. | The last read can be a minute old, and a job may have been submitted since. |
 | T359 | **The fingerprints' browser test waits for the list to close** (your approval, 2026-12-23). Only the test changed. | The closing list took the focus back, so the test failed now and then. |
+
+### Your answers, 2026-12-23
+
+| ID | Decision | Why |
+|---|---|---|
+| T360 | **One card of a system's windows, in three places** (question 1 a): in progress, in the summary, and opened under the system's row in the overview. Each window has its menu there. | Progress and the summary show the last build only; an older system's windows would be out of reach. |
+| T361 | **A rerun may start from a neighbour's last frame** (question 2 a), a finished neighbour's only. The page says that the windows are then no longer independent starts. | It is better equilibrated and brings its velocities; the pull's frame has none. |
+| T362 | **Equilibration as the template says** (question 3 a). Set-up's WHAM names the windows that started anew and says that `-b` leaves out the first part of every window. It suggests no number. | No document of yours gives one. |
+| T363 | **Longer with `-extend`, into the same files** (question 4 a). The old `9.us.gro` and run input move to `9.us/extended/<n>_<stamp>/`. | It appended in the trial. With `-noappend` the script would never stop, and WHAM would miss the second part. |
+| T364 | **Every replaced run is kept** (question 5 a). The page shows their size, and you delete them. | Nothing is deleted (T357). |
+| T365 | **The button is called *rerun…*** (question 6 c). The contract's banned words stay as they are. | Your choice; *run* keeps the Matrix's meaning. |
+| T366 | **A system whose windows were changed on the page keeps its own** (question 7 a) when a saved plan is continued on it. The preview and progress say so, and the plan's other values apply. | The plan would undo what was done on the page. |
+| T367 | **A preset numbers its windows from 1** (question 8 a), as in a new plan. The one exception to T356. | It replaces the whole list. A system that ran with the old windows is stopped by the guard (T304). |
+| T368 | **WHAM doesn't tick unfinished windows, the first time either** (question 9 a). They are named, and you can tick them. | One rule for both. |
+| T369 | **An added window's mdp is the template as it is now** (question 10 a). Settings that differ from the neighbours' are listed before the press, with a button that takes the neighbour's instead. | As for every window; windows of one WHAM should differ in centre and k alone. |
+| T370 | **The tests use the text of the trial with GROMACS 2025.4** for `convert-tpr` and the restart (question 11 a). Sample 2 confirms it when it comes. | Your `convert-tpr -h` is 2025.4 too and has the same options. |
+| T371 | **An added window's overlap, once WHAM has run,** is its predicted curve against the neighbours' sampled histograms (question 12 a), and the page says so. | WHAM's profile is least certain where the overlap is low. |
+| T372 | **Sample 1 is in the tests** (`test/fixtures/build/us/finished/`), with invented names for you, your group, the path, the job and the machines. This branch is pushed after each item. | Your answers. The container is not kept. |

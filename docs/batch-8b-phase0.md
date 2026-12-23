@@ -264,11 +264,15 @@ These follow from the prompt or the code. Tell me if one is wrong.
 
 Please replace your name and paths with something else first, or tell me not to commit them.
 
+Sample 1 came on 2026-12-23, and `gmx convert-tpr -h` of sample 2: GROMACS 2025.4, the same options as in section 5. The rest of sample 2, and sample 3, are still to come.
+
 1. **From one finished window's folder on the cluster:** `ls -la`, the last 60 lines of `9.us.log`, and **the contents of its `.qqinfo` file** (not on your list; it says whether the job ended). If a window failed or was killed, its `.qqinfo` too. *Without it, R2 works, but a failed window needs `qq clear` first.*
 2. **After one `gmx convert-tpr -extend` by hand and a restart:** the same, and `gmx convert-tpr -h` of your GROMACS. *See question 11.*
 3. **What `qq submit` prints** in the folder of a finished window. *R3 waits for this.*
 
 ## 8. Questions
+
+**Answered on 2026-12-23** (T360–T371): as recommended, but for question 6, where you chose (c), *rerun…*.
 
 1. **Where the actions sit.** Progress and the summary show only the last build, so for an older system a link from the overview would lead nowhere. (a) One card of a system's windows with a menu on each: in progress, in the summary, and opened under the system's row in the overview, as *free energy* is. (b) In progress and the summary only. *Recommendation: (a).*
 2. **Running again from a neighbour's last frame.** (a) Offered, with the sentence that the windows are then no longer independent starts. (b) Not offered. *Recommendation: (a), from a finished neighbour only. Unlike the pull's frame, it brings its velocities.*
