@@ -129,7 +129,7 @@ export function exportData(given: ExportInput): ExportData {
     struct: a.struct ? sid.get(a.struct) ?? null : null, structNote: a.structNote, selected: o.selected(given.analyses[i]), tone: o.tones[a.id] ?? 'coral', ...(a.plot ? { plot: a.plot } : {}), ...(a.paint ? { paint: a.paint } : {}),
     ...(a.pairs ? { pairs: a.pairs } : {}), ...(a.command ? { command: a.command } : {}),
     ...(a.lines ? { lines: a.lines.map(l => ({ ...l, segs: l.segs.map(g => ({ at: toRanges(g.at), v: g.v.map(v => round(v, 4)) as [number, number, number] })) })) } : {}),
-    ...(a.fit ? { fit: { name: a.fit.name, atoms: toRanges(a.fit.atoms) } } : {}), ...(a.place ? { place: a.place } : {}), ...(charts.has(a) ? { chart: charts.get(a) } : {}),
+    ...(a.fit ? { fit: { name: a.fit.name, atoms: toRanges(a.fit.atoms) } } : {}), ...(a.place ? { place: a.place } : {}), ...(charts.has(a) ? { chart: charts.get(a) } : {}), ...(a.shellIn ? { shellIn: a.shellIn } : {}),
   }))
   // The one graph: like quantities only, as on the page, the others named with why. Its title is what its results share; its heading says the rest.
   const asked = o.compare?.ids.flatMap(x => o.analyses.find(a => a.id === x) ?? []) ?? [], focus = asked.find(a => a.id === o.compare!.focus) ?? asked[0]

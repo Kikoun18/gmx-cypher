@@ -118,19 +118,33 @@ export function resultSeries(xvg: string): { label: string; points: [number, num
 
 export interface Peak { r: number; g: number; rule: 'first shell' | 'maximum' }
 
+/** Where the first shell is sought, in nm (T343): from a distance to another, null for the curve's end. */
+export interface ShellRange { from: number; to: number | null }
+export const SHELL_RANGE: ShellRange = { from: 0, to: null };
+/** A stored range made valid: a start of 0 nm or more, and an end only after it. */
+export function cleanShell(raw: unknown): ShellRange {
+  const o = (raw ?? {}) as { from?: unknown; to?: unknown }, ok = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+  const from = ok(o.from) && o.from >= 0 ? o.from : 0;
+  return { from, to: ok(o.to) && o.to > from ? o.to : null };
+}
+/** That range as it is written beside "first shell"; '' for the whole curve. */
+export const shellIn = ({ from, to }: ShellRange) => (to != null ? from + '–' + to + ' nm' : from ? 'from ' + from + ' nm' : '');
+
 /**
- * Both peak rules (R3d, T163), always named: the first shell (T27's rule; none when g(r) never rises above 1, where
- * T27 fell back to the maximum) and the maximum (T152: the highest point, wherever it is; none for a zero curve).
+ * Both peak rules (R3d, T163), always named: the first shell (T27's rule; none when g(r) never rises above 1 in the
+ * range it is sought in, where T27 fell back to the maximum) and the maximum (T152: the highest point of the whole
+ * curve, wherever it is; none for a zero curve).
  */
-export function peaks(points: [number, number][]): { firstShell: Peak | null; maximum: Peak | null } {
-  const p = firstPeak(points), top = points.reduce<[number, number] | null>((a, q) => (!a || q[1] > a[1] ? q : a), null);
+export function peaks(points: [number, number][], { from, to } = SHELL_RANGE): { firstShell: Peak | null; maximum: Peak | null } {
+  const p = firstPeak(points.filter(([r]) => r >= from && (to == null || r <= to))), top = points.reduce<[number, number] | null>((a, q) => (!a || q[1] > a[1] ? q : a), null);
   return { firstShell: p?.rule === 'first shell' ? p : null, maximum: top && top[1] > 0 ? { r: top[0], g: top[1], rule: 'maximum' } : null };
 }
 
 /**
  * The first peak (T27): the highest point of the first stretch where g(r) > 1, with dips below 1 narrower
- * than `bridge` nm bridged (sparse data leaves single empty bins inside a shell); if g(r) never exceeds 1,
- * the global maximum; null for a curve that is zero everywhere.
+ * than `bridge` nm bridged (sparse data leaves single empty bins inside a shell); points next to each other are one
+ * stretch however wide the bins are (T343). If g(r) never exceeds 1, the global maximum; null for a curve that is zero
+ * everywhere.
  */
 export function firstPeak(points: [number, number][], bridge = 0.01): Peak | null {
   const start = points.findIndex(p => p[1] > 1);
@@ -138,10 +152,10 @@ export function firstPeak(points: [number, number][], bridge = 0.01): Peak | nul
     const top = points.reduce<[number, number] | null>((a, p) => (!a || p[1] > a[1] ? p : a), null);
     return top && top[1] > 0 ? { r: top[0], g: top[1], rule: 'maximum' } : null;
   }
-  let best = points[start], last = points[start][0];
-  for (const p of points.slice(start + 1)) {
-    if (p[0] - last > bridge + 1e-9) break;
-    if (p[1] > 1) { last = p[0]; if (p[1] > best[1]) best = p; }
+  let best = points[start], last = start;
+  for (let i = start + 1; i < points.length; i++) {
+    if (i - last > 1 && points[i][0] - points[last][0] > bridge + 1e-9) break;
+    if (points[i][1] > 1) { last = i; if (points[i][1] > best[1]) best = points[i]; }
   }
   return { r: best[0], g: best[1], rule: 'first shell' };
 }

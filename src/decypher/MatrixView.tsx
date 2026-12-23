@@ -9,6 +9,7 @@ import { kit } from '../core/theme'
 import { pressed } from '../lib/shortcuts'
 import { Status } from '../ui/status'
 import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group'
+import { ShellFields } from '../views/ChartSettings'
 import { interactionMatrix, matrixCsv, matrixFigureOf, matrixGroups, rowNote } from './matrix'
 
 /** `cell`: what is shown below the matrix for an open one, by its RDF and group. */
@@ -37,9 +38,10 @@ export function MatrixCard({ rdfs, rule, onRule, pal, template, cell: below }: {
         <ToggleGroup type="single" size="sm" value={rule} onValueChange={v => v && onRule(v as Rule)} aria-label="a cell shows">{(['peak', 'shell'] as const).map(r => <ToggleGroupItem key={r} value={r}>{kit.RULES[r]}</ToggleGroupItem>)}</ToggleGroup>
         <FigureMenu exp={exp} figure={p => matrixFigureOf(rdfs, rule, template, p)} />
       </div>
+      {rule === 'shell' && <div className="grid max-w-md grid-cols-2 gap-3 px-4 pt-3"><ShellFields id="matrix" /></div>}
       <div className="flex min-w-0 flex-col gap-2 px-4 pb-3 pt-1 text-caption">
         <div ref={box} className="overflow-x-auto p-1" onClick={e => press(e.target)} onKeyDown={onKey} onMouseOver={e => setRead(cell(e.target) ?? null)} onMouseLeave={() => setRead(null)} onFocus={e => { const c = cell(e.target); if (c) { setStop(c); setRead(c) } }} onBlur={() => setRead(null)}><KitTree tree={out.tree} /></div>
-        <p className="m-0 min-h-[2lh] text-muted-foreground">{told ? kit.matrixWords(m, ...told) : kit.matrixHint(rule, ', press it to open it')}</p>
+        <p className="m-0 min-h-[2lh] text-muted-foreground">{told ? kit.matrixWords(m, ...told) : kit.matrixHint(m, rule, ', press it to open it')}</p>
         {note && <Status level="warning">{note}</Status>}
       </div>
       {open && below({ m, at: open, a: rdfs[row], g: groups[row][col]!, onClose: () => setOpen(null) })}

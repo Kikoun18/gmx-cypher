@@ -3,9 +3,9 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { exportData, exportHtml } from '../src/decypher/export'
-import { figureScene } from '../src/core/export'
-import { interactionMatrix, isRdf, matrixCsv, rowNote } from '../src/decypher/matrix'
-import { fromFiles, fromVault, peakOf, shellOf } from '../src/decypher/parse'
+import { figureScene, graphData } from '../src/core/export'
+import { interactionMatrix, isRdf, matrixCsv, matrixFigureOf, rowNote } from '../src/decypher/matrix'
+import { fromFiles, fromVault, peakOf, seekShell, shellOf } from '../src/decypher/parse'
 import { kit } from '../src/core/index'
 import type { Analysis, VNode } from '../src/core/kit'
 import { themeTokens } from '../src/core/tokens'
@@ -19,8 +19,8 @@ const pal = kit.palette(false, TOKENS.light), dark = kit.palette(true, TOKENS.da
 const nodes = (n: VNode | string, tag: string): VNode[] => (typeof n === 'string' ? [] : [...(n[0] === tag ? [n] : []), ...n.slice(2).flatMap(c => nodes(c as VNode, tag))])
 const COLS = ['NH_N...S', 'NH_H...S', 'O5...S', 'O...S', 'OH_O...S', 'OH_H...S', 'CH...S', 'CH2...S', 'CH3_C...S', 'CH3_H...S', 'CH2OH_CH2...S', 'CH2OH_O...S', 'CH2OH_H...S']
 // [peak g, its r, first shell g, its r], per selection.
-const H = [[40.330, 0.6, 17.921772, 0.45], [24.578, 0.57, 11.198771, 0.36], [18.422, 0.54, 2.517903, 0.24], [17.536, 0.69, 2.799693, 0.36], [14.666, 0.66, 1.258952, 0.24], [14.197, 0.75, 2.235876, 0.18], [16.223, 0.57, 4.378962, 0.24], [13.343, 0.69, 12.327682, 0.21], [22.210, 0.33, 8.061066, 0.3], [17.420, 0.36, 7.305293, 0.21], [18.515, 0.42, 2.739485, 0.21], [19.989, 0.33, 9.949988, 0.27], [23.298, 0.45, 6.294758, 0.24]]
-const S = [[49.998, 0.66, 14.314445, 0.39], [32.924, 0.63, 14.314445, 0.39], [22.988, 0.6, 11.993401, 0.33], [29.304, 0.51, 8.399077, 0.36], [18.098, 0.57, 2.418319, 0.3], [18.098, 0.57, 15.107418, 0.24], [17.655, 0.63, 7.786947, 0.27], [20.577, 0.63, 6.045798, 0.3], [28.629, 0.39, 6.663, 0.33], [21.496, 0.3, 9.949988, 0.27], [28.801, 0.42, 4.974994, 0.27], [35.786, 0.39, 9.994499, 0.33], [24.687, 0.42, 12.091597, 0.3]]
+const H = [[40.330, 0.6, 40.330479, 0.6], [24.578, 0.57, 24.577616, 0.57], [18.422, 0.54, 18.421659, 0.54], [17.536, 0.69, 17.535912, 0.69], [14.666, 0.66, 14.666159, 0.66], [14.197, 0.75, 14.197416, 0.75], [16.223, 0.57, 16.223171, 0.57], [13.343, 0.69, 13.342541, 0.69], [22.210, 0.33, 22.209999, 0.33], [17.420, 0.36, 17.420311, 0.36], [18.515, 0.42, 18.515097, 0.42], [19.989, 0.33, 19.988998, 0.33], [23.298, 0.45, 23.298306, 0.45]]
+const S = [[49.998, 0.66, 21.506126, 0.45], [32.924, 0.63, 24.686792, 0.42], [22.988, 0.6, 22.988373, 0.6], [29.304, 0.51, 29.303593, 0.51], [18.098, 0.57, 18.098064, 0.57], [18.098, 0.57, 18.098064, 0.57], [17.655, 0.63, 17.654644, 0.63], [20.577, 0.63, 20.577204, 0.63], [28.629, 0.39, 28.628889, 0.39], [21.496, 0.3, 21.496174, 0.3], [28.801, 0.42, 28.801258, 0.42], [35.786, 0.39, 35.78611, 0.39], [24.687, 0.42, 24.686792, 0.42]]
 
 describe('the interaction matrix (R6a)', () => {
   it('from the real RDF fixtures: two rows (H_Met twice, told apart), 13 columns, the values against peakOf and shellOf', () => {
@@ -61,8 +61,28 @@ describe('the interaction matrix (R6a)', () => {
     const l = rdfs(), csv = matrixCsv(interactionMatrix(l), l).trim().split('\n'), rows = csv.filter(x => !x.startsWith('#'))
     expect(rows[0]).toBe('reference,selection,maximum g(r),at r (nm),first shell g(r),at r (nm)')
     expect(rows).toHaveLength(27)
-    expect(rows[3]).toBe('H_Met · Methionine_H,O5...S,18.422,0.54,2.517903,0.24'.replace('18.422', String(l[0].sels[2].peak!.g)))
+    expect(rows[3]).toBe('H_Met · Methionine_H,O5...S,18.421659,0.54,18.421659,0.54')
     expect(csv.filter(x => x.startsWith('# row'))).toEqual(['# row H_Met · Methionine_H: rdf_o111_Methionine_H.xvg, reference H_Met, 24 atoms', '# row H_Met · Methionine_S: rdf_o111_Methionine_S.xvg, reference H_Met, 8 atoms'])
+  })
+})
+
+describe('the first shell sought between two distances (T343)', () => {
+  const l = rdfs().map(a => seekShell(a, { from: 0, to: 0.24 })), m = interactionMatrix(l)
+  it('a cell, its words, the CSV and the figure all name the range beside the first shell; the maximum is untouched', () => {
+    expect(m.cells[0][2]).toEqual({ peak: { r: 0.54, g: 18.421659 }, shell: { r: 0.24, g: 2.517903 } })
+    expect(kit.matrixWords(m, 0, 2)).toBe('H_Met · Methionine_H × O5...S: maximum g(r) 18.42 at r = 0.540 nm · first shell (0–0.24 nm) 2.52 at 0.240 nm')
+    expect(kit.matrixWords(m, 1, 0)).toMatch(/no first shell: g\(r\) never rises above 1 \(0–0.24 nm\)$/)
+    expect(matrixCsv(m, l)).toContain('# first shell: sought in r 0–0.24 nm\n')
+    const said = (rule: 'peak' | 'shell') => figureScene(matrixFigureOf(l, rule, '', pal), 'light').items.flatMap(i => (i.t === 'text' ? [i.s] : [])).filter(x => x.includes('0–0.24 nm'))
+    expect([said('peak'), said('shell')]).toEqual([[], ['first shell (0–0.24 nm) g(r) of 2 RDFs', '15.1 · first shell (0–0.24 nm) g(r)']])
+  })
+  it('the HTML page keeps it; a curve\'s mark names it in a figure\'s legend; an axis that is not in nm has no such range', () => {
+    const d = exportData({ analyses: l, structs: {}, selected: a => [a.sels[2].name], tones: {}, compare: null, matrix: 'shell', view: { rep: 'ball & stick', rest: 'grey', labels: true, hydrogens: true, arrange: 'side by side' }, by: 'gmx-cypher 0.1.0', theme: 'light', tokens: TOKENS, structures: false })
+    expect([d.matrix!.m.shellIn, d.analyses[0].shellIn]).toEqual(['0–0.24 nm', '0–0.24 nm'])
+    const curves = kit.buildCurves({ focus: l[0], plotted: [l[0]], selected: ['O5...S'], colorBy: 'group', pal, tones: {} })
+    expect(graphData({ file: 'f', title: 't', xlabel: 'r (nm)', ylabel: 'g(r)', curves, marks: 'both' }, 'light').pins!.marks.map(p => p.curve.split(' · ').pop())).toEqual(['maximum', 'first shell (0–0.24 nm)'])
+    const ps = { ...rdfs()[0], xlabel: 'Time (ps)' }
+    expect(seekShell(ps, { from: 0, to: 0.24 })).toBe(ps)
   })
 })
 
@@ -77,7 +97,7 @@ describe('the matrix drawn (R6a): the page, the HTML page and the figures', () =
         expect(kit.contrast(String(rect[1].fill), (text[1].style as { fill: string }).fill)).toBeGreaterThanOrEqual(4.5)
       }
       expect(nodes(cells[2], 'text')[0][2]).toBe('18.4')
-      expect(cells[2][1]['aria-label']).toBe('H_Met · Methionine_H × O5...S: maximum g(r) 18.42 at r = 0.540 nm · first shell 2.52 at 0.240 nm')
+      expect(cells[2][1]['aria-label']).toBe('H_Met · Methionine_H × O5...S: maximum g(r) 18.42 at r = 0.540 nm · first shell 18.42 at 0.540 nm')
       expect(cells.map(c => c[1]['aria-pressed']).filter(x => x === 'true')).toHaveLength(1)
       // One stop for Tab, the arrows move among them.
       expect(cells.filter(c => c[1].tabIndex === 0)).toHaveLength(1)

@@ -3,7 +3,7 @@ import { TriangleAlert } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '../ui/alert'
 import { Button } from '../ui/button'
 import { Stat } from '../ui/card'
-import { TONES, type Series } from '../core/index'
+import { kit, TONES, type Series } from '../core/index'
 import { ExportAll, SeriesChart, Twins } from '../core/Chart'
 import { useChartPrefs } from '../core/chartPrefs'
 import { FiguresContext, LabelsContext, type ChartExport, type PageFigure } from '../core/chartState'
@@ -22,7 +22,7 @@ import { bhistCaveat, binNotes, centresUsed, neighbourOverlaps, overlapNotes, pa
 import { COMMANDS } from '../lib/commands'
 import { driftLarger, type EnergyRow } from '../lib/energy'
 import { curveStats } from '../lib/curves'
-import { peaks, resultSeries } from '../lib/rdf'
+import { peaks, resultSeries, shellIn } from '../lib/rdf'
 import { parseTable } from '../../../matrix/src/lib/seq'
 import { csvMeta, curvesCsv, xvgCsv } from '../lib/csv'
 import { scdByCarbon } from '../lib/order'
@@ -93,10 +93,11 @@ const columns = (text: string, names: string[]) => names.map((name, i) => ({ tex
 
 /** Curves in their groups' hues, drawn by the core with both peak rules marked (g(r): the maximum filled, the first shell hollow), with the one legend. */
 function Curves({ text, tones, yLabel, height, marked = true, exp }: { text: string; tones: Tone[]; yLabel: string; height: number; marked?: boolean; exp: ChartExport }) {
+  const [{ shell }] = useChartPrefs(), within = marked && shellIn(shell)
   const series = React.useMemo(() => resultSeries(text).map((c, i): Series => {
-    const p = marked ? peaks(c.points) : null
-    return { label: c.label, points: c.points, tone: tones[i] ?? TONES[i % TONES.length], peak: p?.maximum ?? null, shell: p?.firstShell ?? null }
-  }), [text, tones, marked])
+    const p = marked ? peaks(c.points, shell) : null
+    return { label: c.label, points: c.points, tone: tones[i] ?? TONES[i % TONES.length], peak: p?.maximum ?? null, shell: p?.firstShell ?? null, ...(within ? { shellIn: within } : {}) }
+  }), [text, tones, marked, shell, within])
   return <SeriesChart series={series} xlabel="r (nm)" ylabel={yLabel} height={height} marks={marked ? 'both' : 'none'} rule={marked ? 1 : null} xDigits={3} exp={exp} />
 }
 
@@ -115,18 +116,18 @@ function optionsLine(r: RunRecord): string {
 function RdfChart({ job, record }: { job: Job; record: RunRecord }) {
   const xvg = useOutput(job.id, 'xvg'), cn = useOutput(job.id, record.outputs.some(o => o.kind === 'cn') ? 'cn' : null)
   const tones = React.useMemo(() => record.groups.slice(1).map(g => g.tone), [record])
-  const curves = React.useMemo(() => (xvg ? resultSeries(xvg) : []), [xvg]), named = React.useContext(LabelsContext)
+  const curves = React.useMemo(() => (xvg ? resultSeries(xvg) : []), [xvg]), named = React.useContext(LabelsContext), [{ shell }] = useChartPrefs(), within = shellIn(shell)
   if (!xvg) return <p className="m-0 text-caption text-muted-foreground" aria-live="polite">reading {String((job.meta?.names as { xvg: string })?.xvg)}…</p>
   const dt = Number(record.options.find(o => o.flag === 'dt')?.value) || 0, start = estimateOf(job)?.start ?? 0
   return (
     <div className="flex flex-col gap-3">
       <Curves text={xvg} tones={tones} yLabel="g(r)" height={300} exp={chartExport(job, record, outName(job, record), columns(xvg, curves.map(c => c.label)), 'r (nm)', 'g(r)')} />
-      <p className="m-0 text-caption text-muted-foreground">a curve's name: click shows it alone (again: all), {modName()}-click shows or hides it · ● maximum · ○ first shell</p>
+      <p className="m-0 text-caption text-muted-foreground">a curve's name: click shows it alone (again: all), {modName()}-click shows or hides it · ● maximum · ○ {kit.ruleName('shell', within)}</p>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-3">
         {curves.flatMap((c, i) => {
-          const { firstShell, maximum } = peaks(c.points)
+          const { firstShell, maximum } = peaks(c.points, shell)
           return [
-            <Stat key={'s' + i} label={'first shell · ' + (named[c.label] ?? c.label)} value={firstShell ? firstShell.r.toFixed(3) + ' nm' : '—'} hint={firstShell ? 'g = ' + firstShell.g.toPrecision(3) : maximum ? 'never above 1: see the maximum' : 'g(r) is zero everywhere'} />,
+            <Stat key={'s' + i} label={'first shell · ' + (named[c.label] ?? c.label)} value={firstShell ? firstShell.r.toFixed(3) + ' nm' : '—'} hint={firstShell ? 'g = ' + firstShell.g.toPrecision(3) + (within ? ' · in ' + within : '') : maximum ? 'never above 1' + (within ? ' in ' + within : '') + ': see the maximum' : 'g(r) is zero everywhere'} />,
             <Stat key={'m' + i} label={'maximum · ' + (named[c.label] ?? c.label)} value={maximum ? maximum.r.toFixed(3) + ' nm' : '—'} hint={maximum ? 'g = ' + maximum.g.toPrecision(3) : 'g(r) is zero everywhere'} />,
           ]
         })}

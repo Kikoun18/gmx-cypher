@@ -36,11 +36,12 @@ describe('SVG, PDF and PNG through the Matrix (graphScene, by import)', () => {
     expect(g.pins!.lines).toEqual([{ axis: 'y', v: 1, label: 'g = 1' }])
     expect(g.pins!.marks.filter(m => / · maximum/.test(m.curve))).toHaveLength(series.filter(s => s.peak).length)
     // As the Matrix writes pins: the y value as the label, the rule after the curve's name (its legend: `curve · rule: y at x = r`).
-    expect(g.pins!.marks.find(m => m.curve === series[2].label + ' · maximum')).toMatchObject({ x: series[2].peak!.r, y: series[2].peak!.g, label: fmtValue(series[2].peak!.g) })
+    expect(g.pins!.marks.find(m => m.curve.startsWith(series[2].label + ' · maximum'))).toMatchObject({ x: series[2].peak!.r, y: series[2].peak!.g, label: fmtValue(series[2].peak!.g) })
     // A first shell apart from the maximum is a pin of its own; on the same point, one pin says both.
-    const apart = series.find(s => s.peak && s.shell && s.peak.r !== s.shell.r)!, same = series.find(s => s.peak && s.shell && s.peak.r === s.shell.r)
-    expect(g.pins!.marks.filter(m => m.curve.startsWith(apart.label + ' · ')).map(m => [m.curve, m.x])).toEqual([[apart.label + ' · maximum', apart.peak!.r], [apart.label + ' · first shell', apart.shell!.r]])
-    if (same) expect(g.pins!.marks.filter(m => m.curve.startsWith(same.label + ' · ')).map(m => m.curve)).toEqual([same.label + ' · maximum = first shell'])
+    const other = rdfSeries(read('decypher/rdf_o111_Methionine_S.xvg')), two = graphData({ ...fig, curves: curvesOf(other, light) }, 'light')
+    const apart = other.find(s => s.peak && s.shell && s.peak.r !== s.shell.r)!, same = series.find(s => s.peak && s.shell && s.peak.r === s.shell.r)!
+    expect(two.pins!.marks.filter(m => m.curve.startsWith(apart.label + ' · ')).map(m => [m.curve, m.x])).toEqual([[apart.label + ' · maximum', apart.peak!.r], [apart.label + ' · first shell', apart.shell!.r]])
+    expect(g.pins!.marks.filter(m => m.curve.startsWith(same.label + ' · ')).map(m => m.curve)).toEqual([same.label + ' · maximum = first shell'])
     expect(g.domain!.lo).toBe(0)
     expect([g.xLabel, g.yLabel, g.title]).toEqual(['r (nm)', 'g(r)', 'rdf_o111_Methionine_H'])
   })

@@ -13,7 +13,7 @@ import type { PmfFiles } from '../lib/freeEnergy'
 import { hbondTriplets, nearestPairs } from '../lib/hbond'
 import { placeOf, type Naming } from '../lib/displayName'
 import { measureLines } from './lines'
-import { basename, fromFiles, fromRecord, fromVault, maxAtom, recordGroups, shortLabels, type FileRow, type LoadedFile, type RecordLike } from './parse'
+import { basename, fromFiles, fromRecord, fromVault, maxAtom, recordGroups, shortLabels, type FileRow, type LoadedFile, type RecordLike, seekShell } from './parse'
 import { asPmf, calledPmf } from './pmfGraph'
 import { refKey, type SourceRef } from './state'
 import type { VaultRdfs } from './vaultTypes'
@@ -127,7 +127,7 @@ async function loadVault(ref: Extract<SourceRef, { kind: 'vault' }>, list: Vault
  * waits and opens when it ends. Labels are shortened together, as the design does. `called`: the files called a PMF (T323).
  */
 export function useAnalyses(refs: SourceRef[], allJobs: Job[], jobsLoaded: boolean, vault: VaultRdfs | null, files: LoadedFile[], naming: Naming | null, called: Record<string, string>) {
-  const [{ limits }] = useChartPrefs()
+  const [{ limits, shell }] = useChartPrefs()
   const [done, setDone] = React.useState<Record<string, Result | { error: string }>>({})
   // Only the picked jobs, and only what decides their loading: a running job's progress (an event per frame) changes nothing here.
   const picked = new Set(refs.flatMap(r => (r.kind === 'job' ? [r.id] : [])))
@@ -180,11 +180,11 @@ export function useAnalyses(refs: SourceRef[], allJobs: Job[], jobsLoaded: boole
       return rdf ? { analysis: 'RDF', by: '', project: p!.name, method: '', column: rdf.column, sequence: row!.name, run: rdf.slot } : undefined
     }
     ready.forEach((i, k) => {
-      const a = { ...i.analysis!, label: labels[k], place: place(i) }, d = done[i.key]
+      const a = { ...seekShell(i.analysis!, shell), label: labels[k], place: place(i) }, d = done[i.key]
       i.analysis = i.key in called ? calledPmf(a, called[i.key]) : asPmf(a, d && 'pmf' in d ? d.pmf : undefined, limits)
     })
     const all: Record<string, Struct> = { ...fileSet.structs }
     for (const d of Object.values(done)) if ('structs' in d) Object.assign(all, d.structs)
     return { items, structs: all, fileRows: fileSet.files }
-  }, [refs, done, jobs, jobsLoaded, vault, fileSet, naming, called, limits])
+  }, [refs, done, jobs, jobsLoaded, vault, fileSet, naming, called, limits, shell])
 }

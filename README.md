@@ -295,7 +295,9 @@ it, each group's atom count there, and any problem; nothing runs until you press
 - **A result page**, the same order for every command: the actions (*compare*, *compare with…*, *send to vault…*,
   *open in set-up*, *export*), the charts with their numbers, the settings and the groups as gmx counted them, then,
   folded, the files, the command and the log. A finished RDF shows both peak rules, named: the **maximum** (a filled
-  dot) and the **first shell** (hollow: the highest point of the first stretch where g(r) is above 1). The log shows its last 64 kB, with *show all*.
+  dot) and the **first shell** (hollow: the highest point of the first stretch where g(r) is above 1). Where curves stay above 1 far out, set the
+  distances the first shell is sought between, in *settings → charts* or on compare's interaction matrix: every RDF
+  then uses them, and says so beside each first shell. The log shows its last 64 kB, with *show all*.
 - **Charts**: titled by what they show and of which system ("RDF – o111/MMMMMMMM", "PMF – umbrella – o111/MMMMMMMM");
   the template is in *settings → export*: `{analysis} – {column}/{sequence}`, with `{project}`, `{method}` and `{run}` if
   you want them. A tick about every 45 px, in steps of 1, 2, 2.5 or 5, with a light line halfway; *settings → charts*
@@ -385,7 +387,7 @@ open).
 
 - **Interaction matrix**: above everything else whenever an RDF is shown. A row is an RDF's reference, a column a
   selection, and a cell the *maximum* or the *first shell* of that g(r), as the RDF's chart marks it; point at a cell,
-  or move with the arrow keys, for its r. A group is the same column in every RDF by its atoms, else its name. Two
+  or move with the arrow keys, for its r. The *first shell* can be sought between two distances, in nm. A group is the same column in every RDF by its atoms, else its name. Two
   references of one name with different atoms are told apart by their file and named below. Press a cell to open it: its
   two groups ringed on the structure, its RDF, and its *H-bond occupancy*, the share of frames with at least one H-bond
   between the two groups, read from a finished `gmx hbond` job on the same trajectory. Without one, the cell says how many

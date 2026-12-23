@@ -37,14 +37,14 @@ export type ElementOf = (name: string, resn: string, column?: string) => string 
 export interface Peak { r: number; g: number }
 /** An atom group: `name` is gmx's, what everything is keyed by; `label` the name shown in its place (R11d), when renamed. */
 export interface Group { name: string; atoms: number[]; tone: Tone; label?: string }
-/** A group's curve, with both peak rules (R3d): `peak` is the maximum, `shell` the first shell (none if g(r) never rises above 1). */
 /** Ramp colours of an ordered curve (R7a), per theme, in place of its tone's. */
 export interface Colors { light: string; dark: string; print?: string }
+/** A group's curve, with both peak rules (R3d): `peak` is the maximum, `shell` the first shell (none if g(r) never rises above 1). */
 export interface Sel extends Group { y: number[]; /** Where its file has no number, and `y` has 0. */ gaps?: number[]; err?: number[]; peak: Peak | null; shell?: Peak | null; colors?: Colors }
 /** What a cell of the interaction matrix shows (T285): its RDF's maximum, or its first shell's g(r). */
 export type Rule = 'peak' | 'shell'
 /** The interaction matrix (R6a): a row for each RDF, by its reference; a column for each selection; a cell with both rules' values and their r, null where the RDF has no such group. */
-export interface Matrix { rows: { id: string; name: string }[]; cols: { name: string }[]; cells: (Record<Rule, Peak | null> | null)[][] }
+export interface Matrix { rows: { id: string; name: string }[]; cols: { name: string }[]; cells: (Record<Rule, Peak | null> | null)[][]; /** Where the first shell was sought, when not the whole curve (T343). */ shellIn?: string }
 /** Which peak marks a chart draws (R3d): the maximum filled, the first shell hollow. */
 export type Marks = 'both' | 'maximum' | 'first shell' | 'none'
 
@@ -64,6 +64,8 @@ export interface Analysis {
   ylabel: string
   ref: Group | null
   sels: Sel[]
+  /** Where its first shells were sought, when not the whole curve (T343), as it is written beside "first shell". */
+  shellIn?: string
   /** Key of its structure, and why that one (or why none). */
   struct: string | null
   structNote: string
@@ -142,7 +144,7 @@ export interface AtomHover { atom: string; sel: number; ref: number; left: numbe
 
 export interface Curve {
   key: string; name: string; source: string; analysis: string
-  x: number[]; y: number[]; color: string; dash: string; peak: Peak | null; shell?: Peak | null; atoms: number
+  x: number[]; y: number[]; color: string; dash: string; peak: Peak | null; shell?: Peak | null; /** Its result's own (T343). */ shellIn?: string; atoms: number
   hot?: boolean; dim?: boolean
   /** Its line's width in px (R11b: 1.5 or 2; 2 when not set); the tone that coloured it; whether a style of its own was set. */
   width?: number; tone?: Tone; styled?: boolean
@@ -169,7 +171,7 @@ export interface ChartGeom { m: { l: number; r: number; t: number; b: number }; 
 export interface ExportAnalysis { id: string; title: string; label: string; sub: string; x: number[]; xlabel: string; ylabel: string; ref: { name: string; atoms: string; tone: Tone; label?: string } | null; sels: { name: string; atoms: string; tone: Tone; y: number[]; err?: number[]; peak: Peak | null; shell?: Peak | null; colors?: Colors; label?: string }[]; struct: string | null; structNote: string; selected: string[]; tone: Tone; plot?: Plot; paint?: Analysis['paint']; pairs?: Analysis['pairs']; command?: string
   lines?: (Omit<Line, 'segs'> & { segs: { at: string; v: [number, number, number] }[] })[]; fit?: { name: string; atoms: string }
   /** Its place, for the legends; and the title of the chart of the card it leads (R3b). */
-  place?: Place; chart?: string }
+  place?: Place; chart?: string; shellIn?: string }
 /** Everything an exported page needs: its tokens, structures without solvent (but for H-bond pairs' molecules), the analyses, the comparison and the style. */
 export interface ExportData {
   /** The page's heading, as chosen ('(de)Cypher' unless changed). */
@@ -944,12 +946,14 @@ export function decypherKit(data: KitData) {
   }
   // ---------- the interaction matrix (R6a) ----------
   const RULES: Record<Rule, string> = { peak: 'maximum', shell: 'first shell' }
+  /** A rule's name with the distance its value was sought in, where one is set (T343). */
+  const ruleName = (r: Rule, within?: string) => RULES[r] + (r === 'shell' && within ? ' (' + within + ')' : '')
   /** A value as its cell writes it; in full in its words. */
   const cellText = (v: number) => v.toFixed(v >= 100 ? 0 : 1)
   /** A cell's colour at t of the highest value: the ramp from where the number on it, in the ground's colour, reads at 4.5:1. */
   const cellFill = (pal: Palette, t: number) => rampAt(pal, 0.12 + 0.88 * t)
   /** What the matrix shows, while no cell is pointed at. */
-  const matrixHint = (r: Rule, opens = '') => 'a row for each reference, a column for each selection · the ' + RULES[r] + ' of g(r), as the RDF\'s chart marks it · point at a cell for its r' + opens
+  const matrixHint = (m: Matrix, r: Rule, opens = '') => 'a row for each reference, a column for each selection · the ' + ruleName(r, m.shellIn) + ' of g(r), as the RDF\'s chart marks it · point at a cell for its r' + opens
   /** The highest value a rule gives: the ramp's end. */
   const matrixTop = (m: Matrix, r: Rule) => Math.max(0, ...m.cells.flat().map(c => c?.[r]?.g ?? 0))
   /** A cell in words: its row and column, then both rules' values and where they are, or why there is none. */
@@ -957,7 +961,7 @@ export function decypherKit(data: KitData) {
     const c = m.cells[i][j], who = m.rows[i].name + ' × ' + m.cols[j].name + ': '
     if (!c) return who + 'this RDF has no such group'
     if (!c.peak) return who + 'g(r) is 0 at every r'
-    return who + ['maximum g(r) ' + c.peak.g.toFixed(2) + ' at r = ' + c.peak.r.toFixed(3) + ' nm', c.shell ? 'first shell ' + c.shell.g.toFixed(2) + ' at ' + c.shell.r.toFixed(3) + ' nm' : 'no first shell: g(r) never rises above 1'].join(' · ')
+    return who + ['maximum g(r) ' + c.peak.g.toFixed(2) + ' at r = ' + c.peak.r.toFixed(3) + ' nm', c.shell ? ruleName('shell', m.shellIn) + ' ' + c.shell.g.toFixed(2) + ' at ' + c.shell.r.toFixed(3) + ' nm' : 'no first shell: g(r) never rises above 1' + (m.shellIn ? ' (' + m.shellIn + ')' : '')].join(' · ')
   }
   /** The cell a key goes to from another: the arrows, Home and End; null for any other key. */
   function matrixStep(m: Matrix, [i, j]: [number, number], key: string): [number, number] | null {
@@ -977,8 +981,8 @@ export function decypherKit(data: KitData) {
         box, ['text', { x: x + S / 2, y: y + S / 2 + 3.5, textAnchor: 'middle', style: { fontFamily: F, fontSize: '10px', fill: v ? th.bg : th.muted } }, v ? cellText(v.g) : '–'],
         ...(on ? [['rect', { x: x - 1.5, y: y - 1.5, width: S + 3, height: S + 3, rx: 5.5, fill: 'none', stroke: th.ring, strokeWidth: 2 }] as VNode] : [])])
     }))
-    k.push(...(top ? [['text', { key: 'lo', x: L - 8, y: under + 9, textAnchor: 'end', style: cap }, '0'] as VNode, ...Array.from({ length: 32 }, (_, i): VNode => ['rect', { key: 's' + i, x: L + 5 * i, y: under, width: 5.5, height: 10, fill: cellFill(th, i / 31) }]), ['text', { key: 'hi', x: L + 168, y: under + 9, style: cap }, cellText(top) + ' · ' + RULES[rule] + ' g(r)'] as VNode] : []))
-    const W = Math.max(w, L + 168 + 6.1 * (RULES[rule].length + 14)), H = under + 16
+    k.push(...(top ? [['text', { key: 'lo', x: L - 8, y: under + 9, textAnchor: 'end', style: cap }, '0'] as VNode, ...Array.from({ length: 32 }, (_, i): VNode => ['rect', { key: 's' + i, x: L + 5 * i, y: under, width: 5.5, height: 10, fill: cellFill(th, i / 31) }]), ['text', { key: 'hi', x: L + 168, y: under + 9, style: cap }, cellText(top) + ' · ' + ruleName(rule, m.shellIn) + ' g(r)'] as VNode] : []))
+    const W = Math.max(w, L + 168 + 6.1 * (ruleName(rule, m.shellIn).length + 14)), H = under + 16
     return { tree: ['svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'group', 'aria-label': 'interaction matrix: ' + m.rows.length + ' by ' + m.cols.length, style: { display: 'block' } }, ...k], w: W, h: H }
   }
   // ---------- gestures (R8a, contract §3): one meaning each, in compare, in its exported page and in the app ----------
@@ -1062,7 +1066,7 @@ export function decypherKit(data: KitData) {
           dash = DASH[look.groupDash]
         }
         const width = o.colorBy === 'group' && look.width !== 2 ? { width: look.width } : {}
-        out.push({ key: an.id + '|' + gg.name + '|' + name, name, source: an.label, analysis: an.id, x: an.x, y: gg.y, color, dash, ...width, peak: gg.peak, shell: gg.shell ?? null, atoms: gg.atoms.length, tone: o.colorBy === 'job' ? look.tone : g0.tone, ...(gg.err ? { err: gg.err } : {}), ...(g0.label ? { label: g0.label } : {}), ...(an.place ? { place: an.place } : {}) })
+        out.push({ key: an.id + '|' + gg.name + '|' + name, name, source: an.label, analysis: an.id, x: an.x, y: gg.y, color, dash, ...width, peak: gg.peak, shell: gg.shell ?? null, ...(an.shellIn ? { shellIn: an.shellIn } : {}), atoms: gg.atoms.length, tone: o.colorBy === 'job' ? look.tone : g0.tone, ...(gg.err ? { err: gg.err } : {}), ...(g0.label ? { label: g0.label } : {}), ...(an.place ? { place: an.place } : {}) })
       })
     })
     return out
@@ -1411,7 +1415,7 @@ export function decypherKit(data: KitData) {
       id: a.id, kind: 'job', title: a.title, label: a.label, sub: a.sub, x: a.x, xlabel: a.xlabel, ylabel: a.ylabel,
       ref: a.ref ? { name: a.ref.name, atoms: fromRanges(a.ref.atoms), tone: a.ref.tone, ...(a.ref.label ? { label: a.ref.label } : {}) } : null,
       sels: a.sels.map(s => ({ name: s.name, atoms: fromRanges(s.atoms), tone: s.tone, y: s.y, ...(s.err ? { err: s.err } : {}), peak: s.peak, shell: s.shell ?? null, ...(s.colors ? { colors: s.colors } : {}), ...(s.label ? { label: s.label } : {}) })), struct: a.struct, structNote: a.structNote, ...(a.plot ? { plot: a.plot } : {}), ...(a.paint ? { paint: a.paint } : {}), ...(a.pairs ? { pairs: a.pairs } : {}), ...(a.command ? { command: a.command } : {}),
-      ...(a.lines ? { lines: a.lines.map(l => ({ ...l, segs: l.segs.map(g => ({ at: fromRanges(g.at), v: g.v })) })) } : {}), ...(a.fit ? { fit: { name: a.fit.name, atoms: fromRanges(a.fit.atoms) } } : {}), ...(a.place ? { place: a.place } : {}),
+      ...(a.lines ? { lines: a.lines.map(l => ({ ...l, segs: l.segs.map(g => ({ at: fromRanges(g.at), v: g.v })) })) } : {}), ...(a.fit ? { fit: { name: a.fit.name, atoms: fromRanges(a.fit.atoms) } } : {}), ...(a.place ? { place: a.place } : {}), ...(a.shellIn ? { shellIn: a.shellIn } : {}),
     }))
     const tones: Record<string, Tone> = {}
     data.analyses.forEach(a => { tones[a.id] = a.tone })
@@ -1516,9 +1520,10 @@ export function decypherKit(data: KitData) {
       const box = h('div', { class: 'dc-table' }), row = 'dc-trow' + (plain ? ' dc-plain' : '')
       const render = () => {
         const cs = get()
-        box.replaceChildren(...(cs.length ? [h('div', { class: row + ' dc-thead' }, h('span'), h('span', null, 'SERIES'), h('span', null, 'SOURCE'), ...(plain ? [] : [h('span', { class: 'dc-r' }, 'ATOMS'), h('span', { class: 'dc-r' }, 'MAXIMUM R · G'), h('span', { class: 'dc-r' }, 'FIRST SHELL R · G')]))] : []),
+        box.replaceChildren(...(cs.length ? [h('div', { class: row + ' dc-thead' }, h('span'), h('span', null, 'SERIES'), h('span', null, 'SOURCE'), ...(plain ? [] : [h('span', { class: 'dc-r' }, 'ATOMS'), h('span', { class: 'dc-r' }, 'MAXIMUM R · G'), h('span', { class: 'dc-r', ...(cs[0].shellIn ? { title: ruleName('shell', cs[0].shellIn) } : {}) }, 'FIRST SHELL R · G')]))] : []),
           ...cs.map(c => h('div', { class: row }, swatch(c.color, c.dash), h('b', { style: { color: c.color }, title: c.label ? 'gmx name: ' + c.name : undefined }, curveName(c).name), h('span', { class: 'dc-cap' }, curveName(c).source),
-            ...(plain ? [] : [h('span', { class: 'dc-r' }, String(c.atoms || '—')), h('span', { class: 'dc-r' }, c.peak ? c.peak.r.toFixed(3) + ' · ' + c.peak.g.toFixed(2) : '—'), h('span', { class: 'dc-r' }, c.shell ? c.shell.r.toFixed(3) + ' · ' + c.shell.g.toFixed(2) : '—')]))))
+            ...(plain ? [] : [h('span', { class: 'dc-r' }, String(c.atoms || '—')), h('span', { class: 'dc-r' }, c.peak ? c.peak.r.toFixed(3) + ' · ' + c.peak.g.toFixed(2) : '—'), h('span', { class: 'dc-r' }, c.shell ? c.shell.r.toFixed(3) + ' · ' + c.shell.g.toFixed(2) : '—')]))),
+          ...(!plain && cs[0]?.shellIn ? [h('div', { class: 'dc-cap' }, ruleName('shell', cs[0].shellIn))] : []))
       }
       redraws.push(render)
       return { el: box, render }
@@ -1637,7 +1642,7 @@ export function decypherKit(data: KitData) {
       let rule = d.rule, at: [number, number] = [0, 0]
       const box = h('div', { class: 'dc-matrix' }), said = h('div', { class: 'dc-cap dc-words' }), seg = h('div', { class: 'dc-seg', role: 'group', 'aria-label': 'a cell shows' })
       const cell = (t: EventTarget | null) => (t as Element | null)?.closest('[data-cell]')?.getAttribute('data-cell')?.split(',').map(Number) as [number, number] | undefined
-      const tell = (c?: [number, number]) => { said.textContent = c ? matrixWords(m, c[0], c[1]) : matrixHint(rule) }
+      const tell = (c?: [number, number]) => { said.textContent = c ? matrixWords(m, c[0], c[1]) : matrixHint(m, rule) }
       const render = () => {
         box.replaceChildren(svg(matrixChart({ m, rule, pal: pal(), at }).tree))
         seg.replaceChildren(...(['peak', 'shell'] as const).map(r => h('button', { type: 'button', class: rule === r ? 'dc-on' : '', 'aria-pressed': rule === r ? 'true' : 'false', onclick: () => { rule = r; render() } }, RULES[r])))
@@ -1670,7 +1675,7 @@ export function decypherKit(data: KitData) {
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => redraws.forEach(f => f()))
   }
 
-  return { withLabels, shownName, renames, cleanPins, contrast, cleanStyles, styleCurves, sameLooks, sharedDomain, sharedScales, rampAt, paintOf, structureNote, legendPick, pickGroups, clickScope, pans, scopeAtoms, TONES, DASH, DASH_NAMES, REPS, RESTS, SOLV, palette, toRanges, fromRanges, parseStructure, mix, buildMol, structureView, sameGroup, matchGroup, RULES, cellText, cellFill, matrixHint, matrixTop, matrixWords, matrixStep, matrixChart, rdfLooks, buildCurves, looseName, sameButReference, morphWhy, pickRefs, refLabels, niceTicks, axisOf, X_AXIS, Y_AXIS, cleanSteps, unitOf, xDigitsOf, valAt, hoverRows, hoverX, readoutTitle, legendNames, resultNames, withLegend, curveName, chart, mount }
+  return { withLabels, ruleName, shownName, renames, cleanPins, contrast, cleanStyles, styleCurves, sameLooks, sharedDomain, sharedScales, rampAt, paintOf, structureNote, legendPick, pickGroups, clickScope, pans, scopeAtoms, TONES, DASH, DASH_NAMES, REPS, RESTS, SOLV, palette, toRanges, fromRanges, parseStructure, mix, buildMol, structureView, sameGroup, matchGroup, RULES, cellText, cellFill, matrixHint, matrixTop, matrixWords, matrixStep, matrixChart, rdfLooks, buildCurves, looseName, sameButReference, morphWhy, pickRefs, refLabels, niceTicks, axisOf, X_AXIS, Y_AXIS, cleanSteps, unitOf, xDigitsOf, valAt, hoverRows, hoverX, readoutTitle, legendNames, resultNames, withLegend, curveName, chart, mount }
 }
 
 export type Kit = ReturnType<typeof decypherKit>

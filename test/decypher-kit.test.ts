@@ -180,8 +180,8 @@ describe('the neutrals moved into the role layer unchanged (R4b)', () => {
 
 describe('both peak rules in compare (R3d)', () => {
   it('each group has its maximum and its first shell; the chart marks the maximum filled and the first shell hollow', () => {
-    const a = files().analyses.find(x => x.label.endsWith('_H'))!, g = a.sels.find(s => s.name === 'NH_N...S')!
-    expect([g.peak!.r, g.shell!.r]).toEqual([0.6, 0.45])
+    const a = files().analyses.find(x => x.label.endsWith('_S'))!, g = a.sels.find(s => s.name === 'NH_N...S')!
+    expect([g.peak!.r, g.shell!.r]).toEqual([0.66, 0.45])
     const pal = kit.palette(false, TOKENS.light)
     const curves = kit.buildCurves({ focus: a, plotted: [a], selected: ['NH_N...S'], colorBy: 'group', pal, tones: {} })
     const svg = (marks: 'both' | 'maximum' | 'first shell' | 'none') => JSON.stringify(kit.chart({ W: 600, H: 300, curves, grid: a.x, xlabel: 'r (nm)', ylabel: 'g(r)', hover: null, marks, pal }).tree)

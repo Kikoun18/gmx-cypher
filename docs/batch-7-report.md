@@ -1000,23 +1000,26 @@ lists only RDFs from the vault. `portableRecord` (`src/lib/space.ts:115`) keeps 
 4. **SVG, PDF and PNG need no change in `matrix/`.** The Matrix's writers draw any scene, and gmx-cypher's figures already use them that way.
 5. **Two fingerprints need two matrices,** and the plan doesn't say which RDFs belong to which. RDFs of one trajectory make one matrix (R6c).
 
-### A finding for you to decide: the first shell with wide bins
+### The first shell with wide bins: a finding, and your answer
 
 The rule is written as "the highest point of the first stretch where g(r) is above 1, dips narrower than 0.01 nm bridged" (T27, T62). `firstPeak`
-in `src/lib/rdf.ts` ends the stretch at any step between two points wider than 0.01 nm, even when both points are above 1. With bins wider than 0.01 nm
-the stretch is therefore one point long, and the *first shell* shown is the first point above 1. gmx's default bin is 0.002 nm, where the rule works as
+in `src/lib/rdf.ts` ended the stretch at any step between two points wider than 0.01 nm, even when both points are above 1. With bins wider than 0.01 nm
+the stretch was therefore one point long, and the *first shell* shown was the first point above 1. gmx's default bin is 0.002 nm, where the rule works as
 written. Your two Methionine RDFs have 0.03 nm bins.
 
-| Curve | First shell now | By the rule as written | Maximum |
+| Curve | First shell before | By the rule as written, now | Maximum |
 |---|---|---|---|
 | H file, O5...S | 2.52 at 0.24 nm | 18.42 at 0.54 nm | 18.42 at 0.54 nm |
 | H file, NH_N...S | 17.92 at 0.45 nm | 40.33 at 0.60 nm | 40.33 at 0.60 nm |
 | S file, NH_N...S | 14.31 at 0.39 nm | 21.51 at 0.45 nm | 50.00 at 0.66 nm |
 | S file, NH_H...S | 14.31 at 0.39 nm | 24.69 at 0.42 nm | 32.92 at 0.63 nm |
 
-It would change the first shell of all 26 curves; for 24 of them it becomes the maximum. A result's page, compare's marks and tables, the CSV and
-the exports show it. **Nothing is changed**, because you may have used these numbers. The matrix opens on the maximum, which isn't affected. Your answer also
-settles where the coordination number is read.
+**You answered (2026-12-23): by the rule as written, and with the distance of interest set in nm.** T343 does both. The first shell changed in all 26
+curves; for 24 of them it is now the maximum. **A first shell you took from an RDF with bins wider than 0.01 nm before this change is not the one shown now**;
+a maximum is unchanged. The distances are in *settings → charts* and on the matrix when it shows the first shell. They limit the first shell only.
+
+The seven RDFs you attached (97 curves, bins of 0.03 nm) show why the distances matter: g(r) mostly stays above 1 out to about 2.5 nm, so without them the first
+shell of 82 of the 97 curves is the maximum.
 
 ### The items
 

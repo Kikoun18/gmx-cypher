@@ -4,7 +4,7 @@
 
 import { parseTable } from '../../../matrix/src/lib/seq'
 import { parseNdx } from '../lib/ndx'
-import { peaks } from '../lib/rdf'
+import { peaks, SHELL_RANGE, shellIn, type ShellRange } from '../lib/rdf'
 import type { Step } from '../lib/groups'
 import { framesAsked } from '../lib/record'
 import { fromRanges, readStructure, TONES } from '../core/index'
@@ -37,9 +37,9 @@ export function parseXvg(text: string): Xvg {
   return { x, ys, gaps, legends: ys.map((_, i) => t.head.legends[i] || ''), xlabel: t.head.xLabel, ylabel: t.head.yLabel, ndxName, refIdx, selIdx }
 }
 
-/** The curve's first shell (T27's rule, R3d): none when g(r) never rises above 1. */
-export function shellOf(x: number[], y: number[]): Peak | null {
-  const s = peaks(x.flatMap((v, i) => (Number.isFinite(v) && Number.isFinite(y[i]) ? [[v, y[i]] as [number, number]] : []))).firstShell
+/** The curve's first shell (T27's rule, R3d), sought in a range of r (T343): none when g(r) never rises above 1 there. */
+export function shellOf(x: number[], y: number[], range = SHELL_RANGE): Peak | null {
+  const s = peaks(x.flatMap((v, i) => (Number.isFinite(v) && Number.isFinite(y[i]) ? [[v, y[i]] as [number, number]] : [])), range).firstShell
   return s && { r: s.r, g: s.g }
 }
 
@@ -49,6 +49,9 @@ export function peakOf(x: number[], y: number[]): Peak | null {
   for (let i = 0; i < y.length; i++) if (Number.isFinite(y[i]) && Number.isFinite(x[i]) && (best < 0 || y[i] > y[best])) best = i
   return best >= 0 && y[best] > 0 ? { r: x[best], g: y[best] } : null
 }
+
+/** An RDF with its first shells sought in the range set (T343); a curve without one keeps none, and an axis that isn't in nm has no such range. */
+export const seekShell = (a: Analysis, range: ShellRange): Analysis => (!shellIn(range) || !/\(nm\)/.test(a.xlabel) || !a.sels.some(g => g.shell) ? a : { ...a, shellIn: shellIn(range), sels: a.sels.map(g => (g.shell ? { ...g, shell: shellOf(a.x, g.y, range) } : g)) })
 
 /** Groups with their curves: by legend when the legends are the groups' names, else in order. */
 function withCurves(x: Xvg, groups: Group[]): Sel[] {

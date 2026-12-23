@@ -160,6 +160,7 @@ export function CurveTable({ curves, onRemove, onHover, stats = 'peaks', styles,
           <button type="button" aria-label={'take ' + (stats === 'none' ? who(c) : c.name) + ' off the plot'} onClick={() => onRemove(c.name, c.analysis)} className="grid size-[22px] place-items-center justify-self-end rounded-full text-muted-foreground hover:bg-accent hover:text-foreground">×</button>
         </div>
       ))}
+      {stats === 'peaks' && curves[0].shellIn && <p className="m-0 text-caption text-muted-foreground">{kit.ruleName('shell', curves[0].shellIn)}: the highest point there of the first stretch above 1</p>}
       {alike.map(w => <Status key={w.a.key + w.b.key} level="warning">{who(w.a) + ' and ' + who(w.b) + (w.why === 'same' ? ' look the same' : ' differ by shade alone') + ': give one another dash or width'}</Status>)}
     </div>
   )

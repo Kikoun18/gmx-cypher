@@ -59,8 +59,8 @@ export function graphData(f: Figure, theme: ExportPrefs['theme'], layout: SceneO
   const pins = f.curves.flatMap(c => {
     const max = (marks === 'both' || marks === 'maximum') && c.peak ? c.peak : null, shell = (marks === 'both' || marks === 'first shell') && c.shell ? c.shell : null
     const pin = (p: { r: number; g: number }, rule: string) => ({ x: p.r, y: p.g, color: ink(c), label: fmtValue(p.g), curve: name(c) + ' · ' + rule })
-    if (max && shell && max.r.toFixed(digits) === shell.r.toFixed(digits)) return [pin(max, 'maximum = first shell')]
-    return [...(max ? [pin(max, 'maximum')] : []), ...(shell ? [pin(shell, 'first shell')] : [])]
+    if (max && shell && max.r.toFixed(digits) === shell.r.toFixed(digits)) return [pin(max, 'maximum = ' + kit.ruleName('shell', c.shellIn))]
+    return [...(max ? [pin(max, 'maximum')] : []), ...(shell ? [pin(shell, kit.ruleName('shell', c.shellIn))] : [])]
   })
   let x0 = Infinity, x1 = -Infinity, lo = Infinity, hi = -Infinity, whole = true
   for (const c of f.curves) c.y.forEach((v, i) => { if (v % 1) whole = false; x0 = Math.min(x0, c.x[i]); x1 = Math.max(x1, c.x[i]); lo = Math.min(lo, v); hi = Math.max(hi, v) })
@@ -112,7 +112,7 @@ function matrixFigure({ matrix: m, rule, pal, ...f }: MatrixFigure, theme: Expor
     })
   })
   const y = T + P * m.rows.length + 18
-  if (top) { put(x0 - 10, y, '0', 10, mut, 'end'); for (let i = 0; i < 32; i++) items.push({ t: 'rect', x: x0 + 5 * i, y: y - 8, w: 5, h: 8, fill: tone(kit.cellFill(pal, i / 31)) }); put(x0 + 170, y, kit.cellText(top) + ' · ' + kit.RULES[rule] + ' g(r)', 10, mut) }
+  if (top) { put(x0 - 10, y, '0', 10, mut, 'end'); for (let i = 0; i < 32; i++) items.push({ t: 'rect', x: x0 + 5 * i, y: y - 8, w: 5, h: 8, fill: tone(kit.cellFill(pal, i / 31)) }); put(x0 + 170, y, kit.cellText(top) + ' · ' + kit.ruleName(rule, m.shellIn) + ' g(r)', 10, mut) }
   return { w: W, h: y + 28, bg: base.bg, items, k: ((layout.k ?? 1) * asked) / W }
 }
 
@@ -160,6 +160,6 @@ export function resultAnalysis(o: { id: string; title: string; sub: string; xlab
   return {
     id: o.id, kind: 'job', title: o.title, label: o.title, sub: o.sub, x, xlabel: o.xlabel, ylabel: o.ylabel, ref: null,
     sels: o.series.map(s => ({ name: s.label, atoms: [], tone: s.tone, y: s.points.map(p => p[1]), ...(s.err ? { err: s.err } : {}), peak: s.peak ?? null, shell: s.shell ?? null, ...(s.colors ? { colors: s.colors } : {}) })),
-    struct: null, structNote: 'a result without a structure', ...(plot ? { plot } : {}),
+    ...(o.series[0].shellIn ? { shellIn: o.series[0].shellIn } : {}), struct: null, structNote: 'a result without a structure', ...(plot ? { plot } : {}),
   }
 }
