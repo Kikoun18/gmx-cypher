@@ -105,6 +105,19 @@ test('a job from before 7c whose run input is gone: said, and its temperature ty
   await card.getByLabel('temperature of AWH, awh_7.awh_t20.xvg, K').fill('310')
   await expect(card.getByRole('table').locator('tbody tr').first()).toContainText('typed0.300–0.800 nm-5.81')
   await expect(card.getByText('these PMFs are at different temperatures: AWH 310 K, umbrella 300 K')).toBeVisible()
+  // The same system under another root, its card left open: that one's files are read, not these shown on (review).
+  const other = join(sol, '../other'), root = page.getByLabel('root', { exact: true }), field = card.getByLabel('temperature of AWH, awh_7.awh_t20.xvg, K')
+  cpSync(join(sol, 'm/o111/bb'), join(other, 'm/o111/bb'), { recursive: true })
+  await page.getByRole('radio', { name: 'a root and template' }).click()
+  await root.fill(sol)
+  await page.getByRole('button', { name: 'list', exact: true }).click()
+  await page.getByRole('button', { name: 'free energy of m/o111/bb' }).click()
+  await field.fill('310')
+  await expect(card.getByRole('table').locator('tbody tr').first()).toContainText('typed')
+  await root.fill(other)
+  await page.getByRole('button', { name: 'list again' }).click()
+  await expect(field).toHaveValue('')
+  rmSync(other, { recursive: true })
 })
 
 test('compare\'s one graph from the card: the zeros, a difference, a dropped PMF of another method; the exports say the correction, the zero and the range', async ({ page }) => {
@@ -177,6 +190,15 @@ test('compare\'s one graph from the card: the zeros, a difference, a dropped PMF
   // Its curves alone: no groups to pick, and no peak marked.
   await expect(html.locator('.dc-compare .dc-chip')).toHaveText(['AWH', 'umbrella', 'metadynamics'])
   await expect(html.locator('.dc-compare svg circle')).toHaveCount(0)
+  // Another file of the same name, dropped once this one is cleared, isn't called a PMF by it (review).
+  const drop = () => page.evaluate(() => { const d = new DataTransfer(); d.items.add(new File(['#! FIELDS d1 file.free\n0.30 0.0\n0.45 1.0\n0.60 3.0\n0.70 3.5\n0.75 3.5\n'], 'fes.dat')); for (const t of ['dragenter', 'dragover', 'drop']) window.dispatchEvent(new DragEvent(t, { dataTransfer: d, bubbles: true, cancelable: true })) })
+  await page.bringToFront()
+  await page.keyboard.press('Escape')
+  await page.getByRole('radio', { name: 'files', exact: true }).click()
+  await page.getByRole('button', { name: 'clear files' }).click()
+  await expect(rows).toHaveCount(4)
+  await drop()
+  await expect(page.getByRole('checkbox', { name: 'a PMF, in nm and kJ/mol' })).not.toBeChecked()
   expect(errors).toEqual([])
 })
 

@@ -14,7 +14,7 @@ import { TOKENS_BY_THEME } from '../core/theme'
 import { Section } from '../ui/separator'
 import { getJson, postJson } from '../api'
 import { estimateOf, type Job } from '../jobs'
-import { awhAxis, awhTargetError, type AwhConvergence } from '../lib/awh'
+import { awhAxis, awhTargetError, whamUnit, type AwhConvergence } from '../lib/awh'
 import { PMF_VIEW, type PmfView } from '../decypher/pmfGraph'
 import { resultPmfs, type ResultPmfs } from '../decypher/pmfResult'
 import type { PmfFiles } from '../lib/freeEnergy'
@@ -327,24 +327,24 @@ function WhamChart({ job, record }: { job: Job; record: RunRecord }) {
   const hist: Series[] = ordered.map((w, k) => ({ label: 'window ' + label(w.window), points: w.x.map((x, i) => [x, w.y[i]] as [number, number]), tone: 'coral', colors: colors[k] }))
   // Where the windows are: their centres from the run inputs (R5b), else, in a record from before, the histograms' peaks.
   const coords = (record.windows ?? []).map(w => w.coord), rows = windowRows(h!, coords), where = centresUsed(rows, coords)
-  const poor = poorIntervals(h!, where.at, whamWarnings(record.log ?? '').empty, limits), bins = binNotes(poor, [Math.min(...where.at), Math.max(...where.at)], where.by)
+  const unit = whamUnit(coords), xlabel = 'ξ (' + unit + ')', poor = poorIntervals(h!, where.at, whamWarnings(record.log ?? '').empty, limits, unit), bins = binNotes(poor, [Math.min(...where.at), Math.max(...where.at)], where.by, unit)
   const caveat = bhistCaveat(h!, Number(option('nBootstrap') ?? 0), String(option('bs-method') ?? 'b-hist'))
   // Both charts on one x range: the profile's bins and the histograms' together.
   const x = [...prof.map(p => p[0]), ...h!.x], shared = { bands: poor.intervals, share: { x: [Math.min(...x), Math.max(...x)] as [number, number] } }
   return (
     <Twins><div className="flex flex-col gap-3">
       <ResultCorrection {...pmfs.controls} r={now} />
-      <SeriesChart key={now.drawn?.cut ?? 'whole'} {...shared} series={[{ label: 'profile', points: prof, tone: 'coral', ...(errors ? { err: errors, errFrom: (option('nBootstrap') ?? '') + ' bootstraps' } : {}) }]} xlabel="ξ (nm)" ylabel={now.drawn?.ylabel ?? 'E (kJ/mol)'} height={260} y="data" rule={0}
-        exp={pmfs.exported(chartExport(job, record, outName(job, record, '_profile.xvg'), [{ text: profile, col: 1, name: 'profile' }, ...(errors ? [{ text: bsres, col: 2, name: 'σ (bootstrap)' }] : [])], 'ξ (nm)', 'E (kJ/mol)'), now.drawn, outName(job, record, '_profile.xvg'), 'ξ (nm)', async () => ({ curves: [{ name: 'profile', ...xy(prof) }, ...(errors ? [{ name: 'σ (bootstrap)', x: prof.map(p => p[0]), y: errors }] : [])], left: [] }))} />
+      <SeriesChart key={now.drawn?.cut ?? 'whole'} {...shared} series={[{ label: 'profile', points: prof, tone: 'coral', ...(errors ? { err: errors, errFrom: (option('nBootstrap') ?? '') + ' bootstraps' } : {}) }]} xlabel={xlabel} ylabel={now.drawn?.ylabel ?? 'E (kJ/mol)'} height={260} y="data" rule={0}
+        exp={pmfs.exported(chartExport(job, record, outName(job, record, '_profile.xvg'), [{ text: profile, col: 1, name: 'profile' }, ...(errors ? [{ text: bsres, col: 2, name: 'σ (bootstrap)' }] : [])], xlabel, 'E (kJ/mol)'), now.drawn, outName(job, record, '_profile.xvg'), xlabel, async () => ({ curves: [{ name: 'profile', ...xy(prof) }, ...(errors ? [{ name: 'σ (bootstrap)', x: prof.map(p => p[0]), y: errors }] : [])], left: [] }))} />
       <p className="m-0 text-caption text-muted-foreground">{errors ? 'the band: ± one standard deviation over ' + (option('nBootstrap') ?? '') + ' bootstraps' : sigma ? 'the bootstrap band is of the PMF as written, so your formula has none' : 'no error estimate: run with bootstraps for one'} · the profile is not sent to the vault: the Matrix would read it as a histogram</p>
       {caveat && <Status level="warning" word="check" className="text-control">{caveat}</Status>}
       {bins.map(n => (n.level === 'info' ? <p key={n.text} className="m-0 text-control text-muted-foreground">{n.text}</p> : <Status key={n.text} level={n.level} className="text-control">{n.text}</Status>))}
       <Section label={'Histograms · ' + h!.windows.length + ' windows'} />
-      <SeriesChart {...shared} series={hist} xlabel="ξ (nm)" ylabel="count" height={220} y="zero" rule={null} ramp={{ first: hist[0].label, last: hist[hist.length - 1].label }}
-        exp={chartExport(job, record, outName(job, record), ordered.map((w, k) => ({ text: histo, col: w.window, name: hist[k].label })), 'ξ (nm)', 'count', '', 'histograms')} />
+      <SeriesChart {...shared} series={hist} xlabel={xlabel} ylabel="count" height={220} y="zero" rule={null} ramp={{ first: hist[0].label, last: hist[hist.length - 1].label }}
+        exp={chartExport(job, record, outName(job, record), ordered.map((w, k) => ({ text: histo, col: w.window, name: hist[k].label })), xlabel, 'count', '', 'histograms')} />
       <Section label="Each window: its centre and its histogram's peak" />
       <table className="text-control" aria-label="each window's centre and its histogram's peak">
-        <thead><tr className="text-left text-label uppercase text-muted-foreground">{['window', 'centre nm', 'k kJ mol⁻¹ nm⁻²', 'peak nm', 'peak − centre nm'].map(c => <th key={c} className="py-1 pr-4 font-normal">{c}</th>)}</tr></thead>
+        <thead><tr className="text-left text-label uppercase text-muted-foreground">{['window', 'centre ' + unit, 'k kJ mol⁻¹ ' + (unit === 'deg' ? 'rad' : unit) + '⁻²', 'peak ' + unit, 'peak − centre ' + unit].map(c => <th key={c} className="py-1 pr-4 font-normal">{c}</th>)}</tr></thead>
         <tbody>
           {rows.map(r => (
             <tr key={r.window} className="border-t border-border tabular-nums">
@@ -365,7 +365,7 @@ function WhamChart({ job, record }: { job: Job; record: RunRecord }) {
           {ov!.pairs.map(p => (
             <tr key={p.a + '-' + p.b} className="border-t border-border">
               <td className="py-0.5 pr-4">{label(p.a)} – {label(p.b)}</td>
-              <td className="pr-4 text-muted-foreground">{ov!.peaks[p.a - 1].toFixed(3)} – {ov!.peaks[p.b - 1].toFixed(3)} nm</td>
+              <td className="pr-4 text-muted-foreground">{ov!.peaks[p.a - 1].toFixed(3)} – {ov!.peaks[p.b - 1].toFixed(3)} {unit}</td>
               <td className="font-bold">{poor.low.some(l => l.a === p.a && l.b === p.b) ? <Status inline level="error" word={p.overlap.toFixed(3)}>low</Status> : p.overlap.toFixed(3)}</td>
             </tr>
           ))}

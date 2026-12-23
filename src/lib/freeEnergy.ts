@@ -5,7 +5,7 @@
 import { quantityOf } from '../core/cards'
 import { parseXvg } from '../decypher/parse'
 import { CORRECTIONS, leftOut, needsTemp, numbersOf, rangeText, sharedRange, shifted, umbrellaRange, uncentred, within, zeroOf, type Correction, type Curve, type How, type PmfNumbers, type PmfRange, type Zero } from './correct'
-import { GEOMETRY, type AwhUnit } from './awh'
+import { whamUnit, type AwhUnit } from './awh'
 import { lastFrame } from './build/pmf'
 import { METHODS, methodKind, type PmfKind } from './displayName'
 import type { PullCoord } from './gmxText'
@@ -54,7 +54,7 @@ export function suggested(geometry: string, dim: number[] | undefined, unknown =
 /** The correction the card and the summary start with (T325): +2kT ln r where the pull suggests it, none elsewhere; and that in words. */
 export const startsWith = (c: { how: Correction; why: string }): { how: Correction; said: string } => ({ how: c.how === '2kT' ? '2kT' : 'none', said: (c.how === '2kT' ? '+2kT ln r' : 'no correction') + ': ' + c.why + (c.how === 'kT' ? ', where +kT ln r is the one suggested' : '') })
 /** An AWH coordinate's, from what its record read in the run input. */
-export const awhCorrection = (u: AwhUnit | undefined, unknown: string) => suggested(u?.what.split(', ').pop() ?? '', u?.dim, unknown)
+export const awhCorrection = (u: AwhUnit | undefined, unknown: string): { how: Correction; why: string } => (u?.unit === 'lambda state' ? { how: 'none', why: 'its coordinate is ' + u.what + ', not a distance in space' } : suggested(u?.what.split(', ').pop() ?? '', u?.dim, unknown))
 
 /** A PMF file's columns; null for one without points, which its caller names. */
 function tableOf(xvg: string) { try { return parseXvg(xvg) } catch { return null } }
@@ -79,11 +79,11 @@ export function pmfOf(f: PmfFiles, limits: Limits): Pmf {
   }
   if (kind === 'wham') {
     const coords = (r.windows ?? []).map(w => w.coord), known = coords.filter(c => c != null), first = known[0], temp = Number(option('temp')), n = Number(option('nBootstrap') ?? 0)
-    const h = f.histo != null ? parseHistograms(f.histo) : null, rows = h ? windowRows(h, coords) : []
+    const h = f.histo != null ? parseHistograms(f.histo) : null, rows = h ? windowRows(h, coords) : [], unit = whamUnit(coords, axis)
     return {
-      ...base, time: null, curve, lost, problem, unit: (first && GEOMETRY[first.geometry]) || axis || 'nm', temp: temp > 0 ? temp : null, tempFrom: temp > 0 ? "the WHAM job's -temp" : 'no -temp in its record',
+      ...base, time: null, curve, lost, problem, unit, temp: temp > 0 ? temp : null, tempFrom: temp > 0 ? "the WHAM job's -temp" : 'no -temp in its record',
       centres: known.map(c => c.init).sort((a, b) => a - b),
-      marks: h && rows.length ? poorIntervals(h, centresUsed(rows, coords).at, whamWarnings(r.log ?? '').empty, limits).intervals : [],
+      marks: h && rows.length ? poorIntervals(h, centresUsed(rows, coords).at, whamWarnings(r.log ?? '').empty, limits, unit).intervals : [],
       ...(h ? {} : { unmarked: 'low overlap and poor sampling are not marked: ' + (f.histoProblem ?? 'its record names no histograms') }),
       band: n > 0 ? '± one standard deviation over ' + n + ' bootstraps' : 'none: no bootstraps',
       correction: suggested(first?.geometry ?? '', first?.dim ?? read?.coord?.dim, why || 'its record has none'),
@@ -98,7 +98,7 @@ export function pmfOf(f: PmfFiles, limits: Limits): Pmf {
 }
 
 export interface PmfRow { p: Pmf; temp: number | null; tempFrom: string; range: string; numbers: PmfNumbers | { error: string }; notes: string[]
-  /** Its curve as a graph draws it: corrected, its zero moved; the points its numbers are of, or all of them. `span`: the range every PMF with numbers has points in. */
+  /** Its curve as a graph draws it: corrected, its zero moved; the points its numbers are of, or all of them. `span`: the range every PMF of its unit with numbers has points in. */
   curve: Curve; span: { from: number; to: number } | null }
 
 /** What stands beside a minimum: below the first window, where the chart is marked, or at the end of its range. */
@@ -112,7 +112,7 @@ export function minimumNotes(n: PmfNumbers, first: number | null, unit = 'nm', m
 
 /**
  * The card's rows (T320, T322, T325): each PMF's numbers over its own range (AWH's whole, umbrella's as `set`), or all
- * over the range they share, after the correction chosen, the tail at zero from those points. `temps`: typed, by id,
+ * over the range those of one unit share, after the correction chosen, the tail at zero from those points. `temps`: typed, by id,
  * for one whose temperature isn't known. `graph` (T321): compare's zero, whose tail is that of the range they share, and
  * whether a curve is drawn whole.
  */
@@ -120,14 +120,16 @@ export function pmfRows(pmfs: Pmf[], o: { shared: boolean; set: PmfRange; how: H
   const own = pmfs.map(p => { const r = p.kind === 'wham' ? umbrellaRange(p.centres, p.unit, o.set) : { from: -Infinity, to: Infinity, said: 'the whole PMF' }; return { said: r.said, curve: within(p.curve, r) } })
   const said = pmfs.map(p => p.problem ?? (needsTemp(o.how) && p.temp == null && !(p.id in o.temps) ? 'needs its temperature: ' + p.tempFrom : null))
   const temp = pmfs.map(p => p.temp ?? o.temps[p.id] ?? null), of = (c: Curve, i: number) => uncentred(c, o.how, temp[i] ?? 0), done = own.map((r, i) => (said[i] ? { x: [], y: [] } : of(r.curve, i)))
-  const span = sharedRange(done.filter(c => c.x.length).map(c => ({ from: c.x[0], to: c.x[c.x.length - 1] }))), share = o.shared ? span : null
+  // A range in nm and one in degrees have nothing in common: those of one unit share theirs (review).
+  const units = [...new Set(pmfs.map(p => p.unit))], spans = units.map(u => sharedRange(done.filter((c, i) => pmfs[i].unit === u && c.x.length).map(c => ({ from: c.x[0], to: c.x[c.x.length - 1] }))))
   return pmfs.map((p, i) => {
+    const span = spans[units.indexOf(p.unit)], alone = units.length > 1 && pmfs.every((q, k) => k === i || q.unit !== p.unit), share = o.shared && !alone ? span : null
     const from = share ? within(own[i].curve, share) : own[i].curve, c = share ? within(done[i], share) : done[i]
-    const lost = [...leftOut(p.lost), ...(said[i] ? [] : leftOut(from.x.length - c.x.length, 'the formula gives no number there'))], error = said[i] ?? (o.shared && !share ? 'they share no range' : null)
+    const lost = [...leftOut(p.lost), ...(said[i] ? [] : leftOut(from.x.length - c.x.length, 'the formula gives no number there'))], error = said[i] ?? (o.shared && !share && !alone ? (units.length > 1 ? 'those in ' + p.unit : 'they') + ' share no range' : null)
     const off = error ? { error } : zeroOf(c, o.graph?.zero ?? 'tail', o.graph ? span : { from: -Infinity, to: Infinity }, o.graph?.line ?? null)
     const n = typeof off === 'number' ? numbersOf(shifted(c, off), p.unit) : off, numbers = 'error' in n ? { error: [n.error + (off === n || from.x.length ? '' : ' ' + own[i].said), ...lost].join(' · ') } : n
     return {
-      p, temp: temp[i], tempFrom: p.temp == null && temp[i] != null ? 'typed' : p.tempFrom, range: share ? 'the range they share, ' + rangeText(share, p.unit) : own[i].said, numbers,
+      p, temp: temp[i], tempFrom: p.temp == null && temp[i] != null ? 'typed' : p.tempFrom, range: share ? 'the range they share, ' + rangeText(share, p.unit) : own[i].said + (o.shared && alone ? '; no other in ' + p.unit + ' to share a range with' : ''), numbers,
       notes: [...('error' in numbers ? [] : minimumNotes(numbers, p.centres[0] ?? null, p.unit, p.marks)), ...lost, ...(p.unsure ? [p.unsure] : [])],
       curve: typeof off === 'number' ? shifted(o.graph?.whole ? of(p.curve, i) : c, off) : { x: [], y: [] }, span,
     }

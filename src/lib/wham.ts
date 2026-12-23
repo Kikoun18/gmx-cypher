@@ -84,7 +84,7 @@ export const pairBand = (a: number, b: number, least = 0) => { const half = Math
  * (GROMACS's rule, which gmx wham applies to the last 5 % of the bins alone); and, quiet, what lies beyond the windows.
  * `at`: where each window stands, in order along ξ (its centre, else its histogram's peak: `centresUsed`).
  */
-export function poorIntervals(h: Histograms, at: number[], gmxEmpty: BinWarning[], limits: Limits): { intervals: Interval[]; low: Overlap[]; empty: BinWarning[]; poor: BinWarning[] } {
+export function poorIntervals(h: Histograms, at: number[], gmxEmpty: BinWarning[], limits: Limits, unit = 'nm'): { intervals: Interval[]; low: Overlap[]; empty: BinWarning[]; poor: BinWarning[] } {
   const n = h.x.length, w = n > 1 ? (h.x[n - 1] - h.x[0]) / (n - 1) : 0, lo = Math.min(...at), hi = Math.max(...at);
   const count = h.x.map((_, i) => h.windows.reduce((s, c) => s + c[i], 0)), mean = count.reduce((s, v) => s + v, 0) / (n || 1), said = new Set(gmxEmpty.map(b => b.bin));
   const bins = (is: (i: number) => boolean) => h.x.flatMap((z, bin) => (is(bin) ? [{ bin, z }] : []));
@@ -99,7 +99,7 @@ export function poorIntervals(h: Histograms, at: number[], gmxEmpty: BinWarning[
     if (run && all[i - 1].bin === bin - 1) Object.assign(run, { to: z + w / 2, bins: run.bins + 1 }); else l.push({ from: z - w / 2, to: z + w / 2, word, bins: 1 });
     return l;
   }, []);
-  const beyond = [{ from: h.x[0] - w / 2, to: lo, more: 'below ' + lo.toFixed(3) + ' nm' }, { from: hi, to: h.x[n - 1] + w / 2, more: 'above ' + hi.toFixed(3) + ' nm' }].filter(b => b.to > b.from).map(b => ({ ...b, word: 'beyond the windows', quiet: true }));
+  const beyond = [{ from: h.x[0] - w / 2, to: lo, more: 'below ' + lo.toFixed(3) + ' ' + unit }, { from: hi, to: h.x[n - 1] + w / 2, more: 'above ' + hi.toFixed(3) + ' ' + unit }].filter(b => b.to > b.from).map(b => ({ ...b, word: 'beyond the windows', quiet: true }));
   return { intervals: [...between, ...[...runs(empty, 'no samples'), ...runs(poor, 'under ' + +(limits.share * 100).toPrecision(3) + ' % of the mean')].sort((a, b) => a.from - b.from), ...beyond], low, empty, poor };
 }
 
@@ -216,7 +216,7 @@ export function windowsInOrder(h: Histograms): { window: number; x: number[]; y:
   return neighbourOverlaps(h).order.map(w => ({ window: w, x: h.x, y: h.windows[w - 1] }));
 }
 
-/** A bin of the histograms: its number, from 0 as gmx wham counts, and where it is (nm). */
+/** A bin of the histograms: its number, from 0 as gmx wham counts, and where it is, in ξ's unit. */
 export interface BinWarning { bin: number; z: number }
 
 /**
@@ -230,10 +230,10 @@ export function whamWarnings(log: string): { empty: BinWarning[]; poor: BinWarni
 }
 
 /** Bins in runs of consecutive numbers, in words: "bin 177 (0.735 nm), bins 191–194 (0.773–0.781 nm)". */
-function binRuns(bins: BinWarning[]): string {
+function binRuns(bins: BinWarning[], unit: string): string {
   const runs: BinWarning[][] = [];
   for (const b of bins) { const last = runs[runs.length - 1]; if (last && b.bin === last[last.length - 1].bin + 1) last.push(b); else runs.push([b]); }
-  return runs.map(r => (r.length === 1 ? 'bin ' + r[0].bin + ' (' + r[0].z.toFixed(3) + ' nm)' : 'bins ' + r[0].bin + '–' + r[r.length - 1].bin + ' (' + r[0].z.toFixed(3) + '–' + r[r.length - 1].z.toFixed(3) + ' nm)')).join(', ');
+  return runs.map(r => (r.length === 1 ? 'bin ' + r[0].bin + ' (' + r[0].z.toFixed(3) + ' ' + unit + ')' : 'bins ' + r[0].bin + '–' + r[r.length - 1].bin + ' (' + r[0].z.toFixed(3) + '–' + r[r.length - 1].z.toFixed(3) + ' ' + unit + ')')).join(', ');
 }
 
 /**
@@ -241,15 +241,15 @@ function binRuns(bins: BinWarning[]): string {
  * histograms' peaks), an empty bin is a gap and a poorly sampled one is named; beyond them, at the ends of the
  * profile, they are counted.
  */
-export function binNotes(w: { empty: BinWarning[]; poor: BinWarning[] }, [lo, hi]: [number, number], by: 'centres' | 'histogram peaks'): { level: 'error' | 'warning' | 'info'; text: string }[] {
+export function binNotes(w: { empty: BinWarning[]; poor: BinWarning[] }, [lo, hi]: [number, number], by: 'centres' | 'histogram peaks', unit = 'nm'): { level: 'error' | 'warning' | 'info'; text: string }[] {
   const inside = (b: BinWarning) => b.z >= lo && b.z <= hi, notes: { level: 'error' | 'warning' | 'info'; text: string }[] = [];
   const of = by === 'centres' ? 'the windows\' centres' : 'the histogram peaks';
   const gaps = w.empty.filter(inside), poor = w.poor.filter(inside), ends = [...w.empty, ...w.poor].filter(b => !inside(b));
-  if (gaps.length) notes.push({ level: 'error', text: 'no data between ' + of + ': ' + binRuns(gaps) + ' · the profile across them is not reliable' });
-  if (poor.length) notes.push({ level: 'warning', text: 'poorly sampled between ' + of + ': ' + binRuns(poor) });
+  if (gaps.length) notes.push({ level: 'error', text: 'no data between ' + of + ': ' + binRuns(gaps, unit) + ' · the profile across them is not reliable' });
+  if (poor.length) notes.push({ level: 'warning', text: 'poorly sampled between ' + of + ': ' + binRuns(poor, unit) });
   if (ends.length) {
     const said = (list: BinWarning[], what: string) => { const out = list.filter(b => !inside(b)); return out.length ? [out.length + ' ' + what + ' (' + out.filter(b => b.z < lo).length + ' below, ' + out.filter(b => b.z > hi).length + ' above)'] : []; };
-    notes.push({ level: 'info', text: ends.length + ' bins beyond ' + of + ' (' + lo.toFixed(3) + '–' + hi.toFixed(3) + ' nm), at the ends of the profile: ' + [...said(w.empty, 'with no data'), ...said(w.poor, 'poorly sampled')].join(', ') });
+    notes.push({ level: 'info', text: ends.length + ' bins beyond ' + of + ' (' + lo.toFixed(3) + '–' + hi.toFixed(3) + ' ' + unit + '), at the ends of the profile: ' + [...said(w.empty, 'with no data'), ...said(w.poor, 'poorly sampled')].join(', ') });
   }
   return notes;
 }

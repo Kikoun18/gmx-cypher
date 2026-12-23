@@ -50,6 +50,16 @@ describe('the points of a PMF that count, and its numbers (R5a, T320)', () => {
   });
 });
 
+describe('a value between two points', () => {
+  it('is found as quickly on a long curve as on a short one (review: a difference was quadratic)', () => {
+    const n = 200_000, x = Array.from({ length: n }, (_, i) => i / 100), y = x.map(v => 2 * v), t0 = performance.now();
+    const d = differenceOf({ x, y }, { x, y: y.map(v => v + 1) }, { from: 0, to: n }) as Exclude<ReturnType<typeof differenceOf>, { error: string }>;
+    expect([d.curve.x.length, d.mean]).toEqual([n, expect.closeTo(1, 6)]);
+    expect(performance.now() - t0).toBeLessThan(3000);
+    expect([valueAt({ x: [1, 2, 2, 3], y: [0, 1, 5, 6] }, 2), valueAt({ x: [], y: [] }, 1), valueAt({ x: [1], y: [7] }, 1)]).toEqual([1, null, 7]);
+  });
+});
+
 describe('the zero of a graph of several methods (R5a, T321), at 300 K on the fixture pair', () => {
   // The points that count (T320): AWH's all, umbrella's from 0.25 nm to the last centre; they share 0.3000 to 0.6974 nm.
   const U = within(WHAM, umbrellaRange(CENTRES, 'nm')), span = sharedRange([{ from: AWH.x[0], to: AWH.x.at(-1)! }, { from: U.x[0], to: U.x.at(-1)! }])!;
@@ -71,6 +81,8 @@ describe('the zero of a graph of several methods (R5a, T321), at 300 K on the fi
     plus.y.forEach((v, i) => expect(v - off).toBeCloseTo(m[i], 10));
     expect(zeroOf(AWH, 'tail', null, null)).toEqual({ error: 'they share no range, so there is no tail to put at 0' });
     expect(zeroOf(AWH, 'line', span, 0.25)).toEqual({ error: 'the line at 0.25 is outside its points' });
+    // Its points on either side of the range the others share, none in it (review).
+    expect(zeroOf({ x: [1, 2, 8, 9], y: [0, 1, 2, 3] }, 'tail', { from: 4, to: 5 }, null)).toEqual({ error: 'it has no points in the range they share, so there is no tail to put at 0' });
     expect([valueAt({ x: [1, 2, 4], y: [0, 2, 0] }, 1.5), valueAt({ x: [1, 2, 4], y: [0, 2, 0] }, 3), valueAt({ x: [1, 2, 4], y: [0, 2, 0] }, 4), valueAt({ x: [1, 2], y: [0, 2] }, 2.1)]).toEqual([1, 1, 0, null]);
   });
 });

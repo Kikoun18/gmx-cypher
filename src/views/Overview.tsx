@@ -81,7 +81,7 @@ export function OverviewTable({ rows, root, read, checked = null, onGraph }: { r
               </span> : <span className="text-muted-foreground">–</span>}</td>
               <td className="min-w-[200px] px-2.5 py-1.5"><Findings row={r} checked={checked?.get(r.rel) ?? null} /></td>
             </tr>
-            {open === r.rel && <tr className="border-b border-border bg-muted/40 last:border-0"><td colSpan={7} className="px-3 py-3"><FreeEnergyCard name={r.rel} folder={root + '/' + r.rel} found={r.pmfs} onGraph={onGraph} /></td></tr>}
+            {open === r.rel && <tr className="border-b border-border bg-muted/40 last:border-0"><td colSpan={7} className="px-3 py-3"><FreeEnergyCard key={root + '/' + r.rel} name={r.rel} folder={root + '/' + r.rel} found={r.pmfs} onGraph={onGraph} /></td></tr>}
           </React.Fragment>))}</tbody>
         </table>
       </div>

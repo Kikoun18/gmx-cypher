@@ -147,10 +147,11 @@ export function uncentred(c: Curve, how: How, temp: number): Curve {
 }
 export const shifted = (c: Curve, off: number): Curve => ({ x: c.x, y: c.y.map(v => v - off) })
 
-/** A curve at x, straight between its two nearest points; null outside them. */
+/** A curve at x, straight between its two nearest points; null outside them. Its x is in order. */
 export function valueAt({ x, y }: Curve, at: number): number | null {
-  const i = x.findIndex(v => v >= at)
-  return i < 0 || (i === 0 && x[0] > at) ? null : x[i] === at ? y[i] : y[i - 1] + ((at - x[i - 1]) / (x[i] - x[i - 1])) * (y[i] - y[i - 1])
+  let i = 0, end = x.length
+  while (i < end) { const mid = (i + end) >> 1; if (x[mid] >= at) end = mid; else i = mid + 1 }
+  return i === x.length || (i === 0 && x[0] > at) ? null : x[i] === at ? y[i] : y[i - 1] + ((at - x[i - 1]) / (x[i] - x[i - 1])) * (y[i] - y[i - 1])
 }
 
 /** What is zero on a graph of several PMFs (T321): the file's own; each one's minimum; its tail, the last tenth of its points in the range they share; its value at a line. */
@@ -162,6 +163,7 @@ export function zeroOf(c: Curve, zero: Zero, span: { from: number; to: number } 
   if (zero === 'line') return (line == null ? null : valueAt(c, line)) ?? { error: 'the line at ' + line + ' is outside its points' }
   if (!span) return { error: 'they share no range, so there is no tail to put at 0' }
   const y = within(c, span).y, tail = y.slice(-Math.max(1, Math.round(0.1 * y.length)))
+  if (!tail.length) return { error: 'it has no points in the range they share, so there is no tail to put at 0' }
   return tail.reduce((s, v) => s + v, 0) / tail.length
 }
 

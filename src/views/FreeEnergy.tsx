@@ -6,6 +6,7 @@ import { CORRECTIONS, parseFormula, rangeText, type Correction } from '../lib/co
 import type { PmfView } from '../decypher/pmfGraph'
 import type { ResultPmfs } from '../decypher/pmfResult'
 import { METHODS, type PmfKind } from '../lib/displayName'
+import { draftText, type Draft } from '../lib/draft'
 import { pmfOf, pmfRows, temperatures, type Pmf, type PmfFiles, type PmfRow } from '../lib/freeEnergy'
 import { Button } from '../ui/button'
 import { Checkbox } from '../ui/checkbox'
@@ -68,7 +69,7 @@ export function Choice<T extends string>({ label, value, options, onChange }: { 
 /** The correction, or your formula (T279, T280). What you type is taken once it reads as one; until then the last that did stands, and why is said. */
 export function CorrectionChoice({ how, formula, onChange }: { how: Correction | 'formula'; formula: string; onChange: (p: { how?: Correction | 'formula'; formula?: string }) => void }) {
   // What is being typed, while the formula in use is the one it was typed over; another view opened shows its own.
-  const [typed, setTyped] = React.useState({ text: formula, over: formula }), draft = typed.over === formula ? typed.text : formula, read = parseFormula(draft), id = React.useId(), wrong = draft.trim() && 'error' in read ? read.error : null
+  const [typed, setTyped] = React.useState<Draft<string>>({ text: formula, over: formula }), draft = draftText(typed, formula), read = parseFormula(draft), id = React.useId(), wrong = draft.trim() && 'error' in read ? read.error : null
   const type = (text: string) => { const f = parseFormula(text), over = 'error' in f ? (text.trim() ? formula : '') : f.text; setTyped({ text, over }); if (over !== formula) onChange({ formula: over }) }
   return (
     <>
@@ -82,9 +83,10 @@ export function CorrectionChoice({ how, formula, onChange }: { how: Correction |
 
 /** A temperature typed in for a job whose run input is gone: kept as it is typed, used once it is one. */
 function TempField({ name, typed, onTemp }: { name: string; typed: number | null; onTemp: (t: number | null) => void }) {
-  const [v, setV] = React.useState(typed == null ? '' : String(typed)), t = Number(v.replace(',', '.')), ok = v.trim() !== '' && t > 0 && t < 2000
-  return <Input size="sm" inputMode="decimal" className="w-[80px]" aria-label={'temperature of ' + name + ', K'} placeholder="K" aria-invalid={v.trim() !== '' && !ok} value={v}
-    onChange={e => { setV(e.target.value); const n = Number(e.target.value.replace(',', '.')); onTemp(e.target.value.trim() && n > 0 && n < 2000 ? n : null) }} />
+  const [d, setD] = React.useState<Draft<number | null>>({ text: typed == null ? '' : String(typed), over: typed }), v = draftText(d, typed)
+  const read = (s: string) => { const t = Number(s.replace(',', '.')); return s.trim() !== '' && t > 0 && t < 2000 ? t : null }
+  return <Input size="sm" inputMode="decimal" className="w-[80px]" aria-label={'temperature of ' + name + ', K'} placeholder="K" aria-invalid={v.trim() !== '' && read(v) == null} value={v}
+    onChange={e => { const t = read(e.target.value); setD({ text: e.target.value, over: t }); onTemp(t) }} />
 }
 
 /** A result page's correction (T279), off until you ask: the choice, what the pull suggests, and then what the curve is, with its numbers; or why it stays as written. */

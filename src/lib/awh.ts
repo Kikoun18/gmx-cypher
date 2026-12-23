@@ -127,6 +127,8 @@ export const GEOMETRY: Record<string, AwhUnit['unit']> = {
   distance: 'nm', direction: 'nm', 'direction-periodic': 'nm', 'direction-relative': 'nm', cylinder: 'nm',
   angle: 'deg', 'angle-axis': 'deg', dihedral: 'deg',
 };
+/** What gmx wham's ξ is in: its axis says nm whatever the windows pull, so by their geometry (review); `axis`: what it says, for windows whose geometry isn't known. */
+export const whamUnit = (coords: ({ geometry: string } | null | undefined)[], axis = ''): string => GEOMETRY[coords.find(c => c)?.geometry ?? ''] || axis || 'nm';
 
 /**
  * The unit of each AWH bias's coordinate, from `gmx dump -s` (read the same way in 2023.3 and 2025.4): its first

@@ -31,12 +31,12 @@ export function ChartSettings() {
       <div className="grid grid-cols-4 gap-x-4 gap-y-3 max-[640px]:grid-cols-2">
         <NumberField id="limit-overlap" label="low overlap" unit="below" value={limits.overlap} unset={String(LIMITS.overlap)} ok={share} onValue={v => set({ limits: { ...limits, overlap: v ?? LIMITS.overlap } })} />
         <NumberField id="limit-share" label="poor bin" unit="below, %" value={+(limits.share * 100).toPrecision(6)} unset={String(LIMITS.share * 100)} ok={v => share(v / 100)} onValue={v => set({ limits: { ...limits, share: v == null ? LIMITS.share : v / 100 } })} />
-        <NumberField id="pmf-from" label="umbrella PMF from" unit="nm" value={pmf.from} unset={String(PMF_RANGE.from)} ok={v => v >= 0} onValue={v => set({ pmf: { ...pmf, from: v ?? PMF_RANGE.from } })} />
+        <NumberField id="pmf-from" label="umbrella PMF from" unit="nm" value={pmf.from} unset={String(PMF_RANGE.from)} ok={v => v >= 0 && (pmf.to == null || v < pmf.to)} onValue={v => set({ pmf: { ...pmf, from: v ?? PMF_RANGE.from } })} />
         <NumberField id="pmf-to" label="umbrella PMF to" unit="nm" value={pmf.to ?? undefined} unset="last window" ok={v => v > pmf.from} onValue={v => set({ pmf: { ...pmf, to: v ?? null } })} />
         <ShellFields id="settings" />
       </div>
       <FieldHint>marked red: two neighbouring windows whose overlap (0 to 1) is lower, on a WHAM result and in the predicted overlap of a plan; on a WHAM result, a bin between the windows whose count, summed over them all, is a lower share of the mean count (gmx wham's own rule, {LIMITS.share * 100} %), or that has no sample · no number changes</FieldHint>
-      <FieldHint>umbrella PMF: the points its minimum, its area and its zero are taken from, in the summary; empty, from {PMF_RANGE.from} nm to the last window&apos;s centre · a coordinate that isn&apos;t in nm counts between its first and last window&apos;s centre</FieldHint>
+      <FieldHint>umbrella PMF: the points its minimum, its area and its zero are taken from, in the summary, on the free-energy card, in compare and on a WHAM result; empty, from {PMF_RANGE.from} nm to the last window&apos;s centre · a coordinate that isn&apos;t in nm counts between its first and last window&apos;s centre</FieldHint>
       <FieldHint>first shell: the highest point of the first stretch of g(r) above 1, sought between these distances, on every RDF, in compare and in its matrix; the maximum is always the whole curve&apos;s</FieldHint>
     </>
   )

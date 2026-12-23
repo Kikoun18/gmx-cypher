@@ -8,7 +8,8 @@ import { NodeBackend } from '../../matrix/scripts/node-backend';
 import { newVault } from '../../matrix/test/helpers';
 import { portableView, resolvedView, spacePaths, type SavedView } from '../src/lib/space';
 import { copyRecord, listRecords, listViews, readRecordCopy, readView, saveView } from '../server/space';
-import { DEFAULT_VIEW, viewOf, type View } from '../src/decypher/state';
+import { DEFAULT_VIEW, openGraph, viewOf, withoutFiles, type View } from '../src/decypher/state';
+import { draftText } from '../src/lib/draft';
 import { apiServer, RUNNER, tmp } from './helpers';
 
 const view = (sources: SavedView['sources'], v: Record<string, unknown> = {}, labels: SavedView['labels'] = {}): SavedView =>
@@ -93,6 +94,28 @@ describe('views in the space: listed, read and saved once (R14b)', () => {
   });
 });
 
+describe('what compare keeps of dropped files, and of what it held before (review)', () => {
+  const pmf = { ...DEFAULT_VIEW.pmf, called: { 'file:fes.dat': 'metadynamics', 'file:b/fes.dat': 'other' }, temps: { 'file:fes.dat': 300, 'record:/s/a.run.json': 310 } }
+  it('a file that is gone leaves nothing a new one of its name would get: being a PMF, a typed temperature', () => {
+    const v = { ...DEFAULT_VIEW, hidden: ['file:fes.dat'], pmf } as View
+    expect(withoutFiles(v, []).pmf).toMatchObject({ called: {}, temps: { 'record:/s/a.run.json': 310 } })
+    expect(withoutFiles(v, ['file:fes.dat']).pmf).toMatchObject({ called: { 'file:fes.dat': 'metadynamics' }, temps: { 'file:fes.dat': 300, 'record:/s/a.run.json': 310 } })
+    expect(withoutFiles(v, []).hidden).toEqual(['file:fes.dat'])
+  })
+  it('the overview\'s PMFs open on one graph alone: what compare held stays, hidden, a dropped file called a PMF too', () => {
+    const kept: Record<string, string> = { 'gmx-cypher-decypher-view': JSON.stringify({ ...DEFAULT_VIEW, selected: { 'record:/s/a.run.json': ['PMF'], 'job:j': ['w'] }, pins: { one: { points: [], lines: [{ axis: 'x', v: 0.4 }, { axis: 'y', v: 0 }] } }, pmf }) }, was = globalThis.localStorage, added: unknown[] = []
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k: string) => kept[k] ?? null, setItem: (k: string, v: string) => { kept[k] = v } } })
+    try { openGraph({ refs: [{ kind: 'job', id: 'j' }, { kind: 'record', path: '/s/a.run.json' }], add: r => { added.push(...r) } }, ['/s/a.run.json', '/s/b.run.json'], '2kT', { '/s/b.run.json': 320 }) }
+    finally { Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: was }) }
+    expect(added).toEqual([{ kind: 'record', path: '/s/a.run.json' }, { kind: 'record', path: '/s/b.run.json' }])
+    expect(JSON.parse(kept['gmx-cypher-decypher-view'])).toMatchObject({ mode: 'one', colorBy: 'job', focus: 'record:/s/a.run.json', hidden: ['job:j', 'file:fes.dat', 'file:b/fes.dat'], selected: { 'job:j': ['w'] },
+      pins: { one: { lines: [{ axis: 'y', v: 0 }] } }, pmf: { how: '2kT', zero: null, temps: { 'record:/s/a.run.json': 310, 'record:/s/b.run.json': 320 } } })
+  })
+  it('a typed field shows what is typed until its value is set from outside', () => {
+    expect([draftText({ text: '30', over: 30 }, 30), draftText({ text: '3x', over: null }, null), draftText({ text: '300', over: 300 }, 310), draftText({ text: '300', over: 300 }, null)]).toEqual(['30', '3x', '310', ''])
+  })
+})
+
 describe('a saved view carries only its sources, each by one path (review)', () => {
   it('two records that would read the same relative path are refused; so is a record named but not a source', () => {
     const v = view([{ kind: 'record', path: '/scratch/p/rdf/a.run.json' }, { kind: 'record', path: '/home/u/p/rdf/a.run.json' }])
@@ -104,7 +127,7 @@ describe('a saved view carries only its sources, each by one path (review)', () 
   it('the page leaves out what a removed source left behind', () => {
     const A = 'record:/s/a.run.json', B = 'record:/s/gone.run.json', J = 'job:jmk2abcd1x9z'
     const v = { ...DEFAULT_VIEW, hidden: [B], selected: { [A]: ['w'], [B]: ['x'] }, focus: B, morphed: [{ ids: [A, B], off: [] }, { ids: [A, J], off: [J] }], ownScale: [B, J],
-      styles: { [A + '|w|w']: { dash: 'dot' }, [B + '|x|x']: { dash: 'dot' } }, pins: { one: { marks: [] }, [B]: { marks: [] } } } as unknown as View
-    expect(viewOf(v, new Set([A, J]))).toMatchObject({ hidden: [], selected: { [A]: ['w'] }, focus: null, morphed: [{ ids: [A, J], off: [J] }], ownScale: [J], styles: { [A + '|w|w']: { dash: 'dot' } }, pins: { one: { marks: [] } } })
+      styles: { [A + '|w|w']: { dash: 'dot' }, [B + '|x|x']: { dash: 'dot' } }, pins: { one: { marks: [] }, [B]: { marks: [] } }, pair: [A, B] } as unknown as View
+    expect(viewOf(v, new Set([A, J]))).toMatchObject({ hidden: [], selected: { [A]: ['w'] }, focus: null, morphed: [{ ids: [A, J], off: [J] }], ownScale: [J], styles: { [A + '|w|w']: { dash: 'dot' } }, pins: { one: { marks: [] } }, pair: null })
   });
 });

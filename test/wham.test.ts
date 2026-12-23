@@ -5,6 +5,7 @@ import {
   bhistCaveat, binNotes, commonFolder, listFile, matchesGlob, naturalCompare, neighbourOverlaps, overlapNotes, parseBootstrap, parseHistograms, parseRefT, pullFileOf,
   LIMITS, poorIntervals, poorNote, whamArgv, whamOptionProblems, whamOutputNames, whamWarnings, windowRows, centresUsed,
 } from '../src/lib/wham';
+import { whamUnit } from '../src/lib/awh';
 
 const FIX = new URL('./fixtures/', import.meta.url);
 const text = (p: string) => readFileSync(new URL(p, FIX), 'utf8');
@@ -210,6 +211,9 @@ describe('the windows\' centres and gmx wham\'s own warnings (R5b)', () => {
       { level: 'warning', text: 'poorly sampled between the histogram peaks: bins 40–41 (0.400–0.403 nm)' },
     ]);
     expect(binNotes({ empty: [], poor: [] }, [0.3, 0.7], 'centres')).toEqual([]);
+    // Over an angle, in degrees (review).
+    expect(binNotes({ empty: [{ bin: 4, z: 90 }], poor: [{ bin: 9, z: 170 }] }, [60, 120], 'centres', 'deg').map(n => n.text)).toEqual(['no data between the windows\' centres: bin 4 (90.000 deg) · the profile across them is not reliable', '1 bins beyond the windows\' centres (60.000–120.000 deg), at the ends of the profile: 1 poorly sampled (0 below, 1 above)']);
+    expect([whamUnit([{ geometry: 'dihedral' }]), whamUnit([null, { geometry: 'distance' }]), whamUnit([]), whamUnit([{ geometry: 'transformation' }], 'nm')]).toEqual(['deg', 'nm', 'nm', 'nm']);
   });
 
   it('b-hist with fewer than 10 histograms over a point (T245): said, with how many cover each point', () => {

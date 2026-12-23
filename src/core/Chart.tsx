@@ -145,6 +145,7 @@ export function ChartPanel({ curves, grid, xlabel, ylabel, pal, marks, y, rule, 
   React.useEffect(() => { if (ticksAs && geom && curves.length) { charts.steps.set(ticksAs, geom.steps); return () => { charts.steps.delete(ticksAs) } } }, [ticksAs, geom, curves.length])
   React.useEffect(() => { if (geom) onLeft?.(geom.m.l) }, [geom, onLeft])
   const xv = geom && hover != null ? geom.m.l + ((hover - geom.x0) / (geom.x1 - geom.x0 || 1)) * geom.iw : 0
+  const read = geom && hover != null ? kit.hoverRows(curves, hover) : []
   // Data ↔ pixels on this chart's axes.
   const px = (x: number) => geom!.m.l + ((x - geom!.x0) / (geom!.x1 - geom!.x0 || 1)) * geom!.iw, py = (y: number) => geom!.m.t + geom!.ih - ((y - geom!.y0) / (geom!.y1 - geom!.y0 || 1)) * geom!.ih
   const fmt = (v: number, d: number) => v.toFixed(d)
@@ -194,7 +195,7 @@ export function ChartPanel({ curves, grid, xlabel, ylabel, pal, marks, y, rule, 
         if (r !== hover) setHover(r)
         // Within 10 px of a curve at this x: that one.
         let best: string | null = null, d = 10
-        if (r != null) for (const c of curves) { const at = geom.m.t + geom.ih - ((kit.valAt(c.x, c.y, r) - geom.y0) / (geom.y1 - geom.y0 || 1)) * geom.ih; if (Math.abs(at - py) < d) { d = Math.abs(at - py); best = c.key } }
+        if (r != null) for (const { curve, v } of kit.hoverRows(curves, r)) { const at = geom.m.t + geom.ih - ((v - geom.y0) / (geom.y1 - geom.y0 || 1)) * geom.ih; if (Math.abs(at - py) < d) { d = Math.abs(at - py); best = curve.key } }
         if (best !== near) setNear(best)
       }}
       onMouseLeave={e => { setHover(null); setNear(null); if (charts.pointed === e.currentTarget) charts.pointed = null }}>
@@ -209,7 +210,7 @@ export function ChartPanel({ curves, grid, xlabel, ylabel, pal, marks, y, rule, 
       {geom && hover != null && curves.length > 0 && (
         <div data-slot="readout" className="pointer-events-none absolute z-10 flex w-[300px] flex-col gap-1 rounded-lg border border-border bg-popover px-2.5 py-2 shadow-menu" style={{ left: Math.max(0, xv + 314 > size.w ? xv - 314 : xv + 14), top: geom.m.t + 4 }}>
           <div className="text-caption text-muted-foreground">{kit.readoutTitle(geom, xlabel, ylabel, hover, bands)}</div>
-          {kit.hoverRows(curves, hover).slice(0, 14).map(({ curve: c, v }) => (
+          {read.slice(0, 14).map(({ curve: c, v }) => (
             <div key={c.key} className="grid grid-cols-[22px_minmax(0,1fr)_auto_auto] items-center gap-[7px] text-caption">
               <Swatch color={c.color} dash={c.dash} />
               <span className="truncate font-bold" style={{ color: c.color }}>{kit.curveName(c).name}</span>
@@ -217,7 +218,7 @@ export function ChartPanel({ curves, grid, xlabel, ylabel, pal, marks, y, rule, 
               <span>{v.toFixed(geom.yDigits)}</span>
             </div>
           ))}
-          {curves.length > 14 && <div className="text-caption text-muted-foreground">+ {curves.length - 14} more</div>}
+          {read.length > 14 && <div className="text-caption text-muted-foreground">+ {read.length - 14} more</div>}
         </div>
       )}
     </div>

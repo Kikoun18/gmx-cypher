@@ -69,6 +69,17 @@ describe('a PMF as its record says it (R5a)', () => {
     expect(numbers(pmfRows([pmfOf({ ...awh(), xvg: null, problem: 'gone' }, LIMITS)], O)[0])).toBe('gone');
   });
 
+  it('an umbrella PMF\'s unit is its windows\' geometry\'s, whatever gmx wham writes on the axis (review)', () => {
+    const w = pmfOf(wham({ windows: W.map(c => ({ coord: coord(c, { geometry: 'angle' }) })) }), LIMITS);
+    expect(w.unit).toBe('deg');
+    expect(w.marks.filter(m => m.quiet).map(m => m.more)).toEqual(['below 0.300 deg', 'above 0.700 deg']);
+  });
+
+  it('a lambda state needs no correction, said in a sentence of its own (review)', () => {
+    const p = pmfOf(awh({ awhUnits: [{ bias: 1, unit: 'lambda state', what: 'the free-energy lambda state' }] }), LIMITS);
+    expect(p.correction).toEqual({ how: 'none', why: 'its coordinate is the free-energy lambda state, not a distance in space' });
+  });
+
   it('the correction it starts with (T325): +2kT ln r for a distance in space, else none, with why', () => {
     expect([suggested('distance', [1, 1, 1]), suggested('distance', [1, 1, 0]), suggested('distance', [0, 0, 1]), suggested('angle', [1, 1, 1]), suggested('cylinder', [0, 0, 1])]).toEqual([
       { how: '2kT', why: 'a distance in space (dim 1 1 1)' }, { how: 'kT', why: 'a distance in a plane (dim 1 1 0)' },
@@ -97,6 +108,19 @@ describe('the card\'s numbers (R5a, T320, T322, T325)', () => {
     expect(sharedRange([{ from: 0, to: 1 }, { from: 2, to: 3 }])).toBeNull();
     const far = { ...both[0], id: 'far', curve: { x: both[0].curve.x.map(x => x + 2), y: both[0].curve.y } };
     expect(pmfRows([both[1], far], { ...O, shared: true }).map(numbers)).toEqual(['they share no range', 'they share no range']);
+  });
+
+  it('a coordinate in nm and one in degrees have no range to share: each unit its own (review)', () => {
+    const deg = { ...both[1], id: 'deg', unit: 'deg', centres: [] }, [a, w, d] = pmfRows([...both, deg], { ...O, shared: true });
+    expect([a.range, w.range, d.range]).toEqual(['the range they share, 0.300–0.697 nm', 'the range they share, 0.300–0.697 nm', "the whole profile: its record has no window's centre; no other in deg to share a range with"]);
+    expect(numbers(d)).toEqual(numbers(pmfRows([deg], O)[0]));
+    // On its own nothing is said of others.
+    expect(pmfRows([deg], { ...O, shared: true })[0].range).not.toContain('no other');
+  });
+
+  it('a temperature typed for a job never takes the place of its record\'s (review)', () => {
+    const [r] = pmfRows([both[0]], { ...O, temps: { [both[0].id]: 400 } });
+    expect([r.temp, r.tempFrom, numbers(r)]).toEqual([300, 'the run input', numbers(pmfRows([both[0]], O)[0])]);
   });
 
   it('the correction off: as gmx wrote it, but with the tail at zero still, or AWH\'s minimum and area are 0', () => {

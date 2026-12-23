@@ -136,6 +136,26 @@ describe('the core chart serves every result (R5c)', () => {
   })
 })
 
+describe('the readout of curves over different ranges (review)', () => {
+  // As an AWH PMF beside an umbrella one: neither has points everywhere the other does.
+  const a = { ...one([0.3, 0.4, 0.5, 0.6, 0.7, 0.8], [1, 2, 3, 4, 5, 6]), key: 'a' }, b = { ...one([0.25, 0.35, 0.45, 0.55, 0.65], [-1, -2, -3, -4, -5]), key: 'b' }
+  const at = (r: number) => kit.hoverRows([a, b], r).map(x => [x.curve.key, x.v])
+  it('gives no value where a curve has no point, to half a step past its ends', () => {
+    expect(at(0.54)).toEqual([['a', 3], ['b', -4]])
+    expect(at(0.8)).toEqual([['a', 6]])
+    expect(at(0.7)).toEqual([['a', 5], ['b', -5]])
+    expect(at(0.24)).toEqual([['b', -1]])
+    expect(kit.hoverRows([one([0.5], [1])], 0.6)).toEqual([])
+    const { tree } = kit.chart({ ...base, curves: [a, b], grid: a.x, y: 'data', rule: null, hover: 0.8 })
+    expect(nodes(tree, 'circle')).toHaveLength(1)
+  })
+  it('stops at every curve\'s points, the first one\'s where two are as near', () => {
+    const { geom } = kit.chart({ ...base, curves: [a, b], grid: a.x, y: 'data', rule: null }), px = (v: number) => geom.m.l + ((v - geom.x0) / (geom.x1 - geom.x0)) * geom.iw
+    expect([0.26, 0.31, 0.34, 0.79].map(v => kit.hoverX(geom, px(v)))).toEqual([0.25, 0.3, 0.35, 0.8])
+    expect(kit.hoverX({ ...geom, grids: [[1, 2], [1.5, 3]], x0: 0, x1: 4 }, geom.m.l + geom.iw * 1.25 / 4)).toBe(1)
+  })
+})
+
 describe('ticks and grid (R3a, T275)', () => {
   const PMF = one([0.3, 1, 2, 3.5], [-50.4, -12.5, 3, 0]), at = (o: object) => kit.chart({ ...base, W: 420, H: 300, curves: [PMF], grid: PMF.x, xlabel: 'ξ (nm)', ylabel: 'PMF (kJ/mol)', y: 'data', rule: 0, ...o })
   const lines = (t: VNode, key: string) => nodes(t, 'line').filter(l => new RegExp('^' + key + '-?[\\d.]').test(String(l[1].key))), labels = (t: VNode, key: string) => nodes(t, 'text').filter(l => new RegExp('^' + key + '-?[\\d.]').test(String(l[1].key)))

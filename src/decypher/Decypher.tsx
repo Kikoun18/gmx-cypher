@@ -45,7 +45,7 @@ import { CurveTable, GroupChips, Renames, StructurePanel, type StructureHandle }
 import type { LoadedFile } from './parse'
 import { useAnalyses, type Item } from './sources'
 import { pickGroups } from '../core/gestures'
-import { activeMorphs, checkView, DEFAULT_VIEW, isRef, joinMorph, refKey, setMorphRefs, splitMorph, useView, type ActiveMorph, type DecypherSources, type SourceRef, type View } from './state'
+import { activeMorphs, checkView, DEFAULT_VIEW, isRef, joinMorph, refKey, setMorphRefs, splitMorph, useView, withoutFiles, type ActiveMorph, type DecypherSources, type SourceRef, type View } from './state'
 import { kit, PALETTES, TOKENS_BY_THEME, usePageTheme } from '../core/theme'
 import type { VaultRdfs } from './vaultTypes'
 import { SavedViews } from './SavedViews'
@@ -575,7 +575,7 @@ export function Decypher({ sources, files, onFiles, onClearFiles, jobs, naming, 
   sources: DecypherSources; files: LoadedFile[]; onFiles: (f: LoadedFile[]) => void; onClearFiles: () => void; jobs: Job[]; naming: Naming | null; jobsLoaded: boolean; allow: string[]; vaultPath: string | null; version: string; keyName: string | null
   onBatch: (o: HbondOffer) => void; onOpenJob: (id: string) => void
 }) {
-  const [view, patch] = useView()
+  const [view, patch] = useView(files.map(f => 'file:' + f.path))
   const theme = usePageTheme(), pal = PALETTES[theme], [{ title: template }] = useChartPrefs()
   // The vault's list, for the vault set now: one read at a time, kept until asked again.
   const [vaultRead, setVaultRead] = React.useState<{ path: string; list?: VaultRdfs; error?: string } | null>(null)
@@ -708,7 +708,7 @@ export function Decypher({ sources, files, onFiles, onClearFiles, jobs, naming, 
                 called={view.pmf.called[it.key]} onCalled={n => patch(v => { const { [it.key]: _, ...rest } = v.pmf.called, { [it.key]: __, ...selected } = v.selected; return { selected, pmf: { ...v.pmf, called: n == null ? rest : { ...rest, [it.key]: n } } } })}
                 focus={view.mode === 'one' && !!focus && it.analysis?.id === focus.id} />)}
             </div>
-            <AddPanel sources={sources} allow={allow} vaultPath={vaultPath} vault={vault} loadVault={loadVault} fileRows={fileRows} onFiles={onFiles} onClearFiles={onClearFiles} />
+            <AddPanel sources={sources} allow={allow} vaultPath={vaultPath} vault={vault} loadVault={loadVault} fileRows={fileRows} onFiles={onFiles} onClearFiles={() => { patch(v => withoutFiles(v, [])); onClearFiles() }} />
           </aside>
           <div role="region" aria-label="analyses" className="flex min-w-0 flex-col gap-4 p-5">
             {rdfs.length > 0 && <MatrixCard rdfs={rdfs} view={view} onView={patch} pal={pal} template={template}

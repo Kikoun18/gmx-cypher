@@ -126,21 +126,28 @@ export function viewOf(v: View, ids: Set<string>): View {
   }
 }
 
+/** The view without what it says of dropped files that are gone (`files`: those there are): their being a PMF and their typed temperature, which a new file of the same name would get (review). */
+export function withoutFiles(v: View, files: string[]): View {
+  const only = <T>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith('file:') || files.includes(k)))
+  return { ...v, pmf: { ...v.pmf, temps: only(v.pmf.temps), called: only(v.pmf.called) } }
+}
+
 /** The view as compare was left; one from before PMFs had a view of their own starts as a new one does. */
 const lastView = () => load(VIEW, v => checkView({ pmf: PMF_VIEW, ...(v as object) })) ?? DEFAULT_VIEW
 
-/** The overview's chosen PMFs on compare's one graph (R5a), which opens next: what compare holds already stays there, hidden. */
-export function openGraph(sources: DecypherSources, records: string[], how: Correction, temps: Record<string, number>) {
+/** The overview's chosen PMFs on compare's one graph (R5a), which opens next: what compare holds already stays there, hidden, a dropped file called a PMF too. */
+export function openGraph(sources: Pick<DecypherSources, 'refs' | 'add'>, records: string[], how: Correction, temps: Record<string, number>) {
   const refs = records.map((path): SourceRef => ({ kind: 'record', path })), ids = refs.map(refKey), v = lastView(), rest = (l: string[]) => l.filter(x => !ids.includes(x))
-  save(VIEW, { ...v, mode: 'one', colorBy: 'job', focus: ids[0], hidden: rest([...new Set([...v.hidden, ...sources.refs.map(refKey)])]), selected: Object.fromEntries(rest(Object.keys(v.selected)).map(k => [k, v.selected[k]])),
+  save(VIEW, { ...v, mode: 'one', colorBy: 'job', focus: ids[0], hidden: rest([...new Set([...v.hidden, ...sources.refs.map(refKey), ...Object.keys(v.pmf.called)])]), selected: Object.fromEntries(rest(Object.keys(v.selected)).map(k => [k, v.selected[k]])),
     // The vertical lines were placed on the graph before: here they would give an integral nobody asked for.
     pins: v.pins.one ? { ...v.pins, one: { ...v.pins.one, lines: v.pins.one.lines.filter(l => l.axis !== 'x') } } : v.pins,
     pmf: { ...PMF_VIEW, called: v.pmf.called, how, temps: { ...v.pmf.temps, ...Object.fromEntries(Object.entries(temps).map(([p, t]) => ['record:' + p, t])) } } })
   sources.add(refs)
 }
 
-export function useView() {
-  const [view, setView] = React.useState<View>(lastView)
+/** `files`: the dropped files there are, by their results' ids. */
+export function useView(files: string[]) {
+  const [view, setView] = React.useState<View>(() => withoutFiles(lastView(), files))
   React.useEffect(() => save(VIEW, view), [view])
   const patch = React.useCallback((p: Partial<View> | ((v: View) => Partial<View>)) => setView(v => ({ ...v, ...(typeof p === 'function' ? p(v) : p) })), [])
   return [view, patch] as const

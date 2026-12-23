@@ -169,8 +169,8 @@ export interface Curve {
 
 /** A chart as data: [tag, attributes, ...children]. The page renders it with React, the export with the DOM. */
 export type VNode = [string, Record<string, unknown>, ...(VNode | string)[]]
-/** Where a chart drew: margins, plot size, the x and y domains, the grid the pointer snaps to, and the digits its x values and readings need. */
-export interface ChartGeom { m: { l: number; r: number; t: number; b: number }; iw: number; ih: number; x0: number; x1: number; y0: number; y1: number; grid: number[]; xDigits: number; yDigits: number
+/** Where a chart drew: margins, plot size, the x and y domains, the x values the pointer stops at (each curve's), and the digits its x values and readings need. */
+export interface ChartGeom { m: { l: number; r: number; t: number; b: number }; iw: number; ih: number; x0: number; x1: number; y0: number; y1: number; grids: number[][]; xDigits: number; yDigits: number
   /** The steps between its ticks, for its SVG, PDF and PNG (T293). */
   steps: { x: number; y: number }
   /** Why a tick step from settings is not used here (R3a), in words; null when each is. */
@@ -1185,15 +1185,20 @@ export function decypherKit(data: KitData) {
   function valAt(x: number[], y: number[], r: number) {
     return y[nearest(x, r)] || 0
   }
-  /** The values under the pointer at r, highest first (equal values keep the curves' order). */
-  function hoverRows(curves: Curve[], r: number): { curve: Curve; v: number }[] {
-    return curves.map((curve, i) => ({ curve, v: valAt(curve.x, curve.y, r), i })).sort((a, b) => b.v - a.v || a.i - b.i).map(({ curve, v }) => ({ curve, v }))
+  /** A curve's value at the pointer: at its point nearest r, or null more than half a step past its first or last (review: a PMF ends before another's range does). */
+  function readAt({ x, y }: { x: number[]; y: number[] }, r: number): number | null {
+    const n = x.length, past = n && (r < x[0] ? (x[0] - r) / (x[1] - x[0] || 1e-9) : r > x[n - 1] ? (r - x[n - 1]) / (x[n - 1] - x[n - 2] || 1e-9) : 0)
+    return !n || past > 0.5 ? null : valAt(x, y, r)
   }
-  /** The grid point under a pointer at `px` from the chart's left edge, or null outside the plot. */
+  /** The values under the pointer at r, highest first (equal values keep the curves' order); a curve without a point there is left out. */
+  function hoverRows(curves: Curve[], r: number): { curve: Curve; v: number }[] {
+    return curves.flatMap((curve, i) => { const v = readAt(curve, r); return v == null ? [] : [{ curve, v, i }] }).sort((a, b) => b.v - a.v || a.i - b.i).map(({ curve, v }) => ({ curve, v }))
+  }
+  /** The x of the curves' points nearest a pointer at `px` from the chart's left edge, or null outside the plot. */
   function hoverX(geom: ChartGeom, px: number): number | null {
-    const t = (px - geom.m.l) / geom.iw, X = geom.grid
-    if (t < 0 || t > 1 || X.length < 2) return null
-    return X[nearest(X, geom.x0 + t * (geom.x1 - geom.x0))]
+    const t = (px - geom.m.l) / geom.iw, r = geom.x0 + t * (geom.x1 - geom.x0)
+    if (t < 0 || t > 1) return null
+    return geom.grids.filter(X => X.length > 1).map(X => X[nearest(X, r)]).reduce<number | null>((best, x) => (best == null || Math.abs(x - r) < Math.abs(best - r) ? x : best), null)
   }
   /** The readout's heading: `g(r) at r = 0.374 nm`, the unit from the x label's parentheses, x at its own precision; then the marked stretches x is in (R4a). */
   function readoutTitle(geom: ChartGeom, xlabel: string, ylabel: string, x: number, bands: Interval[] = []) {
@@ -1452,11 +1457,11 @@ export function decypherKit(data: KitData) {
     if (o.hover != null && o.curves.length) {
       const xv = sx(o.hover)
       k.push(['line', { key: 'hl', x1: xv, x2: xv, y1: m.t, y2: m.t + ih, stroke: th.input, strokeWidth: 1 }])
-      o.curves.forEach(c => k.push(['circle', { key: 'hd' + c.key, cx: xv, cy: sy(valAt(c.x, c.y, o.hover!)), r: 3.5, fill: c.color, stroke: BG, strokeWidth: 1.5 }]))
+      for (const { curve: c, v } of hoverRows(o.curves, o.hover)) k.push(['circle', { key: 'hd' + c.key, cx: xv, cy: sy(v), r: 3.5, fill: c.color, stroke: BG, strokeWidth: 1.5 }])
     }
     return {
       tree: ['svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': (o.title ? o.title + ': ' : '') + o.ylabel + ' against ' + o.xlabel, style: { display: 'block', overflow: 'visible' } }, ...k],
-      geom: { m, iw, ih, x0, x1, y0, y1, grid, xDigits, yDigits, steps: { x: xt.step, y: yt.step }, refused: [xt.refused, yt.refused].filter(Boolean).join(' · ') || null },
+      geom: { m, iw, ih, x0, x1, y0, y1, grids: o.curves.length ? [...new Set(o.curves.map(c => c.x))] : [grid], xDigits, yDigits, steps: { x: xt.step, y: yt.step }, refused: [xt.refused, yt.refused].filter(Boolean).join(' · ') || null },
     }
   }
 
@@ -1529,13 +1534,13 @@ export function decypherKit(data: KitData) {
         box.replaceChildren(svg(out.tree))
         said.hidden = !geom.refused || !g.curves.length; said.textContent = geom.refused ?? ''
         if (hover == null || !g.curves.length) { card.hidden = true; return }
-        const xv = geom.m.l + ((hover - geom.x0) / (geom.x1 - geom.x0 || 1)) * geom.iw
+        const xv = geom.m.l + ((hover - geom.x0) / (geom.x1 - geom.x0 || 1)) * geom.iw, rows = hoverRows(g.curves, hover)
         card.hidden = false
         card.style.left = Math.max(0, xv + 294 > W ? xv - 294 : xv + 14) + 'px'
         card.style.top = geom.m.t + 4 + 'px'
         card.replaceChildren(h('div', { class: 'dc-cap' }, readoutTitle(geom, g.xlabel, g.ylabel, hover, g.plot?.bands)),
-          ...hoverRows(g.curves, hover).slice(0, 14).map(({ curve: c, v }) => h('div', { class: 'dc-hrow' }, swatch(c.color, c.dash), h('b', { style: { color: c.color } }, curveName(c).name), h('span', { class: 'dc-cap' }, curveName(c).source), h('span', null, v.toFixed(geom!.yDigits)))),
-          ...(g.curves.length > 14 ? [h('div', { class: 'dc-cap' }, '+ ' + (g.curves.length - 14) + ' more')] : []))
+          ...rows.slice(0, 14).map(({ curve: c, v }) => h('div', { class: 'dc-hrow' }, swatch(c.color, c.dash), h('b', { style: { color: c.color } }, curveName(c).name), h('span', { class: 'dc-cap' }, curveName(c).source), h('span', null, v.toFixed(geom!.yDigits)))),
+          ...(rows.length > 14 ? [h('div', { class: 'dc-cap' }, '+ ' + (rows.length - 14) + ' more')] : []))
       }
       wrap.addEventListener('mousemove', e => {
         if (!geom) return
@@ -1742,7 +1747,7 @@ export function decypherKit(data: KitData) {
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => redraws.forEach(f => f()))
   }
 
-  return { withLabels, ruleName, matrixRule, matrixDiff, diffHint, diffNotes, diffWords, matrixGrid, shownName, renames, cleanPins, contrast, cleanStyles, styleCurves, sameLooks, sharedDomain, sharedScales, rampAt, paintOf, structureNote, legendPick, pickGroups, clickScope, pans, scopeAtoms, TONES, DASH, DASH_NAMES, REPS, RESTS, SOLV, palette, toRanges, fromRanges, parseStructure, mix, buildMol, structureView, sameGroup, matchGroup, RULES, cellText, cellFill, matrixHint, matrixTop, matrixWords, matrixStep, matrixChart, rdfLooks, buildCurves, looseName, sameButReference, morphWhy, pickRefs, refLabels, niceTicks, axisOf, X_AXIS, Y_AXIS, cleanSteps, unitOf, xDigitsOf, valAt, hoverRows, hoverX, readoutTitle, legendNames, resultNames, withLegend, curveName, chart, mount }
+  return { withLabels, ruleName, matrixRule, matrixDiff, diffHint, diffNotes, diffWords, matrixGrid, shownName, renames, cleanPins, contrast, cleanStyles, styleCurves, sameLooks, sharedDomain, sharedScales, rampAt, paintOf, structureNote, legendPick, pickGroups, clickScope, pans, scopeAtoms, TONES, DASH, DASH_NAMES, REPS, RESTS, SOLV, palette, toRanges, fromRanges, parseStructure, mix, buildMol, structureView, sameGroup, matchGroup, RULES, cellText, cellFill, matrixHint, matrixTop, matrixWords, matrixStep, matrixChart, rdfLooks, buildCurves, looseName, sameButReference, morphWhy, pickRefs, refLabels, niceTicks, axisOf, X_AXIS, Y_AXIS, cleanSteps, unitOf, xDigitsOf, valAt, readAt, hoverRows, hoverX, readoutTitle, legendNames, resultNames, withLegend, curveName, chart, mount }
 }
 
 export type Kit = ReturnType<typeof decypherKit>
