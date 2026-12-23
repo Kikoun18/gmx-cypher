@@ -1043,4 +1043,6 @@ shell of 82 of the 97 curves is the maximum.
   *Checked by hand:* your seven attached RDFs beside the two fixtures, all three views, light and dark, at 1024, 1280 and 1800 px, no console errors; the CSV,
   SVG, PNG and HTML files opened. *Not run:* two vault rows of the Matrix's own.
   *Seen in your files:* both cysteine files of one system name their reference `S_Cys`, though one file's name ends in `_H` and their curves differ.
+- **L4, the schema number in a test.** `test/vault-read.test.ts` takes it from the Matrix's `SCHEMA_VERSION`. With the Matrix's number raised to 5 in a scratch
+  copy, three of the old tests failed and all of the new ones passed.
 - **Found on the way, and fixed:** the batch preview wrote a red "not run" beside every trajectory, also those without a problem that were ticked and would run.
