@@ -13,7 +13,7 @@ import { Field, FieldHint, Label } from '../ui/label'
 import { Section } from '../ui/separator'
 import { Status } from '../ui/status'
 import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group'
-import { NO_LENGTH } from '../lib/build/syscheck'
+import { LENGTHS } from '../lib/build/syscheck'
 import { ANALYSE, ANALYSE_BELOW, overviewOffer, type AnalyseWhat } from '../lib/build/analyse'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
 import { CellGrid } from './CellGrid'
@@ -127,7 +127,7 @@ export function OverviewBody({ answer, hidden, onTick, check = null, onOpen, onG
           <span className="text-control">{String(shown.length).padStart(2, '0')}</span>
           {check && <Button size="sm" disabled={check.busy || !shown.length} onClick={() => check.run(shown.map(r => r.rel))}>{check.busy ? 'checking…' : 'check ' + shown.length + ' system' + (shown.length === 1 ? '' : 's')}</Button>}
         </Section>
-        {check && <span className="text-caption text-muted-foreground">check: each stage&apos;s run input read by gmx dump -s (its temperature, its pull coordinate, its planned length), the report written once to the base folder&apos;s logs/ · {NO_LENGTH}</span>}
+        {check && <span className="text-caption text-muted-foreground">check: each stage&apos;s run input read by gmx dump -s (its temperature, its pull coordinate, its planned length), the report written once to the base folder&apos;s logs/ · {LENGTHS}</span>}
         {check?.error && <Status level="error" word="not checked">{check.error}</Status>}
         {check?.answer && <Status level="ok" word="checked">{check.answer.systems.length} system{check.answer.systems.length === 1 ? '' : 's'} · the report: {check.answer.log} in the base folder</Status>}
         {shown.length ? <OverviewTable rows={shown} root={answer.root} read={answer.read} checked={checked} onGraph={onGraph} /> : <p className="m-0 text-control text-muted-foreground">no cell is ticked in the grid</p>}

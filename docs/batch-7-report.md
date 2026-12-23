@@ -977,7 +977,8 @@ The same cloud container as before, without a real `gmx`, qq or the cluster.
 | Vitest | 1837 passed, 1 skipped (needs a real `gmx`) |
 | Playwright | 33 passed (1.56.1, through a scratch config outside the repository) |
 
-**Samples 5 and 7 are not attached.** The matrix is built and tested on your two Methionine RDFs from the fixtures; L1 waits for sample 7.
+**Samples 5 and 7 were not attached at the start.** The matrix was first built and tested on your two Methionine RDFs from the fixtures. You sent
+sample 5 and the end of a finished `.log` during R6c; the end of a `.log` that was cut short is still missing.
 
 ### The plan checked against the code
 
@@ -1043,6 +1044,10 @@ shell of 82 of the 97 curves is the maximum.
   *Checked by hand:* your seven attached RDFs beside the two fixtures, all three views, light and dark, at 1024, 1280 and 1800 px, no console errors; the CSV,
   SVG, PNG and HTML files opened. *Not run:* two vault rows of the Matrix's own.
   *Seen in your files:* both cysteine files of one system name their reference `S_Cys`, though one file's name ends in `_H` and their curves differ.
+- **L1, how far each trajectory got** (T349). The *check* reads the end of each `.log` and names a trajectory shorter than its run input asks. Your finished
+  `7.awh.log`, whose end you sent, reads as 250,000,000 steps (1000 ns at 4 fs). A `.log` without a finished end is named without a length.
+  *Checked by hand:* a made-up system with your `.log` in it, one shorter, one without an end and none, light at 1280 and dark at 1024 px, no console errors.
+  *Waiting:* the end of a `.log` that was cut short (sample 7's other half). *Not run:* the check on your own systems.
 - **L2, batch's templates** (T348). Tokens that touch and more than three in one name are refused in the overview's words, for the preview and for a start.
 - **L3, a window's centre and k in the vault's copy** (T347). Copies already in a vault stay as they are; a WHAM result without centres says why.
   *Not run:* a WHAM record sent to a real vault.

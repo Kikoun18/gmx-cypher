@@ -152,8 +152,9 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
     temperature, its pull coordinate and its planned length. It adds what it finds to the table (a run input missing,
     one that reads nothing, no pull coordinate in a stage that pulls, a `ref-t` that differs between stages) and
     writes its report once to `<base>/logs/check_<YYYYMMDD_HHMM>.log`. One check reads at most 2,000 run inputs, and
-    one runs at a time. The length each trajectory reached is not read yet: reading it from mdrun's `.log` waits for a
-    sample `.log`, and the page and the report say so.
+    one runs at a time. How far each trajectory got comes from the end of its `.log`: one shorter than its run input asks is
+    named, as in "9.multiwalker/3: 212 of 250 ns". A `.log` that doesn't end as a finished mdrun's does is named without
+    a length: it is still running, or was cut short.
   - **analyse** opens set-up's batch mode with the overview's root, its template followed by the walkers', AWH's or
     the windows' trajectories (`9.multiwalker/{run}/9.multiwalker.xtc`, `7.awh/7.awh.xtc`, `9.us/{run}/9.us.xtc`),
     and only the matches in the systems shown ticked. You choose the recipe there, preview, and press run.
@@ -600,7 +601,7 @@ gmx-cypher can:
   the same `gmx dump -s` for a record from before batch 7c, and on an AWH or WHAM result once you ask for a correction;
 - in the overview: list folder and file names under the base folder's `solutions/` or another root inside the allowed
   folders (links followed only inside them), read each system's `build.json` and set-up's run records there (files of
-  at most 4 MB), and, for *check*, start the configured `gmx dump -s` on each run input (never through a shell, four at
+  at most 4 MB), and, for *check*, read the last 64 kB of each run's `.log` and start the configured `gmx dump -s` on each run input (never through a shell, four at
   a time, at most 2,000 in one check, one check at a time); and, for a *free energy* card, read a PMF's record and
   files, and start `gmx dump -s` on the run input that record names, when the record is from before batch 7c;
 - build: start the configured gmx (`pdb2gmx editconf trjconv solvate genion make_ndx grompp mdrun energy`) and the

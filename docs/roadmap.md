@@ -371,7 +371,7 @@ From [`batch-7.md`](batch-7.md): any systems, clearer charts, free-energy method
 ### 7a Phase 1: Systems (R1, R2)
 - [x] R1 The systems grid: cells ticked, kept when names are added (T270, T295)
 - [x] R2a The overview: any systems, built here or not (T271, T289, T296)
-- [x] R2b The *check* button: outputs, temperature and pull from `gmx dump`, its log (T272, T297); the length from the run's `.log` waits for sample 7 (T294)
+- [x] R2b The *check* button: outputs, temperature and pull from `gmx dump`, its log (T272, T297); the length from the run's `.log` came with L1 (T294, T349)
 - [x] R2c From the overview to analyses: batch with only the chosen matches; the windows' template (T298)
 - [x] 7a finish: README, contract, fresh-context review, report (`batch-7-report.md`; T299)
 
@@ -399,7 +399,7 @@ From [`batch-7.md`](batch-7.md): any systems, clearer charts, free-energy method
 - [x] R6c Fingerprints side by side, and the difference of two by name (T288, T345, T346); matching rows by position waits for your answer
 
 ### 7c Phase 5: Finish
-- [ ] L1 The *check* says how far each trajectory got, from the end of its `.log` (T294; waiting for sample 7)
+- [x] L1 The *check* says how far each trajectory got, from the end of its `.log` (T294, T349); the length of one cut short, whose `.log` has no end, waits for a sample of such a `.log` (sample 7's other half)
 - [x] L2 Batch's own preview refuses tokens that touch and more than three in one folder name, in the overview's words (T348)
 - [x] L3 The vault copy of a WHAM record keeps each window's centre and k (T347)
 - [x] L4 `test/vault-read.test.ts` takes the schema number from the Matrix

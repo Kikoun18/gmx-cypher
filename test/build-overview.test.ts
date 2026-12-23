@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { stateOf } from '../src/lib/cluster';
 import { DEFAULT_PLAN } from '../src/lib/build/plan';
 import { OVERVIEW_TEMPLATE, overviewRows, overviewTemplateProblem, repeatOf, stagesText, type ListedFolder, type OverviewListing, type OverviewRow } from '../src/lib/build/overview';
-import { checkFindings, checkReport, inputsOf, NO_LENGTH, plannedText, runs, type CheckedInput } from '../src/lib/build/syscheck';
+import { checkFindings, checkReport, inputsOf, LENGTHS, logEnd, plannedText, runs, type CheckedInput } from '../src/lib/build/syscheck';
 import { parseDump } from '../src/lib/gmxText';
 import { listOverview } from '../server/overview';
 import { checkSystems } from '../server/syscheck';
@@ -194,19 +194,80 @@ describe('the check (R2b, T272, T294)', () => {
       '='.repeat(96),
       'CHECK  2026-12-11 09:41  ·  gmx 2025.4  ·  1 system',
       'root: /data/base/solutions  ·  template: {method}/{column}/{seq}',
-      NO_LENGTH,
+      LENGTHS,
       '='.repeat(96),
       '',
       'm/ha/aa  (built here)',
-      '  RUN INPUT                 REF-T (K)   PLANNED       PULL',
+      '  RUN INPUT                 REF-T (K)   PLANNED       REACHED         PULL',
       '  ' + '-'.repeat(94),
-      '  4.minim/4.minim.tpr       360         20000 steps   –',
-      '  5.eqnvt/5.eqnvt.tpr       360         0.02 ns       –',
-      '  6.eqnpt (none)            –           –             –',
-      '  8.pull/8.pull.tpr         360         0.02 ns       –',
+      '  4.minim/4.minim.tpr       360         20000 steps   –               –',
+      '  5.eqnvt/5.eqnvt.tpr       360         0.02 ns       no .log         –',
+      '  6.eqnpt (none)            –           –             no .log         –',
+      '  8.pull/8.pull.tpr         360         0.02 ns       no .log         –',
     ]);
-    expect(text).toContain('  9.us/1/9.us.tpr           300         0.02 ns       distance, init 0.3 nm, rate 0 nm/ps, k 2000\n');
+    expect(text).toContain('  9.us/1/9.us.tpr           300         0.02 ns       no .log         distance, init 0.3 nm, rate 0 nm/ps, k 2000\n');
     expect(text).toContain('  findings:\n    9.us: 1 of 4 windows done\n');
+  });
+});
+
+describe('how far each trajectory got (L1, T294)', () => {
+  // The last lines of a finished run's .log as your sample has them (sample 7's finished half), with other numbers.
+  const END = (steps: number) => `
+\tStatistics over ${steps} steps using ${Math.ceil(steps / 100)} frames
+
+               Core t (s)   Wall t (s)        (%)
+       Time:   250453.227    31306.655      800.0
+Performance:      788.338        0.030
+Finished mdrun on rank 0 Thu Dec 10 19:54:46 2026
+`.replace('\t', '        ');
+  it('a finished run\'s steps, step 0 not counted; no end when the .log goes on after it', () => {
+    expect(logEnd(END(250000001))).toEqual({ steps: 250000000 });
+    expect(logEnd(END(250000001) + '\n\n')).toEqual({ steps: 250000000 });
+    // Continued from its checkpoint, mdrun writes on in the same file: the end before is not its end.
+    expect(logEnd(END(1001) + '\nanother part begins\n')).toEqual({ no: 'end' });
+    expect(logEnd(END(1001) + '\nanother part\n' + END(5001))).toEqual({ steps: 5000 });
+    expect(logEnd(END(1001) + '\nanother part, without statistics\nFinished mdrun on rank 0 Fri Dec 11 09:00:00 2026\n')).toEqual({ no: 'steps' });
+    expect(logEnd('')).toEqual({ no: 'end' });
+  });
+  const names = (n: string, ...ext: string[]) => ext.map(e => n + '.' + e);
+  const f = folder('m/ha/aa', { plan: ['sb', 'min', 'nvt', 'npt', 'awh', 'walkers'], files: ['3.salted.gro'],
+    stages: { '4.minim': names('4.minim', 'tpr', 'gro', 'log'), '5.eqnvt': names('5.eqnvt', 'tpr', 'gro', 'log'), '6.eqnpt': names('6.eqnpt', 'tpr', 'gro', 'xtc'), '7.awh': [...names('7.awh', 'tpr', 'xtc', 'log'), '7.awh.part0002.log'], '9.multiwalker': [] },
+    parts: { '9.multiwalker': Object.fromEntries([1, 2, 3, 4].map(n => [n, names('9.multiwalker', 'tpr', 'xtc', 'log')])) } });
+  const [row] = overviewRows(listing([f])).rows;
+  it('reads each run\'s own .log, the newest part when mdrun wrote parts; none for the minimisation', () => {
+    expect(inputsOf(f, row).map(i => i.folder + (i.part ? '/' + i.part : '') + ' ' + i.log)).toEqual(['4.minim null', '5.eqnvt 5.eqnvt/5.eqnvt.log', '6.eqnpt null', '7.awh 7.awh/7.awh.part0002.log',
+      ...[1, 2, 3, 4].map(n => '9.multiwalker/' + n + ' 9.multiwalker/' + n + '/9.multiwalker.log')]);
+  });
+  it('a run shorter than its run input asks is named with both lengths; one without an end, and a trajectory without a .log, in words', () => {
+    const dump = { ...HEAD, nsteps: 62500000, dt: 0.004, refT: [300] }, reached: Record<string, CheckedInput['reached']> = {
+      '5.eqnvt': { steps: 62500000 }, '7.awh': { steps: 62499999 }, '9.multiwalker/1': { steps: 62500000 }, '9.multiwalker/2': { no: 'end' }, '9.multiwalker/3': { steps: 53000000 }, '9.multiwalker/4': { no: 'end' },
+    };
+    const inputs = inputsOf(f, row).map(i => ({ ...i, dump: i.folder === '9.multiwalker' || i.folder === '7.awh' ? { ...dump, pull: WINDOW.pull } : dump, ...(i.log ? { reached: reached[i.folder + (i.part ? '/' + i.part : '')] } : {}) }) as CheckedInput);
+    expect(checkFindings(row, inputs).filter(x => !/done$|no \.gro/.test(x))).toEqual([
+      '6.eqnpt: no 6.eqnpt.log: how far it got is not known',
+      // In steps where both lengths would read the same.
+      '7.awh: 62499999 of 62500000 steps',
+      '9.multiwalker/2, 4: 9.multiwalker.log does not end as a finished mdrun\'s does: still running, or cut short; how far it got is not read',
+      '9.multiwalker/3: 212 of 250 ns',
+    ]);
+    const text = checkReport({ day: '2026-12-11', hm: '09:41', gmx: '2025.4', root: '/r', template: OVERVIEW_TEMPLATE, systems: [{ rel: 'm/ha/aa', origin: 'built here', inputs, findings: [] }] }).split('\n');
+    expect(text.slice(9, 17).map(l => l.slice(48, 78).trimEnd())).toEqual(['62500000 steps –', '250 ns        250 ns', '250 ns        no .log', '250 ns        250 ns', '250 ns        250 ns', '250 ns        no end in .log', '250 ns        212 ns', '250 ns        no end in .log']);
+    // A run input that asks for no end (-1 steps), or could not be read, compares with nothing.
+    expect(checkFindings(row, inputs.map(i => ({ ...i, dump: { ...dump, pull: WINDOW.pull, nsteps: -1 } }) as CheckedInput)).filter(x => / of \d+ (ns|steps)/.test(x))).toEqual([]);
+  });
+  it('reads the end of each .log on disk, at most its last 64 kB, and nothing else', async () => {
+    const { base, sol } = tree(), s = await apiServer(), at = join(sol, 'm/ha/aa/9.multiwalker');
+    file(join(at, '1/9.multiwalker.tpr'));
+    // The fake gmx prints 20000 steps of 1 fs for any run input.
+    file(join(at, '1/9.multiwalker.log'), 'x\n'.repeat(200_000) + END(10001));
+    // Its statistics lie further from the end than what is read.
+    file(join(at, '2/9.multiwalker.log'), END(5001).replace('Finished', 'x\n'.repeat(40_000) + 'Finished'));
+    await s.call('/api/config', { allow: [base], base });
+    const r = await s.call('/api/build/overview/check', { rels: ['m/ha/aa'] });
+    expect(r.json.systems[0].findings).toContain('9.multiwalker/1: 0.01 of 0.02 ns');
+    expect(r.json.systems[0].findings).toContain('9.multiwalker/2: the end of 9.multiwalker.log gives no number of steps: how far it got is not known');
+    expect(readFileSync(join(base, r.json.log), 'utf8')).toContain('0.01 ns');
+    await s.close();
   });
 });
 

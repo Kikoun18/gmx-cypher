@@ -516,7 +516,7 @@ describe('symbuilder · overview (R2a, T271)', () => {
     expect(cells).toEqual(['missing 9.multiwalker: 1 of 2 walkers done check 9.multiwalker/1: its run input has no pull coordinate', 'checked nothing found']);
     expect(out).toContain('>check 2 systems</button>');
     expect(out).toContain('2 systems · the report: logs/check_20261211_0941.log in the base folder');
-    expect(out).toContain('the trajectories&#x27; lengths: not read yet');
+    expect(out).toContain('how far each trajectory got: from the end of mdrun&#x27;s .log');
   });
   it('to batch (R2c): the trajectories to analyse, the systems shown, the template batch opens with', () => {
     const out = renderToStaticMarkup(createElement(OverviewBody, { answer, hidden: new Set(['m/pg/aa']), onTick: noop, onOpen: noop }));
