@@ -154,6 +154,13 @@ describe('(de)Cypher finds the jobs gmx-cypher ran before, by their records', ()
     const run = readRun(join(out, 'rdf_o111_Methionine_H.run.json'), [root])
     expect(run.record.groups[0].name).toBe('H_Met')
     expect(run.xvg).toBe(readFileSync(F + 'rdf_o111_Methionine_H.xvg', 'utf8'))
+    // gmx rdf's -cn (T344), when the record lists it and it is still there.
+    expect(run.cn).toBeUndefined()
+    const h = join(out, 'rdf_o111_Methionine_H'), rec = JSON.parse(readFileSync(h + '.run.json', 'utf8'))
+    writeFileSync(h + '.run.json', JSON.stringify({ ...rec, outputs: [...rec.outputs, { kind: 'cn', path: h + '_cn.xvg' }] }))
+    expect(readRun(h + '.run.json', [root]).cn).toBeUndefined()
+    writeFileSync(h + '_cn.xvg', '0 0\n1 2\n')
+    expect(readRun(h + '.run.json', [root]).cn).toBe('0 0\n1 2\n')
     // Any command's record is read since R10a; one that names no .xvg of its own has nothing to show, and is not listed.
     expect(() => readRun(join(out, 'energy_nvt.run.json'), [root])).toThrow('names no .xvg of its own')
     // The record alone (a run diff, R13): read whatever its files.

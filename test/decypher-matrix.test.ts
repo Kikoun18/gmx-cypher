@@ -4,8 +4,9 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { exportData, exportHtml } from '../src/decypher/export'
 import { figureScene, graphData } from '../src/core/export'
-import { interactionMatrix, isRdf, matrixCsv, matrixFigureOf, rowNote } from '../src/decypher/matrix'
+import { interactionMatrix, isRdf, matrixCsv, matrixFigureOf, rowNote, rulesOf } from '../src/decypher/matrix'
 import { fromFiles, fromVault, peakOf, seekShell, shellOf } from '../src/decypher/parse'
+import { checkView } from '../src/decypher/state'
 import { kit } from '../src/core/index'
 import type { Analysis, VNode } from '../src/core/kit'
 import { themeTokens } from '../src/core/tokens'
@@ -69,7 +70,7 @@ describe('the interaction matrix (R6a)', () => {
 describe('the first shell sought between two distances (T343)', () => {
   const l = rdfs().map(a => seekShell(a, { from: 0, to: 0.24 })), m = interactionMatrix(l)
   it('a cell, its words, the CSV and the figure all name the range beside the first shell; the maximum is untouched', () => {
-    expect(m.cells[0][2]).toEqual({ peak: { r: 0.54, g: 18.421659 }, shell: { r: 0.24, g: 2.517903 } })
+    expect(m.cells[0][2]).toEqual({ peak: { r: 0.54, g: 18.421659 }, shell: { r: 0.24, g: 2.517903 }, number: null })
     expect(kit.matrixWords(m, 0, 2)).toBe('H_Met · Methionine_H × O5...S: maximum g(r) 18.42 at r = 0.540 nm · first shell (0–0.24 nm) 2.52 at 0.240 nm')
     expect(kit.matrixWords(m, 1, 0)).toMatch(/no first shell: g\(r\) never rises above 1 \(0–0.24 nm\)$/)
     expect(matrixCsv(m, l)).toContain('# first shell: sought in r 0–0.24 nm\n')
@@ -83,6 +84,34 @@ describe('the first shell sought between two distances (T343)', () => {
     expect(graphData({ file: 'f', title: 't', xlabel: 'r (nm)', ylabel: 'g(r)', curves, marks: 'both' }, 'light').pins!.marks.map(p => p.curve.split(' · ').pop())).toEqual(['maximum', 'first shell (0–0.24 nm)'])
     const ps = { ...rdfs()[0], xlabel: 'Time (ps)' }
     expect(seekShell(ps, { from: 0, to: 0.24 })).toBe(ps)
+  })
+})
+
+describe('the coordination number at one r (T344)', () => {
+  const D = RUNNER + 'test/fixtures/gmx-2025.4/', g = (n: string) => ({ path: n, text: readFileSync(D + n, 'utf8') })
+  const a = fromFiles([g('rdf_nvt.xvg'), g('rdf_nvt_cn.xvg')]).analyses.find(x => x.title === 'rdf_nvt.xvg')!, m = interactionMatrix([a], 0.35)
+  it('gmx\'s own n(r) at that r, on the line its chart draws between two of its points; nothing past its end', () => {
+    // The fixture's lines at 0.350 and 0.352 nm: 0.929 and 1.024 (water), 0.286 and 0.302 (sodium).
+    expect(m.cells[0].map(c => c!.number)).toEqual([{ r: 0.35, g: 0.929 }, { r: 0.35, g: 0.286 }])
+    expect(interactionMatrix([a], 0.351).cells[0][0]!.number!.g).toBeCloseTo((0.929 + 1.024) / 2, 9)
+    expect(interactionMatrix([a], 5).cells[0][0]!.number).toBeNull()
+    expect(kit.matrixWords(m, 0, 0)).toBe('rdf_nvt × water_O: maximum g(r) 6.41 at r = 0.374 nm · first shell 6.41 at 0.374 nm · coordination number 0.929 at r = 0.35 nm')
+    const csv = matrixCsv(m, [a]).trim().split('\n').filter(l => !l.startsWith('#'))
+    expect(csv).toEqual(['reference,selection,maximum g(r),at r (nm),first shell g(r),at r (nm),coordination number,at r (nm)', 'rdf_nvt,water_O,6.412606,0.374,6.412606,0.374,0.929,0.35', 'rdf_nvt,sodium,36.625538,0.304,36.625538,0.304,0.286,0.35'])
+  })
+  it('offered only where -cn was written; until an r is set, the cells are empty and it is said', () => {
+    expect([rulesOf([a]), rulesOf(rdfs())]).toEqual([['peak', 'shell', 'number'], ['peak', 'shell']])
+    const none = interactionMatrix([a])
+    expect(none.cells[0].map(c => c!.number)).toEqual([null, null])
+    expect(kit.matrixHint(none, 'number')).toContain('type the r')
+    const texts = figureScene(matrixFigureOf([a], 'number', '', pal, 0.35), 'light').items.flatMap(i => (i.t === 'text' ? [i.s] : []))
+    expect(texts).toEqual(expect.arrayContaining(['coordination number at r = 0.35 nm of 1 RDF', '0.93', '0.29', '0.93 · coordination number at r = 0.35 nm']))
+    expect(checkView({ matrix: 'number', matrixR: 0.35 })).toMatchObject({ matrix: 'number', matrixR: 0.35 })
+    expect(checkView({ matrixR: -1 })).toMatchObject({ matrix: 'peak', matrixR: null })
+  })
+  it('the HTML page has it at the r set, and no choice for it without one', () => {
+    const of = (matrixR: number | null) => exportData({ analyses: [a], structs: {}, selected: x => [x.sels[0].name], tones: {}, compare: null, matrix: 'number', matrixR, view: { rep: 'ball & stick', rest: 'grey', labels: true, hydrogens: true, arrange: 'side by side' }, by: 'gmx-cypher 0.1.0', theme: 'light', tokens: TOKENS, structures: false }).matrix!
+    expect([of(0.35).rule, of(0.35).m.cells[0][0]!.number, of(null).rule]).toEqual(['number', { r: 0.35, g: 0.929 }, 'peak'])
   })
 })
 
@@ -109,7 +138,7 @@ describe('the matrix drawn (R6a): the page, the HTML page and the figures', () =
   })
 
   it('what a cell without a value says', () => {
-    const none = { ...m, rows: [m.rows[0]], cells: [[null, { peak: null, shell: null }, { peak: { r: 0.5, g: 0.8 }, shell: null }]], cols: m.cols.slice(0, 3) }
+    const none = { ...m, rows: [m.rows[0]], cells: [[null, { peak: null, shell: null, number: null }, { peak: { r: 0.5, g: 0.8 }, shell: null, number: null }]], cols: m.cols.slice(0, 3) }
     expect(kit.matrixWords(none, 0, 0)).toBe('H_Met · Methionine_H × NH_N...S: this RDF has no such group')
     expect(kit.matrixWords(none, 0, 1)).toBe('H_Met · Methionine_H × NH_H...S: g(r) is 0 at every r')
     expect(kit.matrixWords(none, 0, 2)).toBe('H_Met · Methionine_H × O5...S: maximum g(r) 0.80 at r = 0.500 nm · no first shell: g(r) never rises above 1')

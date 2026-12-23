@@ -4,6 +4,7 @@
 
 import { parseTable } from '../../../matrix/src/lib/seq'
 import { parseNdx } from '../lib/ndx'
+import { outputNames } from '../lib/names'
 import { peaks, SHELL_RANGE, shellIn, type ShellRange } from '../lib/rdf'
 import type { Step } from '../lib/groups'
 import { framesAsked } from '../lib/record'
@@ -53,13 +54,16 @@ export function peakOf(x: number[], y: number[]): Peak | null {
 /** An RDF with its first shells sought in the range set (T343); a curve without one keeps none, and an axis that isn't in nm has no such range. */
 export const seekShell = (a: Analysis, range: ShellRange): Analysis => (!shellIn(range) || !/\(nm\)/.test(a.xlabel) || !a.sels.some(g => g.shell) ? a : { ...a, shellIn: shellIn(range), sels: a.sels.map(g => (g.shell ? { ...g, shell: shellOf(a.x, g.y, range) } : g)) })
 
-/** Groups with their curves: by legend when the legends are the groups' names, else in order. */
-function withCurves(x: Xvg, groups: Group[]): Sel[] {
+/** The `-cn` file's columns (T344); none where there is none, or it can't be read. */
+const cnOf = (text: string | null | undefined): Xvg | null => { try { return text ? parseXvg(text) : null } catch { return null } }
+
+/** Groups with their curves, and their n(r) where `-cn` was written: by legend when the legends are the groups' names, else in order. */
+function withCurves(x: Xvg, groups: Group[], cn: Xvg | null = null): Sel[] {
   return groups.map((g, i) => {
     let col = x.legends.indexOf(g.name)
     if (col < 0) col = i
     const y = x.ys[col] || [], gaps = x.gaps[col]
-    return { ...g, y, ...(gaps?.length ? { gaps } : {}), peak: y.length ? peakOf(x.x, y) : null, shell: y.length ? shellOf(x.x, y) : null }
+    return { ...g, y, ...(gaps?.length ? { gaps } : {}), peak: y.length ? peakOf(x.x, y) : null, shell: y.length ? shellOf(x.x, y) : null, ...(cn?.ys[col] ? { count: { x: cn.x, y: cn.ys[col] } } : {}) }
   }).filter(g => g.y.length)
 }
 
@@ -95,14 +99,14 @@ const runOf = (r: RecordLike): Analysis['run'] => ({ trajectory: r.inputs?.traje
 /** Its facts in one line: what it is, the frames, the bin, the reference. */
 export function facts(parts: (string | null | false | undefined)[]) { return parts.filter(Boolean).join(' · ') }
 
-type RecordSource = { id: string; kind: Analysis['kind']; title: string; label: string; source: string; record: RecordLike; xvg: string; struct: string | null; structNote: string }
+type RecordSource = { id: string; kind: Analysis['kind']; title: string; label: string; source: string; record: RecordLike; xvg: string; /** gmx rdf's `-cn` file. */ cn?: string | null; struct: string | null; structNote: string }
 
 export function fromRecord(o: RecordSource): Analysis {
   const x = parseXvg(o.xvg), command = o.record.analysis ?? 'rdf'
   if (command !== 'rdf') return fromResult(o, x, command)
   const { ref, sels } = recordGroups(o.record), bin = binOf(o.record, x.x)
   return {
-    id: o.id, kind: o.kind, title: o.title, label: o.label, x: x.x, xlabel: x.xlabel || 'r (nm)', ylabel: x.ylabel || 'g(r)', ref, sels: withCurves(x, sels),
+    id: o.id, kind: o.kind, title: o.title, label: o.label, x: x.x, xlabel: x.xlabel || 'r (nm)', ylabel: x.ylabel || 'g(r)', ref, sels: withCurves(x, sels, cnOf(o.cn)),
     struct: o.struct, structNote: o.structNote, run: runOf(o.record),
     sub: facts([o.source, o.record.frames ? o.record.frames.analysed + ' frames' : null, bin ? 'bin ' + bin + ' nm' : null, ref ? 'ref ' + ref.name + ' · ' + ref.atoms.length + ' atoms' : null]),
   }
@@ -247,7 +251,8 @@ export function fromFiles(files: LoadedFile[]): { analyses: Analysis[]; structs:
     if (ndx) used.add(ndx.path)
     if (best) { used.add(best.path); structs['file:' + best.path] = best.data as Struct }
     // A .dat or .txt says nothing of what it holds (T323): no r, no bin and no peaks.
-    const bare = !/\.xvg$/i.test(f.name), all = withCurves(x, sels).map(s => (bare ? { ...s, peak: null, shell: null } : s)), bin = bare ? null : binOf(rec, x.x)
+    const beside = xvgs.find(c => c.dir === f.dir && c.name === outputNames(stem).cn)
+    const bare = !/\.xvg$/i.test(f.name), all = withCurves(x, sels, beside ? (beside.data as Xvg) : null).map(s => (bare ? { ...s, peak: null, shell: null } : s)), bin = bare ? null : binOf(rec, x.x)
     linked[f.path] = ' → ' + [run && run.name, ndx && ndx.name, best && best.name].filter(Boolean).join(', ')
     const a: Analysis = {
       id: 'file:' + f.path, kind: 'file', title: f.name, label: stem, x: x.x, ...(bare ? { xlabel: 'x', ylabel: 'y', plot: { y: 'data' as const, rule: null } } : { xlabel: x.xlabel || 'r (nm)', ylabel: x.ylabel || 'g(r)' }), ref, sels: all,

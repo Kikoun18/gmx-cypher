@@ -40,11 +40,11 @@ export interface Group { name: string; atoms: number[]; tone: Tone; label?: stri
 /** Ramp colours of an ordered curve (R7a), per theme, in place of its tone's. */
 export interface Colors { light: string; dark: string; print?: string }
 /** A group's curve, with both peak rules (R3d): `peak` is the maximum, `shell` the first shell (none if g(r) never rises above 1). */
-export interface Sel extends Group { y: number[]; /** Where its file has no number, and `y` has 0. */ gaps?: number[]; err?: number[]; peak: Peak | null; shell?: Peak | null; colors?: Colors }
-/** What a cell of the interaction matrix shows (T285): its RDF's maximum, or its first shell's g(r). */
-export type Rule = 'peak' | 'shell'
-/** The interaction matrix (R6a): a row for each RDF, by its reference; a column for each selection; a cell with both rules' values and their r, null where the RDF has no such group. */
-export interface Matrix { rows: { id: string; name: string }[]; cols: { name: string }[]; cells: (Record<Rule, Peak | null> | null)[][]; /** Where the first shell was sought, when not the whole curve (T343). */ shellIn?: string }
+export interface Sel extends Group { y: number[]; /** Where its file has no number, and `y` has 0. */ gaps?: number[]; err?: number[]; peak: Peak | null; shell?: Peak | null; /** gmx rdf's own n(r), where `-cn` was written (T344). Never exported. */ count?: { x: number[]; y: number[] }; colors?: Colors }
+/** What a cell of the interaction matrix shows (T285): its RDF's maximum, its first shell's g(r), or the coordination number at one r (T344). */
+export type Rule = 'peak' | 'shell' | 'number'
+/** The interaction matrix (R6a): a row for each RDF, by its reference; a column for each selection; a cell with each rule's value and its r, null where the RDF has no such group. */
+export interface Matrix { rows: { id: string; name: string }[]; cols: { name: string }[]; cells: (Record<Rule, Peak | null> | null)[][]; /** Where the first shell was sought, when not the whole curve (T343). */ shellIn?: string; /** The r of the coordination numbers, once set (T344). */ numberAt?: number }
 /** Which peak marks a chart draws (R3d): the maximum filled, the first shell hollow. */
 export type Marks = 'both' | 'maximum' | 'first shell' | 'none'
 
@@ -945,15 +945,18 @@ export function decypherKit(data: KitData) {
       : lost.length + ' of the ' + a.sels.length + ' groups here have no match there, e.g. "' + lost[0].name + '"'
   }
   // ---------- the interaction matrix (R6a) ----------
-  const RULES: Record<Rule, string> = { peak: 'maximum', shell: 'first shell' }
+  const RULES: Record<Rule, string> = { peak: 'maximum', shell: 'first shell', number: 'coordination number' }
   /** A rule's name with the distance its value was sought in, where one is set (T343). */
   const ruleName = (r: Rule, within?: string) => RULES[r] + (r === 'shell' && within ? ' (' + within + ')' : '')
+  /** What a matrix's numbers are, beside its ramp and under a figure's title. */
+  const matrixRule = (m: Matrix, r: Rule) => (r === 'number' ? RULES.number + (m.numberAt != null ? ' at r = ' + m.numberAt + ' nm' : '') : ruleName(r, m.shellIn) + ' g(r)')
   /** A value as its cell writes it; in full in its words. */
-  const cellText = (v: number) => v.toFixed(v >= 100 ? 0 : 1)
+  const cellText = (v: number, r: Rule) => v.toFixed(v >= 100 ? 0 : r === 'number' && v < 10 ? 2 : 1)
   /** A cell's colour at t of the highest value: the ramp from where the number on it, in the ground's colour, reads at 4.5:1. */
   const cellFill = (pal: Palette, t: number) => rampAt(pal, 0.12 + 0.88 * t)
   /** What the matrix shows, while no cell is pointed at. */
-  const matrixHint = (m: Matrix, r: Rule, opens = '') => 'a row for each reference, a column for each selection · the ' + ruleName(r, m.shellIn) + ' of g(r), as the RDF\'s chart marks it · point at a cell for its r' + opens
+  const matrixHint = (m: Matrix, r: Rule, opens = '') => (r === 'number' && m.numberAt == null ? 'type the r, in nm, at which every cell reads the coordination number: gmx rdf\'s n(r), where -cn was written'
+    : 'a row for each reference, a column for each selection · the ' + (r === 'number' ? matrixRule(m, r) + ', from gmx rdf\'s -cn · point at a cell for all its values' : ruleName(r, m.shellIn) + ' of g(r), as the RDF\'s chart marks it · point at a cell for its r') + opens)
   /** The highest value a rule gives: the ramp's end. */
   const matrixTop = (m: Matrix, r: Rule) => Math.max(0, ...m.cells.flat().map(c => c?.[r]?.g ?? 0))
   /** A cell in words: its row and column, then both rules' values and where they are, or why there is none. */
@@ -961,7 +964,7 @@ export function decypherKit(data: KitData) {
     const c = m.cells[i][j], who = m.rows[i].name + ' × ' + m.cols[j].name + ': '
     if (!c) return who + 'this RDF has no such group'
     if (!c.peak) return who + 'g(r) is 0 at every r'
-    return who + ['maximum g(r) ' + c.peak.g.toFixed(2) + ' at r = ' + c.peak.r.toFixed(3) + ' nm', c.shell ? ruleName('shell', m.shellIn) + ' ' + c.shell.g.toFixed(2) + ' at ' + c.shell.r.toFixed(3) + ' nm' : 'no first shell: g(r) never rises above 1' + (m.shellIn ? ' (' + m.shellIn + ')' : '')].join(' · ')
+    return who + ['maximum g(r) ' + c.peak.g.toFixed(2) + ' at r = ' + c.peak.r.toFixed(3) + ' nm', c.shell ? ruleName('shell', m.shellIn) + ' ' + c.shell.g.toFixed(2) + ' at ' + c.shell.r.toFixed(3) + ' nm' : 'no first shell: g(r) never rises above 1' + (m.shellIn ? ' (' + m.shellIn + ')' : ''), ...(c.number ? ['coordination number ' + +c.number.g.toPrecision(4) + ' at r = ' + c.number.r + ' nm'] : [])].join(' · ')
   }
   /** The cell a key goes to from another: the arrows, Home and End; null for any other key. */
   function matrixStep(m: Matrix, [i, j]: [number, number], key: string): [number, number] | null {
@@ -978,11 +981,11 @@ export function decypherKit(data: KitData) {
       const x = L + P * j, y = T + P * i, v = m.cells[i][j]?.[rule], on = o.open?.[0] === i && o.open[1] === j
       const box: VNode = ['rect', { x, y, width: S, height: S, rx: 4, ...(v ? { fill: cellFill(th, v.g / (top || 1)) } : { fill: th.card, stroke: th.border, strokeWidth: 1, strokeDasharray: '3 3' }) }]
       k.push(['g', { key: i + ',' + j, 'data-cell': i + ',' + j, role: o.open === undefined || !m.cells[i][j] ? 'img' : 'button', tabIndex: ai === i && aj === j ? 0 : -1, 'aria-label': matrixWords(m, i, j), ...(o.open === undefined || !m.cells[i][j] ? {} : { 'aria-pressed': on ? 'true' : 'false', style: { cursor: 'pointer' } }) },
-        box, ['text', { x: x + S / 2, y: y + S / 2 + 3.5, textAnchor: 'middle', style: { fontFamily: F, fontSize: '10px', fill: v ? th.bg : th.muted } }, v ? cellText(v.g) : '–'],
+        box, ['text', { x: x + S / 2, y: y + S / 2 + 3.5, textAnchor: 'middle', style: { fontFamily: F, fontSize: '10px', fill: v ? th.bg : th.muted } }, v ? cellText(v.g, rule) : '–'],
         ...(on ? [['rect', { x: x - 1.5, y: y - 1.5, width: S + 3, height: S + 3, rx: 5.5, fill: 'none', stroke: th.ring, strokeWidth: 2 }] as VNode] : [])])
     }))
-    k.push(...(top ? [['text', { key: 'lo', x: L - 8, y: under + 9, textAnchor: 'end', style: cap }, '0'] as VNode, ...Array.from({ length: 32 }, (_, i): VNode => ['rect', { key: 's' + i, x: L + 5 * i, y: under, width: 5.5, height: 10, fill: cellFill(th, i / 31) }]), ['text', { key: 'hi', x: L + 168, y: under + 9, style: cap }, cellText(top) + ' · ' + ruleName(rule, m.shellIn) + ' g(r)'] as VNode] : []))
-    const W = Math.max(w, L + 168 + 6.1 * (ruleName(rule, m.shellIn).length + 14)), H = under + 16
+    k.push(...(top ? [['text', { key: 'lo', x: L - 8, y: under + 9, textAnchor: 'end', style: cap }, '0'] as VNode, ...Array.from({ length: 32 }, (_, i): VNode => ['rect', { key: 's' + i, x: L + 5 * i, y: under, width: 5.5, height: 10, fill: cellFill(th, i / 31) }]), ['text', { key: 'hi', x: L + 168, y: under + 9, style: cap }, cellText(top, rule) + ' · ' + matrixRule(m, rule)] as VNode] : []))
+    const W = Math.max(w, L + 168 + 6.1 * (matrixRule(m, rule).length + 9)), H = under + 16
     return { tree: ['svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'group', 'aria-label': 'interaction matrix: ' + m.rows.length + ' by ' + m.cols.length, style: { display: 'block' } }, ...k], w: W, h: H }
   }
   // ---------- gestures (R8a, contract §3): one meaning each, in compare, in its exported page and in the app ----------
@@ -1645,7 +1648,7 @@ export function decypherKit(data: KitData) {
       const tell = (c?: [number, number]) => { said.textContent = c ? matrixWords(m, c[0], c[1]) : matrixHint(m, rule) }
       const render = () => {
         box.replaceChildren(svg(matrixChart({ m, rule, pal: pal(), at }).tree))
-        seg.replaceChildren(...(['peak', 'shell'] as const).map(r => h('button', { type: 'button', class: rule === r ? 'dc-on' : '', 'aria-pressed': rule === r ? 'true' : 'false', onclick: () => { rule = r; render() } }, RULES[r])))
+        seg.replaceChildren(...(['peak', 'shell', 'number'] as const).filter(r => r !== 'number' || m.cells.flat().some(c => c?.number)).map(r => h('button', { type: 'button', class: rule === r ? 'dc-on' : '', 'aria-pressed': rule === r ? 'true' : 'false', onclick: () => { rule = r; render() } }, RULES[r])))
         tell()
       }
       box.addEventListener('mouseover', e => tell(cell(e.target)))
@@ -1675,7 +1678,7 @@ export function decypherKit(data: KitData) {
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => redraws.forEach(f => f()))
   }
 
-  return { withLabels, ruleName, shownName, renames, cleanPins, contrast, cleanStyles, styleCurves, sameLooks, sharedDomain, sharedScales, rampAt, paintOf, structureNote, legendPick, pickGroups, clickScope, pans, scopeAtoms, TONES, DASH, DASH_NAMES, REPS, RESTS, SOLV, palette, toRanges, fromRanges, parseStructure, mix, buildMol, structureView, sameGroup, matchGroup, RULES, cellText, cellFill, matrixHint, matrixTop, matrixWords, matrixStep, matrixChart, rdfLooks, buildCurves, looseName, sameButReference, morphWhy, pickRefs, refLabels, niceTicks, axisOf, X_AXIS, Y_AXIS, cleanSteps, unitOf, xDigitsOf, valAt, hoverRows, hoverX, readoutTitle, legendNames, resultNames, withLegend, curveName, chart, mount }
+  return { withLabels, ruleName, matrixRule, shownName, renames, cleanPins, contrast, cleanStyles, styleCurves, sameLooks, sharedDomain, sharedScales, rampAt, paintOf, structureNote, legendPick, pickGroups, clickScope, pans, scopeAtoms, TONES, DASH, DASH_NAMES, REPS, RESTS, SOLV, palette, toRanges, fromRanges, parseStructure, mix, buildMol, structureView, sameGroup, matchGroup, RULES, cellText, cellFill, matrixHint, matrixTop, matrixWords, matrixStep, matrixChart, rdfLooks, buildCurves, looseName, sameButReference, morphWhy, pickRefs, refLabels, niceTicks, axisOf, X_AXIS, Y_AXIS, cleanSteps, unitOf, xDigitsOf, valAt, hoverRows, hoverX, readoutTitle, legendNames, resultNames, withLegend, curveName, chart, mount }
 }
 
 export type Kit = ReturnType<typeof decypherKit>

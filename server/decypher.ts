@@ -153,10 +153,10 @@ export function findRuns(root: string, roots: string[], limit = 400, budget = 50
 }
 
 /** A found record and its main file (R10a): the record in the allowed folders, its main .xvg too. */
-export function readRun(path: string, roots: string[]): { record: RunRecord; xvg: string; pairs?: string };
+export function readRun(path: string, roots: string[]): { record: RunRecord; xvg: string; pairs?: string; cn?: string };
 /** `recordOnly`: the record alone (a run diff, R13), read even when its files have moved. */
 export function readRun(path: string, roots: string[], recordOnly: true): { record: RunRecord };
-export function readRun(path: string, roots: string[], recordOnly = false): { record: RunRecord; xvg?: string; pairs?: string } {
+export function readRun(path: string, roots: string[], recordOnly = false): { record: RunRecord; xvg?: string; pairs?: string; cn?: string } {
   const p = inside(path, roots);
   if (!p.endsWith('.run.json')) throw new HttpError(400, path + ' is not a gmx-cypher run record (.run.json)');
   const rec = recordAt(p, false);
@@ -165,9 +165,8 @@ export function readRun(path: string, roots: string[], recordOnly = false): { re
   if (recordOnly) return { record: rec };
   const main = mainXvg(rec.outputs, stemOf(p));
   if (!main) throw new HttpError(404, path + ' names no .xvg of its own');
-  // The selection tool's H-bond pairs (R10c), when the record lists them and they are still there.
-  const ndx = rec.analysis === 'hbond' ? rec.outputs.find(o => /_hbonds\.ndx$/.test(o.path))?.path : undefined;
-  let pairs: string | undefined;
-  try { if (ndx) pairs = readFileSync(inside(ndx, roots), 'utf8'); } catch { /* gone: drawn without pairs, and said so */ }
-  return { record: rec, xvg: readFileSync(inside(main, roots), 'utf8'), ...(pairs != null ? { pairs } : {}) };
+  // What else the record lists and is still there: the selection tool's H-bond pairs (R10c), gmx rdf's -cn (T344); one that is gone is left out.
+  const also = (o: RunRecord['outputs'][number] | undefined) => { try { return o && readFileSync(inside(o.path, roots), 'utf8'); } catch { return undefined; } };
+  const pairs = also(rec.analysis === 'hbond' ? rec.outputs.find(o => /_hbonds\.ndx$/.test(o.path)) : undefined), cn = also(rec.outputs.find(o => o.kind === 'cn'));
+  return { record: rec, xvg: readFileSync(inside(main, roots), 'utf8'), ...(pairs != null ? { pairs } : {}), ...(cn != null ? { cn } : {}) };
 }

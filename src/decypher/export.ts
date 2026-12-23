@@ -42,6 +42,8 @@ export interface ExportInput {
   compare: { ids: string[]; focus: string; selected: string[]; colorBy: ColorBy; /** How it shows PMFs, and the range of an umbrella one (R5a). */ pmf?: PmfView; set?: PmfRange } | null
   /** The interaction matrix of the RDFs among them, with the rule it shows (R6a); left out without one. */
   matrix?: Rule
+  /** The r of its coordination numbers (T344). */
+  matrixR?: number | null
   view: ExportData['view']
   theme: 'light' | 'dark'
   /** Both themes' tokens: the page's own. */
@@ -138,8 +140,8 @@ export function exportData(given: ExportInput): ExportData {
   const compare = g && g.count > 1 && plotted.length
     ? { ids: (g.pmf ? plotted : asked.filter(a => plotted.includes(a))).map(a => id.get(a.id)!), focus: id.get(g.focus.id)!, selected: g.selected, ...(g.pmf ? { drawn, said: [g.pmf.brief, ...g.pmf.said] } : {}), colorBy: o.compare!.colorBy, ...(shared ? { chart: shared } : {}), ...(refused.length ? { refused: refused.map(r => r.why) } : {}) }
     : null
-  const rdfs = o.matrix ? o.analyses.filter(isRdf) : [], m = interactionMatrix(rdfs), near = (p: Peak | null) => p && { r: round(p.r, 5), g: round(p.g, 4) }, note = rowNote(rdfs)
-  const matrix = rdfs.length ? { rule: o.matrix!, m: { ...m, rows: m.rows.map(r => ({ ...r, id: id.get(r.id)! })), cells: m.cells.map(l => l.map(c => c && { peak: near(c.peak), shell: near(c.shell) })) }, ...(note ? { note } : {}) } : null
+  const rdfs = o.matrix ? o.analyses.filter(isRdf) : [], m = interactionMatrix(rdfs, o.matrixR), near = (p: Peak | null) => p && { r: round(p.r, 5), g: round(p.g, 4) }, note = rowNote(rdfs)
+  const matrix = rdfs.length ? { rule: o.matrix === 'number' && !m.cells.flat().some(c => c?.number) ? 'peak' as const : o.matrix!, m: { ...m, rows: m.rows.map(r => ({ ...r, id: id.get(r.id)! })), cells: m.cells.map(l => l.map(c => c && { peak: near(c.peak), shell: near(c.shell), number: near(c.number) })) }, ...(note ? { note } : {}) } : null
   // A morph keeps the RDFs that are in the export, the first of them leading; fewer than two is no morph.
   const morphs = cards.filter(c => c.members.length > 1)
     .map(c => ({ ids: c.members.map(a => id.get(a.id)!), on: c.on.map(x => id.get(x)!), title: chosen(c.lead) || cardTitle(c.members) }))

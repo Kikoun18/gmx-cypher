@@ -108,11 +108,11 @@ function matrixFigure({ matrix: m, rule, pal, ...f }: MatrixFigure, theme: Expor
       const x = x0 + P * j, v = c?.[rule]
       if (!v) { items.push({ t: 'rect', x: x + 0.5, y: y + 0.5, w: S - 1, h: S - 1, stroke: line, sw: 1, dash: '3 3' }); return }
       items.push({ t: 'rect', x, y, w: S, h: S, fill: tone(kit.cellFill(pal, v.g / (top || 1))) })
-      put(x + S / 2, y + S / 2 + 4, kit.cellText(v.g), P < 30 ? 9 : 11, tone(pal.bg), 'middle')
+      put(x + S / 2, y + S / 2 + 4, kit.cellText(v.g, rule), P < 30 ? 9 : 11, tone(pal.bg), 'middle')
     })
   })
   const y = T + P * m.rows.length + 18
-  if (top) { put(x0 - 10, y, '0', 10, mut, 'end'); for (let i = 0; i < 32; i++) items.push({ t: 'rect', x: x0 + 5 * i, y: y - 8, w: 5, h: 8, fill: tone(kit.cellFill(pal, i / 31)) }); put(x0 + 170, y, kit.cellText(top) + ' · ' + kit.ruleName(rule, m.shellIn) + ' g(r)', 10, mut) }
+  if (top) { put(x0 - 10, y, '0', 10, mut, 'end'); for (let i = 0; i < 32; i++) items.push({ t: 'rect', x: x0 + 5 * i, y: y - 8, w: 5, h: 8, fill: tone(kit.cellFill(pal, i / 31)) }); put(x0 + 170, y, kit.cellText(top, rule) + ' · ' + kit.matrixRule(m, rule), 10, mut) }
   return { w: W, h: y + 28, bg: base.bg, items, k: ((layout.k ?? 1) * asked) / W }
 }
 

@@ -991,8 +991,8 @@ lists only RDFs from the vault. `portableRecord` (`src/lib/space.ts:115`) keeps 
 **No longer fits, or was not in the plan.** None of these five changes an answer of yours or a number you have used.
 
 1. **T285 doesn't say at which r the coordination number is read.** `gmx rdf -cn` writes n(r), a curve, and a cell shows one number. The first plan was
-   to read it where the first shell ends; the finding below shows that this r isn't sound with wide bins. The matrix therefore shows the maximum and the
-   first shell, and the coordination number waits for your answer. Neither of your two RDFs was made with `-cn`.
+   to read it where the first shell ends; the finding below shows that this r isn't sound with wide bins. You chose one r
+   you type, the same for every cell (T344). None of the RDFs you gave was made with `-cn`.
 2. **Neither of your two references has an N or O atom:** one is a methyl group's hydrogens, the other the sulfur. `gmx hbond` counts only N and O as donors and
    acceptors unless `-de` and `-ae` say otherwise, so the H-bond runs of those 26 cells would find none. A cell says so before it offers the batch.
 3. **A batch is one command with one pair of groups over many trajectories.** So a cell opens one run for each trajectory of the RDFs compared, and also says how
@@ -1028,6 +1028,9 @@ shell of 82 of the 97 curves is the maximum.
   and the HTML page have it (T339, T340). Your two references of one name are two rows, with their atoms named below.
   *Checked by hand:* your two RDFs in Chromium, light and dark, at 1280 and 1024 px, no console errors; all four files opened; the HTML page in both themes.
   *Not run:* a vault of the Matrix's own.
+- **R6a, after your answers.** The first shell by the rule as written, between two distances you set (T343), and the coordination number at one r (T344).
+  *Checked by hand:* your seven attached RDFs beside the two fixtures, the first shell to 0.5 nm, light and dark, 1280 and 1024 px, no console errors; the
+  coordination number on gmx's own `-cn` fixture in the tests, and in the browser on made-up numbers. *Not run:* a `-cn` file of yours.
 - **R6b, a cell.** Pressing a cell opens it under the matrix: both groups ringed on the structure, its RDF with both marks, and its H-bond occupancy from a finished
   H-bond job on the same trajectory (T341). Without one it says so, says when a group has no N or O atom, gives the number of runs, and opens set-up's batch on
   the H-bond form with the cell's groups and trajectories (T342). A vault RDF without groups opens too; its structure says why nothing is ringed. Distances and lifetimes are

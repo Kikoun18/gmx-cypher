@@ -78,14 +78,15 @@ async function loadJob(job: Job): Promise<Result> {
   const xvg = await text('/api/jobs/' + job.id + '/output?' + (main ? 'name=' + enc(basename(main)) : 'kind=xvg'))
   const s = rec.groups.length ? await runStructure(rec) : { key: null, note: 'gmx ' + rec.analysis + ' has no atom groups, so no structure', structs: {} }, stem = String(job.meta?.stem ?? job.title)
   const pf = pairsFile(rec), ndx = pf ? await text('/api/jobs/' + job.id + '/output?name=' + enc(basename(pf))).catch(() => null) : null
-  return onStructure({ analysis: fromRecord({ id: 'job:' + job.id, kind: 'job', title: job.name ?? job.title, label: stem, source: 'job', record: rec, xvg, struct: s.key, structNote: s.note }), structs: s.structs, pmf: await pmfFiles(rec, String(job.meta?.record ?? '')) }, rec, ndx)
+  const cn = rec.outputs?.some(o => o.kind === 'cn') ? await text('/api/jobs/' + job.id + '/output?kind=cn').catch(() => null) : null
+  return onStructure({ analysis: fromRecord({ id: 'job:' + job.id, kind: 'job', title: job.name ?? job.title, label: stem, source: 'job', record: rec, xvg, cn, struct: s.key, structNote: s.note }), structs: s.structs, pmf: await pmfFiles(rec, String(job.meta?.record ?? '')) }, rec, ndx)
 }
 
 async function loadRecord(path: string): Promise<Result> {
-  const { record, xvg, pairs } = await getJson<{ record: RecordLike; xvg: string; pairs?: string }>('/api/decypher/run?path=' + enc(path))
+  const { record, xvg, pairs, cn } = await getJson<{ record: RecordLike; xvg: string; pairs?: string; cn?: string }>('/api/decypher/run?path=' + enc(path))
   const s = await runStructure(record), stem = basename(path).replace(/\.run\.json$/, ''), g = recordGroups(record)
   const title = stem + (g.ref ? ' · ' + g.ref.name + ' → ' + (g.sels.length === 1 ? g.sels[0].name : g.sels.length + ' groups') : '')
-  return onStructure({ analysis: fromRecord({ id: 'record:' + path, kind: 'record', title, label: stem, source: 'run on disk', record, xvg, struct: s.key, structNote: s.note }), structs: s.structs, pmf: await pmfFiles(record, path) }, record, pairs)
+  return onStructure({ analysis: fromRecord({ id: 'record:' + path, kind: 'record', title, label: stem, source: 'run on disk', record, xvg, cn, struct: s.key, structNote: s.note }), structs: s.structs, pmf: await pmfFiles(record, path) }, record, pairs)
 }
 
 async function loadVault(ref: Extract<SourceRef, { kind: 'vault' }>, list: VaultRdfs): Promise<Result> {

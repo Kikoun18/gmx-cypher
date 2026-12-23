@@ -21,11 +21,20 @@ export function matrixGroups(rdfs: Analysis[]): { cols: Sel[]; rows: (Sel | unde
   return { cols: cols.map(c => c.g), rows: rows.map(row => cols.map((_, j) => row.get(j))) }
 }
 
-/** The matrix of those groups: each cell with its curve's own two peaks. */
-export function interactionMatrix(rdfs: Analysis[]): Matrix {
+/** gmx's own n(r) at an r (T344): on the line its chart draws between two of its points; none past either end. */
+function countAt({ x, y }: { x: number[]; y: number[] }, r: number): Peak | null {
+  const i = x.findIndex(v => v >= r - 1e-9)
+  if (i < 0 || (!i && x[0] > r + 1e-9)) return null
+  return { r, g: Math.abs(x[i] - r) < 1e-9 ? y[i] : y[i - 1] + ((r - x[i - 1]) / (x[i] - x[i - 1])) * (y[i] - y[i - 1]) }
+}
+/** What its cells can show: the coordination number only where an RDF of it was run with `-cn`. */
+export const rulesOf = (rdfs: Analysis[]): Rule[] => ['peak', 'shell', ...(rdfs.some(a => a.sels.some(g => g.count)) ? ['number' as const] : [])]
+
+/** The matrix of those groups: each cell with its curve's own two peaks, and its coordination number at `r`. */
+export function interactionMatrix(rdfs: Analysis[], r: number | null = null): Matrix {
   const names = kit.refLabels(rdfs), { cols, rows } = matrixGroups(rdfs), within = rdfs.find(a => a.shellIn)?.shellIn
-  const of = (g: Sel | undefined) => (g ? { peak: g.peak, shell: g.shell ?? null } : null)
-  return { rows: rdfs.map(a => ({ id: a.id, name: names[a.id] })), cols: cols.map(g => ({ name: kit.shownName(g) })), cells: rows.map(row => row.map(of)), ...(within ? { shellIn: within } : {}) }
+  const of = (g: Sel | undefined) => (g ? { peak: g.peak, shell: g.shell ?? null, number: r != null && g.count ? countAt(g.count, r) : null } : null)
+  return { rows: rdfs.map(a => ({ id: a.id, name: names[a.id] })), cols: cols.map(g => ({ name: kit.shownName(g) })), cells: rows.map(row => row.map(of)), ...(within ? { shellIn: within } : {}), ...(r != null ? { numberAt: r } : {}) }
 }
 
 /** References of one name with different atoms, in one structure (T290): said, with the atoms of each. */
@@ -41,14 +50,16 @@ export function rowNote(rdfs: Analysis[]): string | null {
 /** Its CSV: a line for each cell, every value with its r as read, and which RDF each row is. */
 export function matrixCsv(m: Matrix, rdfs: Analysis[]): string {
   const two = (p: Peak | null | undefined) => (p ? [String(p.g), String(p.r)] : ['', ''])
+  const count = m.cells.flat().some(c => c?.number)
   const note = rdfs.map((a, i) => 'row ' + m.rows[i].name + ': ' + a.title + (a.ref ? ', reference ' + a.ref.name + ', ' + a.ref.atoms.length + ' atoms' : ', no reference known'))
-  return [...note.map(n => '# ' + n), ...(m.shellIn ? ['# first shell: sought in r ' + m.shellIn] : []), 'reference,selection,maximum g(r),at r (nm),first shell g(r),at r (nm)',
-    ...m.rows.flatMap((r, i) => m.cols.map((c, j) => [r.name, c.name, ...two(m.cells[i][j]?.peak), ...two(m.cells[i][j]?.shell)].map(field).join(',')))].join('\n') + '\n'
+  return [...note.map(n => '# ' + n), ...(m.shellIn ? ['# first shell: sought in r ' + m.shellIn] : []), 'reference,selection,maximum g(r),at r (nm),first shell g(r),at r (nm)' + (count ? ',coordination number,at r (nm)' : ''),
+    ...m.rows.flatMap((r, i) => m.cols.map((c, j) => [r.name, c.name, ...two(m.cells[i][j]?.peak), ...two(m.cells[i][j]?.shell), ...(count ? two(m.cells[i][j]?.number) : [])].map(field).join(',')))].join('\n') + '\n'
 }
 
 /** Its heading over a figure: "Interaction matrix", with the place its RDFs share. */
 const matrixTitle = (template: string, rdfs: Analysis[]) => chartTitle(template, rdfs.map(a => a.place && { ...a.place, analysis: 'Interaction matrix', by: '' }), 'Interaction matrix')
 /** As a figure, for the menu here and compare's export. */
-export const matrixFigureOf = (rdfs: Analysis[], rule: Rule, template: string, pal: Palette) => ({
-  title: matrixTitle(template, rdfs), sub: kit.ruleName(rule, rdfs.find(a => a.shellIn)?.shellIn) + ' g(r) of ' + (rdfs.length === 1 ? '1 RDF' : rdfs.length + ' RDFs'), file: 'interaction-matrix_' + rdfs.length + '-RDFs', matrix: interactionMatrix(rdfs), rule, pal,
-})
+export const matrixFigureOf = (rdfs: Analysis[], rule: Rule, template: string, pal: Palette, r: number | null = null) => {
+  const matrix = interactionMatrix(rdfs, r)
+  return { title: matrixTitle(template, rdfs), sub: kit.matrixRule(matrix, rule) + ' of ' + (rdfs.length === 1 ? '1 RDF' : rdfs.length + ' RDFs'), file: 'interaction-matrix_' + rdfs.length + '-RDFs', matrix, rule, pal }
+}

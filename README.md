@@ -387,7 +387,8 @@ open).
 
 - **Interaction matrix**: above everything else whenever an RDF is shown. A row is an RDF's reference, a column a
   selection, and a cell the *maximum* or the *first shell* of that g(r), as the RDF's chart marks it; point at a cell,
-  or move with the arrow keys, for its r. The *first shell* can be sought between two distances, in nm. A group is the same column in every RDF by its atoms, else its name. Two
+  or move with the arrow keys, for its r. The *first shell* can be sought between two distances, in nm. Where an RDF was run with `-cn`, a cell can also show the *coordination
+  number*, gmx's n(r) at one r you type, the same for every cell. A group is the same column in every RDF by its atoms, else its name. Two
   references of one name with different atoms are told apart by their file and named below. Press a cell to open it: its
   two groups ringed on the structure, its RDF, and its *H-bond occupancy*, the share of frames with at least one H-bond
   between the two groups, read from a finished `gmx hbond` job on the same trajectory. Without one, the cell says how many
