@@ -28,7 +28,7 @@ import { csvMeta, curvesCsv, xvgCsv } from '../lib/csv'
 import { scdByCarbon } from '../lib/order'
 import type { RunRecord } from '../lib/record'
 import { groupText, type Tone } from '../lib/tones'
-import { cn } from '../lib/utils'
+import { cn, sizeText } from '../lib/utils'
 import { modName } from '../lib/platform'
 import { ResultCorrection } from './FreeEnergy'
 import { SendDialog } from './SendDialog'
@@ -39,7 +39,6 @@ import { asTerminal } from '../lib/progress'
 import { Code } from './Code'
 import { CompareWith } from './RunDiff'
 
-const size = (n: number) => (n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' kB' : (n / 1048576).toFixed(1) + ' MB')
 
 /** A job that is a run of one of the commands (rdf, energy…): the ones with a record and a result. */
 const isRun = (kind: string) => COMMANDS.some(c => c.tool === kind)
@@ -635,7 +634,7 @@ export function ResultView({ job, record: rec, recordError, log, logCut, onAllLo
   React.useEffect(() => { const el = logRef.current?.querySelector('pre'); if (el) el.scrollTop = el.scrollHeight }, [log])
   const done = job.status === 'done' && !!rec, live = job.status === 'running' && !job.unfollowed
   const recordPath = String(job.meta?.record ?? ''), stem = recordPath.split('/').pop()!.replace(/\.run\.json$/, '')
-  const files = rec ? [...rec.outputs.map(o => ({ path: o.path, size: size(o.size), hash: 'sha256 ' + o.sha256.slice(0, 12) + '…' })), ...(recordPath ? [{ path: recordPath, size: '', hash: 'this record' }] : [])] : []
+  const files = rec ? [...rec.outputs.map(o => ({ path: o.path, size: sizeText(o.size), hash: 'sha256 ' + o.sha256.slice(0, 12) + '…' })), ...(recordPath ? [{ path: recordPath, size: '', hash: 'this record' }] : [])] : []
   // Its groups' labels (R11d), shared with compare by the job's id: shown in its charts and CSV; the record keeps gmx's names.
   const labels = useLabels()['job:' + job.id] ?? NO_LABELS
   return (
@@ -678,7 +677,7 @@ export function ResultView({ job, record: rec, recordError, log, logCut, onAllLo
           </tbody></table></>}
           <Section label="Command" />
           <Code label="command line" text={commandText(job)} />
-          <Section label="Log"><span className="text-caption text-muted-foreground">{live ? 'live · stdout and stderr' : 'stdout and stderr'}{logCut ? ' · its last ' + size(logCut.size - logCut.from) + ' of ' + size(logCut.size) : ''}</span>
+          <Section label="Log"><span className="text-caption text-muted-foreground">{live ? 'live · stdout and stderr' : 'stdout and stderr'}{logCut ? ' · its last ' + sizeText(logCut.size - logCut.from) + ' of ' + sizeText(logCut.size) : ''}</span>
             {logCut && onAllLog && <Button variant="ghost" size="sm" onClick={onAllLog}>show all</Button>}</Section>
           <div ref={logRef}><Code label="log" text={asTerminal(log ?? '')} className="max-h-80 text-muted-foreground" /></div>
         </>} />

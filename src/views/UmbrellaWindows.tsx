@@ -1,7 +1,7 @@
 // A built system's umbrella windows on the cluster (R4b), for progress and the summary: each window's state in words
 // (done by its 9.us.gro, running, queued, failed, prepared, missing), from its files and qq jobs as the cluster tab last
 // read them. A failed window says what to do; gmx-cypher neither clears nor submits it.
-import { centreText, countText, failedWindowText, marksText, readText, WINDOW_WORD, type UmbrellaRow, type WindowState } from '../lib/build/windows'
+import { centreText, failedWindowText, marksText, WINDOW_WORD, type UmbrellaRow, type WindowState } from '../lib/build/windows'
 import { toneSoft, type Tone } from '../lib/tones'
 import { cn } from '../lib/utils'
 import { Badge } from '../ui/badge'
@@ -34,22 +34,10 @@ export function FailedWindows({ row }: { row: UmbrellaRow }) {
   ))}</>
 }
 
-/** progress: one system's windows, a line each (its centre, its state and the job that says so), then the failed ones' lines. */
-export function WindowList({ row, read }: { row: UmbrellaRow; read: string | null }) {
-  return (
-    <div className="flex flex-col gap-2">
-      <ul aria-label={'umbrella windows of ' + row.dir} className="m-0 grid list-none grid-cols-2 gap-x-4 gap-y-1 p-0 text-caption max-[640px]:grid-cols-1">
-        {row.windows.map(w => (
-          <li key={w.n} className="flex items-center gap-2">
-            <span className="w-16 tabular-nums">window {w.n}</span>
-            <span className="w-16 tabular-nums text-muted-foreground">{centreText(w.at)} nm</span>
-            {w.state === 'failed' ? <Status inline level="error" word="failed" /> : <Badge tone={TONE[w.state] ?? undefined} className={TONE[w.state] ? undefined : 'bg-muted text-muted-foreground'}>{word(w)}</Badge>}
-            {w.job && <span className="tabular-nums text-muted-foreground">job {w.job.key}</span>}
-          </li>
-        ))}
-      </ul>
-      <FailedWindows row={row} />
-      <span className="text-caption text-muted-foreground">{countText(row)} · {readText(read)}</span>
-    </div>
-  )
-}
+/** A window's state in its hue and its word, and the job that says so. */
+export const StateMark = ({ w }: { w: UmbrellaRow['windows'][number] }) => (
+  <span className="inline-flex flex-wrap items-center gap-x-2">
+    {w.state === 'failed' ? <Status inline level="error" word="failed" /> : <Badge tone={TONE[w.state] ?? undefined} className={TONE[w.state] ? undefined : 'bg-muted text-muted-foreground'}>{word(w)}</Badge>}
+    {w.job && <span className="text-muted-foreground">job {w.job.key}</span>}
+  </span>
+)

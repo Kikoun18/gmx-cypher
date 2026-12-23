@@ -14,6 +14,7 @@ import { checkAnswers, tdbNames, waterModels, type AnswersCheck, type ForceField
 import { refT } from '../src/lib/build/pmf';
 import { BASE, NAMES, planProblems, systemsOf, systemsProblems, upgradePlan, type BuildPlan, type System, type Systems } from '../src/lib/build/plan';
 import { boxLimit, boxProblems, byLevel, templateChecks, UMBRELLA_TEMP, type Check, type UmbrellaCheck } from '../src/lib/build/windows';
+import { ownWindows, readRecord } from './build-run';
 import { within } from './files';
 import { HttpError } from './http';
 
@@ -82,9 +83,12 @@ export function umbrellaCheck(base: string, p: BuildPlan, all: System[]): Umbrel
   const some = all.slice(0, LANDING_MAX);
   let none = 0;
   for (const sys of some) {
+    // Windows changed on the page are the system's own (T366): said here, and its box is checked against them.
+    const rec = readRecord(join(base, sys.dir)), own = rec && ownWindows(rec, p), named = [sys.method, sys.saccharide, sys.sequence].join(' / ');
+    if (own) checks.push({ level: 'info', text: named + ', continued: its own ' + own });
     const gro = tail(join(base, sys.dir, NAMES.npt, NAMES.npt + '.gro')), limit = gro == null ? null : boxLimit(gro);
     if (limit == null) none++;
-    else checks.push(...boxProblems(windows, limit, [sys.method, sys.saccharide, sys.sequence].join(' / ')).map(text => ({ level: 'error' as const, text })));
+    else checks.push(...boxProblems(own ? rec!.plan.science.umbrella.windows : windows, limit, named).map(text => ({ level: 'error' as const, text })));
   }
   checks.push(...(text == null ? [{ level: 'info' as const, text: (why ?? file + ' is not in the base folder') + ': its checks wait for it' }] : templateChecks(text, file, windows.length)));
   if (none) checks.push({ level: 'info', text: none + ' of ' + some.length + ' system' + (some.length === 1 ? '' : 's') + (none === 1 ? ' has' : ' have') + ' no ' + NAMES.npt + '.gro yet: the box is checked against the centres once npt has run' });
@@ -98,7 +102,7 @@ export interface MdpRow { path: string; stages: string[]; found: boolean; summar
  * An mdp of the base folder, read as readText reads it (inside the base folder, at most 256 kB, never through a link
  * that leaves it; the review), or why not: no reason when it is not there.
  */
-function readMdp(base: string, rel: string): { text: string | null; why: string | null } {
+export function readMdp(base: string, rel: string): { text: string | null; why: string | null } {
   try { return { text: readText(realpathSync(base), rel), why: null }; } catch (e) { return { text: null, why: e instanceof HttpError && e.status === 404 ? null : (e as Error).message }; }
 }
 

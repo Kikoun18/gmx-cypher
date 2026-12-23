@@ -209,13 +209,42 @@ export interface UmbrellaRow {
   /**
    * Each window: its state, and whether its run input (9.us.tpr) and its pull forces (9.us_pullf.xvg) are there, for
    * WHAM; as the build prepared it (R5b, build.json): k, the pull's frame time (ps) and distance, grompp's distance at
-   * start, the window its start came from when it was rebuilt; null when it was not prepared.
+   * start, the window its start came from when it was rebuilt, or whose last frame it is (`last`); null when it was not
+   * prepared. `said`: what was changed on the page (8b R2), the newest last.
    */
-  windows: { n: number; at: number; state: WindowState; job: { key: string; word: string } | null; tpr: boolean; pullf: boolean; built: { k: number; time: number; pullx: number; start: number | null; donor: number | null } | null }[]
+  windows: { n: number; at: number; k: number; said: string[]; state: WindowState; job: { key: string; word: string } | null; tpr: boolean; pullf: boolean; built: { k: number; time: number; pullx: number; start: number | null; donor: number | null; last?: boolean } | null }[]
+  /** The temperature its overlaps are predicted at: ref_t of its first window's mdp, or yours. */
+  temp: number
+  /** The folders in 9.us/replaced/, yours to delete, and their size in bytes (T364). */
+  aside: { folders: number; size: number }
   /** Set-up's WHAM over these windows (R5a), and why it is not offered when the folder is outside the allowed ones. */
   wham: { root: string; glob: string; pull: 'pullf' }; refused: string | null
   /** The newest finished WHAM job in 9.us/wham/ (R5b): its profile's numbers by the Matrix's code, or why not. */
   pmf: UmbrellaPmf | null
+}
+/** Why a window is rerun (8b R2): as it was; from another start frame, the pull's or a neighbour's last; with another k or centre; after its mdp template changed. */
+export interface RerunAsk { why: 'same' | 'start' | 'values' | 'template'; from?: 'pull' | number; at?: number; k?: number }
+/** What a rerun would do, before the press. */
+export interface RerunPreview {
+  was: Window; window: Window
+  /** Its folder, where it goes, how many files and bytes. */
+  moved: { from: string; to: string; files: number; size: number }
+  prepared: string[]
+  /** Where its start frame comes from, in words. */
+  start: string
+  mdp: { from: string; changes: { key: string; now: string | null; then: string | null }[]; same: number }
+  /** With its neighbours by centre, as it is and as it would be; at `temp`. */
+  overlaps: { n: number; at: number; now: number; then: number }[]
+  temp: number
+  /** Its submit line, and whether it is submitted for you. */
+  submit: string; submits: boolean
+  /** Its job as qq last said, when it waited or ran: qq is read again on the press. */
+  job: string | null
+}
+/** The windows next to one, by centre. */
+export function neighbours(windows: Window[], n: number): Window[] {
+  const w = windowsInOrder(windows), i = w.findIndex(x => x.n === n)
+  return [w[i - 1], w[i + 1]].filter(Boolean)
 }
 export interface UmbrellaPmf {
   file: string; job: string; temp: number; tempFrom: string; numbers: PmfNumbers | null; problem: string | null

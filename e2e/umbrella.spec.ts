@@ -3,7 +3,7 @@
 // 8.pull), go on there; the windows prepared; the fixture set's real run inputs and pull forces in their place, as the
 // cluster would leave them; WHAM in set-up from the summary, run, its result; back to the summary's numbers and link.
 import { spawn, type ChildProcess } from 'node:child_process'
-import { copyFileSync, cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
@@ -134,5 +134,35 @@ test('from a built system\'s pull to its WHAM result: go on in the cluster tab, 
   expect(await serious(page)).toEqual([])
   await umb.getByRole('button', { name: 'the WHAM result of ' + NAME }).click()
   await expect(page).toHaveURL(/#results\//)
+  // One window rerun with another k, from the system's row in the overview (8b R2): what it would do, the first press arms,
+  // the second moves its folder and prepares it; the other windows' files stay as they are.
+  const other = readFileSync(win(4, '9.us.tpr')), ran = readFileSync(win(3, '9.us.tpr'))
+  await page.goto(url + '#symbuilder/overview')
+  await page.getByRole('button', { name: 'windows of ' + NAME }).click()
+  const card = page.getByRole('table', { name: 'umbrella windows of ' + S })
+  await card.getByRole('button', { name: 'change window 3' }).click()
+  await card.getByRole('button', { name: 'rerun…' }).click()
+  const panel = page.getByRole('region', { name: 'rerun window 3' })
+  await expect(panel.getByText('the start frame it had')).toBeVisible()
+  await panel.getByRole('radio', { name: 'with another k or centre' }).click()
+  await panel.getByLabel(/^k ·/).fill('1500')
+  await expect(panel.getByRole('row', { name: 'pull_coord1_k 1000 1500' })).toBeVisible()
+  await expect(panel.getByText(/9\.us\/3\/ → 9\.us\/replaced\/3_/)).toBeVisible()
+  expect(await serious(page)).toEqual([])
+  await panel.getByRole('button', { name: 'move and prepare window 3', exact: true }).click()
+  expect(existsSync(join(base, S, '9.us/replaced'))).toBe(false)
+  await panel.getByRole('button', { name: 'press once more: move and prepare window 3' }).click()
+  await expect(page.getByText(/^window 3 is prepared again; its last files are in 9\.us\/replaced\/3_/)).toBeVisible({ timeout: 30_000 })
+  await expect(card.getByRole('row').filter({ has: page.getByRole('button', { name: 'change window 3' }) })).toContainText(/1500.*prepared.*rerun .*, k 1000 → 1500/)
+  const [was] = readdirSync(join(base, S, '9.us/replaced'))
+  expect(readFileSync(join(base, S, '9.us/replaced', was, '9.us.tpr')).equals(ran)).toBe(true)
+  expect(existsSync(win(3, '9.us.gro'))).toBe(false)
+  expect(readFileSync(win(4, '9.us.tpr')).equals(other)).toBe(true)
+  // progress and the summary have the same card.
+  await page.goto(url + '#symbuilder/progress')
+  await expect(card.getByText(/k 1000 → 1500/)).toBeVisible()
+  await page.goto(url + '#symbuilder/summary')
+  await umb.getByText('its windows, and changing one').click()
+  await expect(card.getByText(/k 1000 → 1500/)).toBeVisible()
   expect(errors).toEqual([])
 })

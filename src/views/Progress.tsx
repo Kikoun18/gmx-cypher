@@ -7,7 +7,8 @@ import { cn } from '../lib/utils'
 import { Button } from '../ui/button'
 import { Stat } from '../ui/card'
 import { Status } from '../ui/status'
-import { WindowList, type UmbrellaRow } from './UmbrellaWindows'
+import type { UmbrellaRow } from './UmbrellaWindows'
+import { WindowCard } from './WindowCard'
 
 const Head = ({ label, n }: { label: string; n?: number }) => (
   <div className="flex items-center gap-2"><span className="text-label uppercase text-muted-foreground">{label}</span><span className="h-px flex-1 bg-border" />{n != null && <span className="text-control">{String(n).padStart(2, '0')}</span>}</div>
@@ -73,14 +74,14 @@ export function ProgressView({ runs, logs, loadLog, onCancel, onRetry }: {
   const mdrun = job && sel?.label?.startsWith('mdrun ') && logs[job] ? mdrunProgress(logs[job].text, logs[job].head ?? null) : null
   React.useEffect(() => { if (job && logs[job] == null) loadLog(job) }, [job, logs, loadLog])
   // Its umbrella windows' states (R4b), read again when a system of the build changes state; nothing runs on the cluster.
-  const [windows, setWindows] = React.useState<{ key: string; read: string | null; rows: UmbrellaRow[] } | null>(null)
+  const [windows, setWindows] = React.useState<{ key: string; read: string | null; rows: UmbrellaRow[] } | null>(null), [turn, again] = React.useReducer((n: number) => n + 1, 0)
   const key = run ? run.id + ' ' + run.status + ' ' + run.systems.map(s => s.status).join(',') : ''
   React.useEffect(() => {
     if (!run) return
     let alive = true
     getJson<{ read: string | null; rows: UmbrellaRow[] }>('/api/build/runs/' + run.id + '/windows').then(w => alive && setWindows({ key, ...w }), () => {})
     return () => { alive = false }
-  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps -- read again when the build's state changes, keyed by it
+  }, [key, turn]) // eslint-disable-line react-hooks/exhaustive-deps -- read again when the build's state changes, keyed by it, or a window is changed
   const umbrella = windows?.key === key ? windows.rows.find(r => r.dir === sel?.dir) : undefined
   if (!run) return <p className="m-0 text-control text-muted-foreground">nothing is building · plan a build in <a className="underline underline-offset-[3px]" href="#symbuilder/systems">systems</a></p>
   const count = (...k: SystemStatus[]) => run.systems.filter(s => k.includes(s.status)).length
@@ -129,7 +130,7 @@ export function ProgressView({ runs, logs, loadLog, onCancel, onRetry }: {
             </>}
             {umbrella && <>
               <Head label="umbrella windows" n={umbrella.windows.length} />
-              <WindowList row={umbrella} read={windows!.read} />
+              <WindowCard key={umbrella.dir} run={run.id} row={umbrella} read={windows!.read} onChanged={again} />
             </>}
             {job && <>
               <Head label={'log · ' + (sel.label ?? '')} />

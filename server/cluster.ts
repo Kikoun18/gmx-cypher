@@ -44,7 +44,8 @@ function failure(label: string, r: { code: number | null; stdout: string; stderr
 }
 
 export class Cluster {
-  private reading: { finished: boolean; read: Promise<ClusterRead> } | null = null;
+  /** The read under way, and which list it is of; null: the jobs now, whose answer no other read takes for its own. */
+  private reading: { finished: boolean | null; read: Promise<ClusterRead> } | null = null;
   last: ClusterRead | null = null;
   /**
    * The newest read of the running list (qq jobs -e) that qq answered: the one that prints each job's folder. The
@@ -77,6 +78,17 @@ export class Cluster {
     return read;
   }
 
+  /**
+   * The jobs at this moment (8b R2), for what must not be done under one: qq jobs -e begun after the call, never an
+   * answer already on its way, and gmx-eta not asked. The windows' states follow it; the cluster tab's read stays.
+   */
+  async now(): Promise<ClusterRead> {
+    while (this.reading) await this.reading.read.catch(() => null);
+    const read = this.run(false, false).then(r => { const t = this.track(r); if (t.qq.ok) this.listed = t; return t; }).finally(() => { this.reading = null; });
+    this.reading = { finished: null, read };
+    return read;
+  }
+
   /** A read against the one before (R15): the jobs that ended between them are kept; "finished" or "failed" once a list says so (T241). */
   private track(r: ClusterRead): ClusterRead {
     if (r.qq.ok) {
@@ -90,7 +102,7 @@ export class Cluster {
     return { ...r, ended: this.ended };
   }
 
-  private async run(finished: boolean): Promise<ClusterRead> {
+  private async run(finished: boolean, asked = true): Promise<ClusterRead> {
     const at = new Date().toISOString(), { qq: qqName, gmxEta: etaName } = this.tools();
     const qqPath = locate(qqName, 'qq'), etaPath = locate(etaName, 'gmx-eta');
     let qq: ClusterRead['qq'], eta: ClusterRead['eta'];
@@ -103,7 +115,8 @@ export class Cluster {
         qq = r.code === 0 && !r.timedOut ? { ok: true, path: qqPath, args, table: parseQqJobs(r.stdout) } : { ok: false, error: failure('qq ' + args.join(' '), r, QQ_TIMEOUT) };
       } catch (e) { qq = { ok: false, error: 'qq could not be started: ' + (e as Error).message }; }
     }
-    if (!etaPath) eta = { ok: false, error: (etaName || 'gmx-eta') + ' is not on PATH: the ETA column shows — (set its path in settings)' };
+    if (!asked) eta = { ok: false, error: 'gmx-eta was not asked' };
+    else if (!etaPath) eta = { ok: false, error: (etaName || 'gmx-eta') + ' is not on PATH: the ETA column shows — (set its path in settings)' };
     else {
       try {
         const r = await capture(etaPath, GMX_ETA, { timeoutMs: ETA_TIMEOUT, group: true });

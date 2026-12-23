@@ -1,65 +1,14 @@
 // G1: continue never writes a new run input where a run already is. A stage's, a walker's or a window's folder that
 // holds files no build wrote (a run's outputs, or qq's own), or whose job the cluster tab's last read has queued or
 // running, stops the system in words before its first step, every file as it was. Fake tools, constructed runs.
-import { createHash } from 'node:crypto';
-import { cpSync, existsSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { existsSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { umbrellaRows } from '../server/build-report';
-import { Builder, jobsExec, type BuildRecord } from '../server/build-run';
-import type { ClusterRead } from '../server/cluster';
-import { Jobs } from '../server/jobs';
-import { stateOf } from '../src/lib/cluster';
-import { DEFAULT_PLAN, type BuildPlan, type Window } from '../src/lib/build/plan';
-import { baseFolder, FAKE_GMX, RUNNER, tmp } from './helpers';
+import { DEFAULT_PLAN, type BuildPlan } from '../src/lib/build/plan';
+import { RUNNER, tmp } from './helpers';
+import { builder, copied, EIGHT, hashes, ONE, opts, plan, prepared, put, queued, record, RUN, S } from './umbrella-system';
 
-const ONE = { methods: ['hmr+fast+6'], saccharides: ['o111'], sequences: ['hhhhhhhh'], repeats: 0 };
-const S = 'solutions/hmr+fast+6/o111/hhhhhhhh', RUN = ['9.us.gro', '9.us.xtc', '9.us_pullf.xvg'];
-const EIGHT: Window[] = [0.4, 0.6, 0.8, 1, 1.5, 2, 2.5, 3].map((at, i) => ({ n: i + 1, at, k: 1000 }));
-const plan = (windows: Window[], stages: string[] = ['us'], walkers = DEFAULT_PLAN.science.walkers): BuildPlan => ({
-  ...DEFAULT_PLAN, science: { ...DEFAULT_PLAN.science, walkers, umbrella: { windows, last: 9 } },
-  stages: DEFAULT_PLAN.stages.map(s => ({ ...s, on: !['walkers', 'us'].includes(s.id) || stages.includes(s.id), tiles: s.tiles.map(t => ({ ...t, on: t.type !== 'glucose' })) })),
-});
-const opts = (base: string) => ({ base, ifExists: 'continue' as const, onFailure: 'next' as const });
-function builder(more: Partial<ConstructorParameters<typeof Builder>[0]> = {}) {
-  const home = tmp('home'), jobs = new Jobs(join(home, 'builds/jobs')), { exec, cancel } = jobsExec(jobs);
-  return new Builder({ home, version: '0', exec, cancel, tools: () => ({ gmx: FAKE_GMX, python: RUNNER + 'test/fake-python.mjs' }), wait: { every: 20, max: 2000 }, ...more });
-}
-/** Every file under a system's folder with its SHA-256. */
-function hashes(base: string): Record<string, string> {
-  const root = join(base, S);
-  return Object.fromEntries(readdirSync(root, { recursive: true, withFileTypes: true }).filter(e => e.isFile())
-    .map(e => join(e.parentPath, e.name)).sort().map(p => [relative(root, p), createHash('sha256').update(readFileSync(p)).digest('hex')]));
-}
-const record = (base: string): BuildRecord => JSON.parse(readFileSync(join(base, S, 'build.json'), 'utf8'));
-const put = (base: string, folder: string, names: string[]) => names.forEach(n => writeFileSync(join(base, S, folder, n), 'constructed: left by a run on the cluster\n'));
-/** The cluster tab's last read, with one job in a step's folder (as qq prints it from the storage). */
-const queued = (folder: string, letter: string): ClusterRead => ({ at: '2026-12-22T10:00:00.000Z', finished: false, ended: [], eta: { ok: true, path: '', sha256: '', lines: [], other: [] },
-  qq: { ok: true, path: 'qq', args: ['jobs', '-e'], table: { jobs: [{ id: '1500135.robox', key: '1500135', state: stateOf(letter), inputDir: '/mnt/storage-brno12/home/x/' + S + '/' + folder }], other: [] } } } as unknown as ClusterRead);
-
-/** A base folder whose system waits for the cluster, its windows (and walkers) prepared; built once per plan, copied for each test. */
-const made = new Map<string, Promise<string>>();
-async function prepared(p: BuildPlan): Promise<string> {
-  const key = JSON.stringify(p);
-  if (!made.has(key)) made.set(key, (async () => {
-    const base = baseFolder(), b = builder();
-    cpSync(new URL('./fixtures/build/us/10.us.1.mdp', import.meta.url), join(base, 'inputs/10.us.1.mdp'));
-    writeFileSync(join(base, 'inputs/pull.mdp'), '; pull.mdp\ndt                      = 0.004\nnstxout-compressed      = 10000\n');
-    await b.start(p, ONE, opts(base)).done;
-    // The pull as the cluster leaves it: a pullx.xvg row every 2 ps over the notebook's span, its trajectory a placeholder.
-    writeFileSync(join(base, S, '8.pull/pullx.xvg'), Array.from({ length: 15001 }, (_, i) => (2 * i).toFixed(1) + '\t' + (0.4 + (3.27 - 0.4) * i / 15000).toFixed(4)).join('\n') + '\n');
-    put(base, '8.pull', ['8.pull.xtc', '8.pull.edr']);
-    const s = (await b.start(p, ONE, opts(base)).done).systems[0];
-    if (s.status !== 'cluster' || s.error) throw new Error('not prepared: ' + s.error);
-    return base;
-  })());
-  return copied(await made.get(key)!);
-}
-async function copied(base: string): Promise<string> {
-  const copy = tmp('held');
-  cpSync(base, copy, { recursive: true, preserveTimestamps: true });
-  return copy;
-}
 /** Continues a system with a plan, and checks that it stopped with every file as it was; its words. */
 async function stopped(base: string, p: BuildPlan, more: Parameters<typeof builder>[0] = {}): Promise<string> {
   const was = hashes(base), run = await builder(more).start(p, ONE, opts(base)).done, s = run.systems[0];

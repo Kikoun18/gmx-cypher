@@ -22,9 +22,11 @@ import { readPmf } from './pmf';
 import { listRecipes, readRecipe, saveRecipe } from './recipes';
 import { listPlans, readPlan, savePlan } from './builds';
 import { baseFolder, checkBuild, checkInputs as checkBuildInputs, checkLanding, readText } from './build-check';
-import { Builder, jobsExec } from './build-run';
+import { Builder, jobsExec, readRecord } from './build-run';
 import { reportOf, umbrellaRows } from './build-report';
 import { listOverview } from './overview';
+import { previewRerun, rerun, Unanswered } from './window-actions';
+import type { RerunAsk } from '../src/lib/build/windows';
 import { checkSystems } from './syscheck';
 import { OVERVIEW_TEMPLATE } from '../src/lib/build/overview';
 import { cleanRange } from '../src/lib/correct';
@@ -336,6 +338,22 @@ export function makeApi(ctx: Ctx): Api {
       const read = cluster.jobsRead;
       return { body: { read: read?.at ?? null, rows: umbrellaRows(r, read) } };
     }
+    // One system's windows, by its folder (the overview's rows, 8b R2): the build that made it last, as this gmx-cypher knows it.
+    if (is(req, 'GET', url, '/api/build/windows')) {
+      const folder = inside(url.searchParams.get('system') ?? '', roots()), rec = readRecord(folder), r = rec && builder.get(rec.build), read = cluster.jobsRead;
+      if (!rec) throw new HttpError(404, 'no build.json of gmx-cypher\'s in ' + folder);
+      // A copy of a base folder has the same build.json: only the folder that build made is changed.
+      if (!r || real(join(r.base, rec.system.dir)) !== folder) throw new HttpError(409, 'this gmx-cypher didn\'t build ' + folder + ': continue the system first (systems, if a folder already exists: continue), then its windows can be changed here');
+      return { body: { run: r.id, read: read?.at ?? null, rows: umbrellaRows({ ...r, systems: r.systems.filter(s => s.dir === rec.system.dir) }, read, roots()) } };
+    }
+    // One window of a system (8b R2): what a rerun would do, and the rerun. Refused in words, with nothing moved; 503 when qq didn't answer.
+    const windowAct = /^\/api\/build\/window\/(preview|rerun)$/.exec(url.pathname);
+    if (windowAct && req.method === 'POST') {
+      const b = await readJson<{ run?: string; dir?: string; window?: number; ask?: RerunAsk; notRunning?: boolean }>(req), at = { run: String(b.run ?? ''), dir: String(b.dir ?? ''), window: Number(b.window) }, ask = b.ask;
+      if (!ask || !['same', 'start', 'values', 'template'].includes(ask.why)) throw new HttpError(400, 'why is same, start, values or template');
+      try { return { body: windowAct[1] === 'preview' ? previewRerun(builder, at, ask) : await rerun(builder, at, ask, b.notRunning === true) }; }
+      catch (e) { throw new HttpError(e instanceof Unanswered ? 503 : 409, (e as Error).message); }
+    }
     const buildRun = /^\/api\/build\/runs\/([\w-]+)\/cancel$/.exec(url.pathname);
     if (buildRun && req.method === 'POST') { try { builder.cancel(buildRun[1]); } catch (e) { throw new HttpError(409, (e as Error).message); } return { body: builder.get(buildRun[1]) }; }
     const buildLog = /^\/api\/build\/jobs\/([\w-]+)\/log$/.exec(url.pathname);
@@ -502,7 +520,7 @@ export function newBuilder(ctx: Ctx, buildJobs: Jobs): Builder {
     profiles: () => Object.fromEntries(SCRIPTED_STAGES.map(st => [st, profileOf(ctx.config.qqBuild?.profiles?.[st] ?? DEFAULT_PROFILES[st])!])),
     submit: () => (ctx.config.qqBuild?.submit ? { qq: ctx.config.qq ?? 'qq', queue: ctx.config.qqBuild.queue } : null),
     queue: () => ctx.config.qqBuild?.queue ?? DEFAULT_QUEUE,
-    jobs: () => ctx.cluster?.jobsRead ?? null,
+    jobs: () => ctx.cluster?.jobsRead ?? null, jobsNow: () => ctx.cluster!.now(),
     wait: () => ({ every: (ctx.config.buildWait?.every ?? 10) * 1000, max: (ctx.config.buildWait?.max ?? 600) * 1000 }),
   });
 }

@@ -16,13 +16,7 @@ import { modsOf, pickInList } from '../core/gestures'
 import { filterJobs, type JobFilter } from '../lib/jobFilter'
 import { JobFilters } from './JobFilters'
 import { JobsDiff } from './RunDiff'
-
-/** Destructive actions arm on the first click and act on the second, within 2.6 s. */
-function useArmed(): [boolean, () => boolean] {
-  const [armed, setArmed] = React.useState(false)
-  React.useEffect(() => { if (!armed) return; const t = setTimeout(() => setArmed(false), 2600); return () => clearTimeout(t) }, [armed])
-  return [armed, () => { if (armed) { setArmed(false); return true } setArmed(true); return false }]
-}
+import { useArmed } from '../lib/armed'
 
 /** The time now, every second while `on`: a running job's clock. */
 function useNow(on: boolean) {

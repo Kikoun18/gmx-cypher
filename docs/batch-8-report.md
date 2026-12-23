@@ -10,9 +10,10 @@ Started in session 8 (batch 8b): session 7 (batch 8a) isn't on the remote yet. T
 | Phase 0 | done; answered on 2026-12-23 | `fa87e14` | 0 | 0 | the same | T356–T358, T360–T372 |
 | R1a Frozen files | done | `0c6d108` | 0 | +36 | Vitest 1908, 1 skipped | — |
 | R1b The plan's new format, the number everywhere | done | `f559c34` | +147 −102 | +190 −76 | Vitest 1922, 1 skipped; Playwright 35 | T373–T375 |
-| R1c Steps matched by what they do | done | this commit | +82 −37 | +163 −48 | Vitest 1931, 1 skipped; Playwright 35 | T376–T378 |
+| R1c Steps matched by what they do | done | `4ca31cc` | +82 −37 | +163 −48 | Vitest 1931, 1 skipped; Playwright 35 | T376–T378 |
+| R2 Rerun one window | done | this commit | +581 −109 | +487 −65 | Vitest 1960, 1 skipped; Playwright 35 | T379–T384 |
 
-R1 in code: +229 −139 lines, of a budget of 260.
+R1 in code: +229 −139 lines, of a budget of 260. R2: +581 −109, of 480, so 21 % over: the page's part (the card in three places, the panel) is larger than planned.
 
 ## 2. Not run
 
@@ -20,4 +21,6 @@ R1 in code: +229 −139 lines, of a budget of 260.
 
 ## 3. Not as the plan had it
 
+- **A window's menu** opens as lines under its row, not as the mock-up's floating box (T384).
+- **gmx-cypher stopped in the middle of a rerun** isn't recovered from: the old folder is whole in `9.us/replaced/`, `build.json` names it, and *continue* prepares the window from the template (backlog).
 - **A number never given again in the system's folder** (R1) comes with R4. R1 keeps the plan's own highest number. The folders `failed/`, `replaced/` and `removed/` are looked at where a window is added on the page, and that is R4.

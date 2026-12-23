@@ -18,6 +18,7 @@ import { ANALYSE, ANALYSE_BELOW, overviewOffer, type AnalyseWhat } from '../lib/
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
 import { CellGrid } from './CellGrid'
 import { FreeEnergyCard, type OnGraph } from './FreeEnergy'
+import { SystemWindowsCard } from './WindowCard'
 
 /** What POST /api/build/overview answers (server/overview.ts): the listing, and the cluster's jobs as last read. */
 export interface OverviewAnswer extends OverviewListing { read: string | null; jobs: OverviewJob[] }
@@ -63,6 +64,8 @@ export function OverviewTable({ rows, root, read, checked = null, onGraph }: { r
   checked?: Map<string, string[]> | null }) {
   // One system's free-energy card (R5a), under its row.
   const [open, setOpen] = React.useState<string | null>(null)
+  // One built system's umbrella windows (8b), under its row too.
+  const [windows, setWindows] = React.useState<string | null>(null)
   return (
     <div className="flex flex-col gap-2">
       <div className="overflow-x-auto rounded-2xl border border-border bg-card">
@@ -73,7 +76,7 @@ export function OverviewTable({ rows, root, read, checked = null, onGraph }: { r
               <td className="whitespace-nowrap px-2.5 py-1.5"><b>{r.base}</b> / {r.saccharide} / {r.sequence}</td>
               <td className="px-2.5 py-1.5 tabular-nums">{r.repeat ? r.method.slice(r.base.length) : '–'}</td>
               <td className="px-2.5 py-1.5">{r.origin === 'built here' ? <Badge variant="secondary">built here</Badge> : <Badge>found</Badge>}</td>
-              <td className="px-2.5 py-1.5"><StageMarks row={r} /></td>
+              <td className="px-2.5 py-1.5"><StageMarks row={r} />{r.origin === 'built here' && r.stages.some(s => s.id === 'us' && s.of) && <Button size="sm" variant="outline" className="mt-1" aria-expanded={windows === r.rel} aria-label={'windows of ' + r.rel} onClick={() => setWindows(o => (o === r.rel ? null : r.rel))}>windows</Button>}</td>
               <td className="px-2.5 py-1.5">{r.jobs.length ? <span className="flex flex-col gap-1">{r.jobs.map(j => <JobMark key={j.id} id={j.id} state={j.state} where={j.window ? 'window ' + j.window : j.stage} />)}</span> : <span className="text-muted-foreground">–</span>}</td>
               <td className="px-2.5 py-1.5">{r.pmfs.length ? <span className="flex flex-col items-start gap-0.5">
                 {(Object.keys(METHODS) as PmfKind[]).flatMap(k => { const of = r.pmfs.filter(p => p.kind === k); return of.length ? [<span key={k} className="whitespace-nowrap" title={of.map(p => p.path).join(' · ')}>{METHODS[k]}{of.length > 1 ? ' ' + of.length : ''}</span>] : [] })}
@@ -81,6 +84,7 @@ export function OverviewTable({ rows, root, read, checked = null, onGraph }: { r
               </span> : <span className="text-muted-foreground">–</span>}</td>
               <td className="min-w-[200px] px-2.5 py-1.5"><Findings row={r} checked={checked?.get(r.rel) ?? null} /></td>
             </tr>
+            {windows === r.rel && <tr className="border-b border-border bg-muted/40 last:border-0"><td colSpan={7} className="px-3 py-3"><SystemWindowsCard key={root + '/' + r.rel} folder={root + '/' + r.rel} /></td></tr>}
             {open === r.rel && <tr className="border-b border-border bg-muted/40 last:border-0"><td colSpan={7} className="px-3 py-3"><FreeEnergyCard key={root + '/' + r.rel} name={r.rel} folder={root + '/' + r.rel} found={r.pmfs} onGraph={onGraph} /></td></tr>}
           </React.Fragment>))}</tbody>
         </table>

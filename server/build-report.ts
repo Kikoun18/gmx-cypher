@@ -4,7 +4,7 @@
 // summary, written once per build into <base>/logs/ (dated, never replaced).
 
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { DEFAULT_TEMP } from '../../matrix/src/lib/seq';
 import { whamOffer } from '../src/lib/build/analyse';
@@ -16,7 +16,7 @@ import { PMF_RANGE, umbrellaRange, type PmfNumbers, type PmfRange } from '../src
 import { molSections, pullReport, summaryText, TERMINI_HEAD, terminiFooter, terminiRow, termini, walkerMark, walkerReport, type SummaryRow, type WalkerMark } from '../src/lib/build/report';
 import { awhCorrection, startsWith, suggested } from '../src/lib/freeEnergy';
 import { pullx } from '../src/lib/build/text';
-import { windowsInOrder, windowState, type UmbrellaPmf, type UmbrellaRow } from '../src/lib/build/windows';
+import { UMBRELLA_TEMP, windowsInOrder, windowState, type UmbrellaPmf, type UmbrellaRow } from '../src/lib/build/windows';
 import { linkIn, readRecord, type BuildRun, type SystemRun } from './build-run';
 import type { ClusterRead } from './cluster';
 import { inside } from './files';
@@ -100,6 +100,14 @@ function newestWham(base: string, dir: string, set: PmfRange): UmbrellaPmf | nul
   return 'error' in n ? { ...at, numbers: null, problem: name + ': ' + n.error } : { ...at, below: n.at < first && Number.isFinite(first) ? first : null, numbers: n, problem: null };
 }
 
+/** What 9.us/replaced/ holds (T364): its folders, and their size. */
+function aside(us: string): UmbrellaRow['aside'] {
+  const dir = join(us, 'replaced');
+  if (!existsSync(dir)) return { folders: 0, size: 0 };
+  const all = readdirSync(dir, { recursive: true, withFileTypes: true });
+  return { folders: readdirSync(dir).length, size: all.reduce((n, e) => n + (e.isFile() ? statSync(join(e.parentPath, e.name)).size : 0), 0) };
+}
+
 function pmfRow(run: BuildRun, s: SystemRun, roots: string[] | null): PmfRow {
   const w1 = join(run.base, s.dir, PMF_FROM.folder), edr = join(w1, PMF_FROM.edr), tpr = join(w1, PMF_FROM.tpr);
   const has = existsSync(edr) && existsSync(tpr) && !linkIn(run.base, edr) && !linkIn(run.base, tpr);
@@ -123,9 +131,11 @@ export function umbrellaRows(run: BuildRun, read: ClusterRead | null, roots: str
     const of = (dir: string | null) => jobSystem(dir, [s])?.window, wham = whamOffer(run.base, s.dir);
     let refused: string | null = null;
     if (roots && existsSync(wham.root)) try { inside(wham.root, roots); } catch (e) { refused = 'not offered: ' + (e as Error).message + ' · add the base folder\'s folder in settings'; }
-    return [{ name: s.method + '/' + s.saccharide + '/' + s.sequence, dir: s.dir, wham, refused, pmf: newestWham(run.base, s.dir, set), windows: windowsInOrder(rec.plan.science.umbrella.windows).map(w => {
+    const us = join(run.base, s.dir, NAMES.us), first = join(us, String(rec.plan.science.umbrella.windows[0].n), NAMES.us + '.mdp'), temp = (existsSync(first) && refT(readFileSync(first, 'utf8'))) || UMBRELLA_TEMP;
+    const said = (n: number) => (rec.moved ?? []).flatMap(m => (m.window === n && m.when && m.to.startsWith(s.dir + '/' + NAMES.us + '/replaced/') ? ['rerun ' + local(m.when).day + ' ' + local(m.when).hm + ', ' + m.why] : []));
+    return [{ name: s.method + '/' + s.saccharide + '/' + s.sequence, dir: s.dir, wham, refused, pmf: newestWham(run.base, s.dir, set), temp, aside: aside(us), windows: windowsInOrder(rec.plan.science.umbrella.windows).map(w => {
       const n = w.n, d = join(run.base, s.dir, NAMES.us, String(n)), tpr = existsSync(join(d, NAMES.us + '.tpr')), b = rec.windows?.find(x => x.window === n);
-      return { n, at: w.at, tpr, pullf: existsSync(join(d, NAMES.us + '_pullf.xvg')), built: b ? { k: b.k, time: b.time, pullx: b.pullx, start: b.start ?? null, donor: b.donor ?? null } : null, ...windowState({ gro: existsSync(join(d, NAMES.us + '.gro')), tpr, jobs: jobs.filter(j => of(j.inputDir) === n), failed: ended.filter(e => e.word === 'failed' && of(e.inputDir) === n).map(e => e.key) }) };
+      return { n, at: w.at, k: w.k, said: said(n), tpr, pullf: existsSync(join(d, NAMES.us + '_pullf.xvg')), built: b ? { k: b.k, time: b.time, pullx: b.pullx, start: b.start ?? null, donor: b.donor ?? null, ...(b.last ? { last: true } : {}) } : null, ...windowState({ gro: existsSync(join(d, NAMES.us + '.gro')), tpr, jobs: jobs.filter(j => of(j.inputDir) === n), failed: ended.filter(e => e.word === 'failed' && of(e.inputDir) === n).map(e => e.key) }) };
     }) }];
   });
 }

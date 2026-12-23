@@ -435,7 +435,7 @@ From [`batch-8b.md`](batch-8b.md) (session 8 of 11): run one umbrella window aga
 - [x] R1c Steps matched by what they do (T376–T378) — **stop**
 
 ### Phase 2: One window (R2, R4)
-- [ ] R2 Rerun one window
+- [x] R2 Rerun one window (T379–T384)
 - [ ] R4 Add, take out, put back — **stop**
 
 ### Phase 3: Longer, and WHAM (R3, R5)
@@ -447,5 +447,6 @@ From [`batch-8b.md`](batch-8b.md) (session 8 of 11): run one umbrella window aga
 
 ### Backlog (Batch 8b: add to it, don't do it)
 - Putting a *replaced* run back from the page.
+- gmx-cypher stopped in the middle of a rerun: the old folder is in `9.us/replaced/`, and *continue* prepares the window from the template, not from what the rerun chose.
 - The other stages' steps have the same fault as the windows' before R1c: a value changed back isn't noticed, and a walker's centre isn't in its step's name (session 9; T260).
 - The windows' script name has no saccharide in it, so two saccharides share one file in `scripts/us/`.

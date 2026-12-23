@@ -13,7 +13,9 @@ import { BuildFilesView, Pdb2gmxAnswers } from '../src/views/BuildFiles';
 import { ProgressView } from '../src/views/Progress';
 import { ClusterScriptsView } from '../src/views/ClusterScripts';
 import { PmfReport, SummaryReport, SummaryView, type OnPmf, type PmfRow } from '../src/views/Summary';
-import { WindowList, type UmbrellaRow } from '../src/views/UmbrellaWindows';
+import type { UmbrellaRow } from '../src/views/UmbrellaWindows';
+import { RerunFacts, WindowCard } from '../src/views/WindowCard';
+import type { RerunPreview } from '../src/lib/build/windows';
 import type { Step } from '../src/lib/build/steps';
 import { PRESETS } from '../src/lib/build/windows';
 import { WindowsTable } from '../src/views/Windows';
@@ -314,14 +316,36 @@ describe('symbuilder · progress (R5c)', () => {
     expect(waits('walkers')).toContain('its walkers wait for the cluster');
     expect(waits('us')).toContain('its umbrella windows wait for the cluster');
   });
-  it('a system\'s windows (R4b): a line each, its centre, state and job; a failed one says what to do; where the states come from', () => {
-    const html = renderToStaticMarkup(createElement(WindowList, { row: UMBRELLA_ROW, read: null }));
+  it('a system\'s windows (R4b, 8b R2): a line each, its centre, k, state, job, predicted overlap and changes, and its menu; a failed one says what to do; where the states come from', () => {
+    const html = renderToStaticMarkup(createElement(WindowCard, { run: 'b1', row: UMBRELLA_ROW, read: null, onChanged: noop }));
     expect(html).toContain('aria-label="umbrella windows of solutions/hmr+fast+6/o111/hhhhhhhh"');
-    expect(html).toMatch(/window 2<\/span><span class="[^"]*">0\.60 nm<\/span><span[^>]*>running<\/span><span class="[^"]*">job 1523408<\/span>/);
-    expect(html).toMatch(/window 4<\/span><span class="[^"]*">1\.00 nm<\/span><span[^>]*>queued \(held\)<\/span>/);
+    expect(html).toMatch(/<td[^>]*>0\.60<\/td><td[^>]*>1000<\/td><td[^>]*><span[^>]*><span[^>]*>running<\/span><span[^>]*>job 1523408<\/span>/);
+    expect(html).toMatch(/<td[^>]*>1\.00<\/td><td[^>]*>1000<\/td><td[^>]*><span[^>]*><span[^>]*>queued \(held\)<\/span>/);
     expect(html).toContain('failed</b><span class="min-w-0">window 3, qq job 1523410 · ');
     expect(html).toContain('run qq clear in solutions/hmr+fast+6/o111/hhhhhhhh/9.us/3, then submit its script there again · gmx-cypher runs neither');
     expect(html).toContain('qq jobs not read since gmx-cypher started');
+    // Each window's menu, but for one with no folder; what was changed; what was replaced and how large it is (T364).
+    for (const n of [1, 2, 3, 4, 5, 6, 7]) expect(html).toContain('aria-label="change window ' + n + '"');
+    expect(html).not.toContain('aria-label="change window 8"');
+    expect(html).toContain('rerun 2026-12-22 14:20, k 1000 → 1500');
+    expect(html).toContain('replaced: 1 folder in 9.us/replaced/, 2.1 GB, yours to delete');
+    expect(html).toContain('predicted at 300 K');
+  });
+  it('a window\'s rerun before the press (8b R2): what is moved and prepared, its mdp\'s differences, the overlaps now and then, the submit line', () => {
+    const p: RerunPreview = { was: { n: 3, at: 0.8, k: 1000 }, window: { n: 3, at: 0.8, k: 2000 }, moved: { from: '9.us/3', to: '9.us/replaced/3_<date>_<time>', files: 14, size: 2048 }, prepared: ['start.gro', '9.us.tpr'],
+      start: 'the start frame it had', mdp: { from: 'its own, with these values', changes: [{ key: 'pull-coord1-k', now: '1000', then: '2000' }, { key: 'nstcalcenergy', now: null, then: '50' }], same: 41 },
+      overlaps: [{ n: 2, at: 0.6, now: 0.07, then: 0.021 }, { n: 4, at: 1, now: 0.06, then: 0.051 }], temp: 300, submit: 'qq submit -q gpu x/9.us/3/w.sh', submits: false, job: 'qq job 1500135 was running at 2026-12-22 14:20, in x/9.us/3' };
+    const html = renderToStaticMarkup(createElement(RerunFacts, { p })).replaceAll('&lt;', '<').replaceAll('&gt;', '>');
+    expect(html).toContain('9.us/3/ → 9.us/replaced/3_<date>_<time>/ · 14 files, 2.0 kB');
+    expect(html).toContain('start.gro, 9.us.tpr');
+    expect(html).toMatch(/<td[^>]*>pull-coord1-k<\/td><td[^>]*>1000<\/td><td[^>]*>2000<\/td>/);
+    expect(html).toMatch(/<td[^>]*>nstcalcenergy<\/td><td[^>]*>not set<\/td><td[^>]*>50<\/td>/);
+    expect(html).toContain('41 settings stay the same');
+    expect(html).toMatch(/window 2 · 0\.60 nm<\/td><td[^>]*>0\.070<\/td><td[^>]*>.*low.*0\.021/);
+    expect(html).toContain('qq submit -q gpu x/9.us/3/w.sh');
+    expect(html).toContain('nothing is submitted for you');
+    expect(html).toContain('qq job 1500135 was running');
+    expect(renderToStaticMarkup(createElement(RerunFacts, { p: { ...p, submits: true, job: null } }))).toContain('submitted for you');
   });
 });
 
@@ -347,10 +371,10 @@ const UMBRELLA_ROW: UmbrellaRow = { name: 'hmr+fast+6/o111/hhhhhhhh', dir: 'solu
   { n: 1, at: 0.4, state: 'done', job: null }, { n: 2, at: 0.6, state: 'running', job: { key: '1523408', word: 'running' } },
   { n: 3, at: 0.8, state: 'failed', job: { key: '1523410', word: 'failed' } }, { n: 4, at: 1, state: 'queued', job: { key: '1523411', word: 'held' } },
   { n: 5, at: 1.15, state: 'queued', job: { key: '1523414', word: 'queued' } }, { n: 6, at: 1.3, state: 'prepared', job: null },
-  { n: 7, at: 1.45, state: 'prepared', job: null }, { n: 8, at: 1.6, state: 'missing', job: null }] as const).map(w => ({ ...w, tpr: w.state !== 'missing', pullf: false,
+  { n: 7, at: 1.45, state: 'prepared', job: null }, { n: 8, at: 1.6, state: 'missing', job: null }] as const).map(w => ({ ...w, k: 1000, said: w.n === 5 ? ['rerun 2026-12-22 14:20, k 1000 → 1500'] : [], tpr: w.state !== 'missing', pullf: false,
   // As the build recorded each (R5b): window 3 rebuilt from window 2's start; window 8 never prepared.
   built: w.n === 8 ? null : { k: 1000, time: Math.round(w.at * 10000), pullx: w.n === 3 ? 0.6 : w.at + 0.001, start: w.n === 3 ? 0.6 : w.at + 0.001, donor: w.n === 3 ? 2 : null } })),
-  wham: { root: '/base/solutions/hmr+fast+6/o111/hhhhhhhh/9.us', glob: '*/9.us.tpr', pull: 'pullf' }, refused: null, pmf: null };
+  wham: { root: '/base/solutions/hmr+fast+6/o111/hhhhhhhh/9.us', glob: '*/9.us.tpr', pull: 'pullf' }, refused: null, pmf: null, temp: 300, aside: { folders: 1, size: 2.1 * 1024 ** 3 } };
 
 describe('symbuilder · summary (R9)', () => {
   const report = {
