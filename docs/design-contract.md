@@ -54,6 +54,9 @@ Morpheus is the brief; the Matrix is the neighbour. Where gmx-cypher and the Mat
 | **∫ from a to b** (of a PMF) | the trapezoids between two vertical lines on compare's one graph, above and below zero alike, named with a and b; *integral from a to b* in SVG, PDF and PNG (T282, T333) | *area*; a binding constant |
 | **area** (of a PMF) | the area below zero over its range, as the Matrix's `wellArea` | an integral between two lines |
 | **built here** / **found** | a system whose `build.json` is gmx-cypher's / one built elsewhere, shown in the overview and never claimed | *imported*, *foreign* |
+| **as the plan** / **differs** / **not known** | a system built here against the build plan open now: every value and input file the same / at least one other / its record doesn't say what its steps read | *up to date*, *modified*, *outdated*; an analysis (*out of date*) |
+| **what would change** | the panel with each difference and, stage by stage, what would run again; it writes and starts nothing | *preview* (of a build), *diff* (of two results) |
+| **set aside** | moved whole to a `replaced/` folder in the system's folder and kept | *deleted*, *archived* |
 | **check** (overview) | *check N systems*: each stage's run input read by `gmx dump -s` (its temperature, pull coordinate and planned length) and how far its trajectory got, from the end of its `.log`; its report written once to `<base>/logs/check_<YYYYMMDD_HHMM>.log`. Its own findings carry the word *check*, and a system with none says *checked: nothing found* | a stage in a build plan (T272) |
 
 ## 2. Colour roles

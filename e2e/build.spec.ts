@@ -2,7 +2,7 @@
 // followed on progress until it waits for the cluster with its submit lines. The base folder holds every file a build
 // reads, so the build button is there to press.
 import { spawn, type ChildProcess } from 'node:child_process'
-import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
@@ -42,6 +42,25 @@ test('build a system from systems, follow it on progress until it waits for the 
   await expect(page.getByText('net charge 0.00 e: 30 NA_s and 30 CL_2s')).toBeVisible()
   const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).disableRules(['region']).analyze()
   expect(axe.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => v.id + ' ' + v.nodes[0].target.join(' '))).toEqual([])
+  // What would change (8c R2): nothing, then an mdp file edited since, on progress and in the overview; nothing runs.
+  const mdp = join(base, 'inputs/eq_nvt.mdp'), was = readFileSync(mdp, 'utf8'), change = page.getByRole('button', { name: /^what would change/ }), panel = page.getByRole('region', { name: /^what would change in/ })
+  await change.click()
+  await expect(panel.getByText(/^every value and every input file, by SHA-256/)).toBeVisible()
+  await expect(panel.getByText('also different')).toHaveCount(0)
+  await change.click()
+  writeFileSync(mdp, was + 'nsteps = 7\n')
+  await change.click()
+  await expect(panel.getByRole('table', { name: 'differences' }).locator('tbody tr')).toHaveText([/^inputs\/eq_nvt\.mdpas it was when its step ranedited since · nsteps .* → 7nvt: grompp 5\.eqnvt$/])
+  const marks = panel.getByRole('table', { name: 'stage by stage' }).locator('tbody tr td:nth-child(2)')
+  await expect(marks).toHaveText(['stays', 'stays', 'again, here', 'again, here', 'prepared, then yours to submit', 'prepared, then yours to submit'])
+  await page.getByRole('tab', { name: 'overview' }).click()
+  const system = page.getByRole('table', { name: 'systems' }).locator('tbody tr').first()
+  await expect(system.getByRole('cell').nth(3)).toHaveText(/^differseq_nvt\.mdp/)
+  await change.click()
+  await expect(marks).toHaveCount(6)
+  const axe3 = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).disableRules(['region']).analyze()
+  expect(axe3.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => v.id + ' ' + v.nodes[0].target.join(' '))).toEqual([])
+  writeFileSync(mdp, was)
   // Its summary (R9): the warnings by stage as the notebook counted them for this system.
   await page.getByRole('tab', { name: 'summary' }).click()
   await expect(page.getByRole('region', { name: 'build summary' }).getByText('SB 7 · MIN 4 · NVT 4 · NPT 4 · AWH 4 · PULL 3')).toBeVisible()

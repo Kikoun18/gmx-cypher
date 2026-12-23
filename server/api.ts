@@ -24,16 +24,17 @@ import { listPlans, readPlan, savePlan } from './builds';
 import { baseFolder, checkBuild, checkInputs as checkBuildInputs, checkLanding, readText } from './build-check';
 import { Builder, jobsExec, readRecord } from './build-run';
 import { reportOf, umbrellaRows } from './build-report';
+import { comparePlan, planWord } from './compare-plan';
 import { listOverview } from './overview';
 import { add, leaveOut, previewAdd, previewRerun, putBack, rerun, takeOut, Unanswered, type At } from './window-actions';
 import type { AddAsk, RerunAsk } from '../src/lib/build/windows';
 import { checkSystems } from './syscheck';
-import { OVERVIEW_TEMPLATE } from '../src/lib/build/overview';
+import { OVERVIEW_MAX, OVERVIEW_TEMPLATE } from '../src/lib/build/overview';
 import { cleanRange } from '../src/lib/correct';
 import { stateOf } from '../src/lib/cluster';
 import { mdrunHead } from '../src/lib/build/mdrun';
 import { DEFAULT_PROFILES, DEFAULT_QUEUE, profileOf, profileProblem, SCRIPTED_STAGES } from '../src/lib/build/qq';
-import { BASE, type Systems } from '../src/lib/build/plan';
+import { BASE, planProblems, upgradePlan, type BuildPlan, type Systems } from '../src/lib/build/plan';
 import { recipeFileProblems, type Recipe } from '../src/lib/recipe';
 import { cpus } from 'node:os';
 import { planRun, recordWritten, startRun } from './runs';
@@ -309,6 +310,19 @@ export function makeApi(ctx: Ctx): Api {
       const table = read?.qq.ok ? read.qq.table.jobs : [], listed = table.map(j => ({ id: j.id, state: j.state, inputDir: j.inputDir }));
       const failed = (read?.ended ?? []).filter(e => e.word === 'failed' && !table.some(j => j.key === e.key)).map(e => ({ id: e.key, state: stateOf('X'), inputDir: e.inputDir }));
       return { body: { ...listing, read: read?.at ?? null, jobs: [...listed, ...failed] } };
+    }
+    // A built system against the build plan open on the page (8c R2): a word for each of the overview's, or all of one. Only read.
+    const openPlan = (raw: unknown) => { const wrong = planProblems(raw); if (wrong.length) throw new HttpError(400, wrong.join('\n')); return upgradePlan(raw) as BuildPlan; };
+    if (is(req, 'POST', url, '/api/build/compare')) {
+      const b = await readJson<{ root?: string; rels?: unknown; plan?: unknown }>(req), plan = openPlan(b.plan), rels = Array.isArray(b.rels) ? b.rels.slice(0, OVERVIEW_MAX).map(String) : [], root = String(b.root ?? '');
+      const sums = new Map<string, string | null>(), systems: Record<string, ReturnType<typeof planWord>> = {};
+      // A pause now and then, so that 2,000 systems don't hold up the other tabs.
+      for (const [i, rel] of rels.entries()) { if (i % 10 === 9) await new Promise(r => setImmediate(r)); systems[rel] = planWord(inside(join(root, rel), roots()), plan, sums, roots()); }
+      return { body: { systems } };
+    }
+    if (is(req, 'POST', url, '/api/build/compare/system')) {
+      const b = await readJson<{ folder?: string; plan?: unknown }>(req), plan = openPlan(b.plan);
+      return { body: comparePlan(inside(String(b.folder ?? ''), roots()), plan, builder.o.profiles?.() ?? {}, roots()) };
     }
     // The check (R2b, T272): the chosen systems' run inputs by gmx dump -s, its report written once to <base>/logs/.
     if (is(req, 'POST', url, '/api/build/overview/check')) {

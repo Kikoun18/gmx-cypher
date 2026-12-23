@@ -469,7 +469,7 @@ From [`batch-8c.md`](batch-8c.md) (session 9 of 11): change, reproduce and rerun
 
 ### Phase 1: What it was made from (R1, R2)
 - [x] R1 What each step was made from (T412–T415)
-- [ ] R2 What would change — **stop**
+- [x] R2 What would change (T416–T420) — **stop**
 
 ### Phase 2: Change and reproduce (R3, R4)
 - [ ] R3 Change it, or beside; with *rebuild* asking qq first (from batch 8b's backlog)

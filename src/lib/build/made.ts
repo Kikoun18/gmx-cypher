@@ -31,7 +31,8 @@ export function uses(s: StepName, hmr: boolean): string[] {
   return s.stage === 'us' && s.program === 'write' && s.argv.length === 1 ? ['mdp.us'] : []
 }
 
-const at = (sc: Science, key: string, sequence: string): unknown => {
+/** A value of a build plan, for one sequence. */
+export const at = (sc: Science, key: string, sequence: string): unknown => {
   const [group, name] = key.split('.')
   if (group === 'mdp') return sc.mdp[name as keyof Science['mdp']]
   if (group === 'walkers') return sc.walkers[Number(name)]
@@ -45,15 +46,17 @@ const SAID: Record<string, [string, string?]> = {
   forcefield: ['force field'], answers: ['pdb2gmx\'s answers'], shift: ['the saccharide\'s shift', 'nm'], box: ['box', 'nm'], ionCharge: ['ion charge', 'e'], salt: ['salt', 'M'],
   waterMolarity: ['water', 'M'], positive: ['positive ion'], negative: ['negative ion'], restraints: ['restraints'], maxwarn: ['-maxwarn'], walkers: ['walkers at', 'nm'],
 }
-const text = (v: unknown): string => (Array.isArray(v) ? v.join(', ') : v && typeof v === 'object' ? Object.entries(v).map(([k, x]) => k + '=' + x).join(' ') : String(v))
+const bare = (v: unknown): string => (Array.isArray(v) ? v.join(', ') : v && typeof v === 'object' ? Object.entries(v).map(([k, x]) => k + '=' + x).join(' ') : String(v))
+/** What a value is called, and one in its unit: "salt", "0.15 M". */
+export const said = (key: string) => SAID[key]?.[0] ?? 'the mdp of ' + (STAGES.find(s => s.id === key.slice(4).replace('Hmr', ''))?.name ?? key)
+export const text = (v: unknown, key: string) => bare(v) + (SAID[key]?.[1] ? ' ' + SAID[key][1] : '')
 /** A value that changed, in words: "salt 0.15 → 0.3 M". */
-export function changed(key: string, was: unknown, now: unknown): string {
-  const [name, unit] = SAID[key] ?? ['the mdp of ' + (STAGES.find(s => s.id === key.slice(4).replace('Hmr', ''))?.name ?? key)]
-  return name + ' ' + text(was) + ' → ' + text(now) + (unit ? ' ' + unit : '')
-}
+export const changed = (key: string, was: unknown, now: unknown) => said(key) + ' ' + bare(was) + ' → ' + text(now, key)
 
 /** What a step does, whatever values its label names: "window 3: 9.us.mdp, centre 0.6 nm, k 1000", "merge into a 7.0 nm box". */
-const work = (s: StepName) => s.stage + ' ' + s.label.split(/,| into /)[0]
+export const work = (s: StepName) => s.stage + ' ' + s.label.split(/,| into /)[0]
+/** The newest finished record of each step. */
+export const newest = <S extends MadeStep>(steps: S[]) => new Map(steps.filter(s => s.status === 'done').map(s => [work(s), s]))
 
 /**
  * The plan a continued system goes on with (T407): a value only its finished steps use stays the one they ran with, and
@@ -64,11 +67,11 @@ export function continuedPlan<S extends MadeStep>(prev: { plan: BuildPlan; steps
   const { hmr } = switches(prev.system.method), q = prev.system.sequence, was = prev.plan.science, want = asked.science, use = (s: StepName) => uses(s, hmr)
   const redone = new Set(left.map(work)), done = prev.steps.filter(s => s.status === 'done')
   // The newest record of each step that isn't done again.
-  const kept = [...new Map(done.map(s => [work(s), s])).values()].filter(s => !redone.has(work(s)))
+  const kept = [...newest(prev.steps).values()].filter(s => !redone.has(work(s)))
   const old = (key: string) => kept.some(s => use(s).includes(key)) && !left.some(s => use(s).includes(key))
   const science: Science = { ...want, mdp: { ...want.mdp }, walkers: [] }, not: string[] = []
   // The plan of a record from before 8c is the last one it was continued with, applied or not.
-  const say = (key: string, ran: unknown, now: unknown, known: boolean) => not.push(changed(key, ran, now) + (known ? '' : ' (' + text(ran) + ' is what its build.json has: a gmx-cypher from before did not record what ran)'))
+  const say = (key: string, ran: unknown, now: unknown, known: boolean) => not.push(changed(key, ran, now) + (known ? '' : ' (' + bare(ran) + ' is what its build.json has: a gmx-cypher from before did not record what ran)'))
   for (const key of VALUES) {
     if (old(key)) {
       if (key === 'answers') Object.assign(science, { answers: was.answers, answersBySequence: was.answersBySequence })

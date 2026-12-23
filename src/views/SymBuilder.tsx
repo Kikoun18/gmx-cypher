@@ -28,8 +28,8 @@ export function SymBuilder({ route, go, gmx, gmxOk = true, base, vault, projectI
         build={{ blocked: !base ? 'set a base folder in settings → SymBuilder first' : !gmxOk ? 'no working gmx: set it in settings → gmx' : builds.runs[0]?.status === 'running' ? 'a build is running: one at a time' : null,
           start: () => builds.start(draft).then(() => go({ view: 'symbuilder', sub: 'progress' })) }} />}
       {route.sub === 'summary' && <SummaryView runs={builds.runs} onAnalyse={onAnalyse} onPmf={onPmf} onWham={onWham} onResult={onResult} onGraph={onGraph} />}
-      {route.sub === 'progress' && <ProgressView runs={builds.runs} logs={builds.logs} loadLog={builds.loadLog} onCancel={id => void builds.cancel(id)} onRetry={builds.retry} />}
-      {route.sub === 'overview' && <OverviewView base={base} onAnalyse={onAnalyse} onGraph={onGraph} onWham={onWham} />}
+      {route.sub === 'progress' && <ProgressView plan={draft.plan} runs={builds.runs} logs={builds.logs} loadLog={builds.loadLog} onCancel={id => void builds.cancel(id)} onRetry={builds.retry} />}
+      {route.sub === 'overview' && <OverviewView base={base} plan={draft.plan} onAnalyse={onAnalyse} onGraph={onGraph} onWham={onWham} />}
       {route.sub === 'files' && <BuildFilesView draft={draft} setDraft={setDraft} check={check} error={error} base={base} />}
     </SubTabs>
   )

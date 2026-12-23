@@ -149,8 +149,8 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   shown, never claimed). The table has a mark per stage (*done*: its `.gro`; *started*: its folder; dashed: not in its
   plan), the walkers and windows done of all, the cluster's jobs as the cluster tab last read them, the PMFs set-up's
   finished awh and WHAM jobs left in the system's folders, and what is missing. A grid like the systems one chooses
-  which systems to show. Names only: the only files read are `build.json` and set-up's run records (each a file of at
-  most 4 MB), and nothing is written. A folder that is not a system (no `build.json`, none of the solution builder's
+  which systems to show. The listing goes by names: it reads only `build.json` and set-up's run records (each a file of
+  at most 4 MB). The *plan* column then also reads the input files of the systems built here. Nothing is written. A folder that is not a system (no `build.json`, none of the solution builder's
   files, no stage folder) is skipped, with why. The overview reads at most 50,000 folders and 2,000 systems, and says
   when there were more.
   - **check N systems** reads each stage's run input, and each walker's and window's, with `gmx dump -s`: its
@@ -161,6 +161,15 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
     named, as in "9.multiwalker/3: 212 of 250 ns". A `.log` that doesn't end as a finished mdrun's does is named without
     a length: it is still running, or was cut short. The `.log` of a later part (`mdrun -noappend`) counts only its own
     part, so when that is shorter than asked, the check says that how far it got in all is not known.
+  - **plan** compares each system built here with the build plan open now: *as the plan*, *differs* (with what), or *not
+    known*, for a system built before gmx-cypher recorded what each step read. Values are compared with those each step
+    ran with, input files by SHA-256, and the force field by its name only: a file edited in it isn't noticed.
+  - **what would change** (under *plan*, and in progress) shows it for one system: each difference with the first step it
+    touches, then stage by stage what stays, what would run again here, what you would submit again and what waits for
+    the new pull, with the files that would be set aside and how long the cluster ran them. A stage runs again only with
+    what depends on it: a changed AWH mdp touches AWH alone. `-maxwarn`, *strict*, the plan's name, a qq script and an
+    mdp whose settings are the same make nothing run again. It writes and starts nothing. Changing the system from there
+    is not there yet.
   - **windows** (under *stages*) opens the umbrella windows of a system built here, whichever build made it, with
     what can be done to one (*Changing one window*, below) and its *WHAM in set-up*.
   - **analyse** opens set-up's batch mode with the overview's root, its template followed by the walkers', AWH's or
@@ -656,7 +665,8 @@ gmx-cypher can:
   A file a record names is read only when it is a plain file inside the allowed folders;
 - in the overview: list folder and file names under the base folder's `solutions/` or another root inside the allowed
   folders (links followed only inside them), read each system's `build.json` and set-up's run records there (files of
-  at most 4 MB), and, for *check*, read the last 64 kB of each run's `.log` and start the configured `gmx dump -s` on each run input (never through a shell, four at
+  at most 4 MB); for *plan* and *what would change*, read the topology, mdp and structure files the system was built from
+  and the end of its cluster stages' `.log`; and, for *check*, read the last 64 kB of each run's `.log` and start the configured `gmx dump -s` on each run input (never through a shell, four at
   a time, at most 2,000 in one check, one check at a time); and, for a *free energy* card, read a PMF's record and
   files, and start `gmx dump -s` on the run input that record names, when the record lacks its temperature or its
   coordinate's directions (one from before batch 7c) and that file still has the SHA-256 the record gives;

@@ -2,12 +2,14 @@ import * as React from 'react'
 import { getJson } from '../api'
 import type { BuildRun, StepLog, SystemRun, SystemStatus } from '../builds'
 import { mdrunProgress, screenText, type MdrunProgress } from '../lib/build/mdrun'
+import type { BuildPlan } from '../lib/build/plan'
 import type { Level } from '../core/contract'
 import { cn } from '../lib/utils'
 import { Button } from '../ui/button'
 import { Stat } from '../ui/card'
 import { Status } from '../ui/status'
 import type { UmbrellaRow } from './UmbrellaWindows'
+import { WhatChanges } from './WhatChanges'
 import { WindowCard } from './WindowCard'
 
 const Head = ({ label, n }: { label: string; n?: number }) => (
@@ -61,13 +63,15 @@ export function MdrunBar({ p, label }: { p: MdrunProgress; label: string }) {
 }
 
 /** symbuilder · progress (R5c): the last build, its systems one at a time, the step running and what it prints. */
-export function ProgressView({ runs, logs, loadLog, onCancel, onRetry }: {
+export function ProgressView({ runs, plan, logs, loadLog, onCancel, onRetry }: {
+  /** The build plan open now, which a built system can be compared with (8c R2). */
+  plan?: BuildPlan
   runs: BuildRun[]; logs: Record<string, StepLog>; loadLog: (id: string) => void; onCancel: (id: string) => void
   /** R6: a failed system again, resumed in its folder or rebuilt after its folder moves to failed/. */
   onRetry?: (run: string, dir: string, how: 'resume' | 'rebuild') => Promise<unknown>
 }) {
   const run = runs[0]
-  const [picked, setPicked] = React.useState<string | null>(null), [retryError, setRetryError] = React.useState('')
+  const [picked, setPicked] = React.useState<string | null>(null), [retryError, setRetryError] = React.useState(''), [compared, setCompared] = React.useState<string | null>(null)
   const sel = run && (run.systems.find(s => s.dir === picked) ?? run.systems.find(s => s.status === 'building') ?? run.systems.find(s => s.status === 'failed') ?? run.systems[0])
   const job = sel?.job
   // mdrun's own bar, for an mdrun step (T232): what it printed, its head kept from the log's start.
@@ -122,6 +126,10 @@ export function ProgressView({ runs, logs, loadLog, onCancel, onRetry }: {
             {retryError && <Status level="error">{retryError}</Status>}
             {(sel.attempt ?? 1) > 1 && <span className="text-caption text-muted-foreground">try {sel.attempt}</span>}
             {sel.notes.map((n, i) => <Status key={i + ' ' + n} level="info" word="note">{n}</Status>)}
+            {plan && run.status !== 'running' && sel.step > 0 && <>
+              <Button size="sm" variant="outline" className="w-fit" aria-expanded={compared === sel.dir} onClick={() => setCompared(o => (o === sel.dir ? null : sel.dir))}>what would change</Button>
+              {compared === sel.dir && <WhatChanges key={sel.dir} name={sel.dir} folder={run.base + '/' + sel.dir} plan={plan} />}
+            </>}
             {sel.submit.length > 0 && <>
               <Head label="qq submit" n={sel.submit.length} />
               <span className="text-caption text-muted-foreground">nothing is submitted for you: run each where qq works, from the base folder</span>

@@ -6,7 +6,7 @@
 import { existsSync, readdirSync, readFileSync, readlinkSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { jobSystem } from '../src/lib/build/jobs';
-import { mdpSettings } from '../src/lib/build/mdp';
+import { mdpDifferences, mdpSettings } from '../src/lib/build/mdp';
 import { BASE, NAMES, type BuildPlan, type Umbrella, type Window } from '../src/lib/build/plan';
 import { refT } from '../src/lib/build/pmf';
 import { DEFAULT_QUEUE, PROFILES, qqScript } from '../src/lib/build/qq';
@@ -72,12 +72,6 @@ function fromTemplate(w: SystemWindows, x: Window): { file: string; text: string
   if (wrong.length) throw new Error(wrong.join('\n'));
   return { file, text: windowMdp(text!, x, file) };
 }
-/** Two mdps' settings that differ, and how many are the same. */
-function differences(now: string, then: string) {
-  const set = (t: string) => new Map(mdpSettings(t).map(x => [x.key, x.value])), a = set(now), b = set(then), keys = [...new Set([...a.keys(), ...b.keys()])];
-  const changes = keys.filter(k => a.get(k) !== b.get(k)).map(key => ({ key, now: a.get(key) ?? null, then: b.get(key) ?? null }));
-  return { changes, same: keys.length - changes.length };
-}
 /**
  * The build's own steps for one window, by their places in the plan's. `from`, files below the base folder: its start
  * frame copied from `start` in place of the pull's; its mdp copied from `copy`, or made from `mdp`, in place of the template's.
@@ -139,7 +133,7 @@ function rerunOf(o: BuilderOptions, w: SystemWindows, n: number, ask: RerunAsk):
   }
 
   // Its mdp: the one it had, with its new k and centre when they change, or the template as it is now.
-  const tpl = ask.why === 'template' ? fromTemplate(w, next) : null, then = tpl ? tpl.text : values ? windowMdp(was, next, dir + '/' + MDP) : was, { changes, same } = differences(was, then);
+  const tpl = ask.why === 'template' ? fromTemplate(w, next) : null, then = tpl ? tpl.text : values ? windowMdp(was, next, dir + '/' + MDP) : was, { changes, same } = mdpDifferences(was, then);
   const why = values ? [next.at !== now.at ? 'centre ' + now.at + ' → ' + next.at + ' nm' : '', next.k !== now.k ? 'k ' + now.k + ' → ' + next.k : ''].filter(Boolean).join(', ')
     : tpl ? (changes.length ? 'after the mdp template changed: ' + changes.map(c => c.key).join(', ') : 'from the mdp template, which is as it was')
     : donor != null ? 'from window ' + donor + '\'s last frame' : pull ? 'from the pull\'s frame nearest its centre' : 'as it was';
@@ -259,7 +253,7 @@ function addOf(o: BuilderOptions, w: SystemWindows, ask: AddAsk) {
   const own = (x: Window) => windowMdp(readFileSync(join(root, folderOf(x.n), MDP), 'utf8'), next, folderOf(x.n) + '/' + MDP), as = ask.mdp == null ? null : by.find(x => x.n === ask.mdp && has(x, MDP));
   if (as === undefined) throw new Error('window ' + ask.mdp + ' is not a neighbour with an ' + MDP + ' of its own');
   const tpl = as ? null : fromTemplate(w, next), text = as ? own(as) : tpl!.text;
-  const differs = by.filter(x => x !== as && has(x, MDP)).map(x => ({ n: x.n, changes: differences(own(x), text).changes })).filter(d => d.changes.length);
+  const differs = by.filter(x => x !== as && has(x, MDP)).map(x => ({ n: x.n, changes: mdpDifferences(own(x), text).changes })).filter(d => d.changes.length);
   const steps = stepsOf(o, w, plan, next.n, { start: donor != null ? sys.dir + '/' + folderOf(donor) + '/' + GRO : undefined, mdp: as ? sys.dir + '/' + folderOf(as.n) + '/' + MDP : undefined });
   return { next, plan, windows, notes, start, steps, temp: refT(text) ?? UMBRELLA_TEMP, mdp: { from: as ? 'window ' + as.n + '\'s, with this centre and k' : tpl!.file + ' as it is now', differs } };
 }
