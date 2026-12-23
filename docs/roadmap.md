@@ -452,3 +452,34 @@ From [`batch-8b.md`](batch-8b.md) (session 8 of 11): run one umbrella window aga
 - The other stages' steps have the same fault as the windows' before R1c: a value changed back isn't noticed, and a walker's centre isn't in its step's name (session 9; T260).
 - Compare can lose a press on *one graph* while its results still load: seen once, in one of two full Playwright runs of R4 (`e2e/compare-kinds.spec.ts:93`; 6 of 6 alone). The press had the focus and *each result* stayed chosen.
 - The windows' script name has no saccharide in it, so two saccharides share one file in `scripts/us/`.
+- A result made from one window's own trajectory (`9.us/<n>/<command>/`) moves with the window's folder on *rerun…* and *take out…*, and its page can't open it any more; WHAM's results are not affected. Found in batch 8c's Phase 0, question 8 there.
+
+## Batch 8c
+
+From [`batch-8c.md`](batch-8c.md) (session 9 of 11): change, reproduce and rerun anything that finished. Baseline `f88e39f` (cypher) in the-matrix `c6f3f92`, on `cypher-batch-8`. The Phase 0 report is [`batch-8c-phase0.md`](batch-8c-phase0.md).
+
+**Why this order:**
+- **What a step was made from first:** every other request compares with it.
+- **Say what would change before changing it:** R3 moves only what R2 has shown.
+- **Analyses last:** a stage that ran again is what makes them out of date.
+
+### Phase 0: Plan and design
+- [x] Baseline; section 3 confirmed after session 8 by running it; the record's new fields and how old records read; mock-ups (*what would change*, *change it*)
+- [ ] Questions answered — **stop**
+
+### Phase 1: What it was made from (R1, R2)
+- [ ] R1 What each step was made from
+- [ ] R2 What would change — **stop**
+
+### Phase 2: Change and reproduce (R3, R4)
+- [ ] R3 Change it, or beside; with *rebuild* asking qq first (from batch 8b's backlog)
+- [ ] R4 Reproduce — **stop**
+
+### Phase 3: Analyses (R5)
+- [ ] R5 Out of date, and rerun in one batch — **stop**
+
+### Phase 4: Finish
+- [ ] README, contract, a fresh-context review told to look first for a record that says something other than what ran, the report extended — **stop**
+
+### Backlog (Batch 8c: add to it, don't do it)
+- Running a stage longer (awh, the pull, the walkers together): needs batch 8b's R3, which waits for sample 3.

@@ -15,7 +15,7 @@ Started in session 8 (batch 8b): session 7 (batch 8a) isn't on the remote yet. T
 | R4 Add, take out, put back | done | `c6fad69` | +477 −162 | +322 −25 | Vitest 1978, 1 skipped; Playwright 34 of 35, then 35 | T385–T390 |
 | R3 Run longer | waits for sample 3 | – | – | – | – | T363, T370 |
 | R5 WHAM again | done | `45baeb4` | +170 −74 | +165 −6 | Vitest 1983, 1 skipped; Playwright 35 | T391–T395 |
-| Phase 4: README, contract, the fresh-context review and its fixes | done | this commit | +147 −70 | +301 −8 | Vitest 2001, 1 skipped; Playwright 35 | T396–T401 |
+| Phase 4: README, contract, the fresh-context review and its fixes | done | `f88e39f` | +147 −70 | +301 −8 | Vitest 2001, 1 skipped; Playwright 35 | T396–T401 |
 
 R1 in code: +229 −139 lines, of a budget of 260. R2: +581 −109, of 480, so 21 % over: the page's part (the card in three places, the panel) is larger than planned. R4: +477 −162, of 330, so 45 % over: about 100 of its lines are R2's, split into pieces both use; the rest is the panel, and what WHAM sampled. R5: +170 −74, of 190.
 
@@ -55,6 +55,8 @@ A reviewer that hadn't written the code read the whole batch and ran 238 random 
 Found while fixing them: *with another k or centre*, and *add a window…* with nothing offered, showed a refusal before anything was typed; the page now asks for a value. And the vault's copy of a WHAM record had lost each window's own number (T392).
 
 **Older than this batch, not fixed:** *rebuild* of a failed or cancelled system moves its whole folder without asking qq, so a job of it that still runs has its folder moved. It belongs to batch 8c (R3), and is in the backlog.
+
+**Found after the review, not fixed yet:** a result made from one window's own trajectory (an RDF in `9.us/3/rdf/`, say) moves with the window's folder on *rerun…* and *take out…*. Nothing is lost, but the job in the results list still points to the old place, so its page can't open it. WHAM's results are in `9.us/wham/` and aren't affected. Batch 8c's Phase 0 found it by trying it; its question 8 asks how it should be.
 
 ## 4. Not run
 
