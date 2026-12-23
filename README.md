@@ -409,6 +409,11 @@ open).
     or *whole curves*, whose numbers are still over their own range.
   - *differences*: the others minus the one you choose, on its points in the range they share. Each has its RMS and
     its largest difference, once the mean difference is taken out, since every file has a zero of its own.
+  - *the integral between two lines*: ⌘/Ctrl-click the graph at two places, and "∫ from 0.5 to 0.6 nm" gives ∫PMF dr
+    for each curve as it is drawn, by trapezoids, over the points that count. Above and below zero both count, unlike
+    the *area*, which is the Matrix's and counts only what lies below zero. A PMF one of the lines misses is said to have
+    none. With *equal at a line*, the first line is the zero's, and the next two are the integral's. The figures, where it
+    is written *integral*, the CSV and the HTML page have it too.
   - a dropped file can be called a PMF beside its name: you name its method, and its first two columns are read as nm
     and kJ/mol.
   - a view saved before batch 7c opens as it was: whole curves, as written, no correction.

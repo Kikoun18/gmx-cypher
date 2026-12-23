@@ -30,7 +30,7 @@ import { ChartPanel, ExportMenu, Swatch } from '../core/Chart'
 import { charts, type ChartExport } from '../core/chartState'
 import { curvesCsv, groupNotes } from '../lib/csv'
 import { Choice, CorrectionChoice, FreeEnergyTable } from '../views/FreeEnergy'
-import { lineOf, oneGraph, pinsBack, pinsOn, type OneGraph, type PmfView } from './pmfGraph'
+import { linesOf, oneGraph, pinsBack, pinsOn, type OneGraph, type PmfView } from './pmfGraph'
 import { download as downloadBlob, renderBatch } from '../../../matrix/src/lib/export'
 import { graphData } from '../core/export'
 import { useChartPrefs } from '../core/chartPrefs'
@@ -252,7 +252,7 @@ function PmfControls({ g, view, patch }: { g: OneGraph; view: View; patch: Retur
           <SelectTrigger id="pmf-minus" size="sm"><SelectValue /></SelectTrigger>
           <SelectContent><SelectItem value="none">none</SelectItem>{with_.length > 1 && with_.map(p => <SelectItem key={p.id} value={p.id}>minus {p.method}</SelectItem>)}</SelectContent>
         </Select></Field>
-      {v.zero === 'line' && lineOf(view.pins.one) == null && <FieldHint className="pb-1">{modName()}-click the graph where they are to be equal</FieldHint>}
+      {v.zero === 'line' && !linesOf(view.pins.one).length && <FieldHint className="pb-1">{modName()}-click the graph where they are to be equal</FieldHint>}
       {g.pmf!.suggested.length > 0 && <FieldHint className="basis-full">{g.pmf!.suggested.join(' · ')}</FieldHint>}
     </div>
   )
@@ -267,7 +267,7 @@ function CompareView({ shown, focus, setFocus, mols, pal, view, patch, selected,
   const [hover, setHover] = React.useState<string | null>(null), [hot, setHot] = React.useState<string | null>(null)
   const ref = React.useRef<StructureHandle | null>(null), [bindings] = useBindings()
   // Only like quantities share the graph (R10a): the others are named, with the reason. PMFs as the view asks (R5a), `first` leading what is drawn.
-  const [{ title: template, pmf: range }] = useChartPrefs(), at = lineOf(view.pins.one)
+  const [{ title: template, pmf: range }] = useChartPrefs(), at = React.useMemo(() => linesOf(view.pins.one), [view.pins.one])
   const g = React.useMemo(() => oneGraph(focus, shown, selected, view.pmf, range, at), [focus, shown, selected, view.pmf, range, at]), { focus: first, plotted, refused, selected: names } = g
   const pins = view.pins.one && g.pmf ? pinsOn(view.pins.one, g.pmf.cuts) : view.pins.one, setPins = (p: Pins) => patch(v => ({ pins: { ...v.pins, one: g.pmf ? pinsBack(p, g.pmf.cuts) : p } }))
   const today = 'One graph · ' + plural(g.count, 'result'), charted = chartTitle(template, plotted.map(a => a.place), today)
@@ -283,7 +283,7 @@ function CompareView({ shown, focus, setFocus, mols, pal, view, patch, selected,
   // One graph's export (R6a): every curve, named with its RDF, in the export theme's palette.
   const curvesIn = (p: Palette) => kit.styleCurves(kit.withLegend(kit.buildCurves({ focus: first, plotted, selected: names, colorBy: view.colorBy, pal: p, tones })), view.styles, p)
   const told = g.pmf ? plotted.map(a => kit.shownName(a.sels[0])) : kit.resultNames(plotted)
-  const exp: ChartExport = { file: 'one-graph_' + g.count + '-results', fields: { command: focus.command ?? 'rdf' }, title: charted, ...(g.pmf ? { said: g.pmf.brief, points: 'the points as drawn' } : {}), csv: () => curvesCsv(curvesIn(pal).map(c => ({ ...c, name: g.pmf ? kit.curveName(c).name : (c.label ?? c.name) + ' · ' + c.source })), first.xlabel, first.ylabel, { notes: g.pmf ? [g.pmf.brief, ...g.pmf.said] : groupNotes(focus) }) }
+  const exp: ChartExport = { file: 'one-graph_' + g.count + '-results', fields: { command: focus.command ?? 'rdf' }, title: charted, ...(g.pmf ? { said: g.pmf.brief, points: 'the points as drawn', ...(g.pmf.integral ? { also: [g.pmf.integral] } : {}) } : {}), csv: () => curvesCsv(curvesIn(pal).map(c => ({ ...c, name: g.pmf ? kit.curveName(c).name : (c.label ?? c.name) + ' · ' + c.source })), first.xlabel, first.ylabel, { notes: g.pmf ? [g.pmf.brief, ...g.pmf.said] : groupNotes(focus) }) }
   const lead = (
     <Select value={focus.id} onValueChange={setFocus}>
       <SelectTrigger size="sm" className="max-w-[300px] font-bold" aria-label="job whose structure and groups lead"><span className="size-2 shrink-0 rounded-full" style={{ background: pal.hues[tones[focus.id] ?? 'coral'].strong }} /><SelectValue /></SelectTrigger>
@@ -336,6 +336,7 @@ function CompareView({ shown, focus, setFocus, mols, pal, view, patch, selected,
         <div className="border-t border-border px-4 pb-3.5 pt-2.5">
           {g.pmf && <div className="flex flex-col gap-1.5 pb-2.5 text-caption">
             <p className="m-0">{g.pmf.brief}</p>
+            <p className="m-0">{g.pmf.integral ?? <span className="text-muted-foreground">{modName()}-click the graph at two places for ∫ between them{view.pmf.zero === 'line' ? ', beside the line the zero is at' : ''}</span>}</p>
             {g.pmf.notes.map(n => <p key={n} className="m-0">{n}</p>)}
             <div className="overflow-x-auto"><FreeEnergyTable rows={g.pmf.rows} onTemp={(id, t) => patch(v => { const { [id]: _, ...rest } = v.pmf.temps; return { pmf: { ...v.pmf, temps: t == null ? rest : { ...rest, [id]: t } } } })} /></div>
           </div>}
@@ -463,7 +464,7 @@ function ExportDialog({ open, onOpenChange, analyses, structs, view, theme, tone
   const cards = React.useMemo(() => cardsOf(picked, morphs), [pickedKey, morphs]) // eslint-disable-line react-hooks/exhaustive-deps -- picked is what its key says
   // The one graph, led as on the page: like quantities only, and one result alone is its card's chart already.
   const lead = picked.find(a => a === focus) ?? picked[0], [{ steps, title: template, pmf: range }] = useChartPrefs()
-  const g = lead && oneGraph(lead, picked, selectedOf(lead), view.pmf, range, lineOf(view.pins.one)), { plotted, refused } = g ?? { plotted: [], refused: [] }, several = !!g && g.count > 1 && plotted.length > 0, together = withCompare && several
+  const g = lead && oneGraph(lead, picked, selectedOf(lead), view.pmf, range, linesOf(view.pins.one)), { plotted, refused } = g ?? { plotted: [], refused: [] }, several = !!g && g.count > 1 && plotted.length > 0, together = withCompare && several
   const build = (headings: { header?: string; titles?: Record<string, string> }) => exportData({
     analyses: picked, structs, selected: selectedOf, tones, theme, tokens: TOKENS_BY_THEME, structures, by: 'gmx-cypher ' + version, morphs, steps, template, ...headings,
     compare: together ? { ids: [lead, ...picked.filter(a => a !== lead)].map(a => a.id), focus: lead.id, selected: selectedOf(lead), colorBy: view.colorBy, pmf: view.pmf, set: range } : null,
@@ -490,14 +491,14 @@ function ExportDialog({ open, onOpenChange, analyses, structs, view, theme, tone
       const pal = PALETTES[prefs.theme === 'dark' ? 'dark' : 'light'], taken = new Set<string>(), ext = prefs.layout === 'pdf' ? 'pdf' : prefs.format
       // Each card drawn as its chart is: a result that is not an RDF by its own range and rule; the shared y (R11a) kept.
       const shares = view.mode === 'each' ? cardShares(cards, selectedOf, pal, tones, view) : {}
-      const fig = (title: string, file: string, on: string, a: Analysis, curves: Curve[], share?: Share, pins?: Pins, said = a.pmf && a.sub) => ({ data: graphData({ title, said, file, xlabel: a.xlabel, ylabel: a.ylabel, curves, ...chartOf(a, view.marks), share, pins,
+      const fig = (title: string, file: string, on: string, a: Analysis, curves: Curve[], share?: Share, pins?: Pins, said = a.pmf && a.sub, also?: string[]) => ({ data: graphData({ title, said, also, file, xlabel: a.xlabel, ylabel: a.ylabel, curves, ...chartOf(a, view.marks), share, pins,
         steps: charts.steps.get(on) ?? { x: steps[kit.unitOf(a.xlabel)], y: steps[kit.unitOf(a.ylabel)] } }, prefs.theme, exportLayout(prefs)), name: fileName(prefs.name, { file, command: a.command ?? 'rdf' }, ext, taken) })
       const gs = cards.map(c => fig((titles[c.lead.id] ?? '').trim() || chartTitle(template, c.members.map(m => m.place), cardTitle(c.members)), c.lead.label, c.lead.id, c.lead,
         cardCurves(c.members, c.on, selectedOf(c.lead), tones, view, pal), shares[c.lead.id], view.pins[c.lead.id]))
       if (together) {
         const what = lead.command ? 'result' : 'RDF'
         gs.push(fig(chartTitle(template, plotted.map(a => a.place), 'One graph · ' + plural(g.count, what)), 'one-graph_' + g.count + '-' + what + 's', 'one', g.focus,
-          kit.styleCurves(kit.withLegend(kit.buildCurves({ focus: g.focus, plotted, selected: g.selected, colorBy: view.colorBy, pal, tones })), view.styles, pal), undefined, g.pmf && view.pins.one ? pinsOn(view.pins.one, g.pmf.cuts) : view.pins.one, g.pmf?.brief))
+          kit.styleCurves(kit.withLegend(kit.buildCurves({ focus: g.focus, plotted, selected: g.selected, colorBy: view.colorBy, pal, tones })), view.styles, pal), undefined, g.pmf && view.pins.one ? pinsOn(view.pins.one, g.pmf.cuts) : view.pins.one, g.pmf?.brief, g.pmf?.integral ? [g.pmf.integral] : undefined))
       }
       const out = await renderBatch(gs.filter(g => g.data.series.length), prefs, fileName(prefs.name, { file: (name.trim() || exportName(picked)).replace(/\.html?$/i, ''), command: 'rdf' }, 'x').replace(/\.x$/, ''))
       out.forEach(f => downloadBlob(f.blob, f.name))

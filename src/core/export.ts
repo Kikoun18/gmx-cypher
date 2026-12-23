@@ -9,7 +9,7 @@ import type { Analysis, Curve, Marks, Pins, Plot } from './kit'
 import { poorNote, poorWords, type Interval } from '../lib/wham'
 
 /** A chart as a figure: its title and file name, axes, curves (in the export theme's palette) and how it is drawn. */
-export interface Figure { title: string; sub?: string; /** What its numbers rest on (R5a: a PMF's correction, zero and range): in place of `sub`, and in lines under the legend where there is no title or it is too long for one line. */ said?: string; file: string; xlabel: string; ylabel: string; curves: Curve[]; y?: 'zero' | 'data'; rule?: number | null; marks?: Marks; xDigits?: number
+export interface Figure { title: string; sub?: string; /** What its numbers rest on (R5a: a PMF's correction, zero and range): in place of `sub`, and in lines under the legend where there is no title or it is too long for one line. */ said?: string; /** Lines under the legend: an integral (R5c). */ also?: string[]; file: string; xlabel: string; ylabel: string; curves: Curve[]; y?: 'zero' | 'data'; rule?: number | null; marks?: Marks; xDigits?: number
   /** The y range shared with other charts (R11a); the Matrix's figures take no x range, so a shared x stays on the page. */
   share?: { x?: [number, number]; y?: [number, number] }
   /** Marks and lines put on the chart (R11c), as the Matrix's pins: on their curve, named in the legend. */
@@ -53,8 +53,10 @@ export function graphData(f: Figure, theme: ExportPrefs['theme'], layout: SceneO
   for (const c of f.curves) c.y.forEach((v, i) => { if (v % 1) whole = false; x0 = Math.min(x0, c.x[i]); x1 = Math.max(x1, c.x[i]); lo = Math.min(lo, v); hi = Math.max(hi, v) })
   const zero = (f.y ?? 'zero') === 'zero', sy = f.share?.y, pad = sy ? (sy[1] - sy[0]) * 0.06 || Math.abs(sy[1]) * 0.06 || 1 : 0
   if (sy) hi = sy[1]
+  // The Matrix's PDF writer has no ∫ and prints a question mark for it: a word in every figure.
+  const values = [...(f.said && !own ? [f.said] : []), ...(f.also ?? []).map(s => s.replace('∫', 'integral'))].map(breakable)
   const g: GraphData = {
-    file: f.file, title: f.title, ...(sub ? { sub } : {}), xLabel: f.xlabel, yLabel: f.ylabel, series, ...(note ? { note } : {}), ...(f.said && !own ? { values: [breakable(f.said)] } : {}),
+    file: f.file, title: f.title, ...(sub ? { sub } : {}), xLabel: f.xlabel, yLabel: f.ylabel, series, ...(note ? { note } : {}), ...(values.length ? { values } : {}),
     ...(zero ? { domain: { lo: 0, hi: Math.max(Number.isFinite(hi) ? hi : 0, rule != null && rule > 0 ? rule : 0) * 1.12 || 1 } } : sy ? { domain: { lo: sy[0] - pad, hi: sy[1] + pad } } : {}),
     pins: {
       marks: [...pins, ...(f.pins?.points ?? []).flatMap(p => { const c = f.curves.find(x => x.key === p.key); return c && p.i < c.x.length ? [{ x: c.x[p.i], y: c.y[p.i], color: ink(c), label: p.label ?? fmtValue(c.y[p.i]), curve: name(c) }] : [] })],

@@ -168,3 +168,20 @@ export function differenceOf(ref: Curve, other: Curve, range: { from: number; to
   const mean = at.reduce((s, p) => s + p[1], 0) / n, off = at.map(p => p[1] - mean), k = off.reduce((b, v, i) => (Math.abs(v) > Math.abs(off[b]) ? i : b), 0)
   return { curve: { x: at.map(p => p[0]), y: at.map(p => p[1]) }, mean, rms: Math.sqrt(off.reduce((s, v) => s + v * v, 0) / n), max: off[k], at: at[k][0] }
 }
+
+/** ∫ y dx between two lines, smaller to larger whichever was placed first (T282): trapezoids over its points, straight to the lines themselves; above and below zero both count, unlike `wellArea`. */
+export function integral(c: Curve, a: number, b: number, unit = 'nm'): number | { error: string } {
+  const [from, to] = a < b ? [a, b] : [b, a], at = [from, to].map(v => valueAt(c, v)), out = at.indexOf(null)
+  if (out >= 0) return { error: c.x.length ? [from, to][out] + ' ' + unit + ' is outside its points, ' + rangeText({ from: c.x[0], to: c.x[c.x.length - 1] }, unit) : 'it has no points' }
+  const p = [[from, at[0]!], ...c.x.flatMap((x, i) => (x > from && x < to ? [[x, c.y[i]]] : [])), [to, at[1]!]]
+  return p.reduce((s, q, i) => (i ? s + ((q[0] - p[i - 1][0]) * (q[1] + p[i - 1][1])) / 2 : 0), 0)
+}
+
+/** Repeats of one system, each already on the same zero, as their mean and a sample's standard deviation (n − 1), on the first one's points in the range all have, the others straight between theirs (T281). Never called bootstrap. */
+export function bandOf(repeats: Curve[]): { curve: Curve; sd: number[]; said: string } | { error: string } {
+  if (repeats.length < 2) return { error: 'one run gives no band' }
+  const span = repeats.every(c => c.x.length) ? sharedRange(repeats.map(c => ({ from: c.x[0], to: c.x[c.x.length - 1] }))) : null, x = span ? within(repeats[0], span).x : [], n = repeats.length
+  if (!x.length) return { error: 'the repeats share no range' }
+  const all = x.map(v => repeats.map(c => valueAt(c, v)!)), mean = all.map(v => v.reduce((s, y) => s + y, 0) / n)
+  return { curve: { x, y: mean }, sd: all.map((v, i) => Math.sqrt(v.reduce((s, y) => s + (y - mean[i]) ** 2, 0) / (n - 1))), said: '± one standard deviation over ' + n + ' repeats' }
+}

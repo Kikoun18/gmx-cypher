@@ -27,7 +27,7 @@ export function resultPmfs(record: RunRecord, files: { name: string; text: strin
   if (v.how === 'none' || (v.how === 'formula' && !v.formula.trim())) return none
   const graphs = pmfs.map(p => {
     const a = { ...resultAnalysis({ id: p.id, title: '', sub: '', xlabel: 'ξ (' + p.unit + ')', ylabel: 'PMF (kJ/mol)', series: [{ label: 'PMF', tone: 'coral', points: p.curve.x.map((x, i): [number, number] => [x, p.curve.y[i]]) }] })!, pmf: { ...p, method: p.method + (p.time == null ? '' : ', t = ' + p.time + ' ps') } }
-    return oneGraph(a, [a], ['PMF'], { ...v, points: 'whole', temps: typed != null ? { [p.id]: typed } : {} }, set, null)
+    return oneGraph(a, [a], ['PMF'], { ...v, points: 'whole', temps: typed != null ? { [p.id]: typed } : {} }, set, [])
   })
   const refused = graphs.find(g => !g.plotted.length), last = graphs[graphs.length - 1]
   if (refused) return { ...none, why: refused.refused[0].why, needsTemp: refused.pmf!.rows[0].temp == null && /needs its temperature/.test(refused.refused[0].why) }

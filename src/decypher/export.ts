@@ -7,7 +7,7 @@ import { KIT_DATA, kit, toRanges } from '../core/index'
 import { decypherKit, type Analysis, type ColorBy, type ExportAnalysis, type ExportData, type Pins, type Struct, type Tone } from '../core/kit'
 import type { ThemeTokens } from '../core/tokens'
 import { PMF_RANGE, type PmfRange } from '../lib/correct'
-import { lineOf, oneGraph, PMF_VIEW, pinsOn, type PmfView } from './pmfGraph'
+import { linesOf, oneGraph, PMF_VIEW, pinsOn, type PmfView } from './pmfGraph'
 import { chartTitle, TITLE } from '../lib/displayName'
 
 
@@ -124,7 +124,7 @@ export function exportData(o: ExportInput): ExportData {
   }))
   // The one graph: like quantities only, as on the page, the others named with why. Its title is what its results share; its heading says the rest.
   const asked = o.compare?.ids.flatMap(x => o.analyses.find(a => a.id === x) ?? []) ?? [], focus = asked.find(a => a.id === o.compare!.focus) ?? asked[0]
-  const g = focus && oneGraph(focus, asked, o.compare!.selected, o.compare!.pmf ?? PMF_VIEW, o.compare!.set ?? PMF_RANGE, lineOf(o.view.pins?.one)), { plotted, refused } = g ?? { plotted: [], refused: [] }, shared = titled(plotted, '')
+  const g = focus && oneGraph(focus, asked, o.compare!.selected, o.compare!.pmf ?? PMF_VIEW, o.compare!.set ?? PMF_RANGE, linesOf(o.view.pins?.one)), { plotted, refused } = g ?? { plotted: [], refused: [] }, shared = titled(plotted, '')
   const drawn = g?.pmf && plotted.map(a => ({ x: a.x.map(v => round(v, 5)), ylabel: a.ylabel, sel: { name: a.sels[0].name, label: a.sels[0].label, y: a.sels[0].y.map(v => round(v, 4)) }, ...(a.place ? { place: a.place } : {}), plot: a.plot! }))
   const compare = g && g.count > 1 && plotted.length
     ? { ids: (g.pmf ? plotted : asked.filter(a => plotted.includes(a))).map(a => id.get(a.id)!), focus: id.get(g.focus.id)!, selected: g.selected, ...(g.pmf ? { drawn, said: [g.pmf.brief, ...g.pmf.said] } : {}), colorBy: o.compare!.colorBy, ...(shared ? { chart: shared } : {}), ...(refused.length ? { refused: refused.map(r => r.why) } : {}) }

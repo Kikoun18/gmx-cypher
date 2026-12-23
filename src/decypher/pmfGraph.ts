@@ -5,7 +5,7 @@
 import { likeOf } from '../core/cards'
 import { kit } from '../core/index'
 import type { Analysis, Pins } from '../core/kit'
-import { CORRECTIONS, differenceOf, needsTemp, parseFormula, rangeText, type Correction, type How, type PmfRange, type Zero } from '../lib/correct'
+import { CORRECTIONS, differenceOf, integral, needsTemp, parseFormula, rangeText, within, type Correction, type How, type PmfRange, type Zero } from '../lib/correct'
 import { pmfOf, pmfRows, suggestions, temperatures, type PmfFiles, type PmfRow } from '../lib/freeEnergy'
 import type { Limits } from '../lib/wham'
 import { facts } from './parse'
@@ -47,16 +47,16 @@ export const correctionWords = (how: How, at: string, several = 1) => (typeof ho
 export interface OneGraph {
   /** What is drawn, `focus` first; `count`: how many results it is made of. */
   focus: Analysis; plotted: Analysis[]; selected: string[]; refused: { a: Analysis; why: string }[]; count: number
-  /** For PMFs: the correction, the zero and the points in one line; `notes`: different temperatures and the differences; `said`: these and each one's numbers; the table's rows; `start`: the zero it starts with; `suggested`: what their pull coordinates suggest; and by result, each point drawn as its place in the file. */
-  pmf?: { brief: string; notes: string[]; said: string[]; rows: PmfRow[]; start: Zero; suggested: string[]; cuts: Record<string, number[]> }
+  /** For PMFs: the correction, the zero and the points in one line; `integral`: between two vertical lines (T282); `notes`: different temperatures and the differences; `said`: these and each one's numbers; the table's rows; `start`: the zero it starts with; `suggested`: what their pull coordinates suggest; and by result, each point drawn as its place in the file. */
+  pmf?: { brief: string; integral: string | null; notes: string[]; said: string[]; rows: PmfRow[]; start: Zero; suggested: string[]; cuts: Record<string, number[]> }
 }
 
-/** The one graph (R10a): like quantities only, and PMFs (R5a) as `v` asks. `line`: the vertical line for the zero *equal at a line*. */
-export function oneGraph(focus: Analysis, shown: Analysis[], selected: string[], v: PmfView, set: PmfRange, line: number | null): OneGraph {
+/** The one graph (R10a): like quantities only, and PMFs (R5a) as `v` asks. `lines`: the vertical ones, as placed: with the zero *equal at a line* the first is the zero's; the next two have the integral between them. */
+export function oneGraph(focus: Analysis, shown: Analysis[], selected: string[], v: PmfView, set: PmfRange, lines: number[]): OneGraph {
   const { plotted, refused } = likeOf(focus, shown)
   if (!focus.pmf || selected.length !== 1 || selected[0] !== focus.sels[0].name) return { focus, plotted, selected, refused, count: plotted.length }
   const names = kit.resultNames(plotted).map((n, k) => plotted[k].sels[0].label ?? (plotted.length > 1 ? n : focus.pmf!.method)), read = v.how === 'formula' && v.formula.trim() ? parseFormula(v.formula) : null, how: How = v.how !== 'formula' ? v.how : read && !('error' in read) ? read : 'none'
-  const start = startZero(how), bad = read && 'error' in read ? 'your formula is not read: ' + read.error : null, zero = v.zero === 'line' && line == null ? start : v.zero ?? start
+  const line = v.zero === 'line' ? lines[0] ?? null : null, [a, b] = v.zero === 'line' ? lines.slice(1) : lines, start = startZero(how), bad = read && 'error' in read ? 'your formula is not read: ' + read.error : null, zero = v.zero === 'line' && line == null ? start : v.zero ?? start
   const rows = pmfRows(plotted.map((a, k) => ({ ...a.pmf!, id: a.id, method: names[k], problem: a.pmf!.problem ?? bad })), { shared: v.points === 'shared' && plotted.length > 1, set, how, temps: v.temps, graph: { zero, line, whole: v.points === 'whole' } })
   const ok = rows.flatMap((r, k) => ('error' in r.numbers ? [] : [{ r, n: r.numbers, a: plotted[k], name: names[k] }])), one = ok.length === 1, ref = one ? undefined : ok.find(o => o.a.id === v.minus)
   const span = ok[0]?.r.span ?? null, unit = focus.pmf.unit, over = span ? rangeText(span, unit) : ''
@@ -78,19 +78,22 @@ export function oneGraph(focus: Analysis, shown: Analysis[], selected: string[],
   const POINTS = { own: (one ? '' : 'each ') + 'over its own range', shared: one ? 'over its own range' : 'over the range they share' + (zero === 'tail' ? '' : ', ' + over), whole: one ? 'the whole curve, its numbers over its own range' : "whole curves, each one's numbers over its own range" }
   const differ = temperatures(ok.map(o => o.r)), warm = differ ? [differ] : []
   const minus = drawn.flatMap(({ d, label, curve: { x } }) => (d ? [label + ': on ' + ref!.name + "'s " + x.length + ' points, ' + rangeText({ from: x[0], to: x[x.length - 1] }, unit) + ' · RMS ' + f(d.rms) + ' kJ/mol, largest ' + f(Math.abs(d.max)) + ' at ' + f(d.at) + ' ' + unit + ', once their mean difference, ' + f(d.mean) + ', is taken out'] : []))
+  // Of what is drawn, over the points that count.
+  const parts = b == null ? [] : drawn.map(o => ({ label: o.label, v: integral(o.d ? o.curve : within(o.curve, o.n), a, b, unit) }))
+  const between = parts.length ? '∫ from ' + Math.min(a, b) + ' to ' + Math.max(a, b) + ' ' + unit + ', in kJ/mol·' + unit + ': ' + parts.map(p => p.label + (typeof p.v === 'number' ? ' ' + f(p.v) : ' has none: ' + p.v.error)).join(', ') : null
   return {
     focus: out[0] ?? focus, plotted: out, selected: [out[0]?.sels[0].name ?? selected[0]], refused: [...refused, ...rows.flatMap((r, k) => ('error' in r.numbers ? [{ a: plotted[k], why: names[k] + ': ' + r.numbers.error }] : []))], count: ok.length,
     pmf: {
-      rows, start, cuts: Object.fromEntries(drawn.map(o => { const at = new Map(o.file.x.map((x, i) => [x, i])); return [o.a.id, o.curve.x.map(x => at.get(x)!)] })), suggested: suggestions(ok.map(o => o.a.pmf!).map((p, k) => ({ ...p, method: ok[k].name }))),
+      rows, start, cuts: Object.fromEntries(drawn.map(o => { const at = new Map(o.file.x.map((x, i) => [x, i])); return [o.a.id, o.curve.x.map(x => at.get(x)!)] })), suggested: suggestions(ok.map(o => o.a.pmf!).map((p, k) => ({ ...p, method: ok[k].name }))), integral: between,
       brief: [correctionWords(how, at, temps.length), ZERO[zero], ref ? 'minus ' + ref.name + ', on its points in ' + over : POINTS[v.points]].join(' · '),
       notes: [...warm, ...minus],
-      said: [...warm, ...ok.map(({ r, n, name }) => name + ': ' + [r.temp != null ? r.temp + ' K (' + r.tempFrom + ')' : 'temperature not known', rangeText(n, unit) + ', ' + n.points + ' points, ' + r.range, 'minimum ' + n.min.toFixed(2) + ' kJ/mol at ' + f(n.at) + ' ' + unit + ', area ' + f(n.area), ...r.notes, ...(r.p.unmarked ? [r.p.unmarked] : [])].join(' · ')), ...minus],
+      said: [...warm, ...ok.map(({ r, n, name }) => name + ': ' + [r.temp != null ? r.temp + ' K (' + r.tempFrom + ')' : 'temperature not known', rangeText(n, unit) + ', ' + n.points + ' points, ' + r.range, 'minimum ' + n.min.toFixed(2) + ' kJ/mol at ' + f(n.at) + ' ' + unit + ', area ' + f(n.area), ...r.notes, ...(r.p.unmarked ? [r.p.unmarked] : [])].join(' · ')), ...minus, ...(between ? [between] : [])],
     },
   }
 }
 
-/** The vertical line the zero *equal at a line* stands at: the first one placed. */
-export const lineOf = (p?: Pins) => p?.lines.find(l => l.axis === 'x')?.v ?? null
+/** Where the vertical lines stand, as placed. */
+export const linesOf = (p?: Pins) => p?.lines.flatMap(l => (l.axis === 'x' ? [l.v] : [])) ?? []
 /** Marks as the graph draws them, and back as the view keeps them, by their place in the file: a mark on a point that isn't drawn stands past every curve's end, so it is left out and not lost. */
 const FAR = 1e9
 const moved = (p: Pins, cuts: Record<string, number[]>, by: (i: number, cut: number[]) => number): Pins => ({ ...p, points: p.points.map(m => { const id = Object.keys(cuts).find(k => m.key.startsWith(k + '|')); return id ? { ...m, i: by(m.i, cuts[id]) } : m }) })

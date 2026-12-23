@@ -135,12 +135,17 @@ test('compare\'s one graph from the card: the zeros, a difference, a dropped PMF
   await page.keyboard.down('Control'); await page.mouse.click(plot.x + plot.width / 2, plot.y + plot.height / 2); await page.keyboard.up('Control')
   await expect(one.getByText(/\+2kT ln r at 300 K · equal at 0\.\d+ nm · each over its own range/)).toBeVisible()
   await choose('tail at 0')
+  // Two lines: the integral between them, of what is drawn, in the figure and the CSV too (R5c).
+  await expect(one.getByText('-click the graph at two places for ∫ between them')).toBeVisible()
+  await page.keyboard.down('Control'); await page.mouse.click(plot.x + plot.width / 3, plot.y + plot.height / 2); await page.keyboard.up('Control')
+  const between = await one.getByText(/^∫ from 0\.\d+ to 0\.\d+ nm, in kJ\/mol·nm: AWH -?\d\.\d{3}, umbrella -?\d\.\d{3}$/).innerText()
   // The figure and the CSV say what the page says.
   const brief = '+2kT ln r at 300 K · tail at 0 over 0.300–0.697 nm · each over its own range'
   const save = async (option: RegExp) => { await one.getByRole('combobox', { name: /^export / }).click(); const [d] = await Promise.all([page.waitForEvent('download'), page.getByRole('option', { name: option }).click()]); const at = join(tmp('e2e-fe-out'), d.suggestedFilename()); await d.saveAs(at); return readFileSync(at, 'utf8') }
-  expect(await save(/^svg/)).toContain(brief)
+  const svg = await save(/^svg/)
+  for (const said of [brief, between.replace('∫', 'integral')]) expect(svg).toContain(said)
   const csv = await save(/^csv · the points as drawn/)
-  expect(csv).toContain('# ' + brief)
+  for (const said of [brief, between]) expect(csv).toContain('# ' + said)
   expect(csv.split('\n').find(l => l[0] !== '#')).toBe('ξ (nm) · AWH,AWH (kJ/mol),ξ (nm) · umbrella,umbrella (kJ/mol)')
   expect(csv).toContain('# umbrella: 300 K (the WHAM job\'s -temp) · 0.257–0.697 nm, 164 points')
   expect((await save(/^pdf/)).slice(0, 5)).toBe('%PDF-')
@@ -168,6 +173,7 @@ test('compare\'s one graph from the card: the zeros, a difference, a dropped PMF
   await html.goto('file://' + at)
   await expect(html.locator('.dc-compare')).toContainText('+2kT ln r at 300 K · tail at 0 over 0.300–0.697 nm · each over its own range')
   await expect(html.locator('.dc-compare')).toContainText('metadynamics: 300 K (typed)')
+  await expect(html.locator('.dc-compare')).toContainText(between.replace(/ nm, in.*/, ' nm, in kJ/mol·nm: AWH'))
   // Its curves alone: no groups to pick, and no peak marked.
   await expect(html.locator('.dc-compare .dc-chip')).toHaveText(['AWH', 'umbrella', 'metadynamics'])
   await expect(html.locator('.dc-compare svg circle')).toHaveCount(0)

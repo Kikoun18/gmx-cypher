@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ENTROPY, parseTable, transformXY } from '../../matrix/src/lib/seq';
-import { cleanRange, corrected, differenceOf, needsTemp, numbersOf, parseFormula, PMF_RANGE, rangeText, sharedRange, uncentred, umbrellaRange, valueAt, within, zeroOf, type Correction, type Formula, type Zero } from '../src/lib/correct';
+import { bandOf, cleanRange, corrected, differenceOf, integral, needsTemp, numbersOf, parseFormula, PMF_RANGE, rangeText, sharedRange, shifted, uncentred, umbrellaRange, valueAt, within, zeroOf, type Correction, type Formula, type Zero } from '../src/lib/correct';
 import { RUNNER } from './helpers';
 
 const curve = (f: string) => { const t = parseTable(readFileSync(RUNNER + 'test/fixtures/' + f, 'utf8')); return { x: t.cols[0], y: t.cols[1] }; };
@@ -146,5 +146,41 @@ describe('your formula (R5b, T280): read into a tree, never run as code', () => 
     expect(uncentred({ x: [1], y: [1] }, read('1e999'), T).x).toEqual([]);
     // Only the names the parser knows are ever looked up.
     expect(() => uncentred({ x: [1], y: [1] }, { text: '', tree: { of: 'constructor', args: [] } } as Formula, T)).toThrow();
+  });
+});
+
+describe('the integral between two lines (R5c, T282)', () => {
+  const line = { x: [0, 0.25, 0.5, 0.75, 1], y: [0, 0.5, 1, 1.5, 2] }, n4 = (v: number | { error: string }) => (typeof v === 'number' ? Number(v.toFixed(4)) : v.error);
+  it('a straight line, y = 2x: b² − a², also between the points, and whichever line was placed first', () => {
+    expect([integral(line, 0, 1), integral(line, 0.25, 0.75), integral(line, 0.1, 0.9), integral(line, 0.3, 0.4), integral(line, 0.9, 0.1)].map(n4)).toEqual([1, 0.5, 0.8, 0.07, 0.8]);
+    // Above and below zero both count, unlike the area.
+    expect(n4(integral({ x: [0, 1, 2], y: [-1, 0, 3] }, 0, 2))).toBe(1);
+  });
+
+  it('the fixture\'s profiles, against the reference script', () => {
+    const S = { from: 0.3, to: 0.6974458 }, U = within(WHAM, umbrellaRange(CENTRES, 'nm')), at = (c: typeof WHAM) => { const k = uncentred(c, '2kT', T); return shifted(k, zeroOf(k, 'tail', S, null) as number) };
+    expect([integral(at(AWH), 0.5, 0.6), integral(at(AWH), 0.35, 0.65), integral(at(U), 0.5, 0.6), integral(at(U), 0.35, 0.65)].map(n4)).toEqual([-0.1067, -0.4779, -0.0027, 0.0151]);
+    expect([integral(AWH, 0.5, 0.6), integral(U, 0.5, 0.6)].map(n4)).toEqual([0.089, -0.4744]);
+  });
+
+  it('a line outside its points: refused in words', () => {
+    expect([integral(line, 0.5, 1.2), integral(line, -0.1, 0.5), integral(line, 3, 2), integral({ x: [], y: [] }, 0, 1)].map(n4)).toEqual([
+      '1.2 nm is outside its points, 0.000–1.000 nm', '-0.1 nm is outside its points, 0.000–1.000 nm', '2 nm is outside its points, 0.000–1.000 nm', 'it has no points']);
+  });
+});
+
+describe('a band from repeats (R5c, T281): off the page until two real repeats are here', () => {
+  it('two made-up curves on grids of their own: the mean and the standard deviation on the points of the first, where both are', () => {
+    const b = bandOf([{ x: [0, 1, 2, 3], y: [0, 1, 2, 3] }, { x: [0.5, 1.5, 2.5], y: [2.5, 3.5, 4.5] }]);
+    if ('error' in b) throw new Error(b.error);
+    // y = x and y = x + 2: the mean x + 1, and a sample's standard deviation of 0 and 2, √2.
+    expect([b.curve, b.sd.map(v => Number(v.toFixed(4)))]).toEqual([{ x: [1, 2], y: [2, 3] }, [1.4142, 1.4142]]);
+    expect(b.said).toBe('± one standard deviation over 2 repeats');
+    expect(b.said).not.toMatch(/bootstrap/);
+  });
+  it('three: 1, 2 and 6 at every point: 3 ± √7; one run, or repeats that share no range, have none', () => {
+    const c = (y: number) => ({ x: [0, 1], y: [y, y] }), b = bandOf([c(1), c(2), c(6)]);
+    expect(b).toMatchObject({ curve: { x: [0, 1], y: [3, 3] }, sd: [expect.closeTo(Math.sqrt(7), 12), expect.closeTo(Math.sqrt(7), 12)] });
+    expect([bandOf([c(1)]), bandOf([c(1), { x: [2, 3], y: [0, 0] }])]).toEqual([{ error: 'one run gives no band' }, { error: 'the repeats share no range' }]);
   });
 });

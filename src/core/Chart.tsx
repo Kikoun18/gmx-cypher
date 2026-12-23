@@ -244,7 +244,7 @@ export function ExportMenu({ exp, curves, xlabel, ylabel, marks, className, tick
       else if (f === 'html') { if (exp.html) download(new Blob([await exp.html()], { type: 'text/html;charset=utf-8' }), name('html')) }
       else if (f === 'svg' || f === 'pdf' || f === 'png') {
         const pal = PALETTES[prefs.theme === 'dark' ? 'dark' : 'light']
-        download(await figureFile({ title: exp.title, sub: exp.sub, said: exp.said, file: exp.file, xlabel, ylabel, curves: curves(pal), marks, ...o, steps: charts.steps.get(ticksAs) }, f, prefs), name(f))
+        download(await figureFile({ title: exp.title, sub: exp.sub, said: exp.said, also: exp.also, file: exp.file, xlabel, ylabel, curves: curves(pal), marks, ...o, steps: charts.steps.get(ticksAs) }, f, prefs), name(f))
       }
     } finally { setBusy(false) }
   }

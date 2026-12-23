@@ -2,7 +2,7 @@
 // the correction, the range and the differences, all in words, the same on the page and in every export.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { graphScene, toSVG } from '../../matrix/src/lib/export';
+import { graphScene, toPDF, toSVG } from '../../matrix/src/lib/export';
 import type { SceneOpts } from '../../matrix/src/lib/exportPrefs';
 import { graphData } from '../src/core/export';
 import { kit } from '../src/core/index';
@@ -27,7 +27,7 @@ const place = (by: string): Place => ({ analysis: 'PMF', by, project: 'p', metho
 const load = (kind: 'awh' | 'wham', o: Partial<PmfFiles> = {}, id = 'record:/home/me/b/' + kind + '.run.json') => { const f = { ...FILES[kind], ...o };
   return asPmf({ ...fromRecord({ id, kind: 'record', title: kind + '_x', label: kind + '_x', source: 'run on disk', record: f.record as unknown as RecordLike, xvg: FILES[kind].xvg!, struct: null, structNote: '' }), place: place(kind === 'awh' ? 'AWH' : 'umbrella') }, f, LIMITS) };
 const A = load('awh'), U = load('wham'), first = (a: Analysis) => [a.sels[0].name];
-const graph = (o: Partial<PmfView> = {}, line: number | null = null, l = [A, U], limits = PMF_RANGE) => oneGraph(l[0], l, first(l[0]), { ...PMF_VIEW, ...o }, limits, line);
+const graph = (o: Partial<PmfView> = {}, lines: number | number[] | null = null, l = [A, U], limits = PMF_RANGE) => oneGraph(l[0], l, first(l[0]), { ...PMF_VIEW, ...o }, limits, lines == null ? [] : [lines].flat());
 const four = (v: number) => Number(v.toFixed(4)), low = (a: Analysis) => { const y = a.sels[0].y, m = Math.min(...y); return [four(m), four(a.x[y.indexOf(m)]), a.x.length] };
 
 describe('AWH and umbrella on one graph (R5a)', () => {
@@ -81,7 +81,7 @@ describe('AWH and umbrella on one graph (R5a)', () => {
     expect(graph({}, null, [A]).focus.plot!.bands).toBeUndefined();
     const rdf = { ...U, id: 'r', label: 'rdf_a', pmf: undefined, xlabel: 'r (nm)', ylabel: 'g(r)' };
     expect(graph({}, null, [A, U, rdf]).refused.map(r => r.why)).toEqual(["rdf_a's x is r (nm), awh_x's ξ (nm): one graph draws only like quantities"]);
-    expect(oneGraph(rdf, [rdf, A], first(rdf), PMF_VIEW, PMF_RANGE, null)).toMatchObject({ focus: rdf, plotted: [rdf], count: 1 });
+    expect(oneGraph(rdf, [rdf, A], first(rdf), PMF_VIEW, PMF_RANGE, [])).toMatchObject({ focus: rdf, plotted: [rdf], count: 1 });
     const warm = load('wham', { record: { ...FILES.wham.record, options: [{ flag: 'temp', value: '310', isDefault: false }] } as PmfFiles['record'] });
     expect(graph({}, null, [A, warm]).pmf!.brief).toBe("no correction, at 300 K and 310 K · each one's minimum at 0 · each over its own range");
     expect(graph({}, null, [A, warm]).pmf!.said[0]).toBe('these PMFs are at different temperatures: AWH 300 K, umbrella 310 K');
@@ -109,7 +109,7 @@ describe('marks, saved views and dropped files (R5a, T321, T323)', () => {
   it('a view saved before this batch reads as it did: whole curves, as their files have them, no correction', () => {
     const { pmf: _, ...before } = DEFAULT_VIEW;
     expect(checkView(before)!.pmf).toEqual(WRITTEN);
-    const g = oneGraph(U, [U], first(U), checkView(before)!.pmf, PMF_RANGE, null);
+    const g = oneGraph(U, [U], first(U), checkView(before)!.pmf, PMF_RANGE, []);
     expect([g.plotted[0].x, g.plotted[0].sels[0].y]).toEqual([U.x, U.sels[0].y]);
     expect(g.pmf!.brief).toBe('no correction · the zero its file has · the whole curve, its numbers over its own range');
     expect(checkView(DEFAULT_VIEW)!.pmf).toEqual(PMF_VIEW);
@@ -196,7 +196,7 @@ describe('corrections and your formula on the graph (R5b, T279, T280)', () => {
   });
 
   it('a formula from a saved view goes through the same parser: what it refuses draws nothing, in words', () => {
-    const view = checkView({ ...DEFAULT_VIEW, pmf: { ...PMF_VIEW, how: 'formula', formula: 'constructor.constructor("alert(1)")()' } })!, g = oneGraph(A, [A, U], first(A), view.pmf, PMF_RANGE, null);
+    const view = checkView({ ...DEFAULT_VIEW, pmf: { ...PMF_VIEW, how: 'formula', formula: 'constructor.constructor("alert(1)")()' } })!, g = oneGraph(A, [A, U], first(A), view.pmf, PMF_RANGE, []);
     expect([g.plotted, g.refused.map(r => r.why)[0]]).toEqual([[], 'AWH: your formula is not read: "constructor" is not known: x, y, kT, T, ln, log10, exp, sqrt, abs, min, max']);
     expect(checkView({ ...DEFAULT_VIEW, pmf: { ...PMF_VIEW, how: 'formula', formula: 'y'.repeat(5000) } })!.pmf.formula).toHaveLength(201);
   });
@@ -211,5 +211,40 @@ describe('corrections and your formula on the graph (R5b, T279, T280)', () => {
     // Typed without a space, it has none to wrap at: broken after its operators.
     for (const said of [g.pmf!.brief, g.pmf!.brief.replace(long, long.replaceAll(' ', ''))]) for (const layout of [{}, { w: 241 }])
       expect((toSVG(graphScene(graphData({ ...f, said }, 'light', layout), layout)).match(/>[^<]*<\/text>/g) ?? []).map(t => t.slice(1, -7)).join('').replaceAll(' ', '')).toContain(long.replaceAll(' ', ''));
+  });
+});
+
+describe('two vertical lines: the integral between them (R5c, T282)', () => {
+  const INTEGRAL = '∫ from 0.5 to 0.6 nm, in kJ/mol·nm: AWH -0.107, umbrella -0.003';
+  it('of each PMF as drawn, whichever line was placed first; one line gives none', () => {
+    expect([graph({ how: '2kT' }, [0.5, 0.6]).pmf!.integral, graph({ how: '2kT' }, [0.6, 0.5]).pmf!.integral, graph({ how: '2kT' }, 0.5).pmf!.integral]).toEqual([INTEGRAL, INTEGRAL, null]);
+    expect(graph({ how: '2kT' }, [0.35, 0.65]).pmf!.integral).toContain('AWH -0.478, umbrella 0.015');
+    expect(graph({ zero: 'written' }, [0.5, 0.6]).pmf!.integral).toContain('AWH 0.089, umbrella -0.474');
+  });
+
+  it('over the points that count, also where the curves are drawn whole; one that a line misses is said', () => {
+    expect(graph({ how: '2kT', points: 'whole' }, [0.6, 0.75]).pmf!.integral).toMatch(/^∫ from 0\.6 to 0\.75 nm, in kJ\/mol·nm: AWH -?0\.\d{3}, umbrella has none: 0\.75 nm is outside its points, 0\.257–0\.697 nm$/);
+  });
+
+  it('with the zero equal at a line, the first line is the zero\'s; a difference has its own', () => {
+    expect(graph({ how: '2kT', zero: 'line' }, [0.45, 0.6]).pmf!.integral).toBeNull();
+    expect(graph({ how: '2kT', zero: 'line' }, [0.45, 0.6, 0.5]).pmf!.integral).toMatch(/^∫ from 0\.5 to 0\.6 nm/);
+    expect(graph({ how: '2kT', minus: A.id }, [0.5, 0.6]).pmf!.integral).toMatch(/^∫ from 0\.5 to 0\.6 nm, in kJ\/mol·nm: umbrella − AWH 0\.10\d$/);
+  });
+
+  it('in the CSV, the HTML page and every figure, beside the correction, the zero and the range', async () => {
+    // The Matrix's PDF writer has no ∫, so figures say it in a word.
+    const WORDS = INTEGRAL.replace('∫', 'integral');
+    const g = graph({ how: '2kT' }, [0.5, 0.6]), curves = kit.withLegend(kit.buildCurves({ focus: g.focus, plotted: g.plotted, selected: g.selected, colorBy: 'job', pal: kit.palette(false, TOKENS.light), tones: {} }));
+    expect(g.pmf!.said).toContain(INTEGRAL);
+    const f = { title: 't', said: g.pmf!.brief, also: [g.pmf!.integral!], file: 'f', xlabel: g.focus.xlabel, ylabel: g.focus.ylabel, curves, y: 'data' as const, rule: null };
+    for (const layout of [{}, { title: false }, { w: 241 }]) { const d = (toSVG(graphScene(graphData(f, 'light', layout), layout)).match(/>[^<]*<\/text>/g) ?? []).map(t => t.slice(1, -7)).join(' '); expect(d).toContain(g.pmf!.brief); expect(d).toContain(WORDS) }
+    const pdf = await toPDF(graphScene(graphData(f, 'light', {}), {})).text();
+    expect(pdf).toContain('integral from 0.5 to 0.6 nm, in kJ/mol');
+    expect(pdf).not.toMatch(/\(\? from/);
+    // Also of one curve alone, which has no legend of its own.
+    const one = graphData({ ...f, curves: curves.slice(0, 1) }, 'light', { title: false });
+    expect(toSVG(graphScene(one, { title: false }))).toContain('integral from 0.5 to 0.6 nm');
+    expect(toSVG(graphScene(one, { title: false }))).toContain('tail at 0 over');
   });
 });
