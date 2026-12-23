@@ -152,6 +152,48 @@ test('tick two jobs, see them side by side and on one graph, export them as one 
   expect(errors).toEqual([])
 })
 
+// Files in the form gmx rdf writes, their numbers made up: the header names the trajectory and the reference (R6c).
+const dropped = (sys: string, ref: string, sels: Record<string, number>) => ({ name: 'rdf_' + sys.replace('/', '_') + '_' + ref + '.xvg', mimeType: 'text/plain', buffer: Buffer.from([
+  '# Working dir:  /data/walkers/' + sys + '/3', '# Command line:', "#   gmx rdf -f md.xtc -s md.tpr -n a.ndx -o a.xvg -ref 'group 0' -sel 'group 1' 'group 2'",
+  '@    xaxis  label "r (nm)"', '@    yaxis  label "g(r)"', '@TYPE xy', '@ subtitle "reference ' + ref + '"', ...Object.keys(sels).map((s, i) => '@ s' + i + ' legend "' + s + '"'),
+  ...[0, 1, 0.5, 0].map((f, i) => [0, 0.3, 0.6, 1.2][i] + ' ' + Object.values(sels).map(v => v * f).join(' ')), ''].join('\n')) })
+
+test('two trajectories\' fingerprints: side by side, one less the other, and in the exported page', async ({ page, context }) => {
+  const errors = watch(page)
+  await page.goto(url)
+  await page.goto(new URL('/', url).href + '#compare')
+  await page.getByRole('radio', { name: 'files', exact: true }).click()
+  await page.locator('input[type=file][multiple]').first().setInputFiles([dropped('sa/m', 'H_Met', { N: 10, O5: 4 }), dropped('sa/m', 'S_Met', { N: 6, O5: 2 }), dropped('sb/m', 'H_Met', { N: 16, O5: 3, P: 8 })])
+  const matrix = page.getByRole('region', { name: 'interaction matrix' })
+  await expect(matrix.locator('[data-cell]')).toHaveCount(9)
+  await matrix.getByRole('radio', { name: 'side by side' }).click()
+  await expect(matrix.getByRole('heading')).toHaveText(['sa', 'sb'])
+  // A cell opens the same RDF there as in the one matrix.
+  await matrix.getByRole('button', { name: /^S_Met × O5/ }).click()
+  await expect(matrix.getByText('S_Met × O5: maximum g(r) 2.00 at r = 0.300 nm · first shell 2.00 at 0.300 nm').first()).toBeVisible()
+  await matrix.getByRole('radio', { name: 'difference' }).click()
+  await expect(matrix.locator('[data-cell]')).toHaveText(['−6.0', '+1.0', '–', '–', '–', '–'])
+  await expect(matrix.getByText('only sa has the reference S_Met')).toBeVisible()
+  await matrix.getByRole('combobox', { name: 'less this fingerprint' }).click()
+  await page.getByRole('option', { name: 'sa', exact: true }).click()
+  await expect(matrix.locator('[data-cell="0,0"]')).toHaveText('+6.0')
+  // The arrows move from cell to cell, each read out.
+  await matrix.locator('[data-cell="0,0"]').focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(matrix.getByText('H_Met × O5: maximum g(r) 3.00 at r = 0.300 nm in sb, 4.00 at r = 0.300 nm in sa · difference −1.00')).toBeVisible()
+  await page.getByRole('button', { name: 'export', exact: true }).first().click()
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '+ Export html' }).click()])
+  const file = join(tmp('e2e-export'), download.suggestedFilename())
+  await download.saveAs(file)
+  expect(readFileSync(file, 'utf8')).not.toContain('/data/walkers')
+  const exported = await context.newPage(), exportErrors = watch(exported)
+  await exported.goto('file://' + file)
+  await expect(exported.locator('[data-cell="0,0"]')).toHaveText('+6.0')
+  await exported.getByRole('button', { name: 'side by side' }).click()
+  await expect(exported.locator('[data-cell]')).toHaveCount(9)
+  expect([...errors, ...exportErrors]).toEqual([])
+})
+
 test('the key opens compare and goes back; settings rebind it; records on disk are found', async ({ page }) => {
   const errors = watch(page)
   await page.goto(url + '#setup/inputs')

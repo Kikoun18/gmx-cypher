@@ -396,7 +396,7 @@ From [`batch-7.md`](batch-7.md): any systems, clearer charts, free-energy method
 - [x] 7c start, second half: the plan re-checked against the code R5 left (`batch-7-report.md` section 17)
 - [x] R6a The matrix from the RDFs compared (T285, T290, T339, T340); the first shell by the rule as written, between two distances you set (T343); the coordination number at one r (T344)
 - [x] R6b A cell: its atoms ringed in 3D, its RDF, its H-bond occupancy (T287, T341, T342); distance and lifetime said to be not offered yet (T286)
-- [ ] R6c Fingerprints compared (T288)
+- [x] R6c Fingerprints side by side, and the difference of two by name (T288, T345, T346); matching rows by position waits for your answer
 
 ### 7c Phase 5: Finish
 - [ ] L1 The *check* says how far each trajectory got, from the end of its `.log` (T294; waiting for sample 7)

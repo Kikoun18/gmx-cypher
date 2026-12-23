@@ -5,7 +5,7 @@ import { graphScene, grey, gridScene, textW, toPDF, toPNG, toSVG, type GraphData
 import { exportLayout, type ExportPrefs, type SceneOpts } from '../../../matrix/src/lib/exportPrefs'
 import { fmtValue } from '../../../matrix/src/lib/seq'
 import { kit, type Series } from './index'
-import type { Analysis, Curve, Marks, Matrix, Palette, Pins, Plot, Rule } from './kit'
+import type { Analysis, Curve, Marks, Matrix, Palette, Pins, Plot, Prints, Rule } from './kit'
 import { poorNote, poorWords, type Interval } from '../lib/wham'
 
 /** A chart as a figure: its title and file name, axes, curves (in the export theme's palette) and how it is drawn. */
@@ -85,34 +85,41 @@ export function graphData(f: Figure, theme: ExportPrefs['theme'], layout: SceneO
   return { ...g, xTicks: xt.ticks.map(v => ({ v, label: xt.shown.includes(v) ? v.toFixed(xt.decimals) : '' })), yStep: +(yt.step * yt.every).toPrecision(12) }
 }
 
-/** The interaction matrix as a figure (R6a), in the export theme's palette. */
-export interface MatrixFigure { title: string; sub?: string; file: string; matrix: Matrix; rule: Rule; pal: Palette }
+/** The interaction matrix as a figure (R6a), in the export theme's palette; its fingerprints each by itself, or one less another (R6c). */
+export interface MatrixFigure { title: string; sub?: string; file: string; matrix: Matrix; rule: Rule; pal: Palette; show?: Prints; pair?: [number, number] }
 /**
  * The matrix by the Matrix's writers, under the heading its figures have. They turn no text, so the column names stand
- * level, each on its own line over a rule down to its column. As wide as asked; one with too many columns is drawn wider and scaled to it.
+ * level, each on its own line over a rule down to its column. As wide as asked; one with too many columns is drawn wider
+ * and scaled to it. Fingerprints side by side stand one below another, under the one set of column names.
  */
-function matrixFigure({ matrix: m, rule, pal, ...f }: MatrixFigure, theme: ExportPrefs['theme'], layout: SceneOpts): Scene {
+function matrixFigure({ matrix: m, rule, pal, show, pair, ...f }: MatrixFigure, theme: ExportPrefs['theme'], layout: SceneOpts): Scene {
   // Its heading and colours are those of an empty graph of the Matrix's.
   const base = graphScene({ ...f, xLabel: '', yLabel: ' ', series: [] }, { ...layout, h: undefined, k: undefined }), edge = layout.title === false ? 0 : base.items.findIndex(i => i.t === 'line') + 1
   const axis = base.items.find(i => i.t === 'line' && i.sw === 2), thin = base.items.find(i => i.t === 'line' && i.sw === 1), quiet = base.items[edge], ink = axis?.t === 'line' ? axis.stroke : '', line = thin?.t === 'line' ? thin.stroke : '', mut = quiet?.t === 'text' ? quiet.fill : ink
-  const L = 28, x0 = L + 14 + Math.max(...m.rows.map(r => textW(r.name, 11))), n = m.cols.length, names = m.cols.map(c => textW(c.name, 10)), asked = layout.w ?? 820
+  const asOne = { m, rule, pal }, blocks = show === 'side by side' && m.prints ? m.prints.map(p => ({ name: p.name, g: kit.matrixGrid({ ...asOne, rows: p.rows }) })) : [{ name: '', g: kit.matrixGrid(show === 'difference' && pair ? { ...asOne, pair } : asOne) }], { cols, scale } = blocks[0].g, all = blocks.flatMap(b => b.g.rows)
+  const L = 28, x0 = L + 14 + Math.max(...all.map(r => textW(r, 11)), scale ? textW(scale.lo, 10) : 0), n = cols.length, names = cols.map(c => textW(c, 10)), asked = layout.w ?? 820
   // The widest cells, up to 40 px, that leave each name its room at the right.
   const P = Math.max(24, Math.min(40, ...names.map((w, j) => (asked - L - x0 - w) / (j + 0.5)), (asked - L - x0) / n)), W = Math.max(asked, L + x0 + P * n, ...names.map((w, j) => x0 + P * (j + 0.5) + w + L)), S = P - 4
-  const T = (layout.title === false ? 10 : 100) + 14 * n + 8, top = kit.matrixTop(m, rule), tone = (c: string) => (theme === 'print' ? grey(c) : c)
+  const T = (layout.title === false ? 10 : 100) + 14 * n + 8, tone = (c: string) => (theme === 'print' ? grey(c) : c)
   const items: Scene['items'] = [...base.items.slice(0, edge).map(i => (i.t === 'line' ? { ...i, x2: W - L } : i))], put = (x: number, y: number, s: string, size: number, fill: string, anchor: 'start' | 'middle' | 'end' = 'start') => items.push({ t: 'text', x, y, s, size, fill, anchor, bold: false })
-  m.cols.forEach((c, j) => { const x = x0 + P * j + S / 2, y = T - 8 - 14 * (n - 1 - j); items.push({ t: 'line', x1: x, y1: y - 3, x2: x, y2: T - 4, stroke: line, sw: 1 }); put(x + 4, y, c.name, 10, ink) })
-  m.rows.forEach((r, i) => {
-    const y = T + P * i
-    put(x0 - 10, y + S / 2 + 4, r.name, 11, ink, 'end')
-    m.cells[i].forEach((c, j) => {
-      const x = x0 + P * j, v = c?.[rule]
-      if (!v) { items.push({ t: 'rect', x: x + 0.5, y: y + 0.5, w: S - 1, h: S - 1, stroke: line, sw: 1, dash: '3 3' }); return }
-      items.push({ t: 'rect', x, y, w: S, h: S, fill: tone(kit.cellFill(pal, v.g / (top || 1))) })
-      put(x + S / 2, y + S / 2 + 4, kit.cellText(v.g, rule), P < 30 ? 9 : 11, tone(pal.bg), 'middle')
+  cols.forEach((c, j) => { const x = x0 + P * j + S / 2, y = T - 8 - 14 * (n - 1 - j); items.push({ t: 'line', x1: x, y1: y - 3, x2: x, y2: T - 4, stroke: line, sw: 1 }); put(x + 4, y, c, 10, blocks[0].g.quiet.cols[j] ? mut : ink) })
+  let y = T
+  for (const { name, g } of blocks) {
+    if (name) { put(L, y + 12, name, 11, mut); y += 20 }
+    g.rows.forEach((r, i) => {
+      put(x0 - 10, y + S / 2 + 4, r, 11, g.quiet.rows[i] ? mut : ink, 'end')
+      g.faces[i].forEach((c, j) => {
+        const x = x0 + P * j
+        if (c.dash) { items.push({ t: 'rect', x: x + 0.5, y: y + 0.5, w: S - 1, h: S - 1, stroke: line, sw: 1, dash: '3 3' }); return }
+        items.push({ t: 'rect', x, y, w: S, h: S, fill: tone(c.fill) })
+        put(x + S / 2, y + S / 2 + 4, c.text, P < 30 ? 9 : 11, tone(c.ink), 'middle')
+      })
+      y += P
     })
-  })
-  const y = T + P * m.rows.length + 18
-  if (top) { put(x0 - 10, y, '0', 10, mut, 'end'); for (let i = 0; i < 32; i++) items.push({ t: 'rect', x: x0 + 5 * i, y: y - 8, w: 5, h: 8, fill: tone(kit.cellFill(pal, i / 31)) }); put(x0 + 170, y, kit.cellText(top, rule) + ' · ' + kit.matrixRule(m, rule), 10, mut) }
+  }
+  y += 18
+  if (scale) { put(x0 - 10, y, scale.lo, 10, mut, 'end'); for (let i = 0; i < 32; i++) items.push({ t: 'rect', x: x0 + 5 * i, y: y - 8, w: 5, h: 8, fill: tone(scale.at(i / 31)) }); put(x0 + 170, y, scale.hi, 10, mut) }
+  if (show === 'difference' && pair) for (const s of kit.diffNotes(kit.matrixDiff(m, rule, pair)).flatMap(s => rowsOf(s, W - 2 * L))) put(L, y += 18, s, 10, ink)
   return { w: W, h: y + 28, bg: base.bg, items, k: ((layout.k ?? 1) * asked) / W }
 }
 

@@ -1037,4 +1037,10 @@ shell of 82 of the 97 curves is the maximum.
   said to be not offered yet (T286). In the HTML page the matrix shows its values and its cells don't open: the page's cards below hold the structures and RDFs.
   *Checked by hand:* a cell without and with an H-bond result, light and dark, at 1280 and 1024 px, no console errors; the batch opened, previewed and run with the
   fake `gmx`. *Not run:* a real `gmx hbond`, and a batch over several real systems.
+- **R6c, fingerprints.** RDFs of more than one trajectory are one fingerprint each (T345). The matrix shows them all in one, side by side with the same columns
+  on one scale, or as the difference of two you choose, matched by name (T346). SVG, PDF, PNG, CSV and the HTML page take the view shown. Which pair opens
+  first is the one with most references in common.
+  *Checked by hand:* your seven attached RDFs beside the two fixtures, all three views, light and dark, at 1024, 1280 and 1800 px, no console errors; the CSV,
+  SVG, PNG and HTML files opened. *Not run:* two vault rows of the Matrix's own.
+  *Seen in your files:* both cysteine files of one system name their reference `S_Cys`, though one file's name ends in `_H` and their curves differ.
 - **Found on the way, and fixed:** the batch preview wrote a red "not run" beside every trajectory, also those without a problem that were ticked and would run.

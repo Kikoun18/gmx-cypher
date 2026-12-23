@@ -15,9 +15,10 @@ Morpheus is the brief; the Matrix is the neighbour. Where gmx-cypher and the Mat
 | **result** | what a job produced (an RDF, a profile, …), and its page | a job (*each job* → *each result*) |
 | **analysis** | the Matrix's type of a curve set (RDF, PMF, …); and the tab that holds set-up and results (T201) | a step (*analysis* step → *command* step) |
 | **command** | a gmx tool gmx-cypher runs (`gmx rdf`, `gmx solvate`), with its options | a result; a python script (*what it runs*); a qq line (*submit line*) |
-| **first shell** / **maximum** | the two peak rules, always named; a first shell sought between two distances names them: *first shell (0–0.5 nm)* |
-| **coordination number** | gmx rdf's n(r) (`-cn`) at the r set on the interaction matrix, always with that r | a number of H-bonds; the whole curve n(r), which is the *cumulative number* | — ("peak" never stands alone) |
+| **first shell** / **maximum** | the two peak rules, always named; a first shell sought between two distances names them: *first shell (0–0.5 nm)* | "peak" alone; a first shell without its rule | — ("peak" never stands alone) |
+| **coordination number** | gmx rdf's n(r) (`-cn`) at the r set on the interaction matrix, always with that r | a number of H-bonds; the whole curve n(r), which is the *cumulative number* | — |
 | **interaction matrix** | the RDFs compared as references (rows) by selections (columns), at the top of compare; a cell shows g(r)'s *maximum* or *first shell*, or the *coordination number*; an open cell is outlined in coral, as a selection | the overview's table of systems; an RDF's index groups; the Matrix |
+| **fingerprint** | the interaction matrix's rows of one trajectory; several stand *all in one* matrix, *side by side*, or as the *difference* of two | one RDF; a structure's H-bond pairs | — |
 | **H-bond occupancy** | the share of frames with at least one H-bond between a cell's two groups | the number of H-bonds; an occupancy per donor–acceptor pair |
 | **compare** | the view of several results side by side, `#compare` | — ((de)Cypher stays the name of the HTML export,) |
 | **send** → **sent** | copy a result into the vault's inbox | — |
@@ -58,6 +59,7 @@ Morpheus is the brief; the Matrix is the neighbour. Where gmx-cypher and the Mat
 | Reference | ink, as an **outline** (chip border, card border, 3D ring) | `#201e1d` | `#f0eeec` | the reference everywhere | — |
 | Source | a numbered badge and a dash; hue only with *colour by result* | ink badge | ink badge | the sources in compare | — |
 | Ordered series | `ramp-0…3` (role layer), interpolated in OKLCH | `#a5700d #a83903 #891151 #3f1a69` | `#a57710 #e97c48 #fd9cba #e3d6fe` | AWH frames (time), WHAM windows (ξ), RMSF on atoms, the interaction matrix's cells (from 0; its lightest eighth left out, so a number on it reads at 4.5:1) | categories |
+| Difference | `sky-strong` below 0, `coral-strong` above, each mixed with the card by its size, up to 55 %, so a number on it reads at 4.5:1; the sign is written in the cell too; a cell only one side has is `secondary` | `#1a5fb4` · `#b12b01` | `#6aa9ff` · `#ff7453` | one fingerprint less another (R6c, T346) | a value from 0 up, which is the ordered series |
 | Neutral | `atom-*`, `bond`, `edge` (from the kit's `NEUTRAL`) | kit values | kit values | atoms and bonds outside every group | — |
 | Status | a dot and its word in the level's tone: mint ok, sky note, butter check, `destructive` error (T218) | — | — | the four status levels | — |
 

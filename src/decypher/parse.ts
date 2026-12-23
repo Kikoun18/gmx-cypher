@@ -17,7 +17,13 @@ export const basename = (s: string) => String(s || '').replace(/['"]/g, '').spli
 export const stemOf = (n: string) => n.replace(/\.run\.json$/i, '').replace(/\.(xvg|ndx|gro|pdb|json|dat|txt)$/i, '')
 
 // ---------- g(r) ----------
-export interface Xvg { x: number[]; ys: number[][]; /** By column, the rows where the file has no number (nan, inf), 0 in `ys`. */ gaps: number[][]; legends: string[]; xlabel: string; ylabel: string; ndxName: string | null; refIdx: number | null; selIdx: number[] | null }
+export interface Xvg { x: number[]; ys: number[][]; /** By column, the rows where the file has no number (nan, inf), 0 in `ys`. */ gaps: number[][]; legends: string[]; xlabel: string; ylabel: string; ndxName: string | null; refIdx: number | null; selIdx: number[] | null; /** The trajectory it was made from, by the folder gmx ran in and its -f; and gmx rdf's reference, as its subtitle names it (R6c). */ traj?: string; refName?: string }
+
+/** What an .xvg's header says of its run (R6c): the trajectory, and gmx rdf's reference by name. */
+function headerOf(text: string): Pick<Xvg, 'traj' | 'refName'> {
+  const cmd = /#\s*Command line:\s*\n#\s*(.*)/.exec(text)?.[1] ?? '', dir = /^#\s*Working dir:\s*(\S.*?)\s*$/m.exec(text)?.[1], f = /\s-f\s+'?([^\s']+)/.exec(cmd)?.[1], refName = /^@\s*subtitle\s+"reference (.+)"/m.exec(text)?.[1]
+  return { ...(f && (f.startsWith('/') || dir) ? { traj: f.startsWith('/') ? f : dir + '/' + f } : {}), ...(refName ? { refName } : {}) }
+}
 
 /** An .xvg's columns and labels, and from its command line the index file and the groups gmx rdf read. */
 export function parseXvg(text: string): Xvg {
@@ -35,7 +41,7 @@ export function parseXvg(text: string): Xvg {
     m = /-sel\s+(.*)$/.exec(cmd)
     if (m) selIdx = [...m[1].split(/\s-[a-z]/)[0].matchAll(/group\s+(\d+)/g)].map(q => +q[1])
   }
-  return { x, ys, gaps, legends: ys.map((_, i) => t.head.legends[i] || ''), xlabel: t.head.xLabel, ylabel: t.head.yLabel, ndxName, refIdx, selIdx }
+  return { x, ys, gaps, legends: ys.map((_, i) => t.head.legends[i] || ''), xlabel: t.head.xLabel, ylabel: t.head.yLabel, ndxName, refIdx, selIdx, ...headerOf(text) }
 }
 
 /** The curve's first shell (T27's rule, R3d), sought in a range of r (T343): none when g(r) never rises above 1 there. */
@@ -176,7 +182,7 @@ export function fromVault(o: { id: string; title: string; label: string; source:
   const head = t0.head
   return {
     id: o.id, kind: 'vault', title: o.title, label: o.label, x, xlabel: head.xLabel || 'r (nm)', ylabel: head.yLabel || 'g(r)', ref: groups.ref, sels,
-    struct: o.struct, structNote: o.structNote, ...(o.record ? { run: runOf(o.record) } : {}),
+    struct: o.struct, structNote: o.structNote, ...headerOf(first.text), ...(o.record ? { run: runOf(o.record) } : {}),
     sub: facts([o.source, o.record?.frames ? o.record.frames.analysed + ' frames' : null, x.length > 1 ? 'bin ' + +(x[1] - x[0]).toFixed(4) + ' nm' : null, groups.ref ? 'ref ' + groups.ref.name : o.record ? null : 'no atom groups (no record of the job that wrote this file)']),
   }
 }
@@ -258,7 +264,7 @@ export function fromFiles(files: LoadedFile[]): { analyses: Analysis[]; structs:
       id: 'file:' + f.path, kind: 'file', title: f.name, label: stem, x: x.x, ...(bare ? { xlabel: 'x', ylabel: 'y', plot: { y: 'data' as const, rule: null } } : { xlabel: x.xlabel || 'r (nm)', ylabel: x.ylabel || 'g(r)' }), ref, sels: all,
       struct: best ? 'file:' + best.path : null,
       structNote: best ? best.name + (best.dir ? ' in ' + best.dir + '/' : '') : gros.length ? 'no structure with the ' + need + ' atoms these groups reach' : 'no .gro or .pdb among the files',
-      ...(rec ? { run: runOf(rec) } : {}),
+      ...(rec ? { run: runOf(rec) } : {}), ...(x.traj ? { traj: x.traj } : {}), ...(x.refName ? { refName: x.refName } : {}),
       sub: facts(['files', rec?.frames ? rec.frames.analysed + ' frames' : null, bin ? 'bin ' + bin + ' nm' : null, ref ? 'ref ' + ref.name : null]),
     }
     return a

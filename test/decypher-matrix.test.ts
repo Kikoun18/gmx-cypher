@@ -51,7 +51,8 @@ describe('the interaction matrix (R6a)', () => {
   it('a vault RDF without groups fills its cells; other results, and a dropped cumulative number, are no row', () => {
     const [h] = rdfs(), v = fromVault({ id: 'vault:p/r/a', title: 'M × o111', label: 'M × o111 · 1', source: 'vault', curves: [{ label: 'O5...S', text: read('rdf_o111_Methionine_H.xvg'), xCol: 1, yCol: 4, xScale: 1 }], record: null, struct: null, structNote: 'no record' })
     const m = interactionMatrix([h, v])
-    expect(m.rows[1].name).toBe('M × o111 · 1')
+    // Its file's header names the reference (R6c), here H_Met too.
+    expect(m.rows[1].name).toBe('H_Met · M × o111 · 1')
     expect(m.cells[1][2]!.peak).toEqual(h.sels[2].peak)
     const file = (name: string, text: string) => fromFiles([{ path: name, text }]).analyses[0]
     const cn = readFileSync(RUNNER + 'test/fixtures/gmx-2025.4/rdf_nvt_cn.xvg', 'utf8')
@@ -95,9 +96,9 @@ describe('the coordination number at one r (T344)', () => {
     expect(m.cells[0].map(c => c!.number)).toEqual([{ r: 0.35, g: 0.929 }, { r: 0.35, g: 0.286 }])
     expect(interactionMatrix([a], 0.351).cells[0][0]!.number!.g).toBeCloseTo((0.929 + 1.024) / 2, 9)
     expect(interactionMatrix([a], 5).cells[0][0]!.number).toBeNull()
-    expect(kit.matrixWords(m, 0, 0)).toBe('rdf_nvt × water_O: maximum g(r) 6.41 at r = 0.374 nm · first shell 6.41 at 0.374 nm · coordination number 0.929 at r = 0.35 nm')
+    expect(kit.matrixWords(m, 0, 0)).toBe('sulfur × water_O: maximum g(r) 6.41 at r = 0.374 nm · first shell 6.41 at 0.374 nm · coordination number 0.929 at r = 0.35 nm')
     const csv = matrixCsv(m, [a]).trim().split('\n').filter(l => !l.startsWith('#'))
-    expect(csv).toEqual(['reference,selection,maximum g(r),at r (nm),first shell g(r),at r (nm),coordination number,at r (nm)', 'rdf_nvt,water_O,6.412606,0.374,6.412606,0.374,0.929,0.35', 'rdf_nvt,sodium,36.625538,0.304,36.625538,0.304,0.286,0.35'])
+    expect(csv).toEqual(['reference,selection,maximum g(r),at r (nm),first shell g(r),at r (nm),coordination number,at r (nm)', 'sulfur,water_O,6.412606,0.374,6.412606,0.374,0.929,0.35', 'sulfur,sodium,36.625538,0.304,36.625538,0.304,0.286,0.35'])
   })
   it('offered only where -cn was written; until an r is set, the cells are empty and it is said', () => {
     expect([rulesOf([a]), rulesOf(rdfs())]).toEqual([['peak', 'shell', 'number'], ['peak', 'shell']])

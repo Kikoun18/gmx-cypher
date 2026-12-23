@@ -34,6 +34,7 @@ export const ROLES: Record<string, readonly string[]> = {
   group: TONES.flatMap(t => [t, t + '-foreground', t + '-soft', t + '-strong']),
   reference: ['foreground'],
   'ordered series': ['ramp-0', 'ramp-1', 'ramp-2', 'ramp-3'],
+  difference: ['sky-strong', 'coral-strong'],
   neutral: ['atom-c', 'atom-h', 'atom-o', 'atom-n', 'atom-s', 'atom-p', 'atom-x', 'bond', 'edge'],
 }
 

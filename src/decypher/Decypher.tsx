@@ -37,7 +37,7 @@ import { useChartPrefs } from '../core/chartPrefs'
 import { fileName, useExportPrefs } from '../core/exportPrefs'
 import { chartTitle, type Naming } from '../lib/displayName'
 import { fileBase } from '../../../matrix/src/lib/exportPrefs'
-import { isRdf, matrixFigureOf, rulesOf } from './matrix'
+import { interactionMatrix, isRdf, matrixFigureOf, printsOf, rulesOf } from './matrix'
 import { MatrixCard } from './MatrixView'
 import { CellView } from './CellView'
 import type { HbondOffer } from './cell'
@@ -470,7 +470,7 @@ function ExportDialog({ open, onOpenChange, analyses, structs, view, theme, tone
   const lead = picked.find(a => a === focus) ?? picked[0], [{ steps, title: template, pmf: range }] = useChartPrefs()
   const g = lead && oneGraph(lead, picked, selectedOf(lead), view.pmf, range, linesOf(view.pins.one)), { plotted, refused } = g ?? { plotted: [], refused: [] }, several = !!g && g.count > 1 && plotted.length > 0, together = withCompare && several, rdfs = picked.filter(isRdf), topped = withMatrix && rdfs.length > 0
   const build = (headings: { header?: string; titles?: Record<string, string> }) => exportData({
-    analyses: picked, structs, selected: selectedOf, tones, theme, tokens: TOKENS_BY_THEME, structures, by: 'gmx-cypher ' + version, morphs, steps, template, ...headings, ...(topped ? { matrix: view.matrix, matrixR: view.matrixR } : {}),
+    analyses: picked, structs, selected: selectedOf, tones, theme, tokens: TOKENS_BY_THEME, structures, by: 'gmx-cypher ' + version, morphs, steps, template, ...headings, ...(topped ? { matrix: view.matrix, matrixR: view.matrixR, prints: printsOf(interactionMatrix(rdfs), view) } : {}),
     compare: together ? { ids: [lead, ...picked.filter(a => a !== lead)].map(a => a.id), focus: lead.id, selected: selectedOf(lead), colorBy: view.colorBy, pmf: view.pmf, set: range } : null,
     view: { rep: view.rep, rest: view.rest, labels: view.labels, hydrogens: view.hydrogens, arrange: view.arrange, scale: view.mode === 'each' ? view.scale : 'own', ownScale: view.ownScale, styles: view.styles, pins: view.pins },
   })
@@ -497,7 +497,7 @@ function ExportDialog({ open, onOpenChange, analyses, structs, view, theme, tone
       const shares = view.mode === 'each' ? cardShares(cards, selectedOf, pal, tones, view) : {}
       const fig = (title: string, file: string, on: string, a: Analysis, curves: Curve[], share?: Share, pins?: Pins, said = a.pmf && scrub(a.sub), also?: string[]) => ({ figure: { title, said, also, file, xlabel: a.xlabel, ylabel: a.ylabel, curves, ...chartOf(a, view.marks), share, pins,
         steps: charts.steps.get(on) ?? { x: steps[kit.unitOf(a.xlabel)], y: steps[kit.unitOf(a.ylabel)] } }, name: fileName(prefs.name, { file, command: a.command ?? 'rdf' }, ext, taken) })
-      const gs: { figure: Figure | MatrixFigure; name: string }[] = topped ? [rdfs].map(l => matrixFigureOf(l, rulesOf(l).includes(view.matrix) ? view.matrix : 'peak', template, pal, view.matrixR)).map(f => ({ figure: f, name: fileName(prefs.name, { file: f.file, command: 'rdf' }, ext, taken) })) : []
+      const gs: { figure: Figure | MatrixFigure; name: string }[] = topped ? [rdfs].map(l => matrixFigureOf(l, rulesOf(l).includes(view.matrix) ? view.matrix : 'peak', template, pal, view.matrixR, printsOf(interactionMatrix(l), view))).map(f => ({ figure: f, name: fileName(prefs.name, { file: f.file, command: 'rdf' }, ext, taken) })) : []
       gs.push(...cards.map(c => fig((titles[c.lead.id] ?? '').trim() || chartTitle(template, c.members.map(m => m.place), cardTitle(c.members)), c.lead.label, c.lead.id, c.lead,
         cardCurves(c.members, c.on, selectedOf(c.lead), tones, view, pal), shares[c.lead.id], view.pins[c.lead.id])))
       if (together) {
@@ -711,7 +711,7 @@ export function Decypher({ sources, files, onFiles, onClearFiles, jobs, naming, 
             <AddPanel sources={sources} allow={allow} vaultPath={vaultPath} vault={vault} loadVault={loadVault} fileRows={fileRows} onFiles={onFiles} onClearFiles={onClearFiles} />
           </aside>
           <div role="region" aria-label="analyses" className="flex min-w-0 flex-col gap-4 p-5">
-            {rdfs.length > 0 && <MatrixCard rdfs={rdfs} rule={view.matrix} onRule={matrix => patch({ matrix })} r={view.matrixR} onR={matrixR => patch({ matrixR })} pal={pal} template={template}
+            {rdfs.length > 0 && <MatrixCard rdfs={rdfs} view={view} onView={patch} pal={pal} template={template}
               cell={c => <CellView {...c} rdfs={rdfs} shown={shown} jobs={jobs} allow={allow} mol={c.a.struct ? mols.get(c.a.struct) ?? null : null} struct={c.a.struct ? structs[c.a.struct] : undefined} pal={pal} view={view} handle={h => handles.current.set('cell', h)} onActive={() => { active.current = 'cell' }} onBatch={onBatch} onOpenJob={onOpenJob} />} />}
             {!items.length ? (
               <div className="mx-auto mt-10 flex max-w-[620px] flex-col gap-4 rounded-2xl border-2 border-dashed border-input bg-card p-10">

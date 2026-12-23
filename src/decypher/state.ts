@@ -2,7 +2,7 @@
 // picked, and how you last looked at them. Jobs are in the address; files from disk are read in the page, not kept.
 
 import * as React from 'react'
-import type { ColorBy, Arrange, LineStyle, Marks, Pins, Rep, Rest, Rule, Scale } from '../core/kit'
+import type { ColorBy, Arrange, LineStyle, Marks, Pins, Rep, Rest, Prints, Rule, Scale } from '../core/kit'
 import { kit } from '../core/index'
 import type { Correction } from '../lib/correct'
 import { cleanPmfView, PMF_VIEW, type PmfView } from './pmfGraph'
@@ -84,11 +84,14 @@ export interface View {
   matrix: Rule
   /** The r, in nm, its coordination numbers are read at (T344). */
   matrixR: number | null
+  /** How the fingerprints of several trajectories show (R6c), and the two of a difference, each by one of its RDFs' id. */
+  prints: Prints
+  pair: [string, string] | null
   /** How the one graph shows PMFs (R5a). */
   pmf: PmfView
 }
 
-export const DEFAULT_VIEW: View = { mode: 'each', colorBy: 'group', rep: 'ball & stick', rest: 'grey', arrange: 'side by side', labels: true, hydrogens: true, marks: 'both', link: false, hidden: [], selected: {}, focus: null, morphed: [], scale: 'own', ownScale: [], styles: {}, pins: {}, matrix: 'peak', matrixR: null, pmf: PMF_VIEW }
+export const DEFAULT_VIEW: View = { mode: 'each', colorBy: 'group', rep: 'ball & stick', rest: 'grey', arrange: 'side by side', labels: true, hydrogens: true, marks: 'both', link: false, hidden: [], selected: {}, focus: null, morphed: [], scale: 'own', ownScale: [], styles: {}, pins: {}, matrix: 'peak', matrixR: null, prints: 'all in one', pair: null, pmf: PMF_VIEW }
 
 export function checkView(v: unknown): View | null {
   if (!v || typeof v !== 'object') return null
@@ -106,7 +109,8 @@ export function checkView(v: unknown): View | null {
     labels: bool(o.labels, d.labels), hydrogens: bool(o.hydrogens, d.hydrogens), marks: one(o.marks, ['both', 'maximum', 'first shell', 'none'] as const, (o as { peaks?: boolean }).peaks === false ? 'none' : d.marks), link: bool(o.link, d.link),
     hidden: Array.isArray(o.hidden) ? o.hidden.filter(x => typeof x === 'string') : [], selected, focus: typeof o.focus === 'string' ? o.focus : null, morphed,
     scale: one(o.scale, ['own', 'x', 'y', 'both'] as const, d.scale), ownScale: strs(o.ownScale), styles: kit.cleanStyles(o.styles),
-    pins: Object.fromEntries(Object.entries(o.pins && typeof o.pins === 'object' ? o.pins : {}).map(([k, p]) => [k, kit.cleanPins(p)])), matrix: one(o.matrix, ['peak', 'shell', 'number'] as const, d.matrix), matrixR: typeof o.matrixR === 'number' && o.matrixR > 0 && Number.isFinite(o.matrixR) ? o.matrixR : null, pmf: cleanPmfView(o.pmf),
+    pins: Object.fromEntries(Object.entries(o.pins && typeof o.pins === 'object' ? o.pins : {}).map(([k, p]) => [k, kit.cleanPins(p)])), matrix: one(o.matrix, ['peak', 'shell', 'number'] as const, d.matrix), matrixR: typeof o.matrixR === 'number' && o.matrixR > 0 && Number.isFinite(o.matrixR) ? o.matrixR : null,
+    prints: one(o.prints, ['all in one', 'side by side', 'difference'] as const, d.prints), pair: strs(o.pair).length === 2 ? strs(o.pair) as [string, string] : null, pmf: cleanPmfView(o.pmf),
   }
 }
 
@@ -115,7 +119,7 @@ export function viewOf(v: View, ids: Set<string>): View {
   const keep = (id: string) => ids.has(id), only = <T>(o: Record<string, T>, ok: (k: string) => boolean) => Object.fromEntries(Object.entries(o).filter(([k]) => ok(k)))
   return {
     ...v, hidden: v.hidden.filter(keep), selected: only(v.selected, keep), focus: v.focus && keep(v.focus) ? v.focus : null,
-    morphed: v.morphed.map(m => ({ ids: m.ids.filter(keep), off: m.off.filter(keep) })).filter(m => m.ids.length > 1), ownScale: v.ownScale.filter(keep),
+    morphed: v.morphed.map(m => ({ ids: m.ids.filter(keep), off: m.off.filter(keep) })).filter(m => m.ids.length > 1), ownScale: v.ownScale.filter(keep), pair: v.pair?.every(keep) ? v.pair : null,
     // A curve's style is keyed by its result's id, its group and its name; the one graph's marks by `one`.
     styles: only(v.styles, k => keep(k.split('|')[0])), pins: only(v.pins, k => k === 'one' || keep(k)),
     pmf: { ...v.pmf, minus: v.pmf.minus && keep(v.pmf.minus) ? v.pmf.minus : null, temps: only(v.pmf.temps, keep), called: only(v.pmf.called, keep) },

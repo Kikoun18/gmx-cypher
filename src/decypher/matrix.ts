@@ -2,7 +2,7 @@
 // numbers its RDF's chart shows (`peakOf`, `shellOf`). The kit draws it, on the page and in the HTML export.
 
 import { kit, toRanges } from '../core/index'
-import type { Analysis, Matrix, Palette, Peak, Rule, Sel } from '../core/kit'
+import type { Analysis, Matrix, Palette, Peak, Prints, Rule, Sel } from '../core/kit'
 import { field } from '../lib/csv'
 import { chartTitle } from '../lib/displayName'
 
@@ -30,11 +30,46 @@ function countAt({ x, y }: { x: number[]; y: number[] }, r: number): Peak | null
 /** What its cells can show: the coordination number only where an RDF of it was run with `-cn`. */
 export const rulesOf = (rdfs: Analysis[]): Rule[] => ['peak', 'shell', ...(rdfs.some(a => a.sels.some(g => g.count)) ? ['number' as const] : [])]
 
+/** The RDFs of one trajectory make one fingerprint (R6c); a vault RDF without a record goes by its place in the project, a file that names no trajectory by itself. */
+const printKey = (a: Analysis) => a.run?.trajectory ?? a.traj ?? (a.kind === 'vault' && a.place ? 'vault:' + [a.place.project, a.place.column, a.place.sequence, a.place.run].join('/') : a.id)
+/** Fingerprints named by the last folders of their trajectories, the ones they all share left out: two, or as many more as tell each from the others; never a whole path when less will do. */
+function printNames(first: Analysis[]): string[] {
+  const paths = first.map(a => (a.run?.trajectory ?? a.traj)?.replace(/\.\w+$/, '').split('/').filter(Boolean)), known = paths.filter(p => !!p)
+  const same = (at: (p: string[]) => string | undefined) => known.length > 1 && known.every(p => at(p) != null && at(p) === at(known[0]))
+  while (same(p => p[p.length - 1])) known.forEach(p => p.pop())
+  while (same(p => p[0])) known.forEach(p => p.shift())
+  const last = (p: string[], n: number) => p.slice(-n).join('/')
+  const names = first.map((a, i) => {
+    const p = paths[i]
+    if (known.length < 2 || !p?.length) return a.kind === 'vault' && a.place ? a.place.sequence + ' × ' + a.place.column + ' · ' + a.place.run : a.label
+    // Those that end alike are told apart together, so their names say the same folders.
+    const alike = known.filter(q => last(q, 2) === last(p, 2)), most = Math.max(...alike.map(q => q.length))
+    let n = 2
+    while (n < most && new Set(alike.map(q => last(q, n))).size < alike.length) n++
+    return last(p, n)
+  })
+  return names.map((n, i) => (names.indexOf(n) === i && names.lastIndexOf(n) === i ? n : n + ' · ' + (i + 1)))
+}
+/** The two fingerprints with most references of one name, the first such pair: the difference first shown. */
+export function bestPair(m: Matrix): [number, number] {
+  let best: [number, number] = [0, 1], most = -1
+  m.prints?.forEach((a, i) => m.prints!.slice(i + 1).forEach((b, k) => { const n = a.rows.filter(x => b.rows.some(y => m.rows[x].own === m.rows[y].own)).length; if (n > most) { most = n; best = [i, i + 1 + k] } }))
+  return best
+}
+/** What the view shows of a matrix with several fingerprints; its pair is kept by an RDF of each. */
+export function printsOf(m: Matrix, v: { prints: Prints; pair: [string, string] | null }): { show: Prints; pair: [number, number] } {
+  const at = v.pair?.map(id => m.prints?.findIndex(p => p.rows.some(i => m.rows[i].id === id)) ?? -1) ?? []
+  return { show: m.prints ? v.prints : 'all in one', pair: at.length === 2 && at.every(i => i >= 0) && at[0] !== at[1] ? [at[0], at[1]] : bestPair(m) }
+}
+
 /** The matrix of those groups: each cell with its curve's own two peaks, and its coordination number at `r`. */
 export function interactionMatrix(rdfs: Analysis[], r: number | null = null): Matrix {
-  const names = kit.refLabels(rdfs), { cols, rows } = matrixGroups(rdfs), within = rdfs.find(a => a.shellIn)?.shellIn
+  // A file without its groups still names its reference in its header (R6c).
+  const named = rdfs.map(a => (a.ref || !a.refName ? a : { ...a, ref: { name: a.refName } })), names = kit.refLabels(named), { cols, rows } = matrixGroups(rdfs), within = rdfs.find(a => a.shellIn)?.shellIn
   const of = (g: Sel | undefined) => (g ? { peak: g.peak, shell: g.shell ?? null, number: r != null && g.count ? countAt(g.count, r) : null } : null)
-  return { rows: rdfs.map(a => ({ id: a.id, name: names[a.id] })), cols: cols.map(g => ({ name: kit.shownName(g) })), cells: rows.map(row => row.map(of)), ...(within ? { shellIn: within } : {}), ...(r != null ? { numberAt: r } : {}) }
+  const keys = [...new Set(rdfs.map(printKey))], prints = keys.map(k => rdfs.flatMap((a, i) => (printKey(a) === k ? [i] : []))), called = keys.length > 1 ? printNames(prints.map(l => rdfs[l[0]])) : []
+  const own = Object.assign({}, ...prints.map(l => kit.refLabels(l.map(i => named[i])))) as Record<string, string>
+  return { ...(called.length ? { prints: called.map((name, i) => ({ name, rows: prints[i] })) } : {}), rows: rdfs.map(a => ({ id: a.id, name: names[a.id], ...(called.length ? { own: own[a.id] } : {}) })), cols: cols.map(g => ({ name: kit.shownName(g) })), cells: rows.map(row => row.map(of)), ...(within ? { shellIn: within } : {}), ...(r != null ? { numberAt: r } : {}) }
 }
 
 /** References of one name with different atoms, in one structure (T290): said, with the atoms of each. */
@@ -47,19 +82,28 @@ export function rowNote(rdfs: Analysis[]): string | null {
   return null
 }
 
-/** Its CSV: a line for each cell, every value with its r as read, and which RDF each row is. */
-export function matrixCsv(m: Matrix, rdfs: Analysis[]): string {
+/** Its CSV: a line for each cell, every value with its r as read, and which RDF each row is. With `pair`, the first of these fingerprints less the second by one rule. */
+export function matrixCsv(m: Matrix, rdfs: Analysis[], rule: Rule = 'peak', pair?: [number, number]): string {
   const two = (p: Peak | null | undefined) => (p ? [String(p.g), String(p.r)] : ['', ''])
   const count = m.cells.flat().some(c => c?.number)
-  const note = rdfs.map((a, i) => 'row ' + m.rows[i].name + ': ' + a.title + (a.ref ? ', reference ' + a.ref.name + ', ' + a.ref.atoms.length + ' atoms' : ', no reference known'))
-  return [...note.map(n => '# ' + n), ...(m.shellIn ? ['# first shell: sought in r ' + m.shellIn] : []), 'reference,selection,maximum g(r),at r (nm),first shell g(r),at r (nm)' + (count ? ',coordination number,at r (nm)' : ''),
-    ...m.rows.flatMap((r, i) => m.cols.map((c, j) => [r.name, c.name, ...two(m.cells[i][j]?.peak), ...two(m.cells[i][j]?.shell), ...(count ? two(m.cells[i][j]?.number) : [])].map(field).join(',')))].join('\n') + '\n'
+  const note = rdfs.map((a, i) => 'row ' + m.rows[i].name + ': ' + a.title + (a.ref ? ', reference ' + a.ref.name + ', ' + a.ref.atoms.length + ' atoms' : a.refName ? ', reference ' + a.refName + ' by its file, its atoms not known' : ', no reference known'))
+  if (pair) {
+    const d = kit.matrixDiff(m, rule, pair)
+    return [...note.map(n => '# ' + n), ...(m.shellIn && rule === 'shell' ? ['# first shell: sought in r ' + m.shellIn] : []), ...kit.diffNotes(d).map(n => '# ' + n), ['reference', 'selection', d.rule + ' in ' + d.a, 'at r (nm)', d.rule + ' in ' + d.b, 'at r (nm)', 'difference'].map(field).join(','),
+      ...d.rows.flatMap((r, i) => d.cols.map((c, j) => [r.name, c.name, ...two(d.cells[i][j].a), ...two(d.cells[i][j].b), d.cells[i][j].d == null ? '' : String(+d.cells[i][j].d!.toPrecision(10))].map(field).join(',')))].join('\n') + '\n'
+  }
+  const print = (i: number) => (m.prints ? [m.prints.find(p => p.rows.includes(i))!.name] : [])
+  return [...note.map(n => '# ' + n), ...(m.shellIn ? ['# first shell: sought in r ' + m.shellIn] : []), (m.prints ? 'fingerprint,' : '') + 'reference,selection,maximum g(r),at r (nm),first shell g(r),at r (nm)' + (count ? ',coordination number,at r (nm)' : ''),
+    ...m.rows.flatMap((r, i) => m.cols.map((c, j) => [...print(i), r.name, c.name, ...two(m.cells[i][j]?.peak), ...two(m.cells[i][j]?.shell), ...(count ? two(m.cells[i][j]?.number) : [])].map(field).join(',')))].join('\n') + '\n'
 }
 
-/** Its heading over a figure: "Interaction matrix", with the place its RDFs share. */
-const matrixTitle = (template: string, rdfs: Analysis[]) => chartTitle(template, rdfs.map(a => a.place && { ...a.place, analysis: 'Interaction matrix', by: '' }), 'Interaction matrix')
-/** As a figure, for the menu here and compare's export. */
-export const matrixFigureOf = (rdfs: Analysis[], rule: Rule, template: string, pal: Palette, r: number | null = null) => {
-  const matrix = interactionMatrix(rdfs, r)
-  return { title: matrixTitle(template, rdfs), sub: kit.matrixRule(matrix, rule) + ' of ' + (rdfs.length === 1 ? '1 RDF' : rdfs.length + ' RDFs'), file: 'interaction-matrix_' + rdfs.length + '-RDFs', matrix, rule, pal }
+/** Its heading over a figure: "Interaction matrix" or "Fingerprints", with the place its RDFs share. */
+const matrixTitle = (template: string, rdfs: Analysis[], what: string) => chartTitle(template, rdfs.map(a => a.place && { ...a.place, analysis: what, by: '' }), what)
+/** As a figure, for the menu here and compare's export; `prints`: which of its fingerprints, and how. */
+export const matrixFigureOf = (rdfs: Analysis[], rule: Rule, template: string, pal: Palette, r: number | null = null, prints?: { show: Prints; pair: [number, number] }) => {
+  const matrix = interactionMatrix(rdfs, r), p = matrix.prints && prints?.show !== 'all in one' ? prints : undefined, what = kit.matrixRule(matrix, rule)
+  return {
+    title: matrixTitle(template, rdfs, p ? 'Fingerprints' : 'Interaction matrix'), sub: p?.show === 'difference' ? what + ': ' + p.pair.map(i => matrix.prints![i].name).join(' − ') : what + ' of ' + (rdfs.length === 1 ? '1 RDF' : rdfs.length + ' RDFs'),
+    file: p ? 'fingerprints_' + p.show.replaceAll(' ', '-') : 'interaction-matrix_' + rdfs.length + '-RDFs', matrix, rule, pal, ...p,
+  }
 }

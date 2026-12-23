@@ -43,8 +43,15 @@ export interface Colors { light: string; dark: string; print?: string }
 export interface Sel extends Group { y: number[]; /** Where its file has no number, and `y` has 0. */ gaps?: number[]; err?: number[]; peak: Peak | null; shell?: Peak | null; /** gmx rdf's own n(r), where `-cn` was written (T344). Never exported. */ count?: { x: number[]; y: number[] }; colors?: Colors }
 /** What a cell of the interaction matrix shows (T285): its RDF's maximum, its first shell's g(r), or the coordination number at one r (T344). */
 export type Rule = 'peak' | 'shell' | 'number'
-/** The interaction matrix (R6a): a row for each RDF, by its reference; a column for each selection; a cell with each rule's value and its r, null where the RDF has no such group. */
-export interface Matrix { rows: { id: string; name: string }[]; cols: { name: string }[]; cells: (Record<Rule, Peak | null> | null)[][]; /** Where the first shell was sought, when not the whole curve (T343). */ shellIn?: string; /** The r of the coordination numbers, once set (T344). */ numberAt?: number }
+/** The interaction matrix (R6a): a row for each RDF, by its reference (`own`: its name within its fingerprint); a column for each selection; a cell with each rule's value and its r, null where the RDF has no such group. `prints`: the fingerprints it is made of, when more than one trajectory is compared (R6c). */
+export interface Matrix { rows: { id: string; name: string; own?: string }[]; cols: { name: string }[]; cells: (Record<Rule, Peak | null> | null)[][]; /** Where the first shell was sought, when not the whole curve (T343). */ shellIn?: string; /** The r of the coordination numbers, once set (T344). */ numberAt?: number; prints?: { name: string; rows: number[] }[] }
+/** How several fingerprints show (R6c): in one matrix, each by itself, or the first of a pair less the second. */
+export type Prints = 'all in one' | 'side by side' | 'difference'
+/** One fingerprint less another: rows and columns by name, each side's value, and the difference where both have one. `has`: which side has the cell. */
+export interface MatrixDiff { a: string; b: string; rule: string; rows: { name: string; only?: string }[]; cols: { name: string; only?: string }[]; cells: { a: Peak | null; b: Peak | null; has: '' | 'a' | 'b' | 'ab'; d: number | null }[][]; top: number; alone?: string }
+/** A matrix or a difference as it is drawn: each cell's number, colours and words, and its scale. */
+export interface Grid { rows: string[]; cols: string[]; quiet: { rows: boolean[]; cols: boolean[] }; faces: { text: string; fill: string; ink: string; words: string; dash?: boolean; opens: boolean }[][]; scale: { lo: string; hi: string; at: (t: number) => string } | null }
+type GridInput = { m: Matrix; rule: Rule; pal: Palette; /** Only these rows, a fingerprint's. */ rows?: number[]; /** The first of these fingerprints less the second. */ pair?: [number, number] }
 /** Which peak marks a chart draws (R3d): the maximum filled, the first shell hollow. */
 export type Marks = 'both' | 'maximum' | 'first shell' | 'none'
 
@@ -63,6 +70,8 @@ export interface Analysis {
   xlabel: string
   ylabel: string
   ref: Group | null
+  /** By its file's own header (R6c), never exported: its reference's name when `ref` isn't known, and its trajectory. */
+  refName?: string; traj?: string
   sels: Sel[]
   /** Where its first shells were sought, when not the whole curve (T343), as it is written beside "first shell". */
   shellIn?: string
@@ -181,7 +190,7 @@ export interface ExportData {
   /** The page's tick steps per unit (R3a). */
   steps?: Record<string, number>
   /** The interaction matrix of its RDFs (R6a), the rule it shows, and what is to know of its rows. */
-  matrix?: { m: Matrix; rule: Rule; note?: string }
+  matrix?: { m: Matrix; rule: Rule; note?: string; show?: Prints; pair?: [number, number] }
   compare: { ids: string[]; focus: string; selected: string[]; colorBy: ColorBy; chart?: string; /** The results left out of it, each in words: one graph draws only like quantities. */ refused?: string[]
     /** PMFs (R5a): each of `ids` as the page's graph drew it, corrected and with its zero moved, and the sentences that say so. */
     drawn?: { x: number[]; ylabel: string; sel: { name: string; label?: string; y: number[] }; place?: Place; plot?: Plot }[]; said?: string[] } | null
@@ -966,27 +975,71 @@ export function decypherKit(data: KitData) {
     if (!c.peak) return who + 'g(r) is 0 at every r'
     return who + ['maximum g(r) ' + c.peak.g.toFixed(2) + ' at r = ' + c.peak.r.toFixed(3) + ' nm', c.shell ? ruleName('shell', m.shellIn) + ' ' + c.shell.g.toFixed(2) + ' at ' + c.shell.r.toFixed(3) + ' nm' : 'no first shell: g(r) never rises above 1' + (m.shellIn ? ' (' + m.shellIn + ')' : ''), ...(c.number ? ['coordination number ' + +c.number.g.toPrecision(4) + ' at r = ' + c.number.r + ' nm'] : [])].join(' · ')
   }
+  /** One fingerprint less another by a rule (R6c, T288): rows by their reference's name, columns by the matrix's own; a cell only one side has carries no number. */
+  function matrixDiff(m: Matrix, rule: Rule, [ia, ib]: [number, number]): MatrixDiff {
+    const A = m.prints![ia], B = m.prints![ib], own = (i: number) => m.rows[i].own ?? m.rows[i].name, has = (l: number[], j: number) => l.some(i => m.cells[i][j])
+    const both = A.rows.map((i): [number | null, number | null] => [i, B.rows.find(j => own(j) === own(i)) ?? null]), rows = [...both, ...B.rows.filter(j => !both.some(r => r[1] === j)).map((j): [number | null, number | null] => [null, j])]
+    const cols = m.cols.flatMap((c, j) => { const x = has(A.rows, j), y = has(B.rows, j); return x || y ? [{ j, name: c.name, ...(x && y ? {} : { only: x ? A.name : B.name }) }] : [] })
+    const cells = rows.map(r => cols.map(({ j }) => {
+      const [x, y] = r.map(i => (i == null ? null : m.cells[i][j])), a = x?.[rule] ?? null, b = y?.[rule] ?? null
+      return { a, b, has: ((x ? 'a' : '') + (y ? 'b' : '')) as '' | 'a' | 'b' | 'ab', d: a && b ? a.g - b.g : null }
+    }))
+    const names = (l: number[]) => l.map(own).join(', '), alone = both.some(r => r[1] != null) ? {} : { alone: 'no reference matches by name: ' + names(A.rows) + ' in ' + A.name + ', ' + names(B.rows) + ' in ' + B.name }
+    return { a: A.name, b: B.name, rule: matrixRule(m, rule), rows: rows.map(([x, y]) => ({ name: own((x ?? y)!), ...(x != null && y != null ? {} : { only: x != null ? A.name : B.name }) })), cols: cols.map(({ name, only }) => ({ name, ...(only ? { only } : {}) })), cells, top: Math.max(0, ...cells.flat().map(c => Math.abs(c.d ?? 0))), ...alone }
+  }
+  /** What only one side of a difference has, in words. */
+  function diffNotes(d: MatrixDiff): string[] {
+    const only = (l: { name: string; only?: string }[], what: string) => [d.a, d.b].flatMap(p => { const n = l.filter(x => x.only === p).map(x => x.name); return n.length ? ['only ' + p + ' has the ' + what + (n.length > 1 ? 's' : '') + ' ' + n.join(', ')] : [] })
+    return [...(d.alone ? [d.alone] : only(d.rows, 'reference')), ...only(d.cols, 'selection')]
+  }
+  const diffHint = (d: MatrixDiff) => d.rule + ' in ' + d.a + ' less that in ' + d.b + ', a reference and a selection matched by name · point at a cell for both values'
+  const signed = (v: number, text: string) => (+text === 0 ? '' : v < 0 ? '−' : '+') + text
+  /** A difference's cell in words: both values and their r, or which side has it. */
+  function diffWords(d: MatrixDiff, i: number, j: number): string {
+    const c = d.cells[i][j], who = d.rows[i].name + ' × ' + d.cols[j].name + ': ', say = (p: Peak) => p.g.toFixed(2) + ' at r = ' + p.r.toFixed(3) + ' nm'
+    if (!c.has) return who + 'neither has it'
+    if (c.has !== 'ab') { const p = c.a ?? c.b; return who + 'only ' + (c.has === 'a' ? d.a : d.b) + ' has it' + (p ? ', ' + d.rule + ' ' + say(p) : '') }
+    return who + d.rule + ' ' + (c.a ? say(c.a) : 'none') + ' in ' + d.a + ', ' + (c.b ? say(c.b) : 'none') + ' in ' + d.b + (c.d == null ? '' : ' · difference ' + signed(c.d, Math.abs(c.d).toFixed(2)))
+  }
+  /** A difference's colour, from −1 to 1: none at 0, towards sky below it and coral above, as far as the number on it reads at 4.5:1. */
+  const diffFill = (pal: Palette, t: number) => mix(pal.card, pal.hues[t < 0 ? 'sky' : 'coral'].strong, 0.55 * Math.min(1, Math.abs(t)))
+  /** The matrix, one fingerprint of it, or one less another, ready to draw: here, in the HTML page and in the figures. */
+  function matrixGrid({ m, rule, pal: th, rows, pair }: GridInput): Grid {
+    if (pair) {
+      const d = matrixDiff(m, rule, pair)
+      return {
+        rows: d.rows.map(r => r.name), cols: d.cols.map(c => c.name), quiet: { rows: d.rows.map(r => !!r.only), cols: d.cols.map(c => !!c.only) },
+        faces: d.cells.map((l, i) => l.map((c, j) => ({ text: c.d == null ? '–' : signed(c.d, cellText(Math.abs(c.d), rule)), fill: c.d == null ? th.secondary : diffFill(th, c.d / (d.top || 1)), ink: th.fg, words: diffWords(d, i, j), opens: false }))),
+        scale: d.top ? { lo: '−' + cellText(d.top, rule), hi: '+' + cellText(d.top, rule) + ' · ' + d.a + ' − ' + d.b, at: t => diffFill(th, 2 * t - 1) } : null,
+      }
+    }
+    const list = rows ?? m.rows.map((_, i) => i), top = matrixTop(m, rule)
+    return {
+      rows: list.map(i => (rows ? m.rows[i].own : null) ?? m.rows[i].name), cols: m.cols.map(c => c.name), quiet: { rows: list.map(() => false), cols: m.cols.map(() => false) },
+      faces: list.map(i => m.cols.map((_, j) => { const v = m.cells[i][j]?.[rule]; return { text: v ? cellText(v.g, rule) : '–', fill: v ? cellFill(th, v.g / (top || 1)) : th.card, ink: v ? th.bg : th.muted, words: matrixWords(m, i, j), dash: !v, opens: !!m.cells[i][j] } })),
+      scale: top ? { lo: '0', hi: cellText(top, rule) + ' · ' + matrixRule(m, rule), at: t => cellFill(th, t) } : null,
+    }
+  }
   /** The cell a key goes to from another: the arrows, Home and End; null for any other key. */
-  function matrixStep(m: Matrix, [i, j]: [number, number], key: string): [number, number] | null {
+  function matrixStep(m: { rows: unknown[]; cols: unknown[] }, [i, j]: [number, number], key: string): [number, number] | null {
     const to: Record<string, [number, number]> = { ArrowRight: [i, j + 1], ArrowLeft: [i, j - 1], ArrowDown: [i + 1, j], ArrowUp: [i - 1, j], Home: [i, 0], End: [i, Infinity] }, t = to[key]
     return t ? [Math.max(0, Math.min(m.rows.length - 1, t[0])), Math.max(0, Math.min(m.cols.length - 1, t[1]))] : null
   }
-  /** The matrix as a tree of its own size: the column names turned to read upwards, a cell for each value with its colour and number, the ramp under it. `at`: the cell Tab stops at; `open`: the one shown below, outlined (without it, no cell opens). */
-  function matrixChart(o: { m: Matrix; rule: Rule; pal: Palette; at?: [number, number]; open?: [number, number] | null; top?: number }): { tree: VNode; w: number; h: number } {
-    const { m, rule, pal: th } = o, S = 30, P = 34, F = 'mononoki, ui-monospace, monospace', top = o.top ?? matrixTop(m, rule), [ai, aj] = o.at ?? [0, 0]
+  /** A grid as a tree of its own size: the column names turned to read upwards, a cell for each value with its colour and number, the scale under it. `at`: the cell Tab stops at; `open`: the one shown below, outlined (without it, no cell opens); `left`: the longest row name, in letters, to leave room for. */
+  function matrixChart(o: GridInput & { at?: [number, number]; open?: [number, number] | null; left?: number }): { tree: VNode; w: number; h: number; grid: Grid } {
+    const g = matrixGrid(o), { scale } = g, S = 30, P = 34, F = 'mononoki, ui-monospace, monospace', th = o.pal, [ai, aj] = o.at ?? [0, 0]
     const cap = { fontFamily: F, fontSize: '11px', fill: th.muted }, lab = { fontFamily: F, fontSize: '11px', fill: th.fg }
-    const L = 14 + 6.1 * Math.max(...m.rows.map(r => r.name.length)), T = 12 + 6.1 * Math.max(...m.cols.map(c => c.name.length)), w = L + P * m.cols.length + 4, under = T + P * m.rows.length + 8
-    const k: VNode[] = [...m.cols.map((c, j): VNode => ['text', { key: 'c' + j, x: 0, y: 0, transform: 'translate(' + (L + P * j + S / 2 + 4) + ' ' + (T - 6) + ') rotate(-90)', style: lab }, c.name]), ...m.rows.map((r, i): VNode => ['text', { key: 'r' + i, x: L - 8, y: T + P * i + S / 2 + 4, textAnchor: 'end', style: lab }, r.name])]
-    m.rows.forEach((_, i) => m.cols.forEach((_, j) => {
-      const x = L + P * j, y = T + P * i, v = m.cells[i][j]?.[rule], on = o.open?.[0] === i && o.open[1] === j
-      const box: VNode = ['rect', { x, y, width: S, height: S, rx: 4, ...(v ? { fill: cellFill(th, v.g / (top || 1)) } : { fill: th.card, stroke: th.border, strokeWidth: 1, strokeDasharray: '3 3' }) }]
-      k.push(['g', { key: i + ',' + j, 'data-cell': i + ',' + j, role: o.open === undefined || !m.cells[i][j] ? 'img' : 'button', tabIndex: ai === i && aj === j ? 0 : -1, 'aria-label': matrixWords(m, i, j), ...(o.open === undefined || !m.cells[i][j] ? {} : { 'aria-pressed': on ? 'true' : 'false', style: { cursor: 'pointer' } }) },
-        box, ['text', { x: x + S / 2, y: y + S / 2 + 3.5, textAnchor: 'middle', style: { fontFamily: F, fontSize: '10px', fill: v ? th.bg : th.muted } }, v ? cellText(v.g, rule) : '–'],
+    const L = 14 + 6.1 * Math.max(o.left ?? 0, ...g.rows.map(r => r.length), ...(scale ? [scale.lo.length] : [])), T = 12 + 6.1 * Math.max(...g.cols.map(c => c.length)), w = L + P * g.cols.length + 4, under = T + P * g.rows.length + 8
+    const k: VNode[] = [...g.cols.map((c, j): VNode => ['text', { key: 'c' + j, x: 0, y: 0, transform: 'translate(' + (L + P * j + S / 2 + 4) + ' ' + (T - 6) + ') rotate(-90)', style: g.quiet.cols[j] ? cap : lab }, c]), ...g.rows.map((r, i): VNode => ['text', { key: 'r' + i, x: L - 8, y: T + P * i + S / 2 + 4, textAnchor: 'end', style: g.quiet.rows[i] ? cap : lab }, r])]
+    g.faces.forEach((l, i) => l.forEach((c, j) => {
+      const x = L + P * j, y = T + P * i, on = o.open?.[0] === i && o.open[1] === j, opens = o.open !== undefined && c.opens
+      k.push(['g', { key: i + ',' + j, 'data-cell': i + ',' + j, role: opens ? 'button' : 'img', tabIndex: ai === i && aj === j ? 0 : -1, 'aria-label': c.words, ...(opens ? { 'aria-pressed': on ? 'true' : 'false', style: { cursor: 'pointer' } } : {}) },
+        ['rect', { x, y, width: S, height: S, rx: 4, fill: c.fill, ...(c.dash ? { stroke: th.border, strokeWidth: 1, strokeDasharray: '3 3' } : {}) }], ['text', { x: x + S / 2, y: y + S / 2 + 3.5, textAnchor: 'middle', style: { fontFamily: F, fontSize: '10px', fill: c.ink } }, c.text],
         ...(on ? [['rect', { x: x - 1.5, y: y - 1.5, width: S + 3, height: S + 3, rx: 5.5, fill: 'none', stroke: th.ring, strokeWidth: 2 }] as VNode] : [])])
     }))
-    k.push(...(top ? [['text', { key: 'lo', x: L - 8, y: under + 9, textAnchor: 'end', style: cap }, '0'] as VNode, ...Array.from({ length: 32 }, (_, i): VNode => ['rect', { key: 's' + i, x: L + 5 * i, y: under, width: 5.5, height: 10, fill: cellFill(th, i / 31) }]), ['text', { key: 'hi', x: L + 168, y: under + 9, style: cap }, cellText(top, rule) + ' · ' + matrixRule(m, rule)] as VNode] : []))
-    const W = Math.max(w, L + 168 + 6.1 * (matrixRule(m, rule).length + 9)), H = under + 16
-    return { tree: ['svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'group', 'aria-label': 'interaction matrix: ' + m.rows.length + ' by ' + m.cols.length, style: { display: 'block' } }, ...k], w: W, h: H }
+    if (scale) k.push(['text', { key: 'lo', x: L - 8, y: under + 9, textAnchor: 'end', style: cap }, scale.lo], ...Array.from({ length: 32 }, (_, i): VNode => ['rect', { key: 's' + i, x: L + 5 * i, y: under, width: 5.5, height: 10, fill: scale.at(i / 31) }]), ['text', { key: 'hi', x: L + 168, y: under + 9, style: cap }, scale.hi])
+    const W = Math.max(w, L + 168 + 6.1 * ((scale?.hi.length ?? 0) + 2)), H = under + 16
+    return { tree: ['svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'group', 'aria-label': (o.pair ? 'difference: ' : 'interaction matrix: ') + g.rows.length + ' by ' + g.cols.length, style: { display: 'block' } }, ...k], w: W, h: H, grid: g }
   }
   // ---------- gestures (R8a, contract §3): one meaning each, in compare, in its exported page and in the app ----------
   /** The modifier that adds: ⌘ on Apple's systems, Ctrl elsewhere (the exported page's own hints). */
@@ -1640,25 +1693,36 @@ export function decypherKit(data: KitData) {
         h('div', { class: sv ? 'dc-split' : 'dc-pad' }, sv ? sv.el : null, h('div', { class: 'dc-side' }, ch.el, cp.el, tb.el)))
     }
 
-    /** The interaction matrix (R6a), as on the page: which value a cell shows, and the cell pointed at or focused in words. */
-    function matrixSection({ m, note, ...d }: NonNullable<ExportData['matrix']>) {
-      let rule = d.rule, at: [number, number] = [0, 0]
-      const box = h('div', { class: 'dc-matrix' }), said = h('div', { class: 'dc-cap dc-words' }), seg = h('div', { class: 'dc-seg', role: 'group', 'aria-label': 'a cell shows' })
+    /** The interaction matrix (R6a), as on the page: which value a cell shows, the cell pointed at or focused in words, and its fingerprints (R6c). */
+    function matrixSection({ m, note, pair, ...d }: NonNullable<ExportData['matrix']>) {
+      let rule = d.rule, show: Prints = d.show ?? 'all in one'
+      const box = h('div', { class: 'dc-matrix' }), said = h('div', { class: 'dc-cap dc-words' }), seg = h('div', { class: 'dc-seg', role: 'group', 'aria-label': 'a cell shows' }), views = h('div', { class: 'dc-seg', role: 'group', 'aria-label': 'the fingerprints' }), notes = h('div', { class: 'dc-cap' })
       const cell = (t: EventTarget | null) => (t as Element | null)?.closest('[data-cell]')?.getAttribute('data-cell')?.split(',').map(Number) as [number, number] | undefined
-      const tell = (c?: [number, number]) => { said.textContent = c ? matrixWords(m, c[0], c[1]) : matrixHint(m, rule) }
-      const render = () => {
-        box.replaceChildren(svg(matrixChart({ m, rule, pal: pal(), at }).tree))
-        seg.replaceChildren(...(['peak', 'shell', 'number'] as const).filter(r => r !== 'number' || m.cells.flat().some(c => c?.number)).map(r => h('button', { type: 'button', class: rule === r ? 'dc-on' : '', 'aria-pressed': rule === r ? 'true' : 'false', onclick: () => { rule = r; render() } }, RULES[r])))
-        tell()
+      const button = (text: string, on: boolean, onclick: () => void) => h('button', { type: 'button', class: on ? 'dc-on' : '', 'aria-pressed': on ? 'true' : 'false', onclick }, text)
+      const minus = () => (show === 'difference' ? pair : undefined), hint = () => { const p = minus(); return p ? diffHint(matrixDiff(m, rule, p)) : matrixHint(m, rule) }
+      /** One matrix drawn: Tab stops at one of its cells, the arrows move from it. */
+      const sheet = (name: string, o: { rows?: number[]; pair?: [number, number]; left?: number }) => {
+        let at: [number, number] = [0, 0]
+        const { tree, grid } = matrixChart({ m, rule, pal: pal(), at, ...o }), el = h('div', null, ...(name ? [h('b', null, name)] : []), svg(tree))
+        const tell = (c?: [number, number]) => { said.textContent = c ? (name ? name + ' · ' : '') + grid.faces[c[0]][c[1]].words : hint() }
+        el.addEventListener('mouseover', e => tell(cell(e.target)))
+        el.addEventListener('mouseleave', () => tell())
+        el.addEventListener('focusin', e => { const c = cell(e.target); if (!c) return; el.querySelector('[data-cell="' + at.join() + '"]')?.setAttribute('tabindex', '-1'); at = c; (e.target as Element).setAttribute('tabindex', '0'); tell(c) })
+        el.addEventListener('keydown', e => { const to = cell(e.target) && matrixStep(grid, at, e.key); if (to) { e.preventDefault(); el.querySelector<SVGElement>('[data-cell="' + to.join() + '"]')?.focus() } })
+        return el
       }
-      box.addEventListener('mouseover', e => tell(cell(e.target)))
-      box.addEventListener('mouseleave', () => tell())
-      box.addEventListener('focusin', e => { const c = cell(e.target); if (!c) return; box.querySelector('[data-cell="' + at.join() + '"]')?.setAttribute('tabindex', '-1'); at = c; (e.target as Element).setAttribute('tabindex', '0'); tell(c) })
-      box.addEventListener('keydown', e => { const to = cell(e.target) && matrixStep(m, at, e.key); if (to) { e.preventDefault(); box.querySelector<SVGElement>('[data-cell="' + to.join() + '"]')?.focus() } })
+      const render = () => {
+        const p = minus(), left = Math.max(0, ...m.rows.map(r => (r.own ?? '').length))
+        box.replaceChildren(...(show === 'side by side' && m.prints ? m.prints.map(x => sheet(x.name, { rows: x.rows, left })) : [sheet('', p ? { pair: p } : {})]))
+        seg.replaceChildren(...(['peak', 'shell', 'number'] as const).filter(r => r !== 'number' || m.cells.flat().some(c => c?.number)).map(r => button(RULES[r], rule === r, () => { rule = r; render() })))
+        views.replaceChildren(...(m.prints ? (['all in one', 'side by side', 'difference'] as const).filter(x => x !== 'difference' || pair).map(x => button(x, show === x, () => { show = x; render() })) : []))
+        notes.replaceChildren(...[...(p ? diffNotes(matrixDiff(m, rule, p)) : []), ...(note ? [note] : [])].map(n => h('div', null, n)))
+        said.textContent = hint()
+      }
       redraws.push(render)
       render()
-      return h('section', { class: 'dc-card' }, h('div', { class: 'dc-bar' }, h('span', { class: 'dc-label' }, 'INTERACTION MATRIX · ' + m.rows.length + ' × ' + m.cols.length), h('span', { class: 'dc-grow' }), seg),
-        h('div', { class: 'dc-pad' }, box, said, note ? h('div', { class: 'dc-cap' }, note) : null))
+      return h('section', { class: 'dc-card' }, h('div', { class: 'dc-bar' }, h('span', { class: 'dc-label' }, 'INTERACTION MATRIX · ' + m.rows.length + ' × ' + m.cols.length), h('span', { class: 'dc-grow' }), ...(m.prints ? [views] : []), seg),
+        h('div', { class: 'dc-pad' }, box, said, notes))
     }
 
     document.documentElement.dataset.theme = theme
@@ -1678,7 +1742,7 @@ export function decypherKit(data: KitData) {
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => redraws.forEach(f => f()))
   }
 
-  return { withLabels, ruleName, matrixRule, shownName, renames, cleanPins, contrast, cleanStyles, styleCurves, sameLooks, sharedDomain, sharedScales, rampAt, paintOf, structureNote, legendPick, pickGroups, clickScope, pans, scopeAtoms, TONES, DASH, DASH_NAMES, REPS, RESTS, SOLV, palette, toRanges, fromRanges, parseStructure, mix, buildMol, structureView, sameGroup, matchGroup, RULES, cellText, cellFill, matrixHint, matrixTop, matrixWords, matrixStep, matrixChart, rdfLooks, buildCurves, looseName, sameButReference, morphWhy, pickRefs, refLabels, niceTicks, axisOf, X_AXIS, Y_AXIS, cleanSteps, unitOf, xDigitsOf, valAt, hoverRows, hoverX, readoutTitle, legendNames, resultNames, withLegend, curveName, chart, mount }
+  return { withLabels, ruleName, matrixRule, matrixDiff, diffHint, diffNotes, diffWords, matrixGrid, shownName, renames, cleanPins, contrast, cleanStyles, styleCurves, sameLooks, sharedDomain, sharedScales, rampAt, paintOf, structureNote, legendPick, pickGroups, clickScope, pans, scopeAtoms, TONES, DASH, DASH_NAMES, REPS, RESTS, SOLV, palette, toRanges, fromRanges, parseStructure, mix, buildMol, structureView, sameGroup, matchGroup, RULES, cellText, cellFill, matrixHint, matrixTop, matrixWords, matrixStep, matrixChart, rdfLooks, buildCurves, looseName, sameButReference, morphWhy, pickRefs, refLabels, niceTicks, axisOf, X_AXIS, Y_AXIS, cleanSteps, unitOf, xDigitsOf, valAt, hoverRows, hoverX, readoutTitle, legendNames, resultNames, withLegend, curveName, chart, mount }
 }
 
 export type Kit = ReturnType<typeof decypherKit>

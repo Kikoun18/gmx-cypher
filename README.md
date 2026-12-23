@@ -394,6 +394,10 @@ open).
   between the two groups, read from a finished `gmx hbond` job on the same trajectory. Without one, the cell says how many
   runs it would take and opens set-up's batch with the two groups and the trajectories of the RDFs compared; nothing
   runs until you press run there. Distances and contact lifetimes per cell are not offered yet.
+- **Fingerprints**: RDFs of more than one trajectory make one fingerprint each, named by the last folders that tell the
+  trajectories apart. Show them *all in one* matrix, *side by side* on one scale, or as the *difference* of two you choose,
+  the first less the second. References and selections match by name; a cell only one of the two has is grey, and what only
+  one has is named below. An `.xvg` dropped on its own is placed by its header, which names the trajectory and the reference.
 - **Each result**: a card per result with its structure beside its chart. RDF cards plot groups (click a group's atom
   or chip; ⌘/Ctrl-click adds); RMSF is painted on the structure; H-bond pairs, distance and mindist lines are drawn on
   it; `gmx rms` names its fit group. RDFs whose groups match can be morphed into one card (*morph with…*).
@@ -454,7 +458,8 @@ that draws it: *(de)Cypher*). **E** exports the chart you hover or focus. A resu
 compare's *export* takes the interaction matrix, every card's chart and the one graph, with like quantities only, as on
 the page; the dialog names what the one graph leaves out. The matrix also has its own *export*; its CSV has a line for
 each cell with both values and their r. In SVG, PDF and PNG its column names stand level, each on its own line, because
-these formats' writer can't turn text.
+these formats' writer can't turn text. The export takes the view shown: all fingerprints in one, side by side (one below
+another), or the difference, whose CSV has both values, each with its r, and the difference.
 
 A file has its chart's title and tick steps. The HTML page draws what the page does, except that an RDF there always
 has both its marks, the maximum and the first shell, whatever compare's *marks* says. SVG, PDF and PNG can't draw an
