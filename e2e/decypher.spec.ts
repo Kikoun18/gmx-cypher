@@ -177,6 +177,8 @@ test('two trajectories\' fingerprints: side by side, one less the other, and in 
   await matrix.getByRole('combobox', { name: 'less this fingerprint' }).click()
   await page.getByRole('option', { name: 'sa', exact: true }).click()
   await expect(matrix.locator('[data-cell="0,0"]')).toHaveText('+6.0')
+  // The list, as it finishes closing, gives the focus back to its button: a cell focused before then loses it.
+  await expect(matrix.getByRole('combobox', { name: 'less this fingerprint' })).toBeFocused()
   // The arrows move from cell to cell, each read out.
   await matrix.locator('[data-cell="0,0"]').focus()
   await page.keyboard.press('ArrowRight')
