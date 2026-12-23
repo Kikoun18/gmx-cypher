@@ -401,7 +401,7 @@ From [`batch-7.md`](batch-7.md): any systems, clearer charts, free-energy method
 ### 7c Phase 5: Finish
 - [ ] L1 The *check* says how far each trajectory got, from the end of its `.log` (T294; waiting for sample 7)
 - [ ] L2 Batch's own preview refuses tokens that touch and more than three in one folder name, in the overview's words
-- [ ] L3 The vault copy of a WHAM record keeps each window's centre and k
+- [x] L3 The vault copy of a WHAM record keeps each window's centre and k (T347)
 - [x] L4 `test/vault-read.test.ts` takes the schema number from the Matrix
 - [ ] README, contract, fresh-context review, report (extended, with *For the Matrix*)
 

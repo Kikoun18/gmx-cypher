@@ -253,7 +253,7 @@ describe('the windows\' centres and gmx wham\'s own warnings (R5b)', () => {
     expect(centresUsed(windowRows(h, [null, null, ...coords.slice(2)]), [null, null, ...coords.slice(2)]).caption).toContain("windows 1, 2' centres were not read from their run inputs");
     expect(centresUsed(windowRows(h, coords.map(() => null)), coords.map(() => null))).toMatchObject({ by: 'histogram peaks', caption: "no window's centre could be read from its run input (gmx dump -s failed, or printed no pull-coord 0): the histograms' peaks stand in for them" });
     // A record from before R5b: no coord at all.
-    expect(centresUsed(windowRows(h, []), [])).toMatchObject({ by: 'histogram peaks', caption: 'no centres in this record: it is from before gmx-cypher read them from the run inputs' });
+    expect(centresUsed(windowRows(h, []), [])).toMatchObject({ by: 'histogram peaks', caption: 'no centres in this record: it is from before gmx-cypher kept them in it' });
   });
 });
 

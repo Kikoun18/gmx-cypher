@@ -554,7 +554,8 @@ the job is backed up by GROMACS and named in the record.
 reads only project folders and `.matrix/`, so it never sees it (proved with the Matrix's own code in the tests). It
 holds `space.json` (what wrote it), a `README.md`, a **record copy** for each result sent (named by the sent file's
 SHA-256; every path it names, the gmx, the command's arguments and option values included, relative to its allowed
-folder or `~`, and its environment's names only, since a vault may be shared or put in Git), and the **saved compare
+folder or `~`, and its environment's names only, since a vault may be shared or put in Git; a WHAM record keeps each
+window's centre and k), and the **saved compare
 views** of each project. A send whose copy can't be kept still lands, and says why there is no copy. Every file there is created once and never changed or
 deleted; a folder of that name that isn't gmx-cypher's (no `space.json`) is refused, in words.
 

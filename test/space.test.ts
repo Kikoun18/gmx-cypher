@@ -49,6 +49,16 @@ describe('the record copy names nothing of this machine (T158)', () => {
     expect(JSON.stringify(p)).not.toMatch(/\/(cvmfs|mnt|home\/me)\b/);
   });
 
+  it('keeps each WHAM window\'s centre and k: numbers, which name nothing of this machine (L3)', () => {
+    const r = record(), f = (name: string) => ({ path: '/data/us/1/' + name, size: 1, sha256: SHA, mtime: '2026-12-01T00:00:00.000Z' }) as unknown as RunRecord['outputs'][number];
+    const coord = { type: 'umbrella', geometry: 'distance', start: false, init: 0.3, rate: 0, k: 2000, dim: [1, 1, 1] };
+    const p = portableRecord({ ...r, windows: [{ tpr: f('9.us.tpr'), pull: f('9.us_pullx.xvg'), coord }, { tpr: f('9.us.tpr'), pull: f('9.us_pullx.xvg'), coord: null }, { tpr: f('9.us.tpr'), pull: f('9.us_pullx.xvg') }] } as unknown as RunRecord, ['/data'], '/home/me');
+    // Not read (null) and a record from before they were read (no field) stay apart, as in the record itself.
+    expect(p.windows!.map(w => w.coord)).toEqual([coord, null, undefined]);
+    expect('coord' in p.windows![2]).toBe(false);
+    expect(p.windows!.map(w => w.tpr.path)).toEqual(['us/1/9.us.tpr', 'us/1/9.us.tpr', 'us/1/9.us.tpr']);
+  });
+
   it('a folder is replaced only where it ends: /data never turns /database into .base (review)', () => {
     const r = { ...record(), log: 'in /data and /data/x, not /database/top.itp; ~ for /home/me/w and /home/me, not /home/mel/z' };
     expect(portableRecord(r, ['/data'], '/home/me').log).toBe('in . and x, not /database/top.itp; ~ for ~/w and ~, not /home/mel/z');
