@@ -148,11 +148,11 @@ describe('every output has a Matrix type decision (R3a, section 3)', () => {
   });
 });
 
-describe('a WHAM profile would be mistyped by the Matrix (question 28)', () => {
-  it('real 2025.4 profile.xvg: its title "Umbrella potential" reads as Histogram, so it is not sent until you decide', () => {
+describe('a WHAM profile in the Matrix (question 28)', () => {
+  it('real 2025.4 profile.xvg: its title "Umbrella potential" reads as a PMF since the Matrix\'s batch 4b; it is not sent yet', () => {
     const text = readFileSync(new URL('./fixtures/wham/out/profile.xvg', import.meta.url), 'utf8');
     expect(whamCommand.outputs.find(o => o.file === 'profile')).toMatchObject({ type: null, vault: false });
-    // What the Matrix does today, pinned so a change there is noticed: "umbrella" is a keyword of its Histogram type.
-    expect(detectAna(getAnalyses(null), 'wham_us_profile.xvg', parseTable(text).head, parseGmxHeader(text)?.tool ?? null)).toEqual({ k: 'hist', from: 'header' });
+    // What the Matrix does, pinned so a change there is noticed. Until batch 4b, "umbrella", a keyword of its Histogram type, decided.
+    expect(detectAna(getAnalyses(null), 'wham_us_profile.xvg', parseTable(text).head, parseGmxHeader(text)?.tool ?? null)).toEqual({ k: 'pmf', from: 'header' });
   });
 });
