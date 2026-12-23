@@ -393,11 +393,16 @@ From [`batch-7.md`](batch-7.md): any systems, clearer charts, free-energy method
 - [x] The review of 7c's first half: 15 findings fixed, and the hand-over to sessions 3 and 5 (T335–T338; `batch-7-report.md` sections 14–16)
 
 ### 7c Phase 4: Interactions (R6)
+- [x] 7c start, second half: the plan re-checked against the code R5 left (`batch-7-report.md` section 17)
 - [ ] R6a The matrix from the RDFs compared (T285, T290; sample 5)
 - [ ] R6b A cell: its atoms ringed in 3D, its RDF, its H-bond occupancy (T287); distance and lifetime said to be not offered yet (T286)
 - [ ] R6c Fingerprints compared (T288)
 
 ### 7c Phase 5: Finish
+- [ ] L1 The *check* says how far each trajectory got, from the end of its `.log` (T294; waiting for sample 7)
+- [ ] L2 Batch's own preview refuses tokens that touch and more than three in one folder name, in the overview's words
+- [ ] L3 The vault copy of a WHAM record keeps each window's centre and k
+- [ ] L4 `test/vault-read.test.ts` takes the schema number from the Matrix
 - [ ] README, contract, fresh-context review, report (extended, with *For the Matrix*)
 
 ### Backlog (Batch 7: add to it, don't do it)

@@ -1,11 +1,12 @@
 # Batch 7 — report
 
 Batch 7 is done in three parts (T269): 7a is the systems (R1, R2), 7b the charts (R3, R4), 7c free energy and
-interactions (R5, R6). This report covers **7a, 7b and the first half of 7c** (R5). The spec is [`batch-7.md`](batch-7.md),
-7b's task is [`batch-7b.md`](batch-7b.md), 7c's first is [`batch-7c-1.md`](batch-7c-1.md), the plan and your answers are in [`batch-7-phase0.md`](batch-7-phase0.md), and
-the decisions are T269–T299 (7a) T300–T319 (7b) and T320–T338 (7c's first half) in [`decisions.md`](decisions.md). Sections 11 to 13 are 7b's own:
-its start and items, its review, and the hand-over to sessions 2 and 4. Sections 14 to 16 are the same for 7c's first half,
-with its summary, tests and changed numbers in section 14 and the hand-over to sessions 3 and 5 in section 16.
+interactions (R5, R6). The spec is [`batch-7.md`](batch-7.md), 7b's task is [`batch-7b.md`](batch-7b.md), 7c's two are
+[`batch-7c-1.md`](batch-7c-1.md) and [`batch-7c-2.md`](batch-7c-2.md), the plan and your answers are in
+[`batch-7-phase0.md`](batch-7-phase0.md), and the decisions are T269–T299 (7a), T300–T319 (7b), T320–T338 (7c's first half) and
+from T339 (its second) in [`decisions.md`](decisions.md). Sections 11 to 13 are 7b's own: its start and items, its review, and the
+hand-over to sessions 2 and 4. Sections 14 to 16 are the same for 7c's first half, with its summary, tests and changed numbers in section 14
+and the hand-over to sessions 3 and 5 in section 16. Section 17 is 7c's second half.
 
 ## 1. Summary
 
@@ -959,3 +960,42 @@ to 0.65 nm: −0.4779 and 0.0151; as written, 0.5 to 0.6 nm: 0.0890 and −0.474
 
 **Samples still waiting:** sample 4, two repeats of one system (the band from repeats), and sample 6, the `pull-coord` lines of one of your run inputs (which correction your systems get suggested). Also useful: one record of yours from
 before batch 7c with its run input, to try `gmx dump -s` on.
+
+## 17. 7c, second half: the start and the items
+
+The task is [`batch-7c-2.md`](batch-7c-2.md). Started from gmx-cypher `a065c21` on `cypher-batch-7`, with the-matrix at `7ae82be`.
+
+### Baseline
+
+The same cloud container as before, without a real `gmx`, qq or the cluster.
+
+| Check | Result |
+|---|---|
+| `scripts/matrix-pinned.mjs` | passes, `matrix/` unchanged |
+| `npx oxlint` | 0 warnings, 0 errors |
+| `npm run build` | passes |
+| Vitest | 1837 passed, 1 skipped (needs a real `gmx`) |
+| Playwright | 33 passed (1.56.1, through a scratch config outside the repository) |
+
+**Samples 5 and 7 are not attached.** The matrix is built and tested on your two Methionine RDFs from the fixtures; L1 waits for sample 7.
+
+### The plan checked against the code
+
+**Holds.** `peakOf` and `shellOf` give the values the RDF charts show (`src/decypher/parse.ts:45` and `:39`, a line lower than the task says).
+`SceneState.ring` rings atoms by their GROMACS number. `refLabels` in the kit already tells two references of one name apart (T290). `server/decypher.ts`
+lists only RDFs from the vault. `portableRecord` (`src/lib/space.ts:115`) keeps only `tpr` and `pull` of a window. `overviewTemplateProblem`
+(`src/lib/build/overview.ts:141`) has both sentences L2 needs. `test/vault-read.test.ts` holds the schema number in lines 35, 62, 63 and 84.
+
+**Reference values.** A separate script, without gmx-cypher's code, computed both peaks of all 26 cells from the two `.xvg` files; the tests hold them.
+
+**No longer fits, or was not in the plan.** None of it changes an answer of yours or a number you have used.
+
+1. **T285 doesn't say at which r the coordination number is read.** `gmx rdf -cn` writes n(r), a curve, and a cell shows one number. It is read where the
+   first shell ends by the rule the first shell already has: the last r of its stretch with g(r) above 1. The r is written beside the number (T339).
+   Neither of your two RDFs was made with `-cn`.
+2. **Neither of your two references has an N or O atom:** one is a methyl group's hydrogens, the other the sulfur. `gmx hbond` counts only N and O as donors and
+   acceptors unless `-de` and `-ae` say otherwise, so the H-bond runs of those 26 cells would find none. A cell says so before it offers the batch.
+3. **A batch is one command with one pair of groups over many trajectories.** So a cell opens one run for each trajectory of the RDFs compared, and also says how
+   many runs the whole matrix would take. There is no button for all cells at once.
+4. **SVG, PDF and PNG need no change in `matrix/`.** The Matrix's writers draw any scene, and gmx-cypher's figures already use them that way.
+5. **Two fingerprints need two matrices,** and the plan doesn't say which RDFs belong to which. RDFs of one trajectory make one matrix (R6c).
