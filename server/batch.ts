@@ -24,7 +24,7 @@ import { keepRecord, sendToInbox } from './send';
 import { landingFor, listProjects, openVault } from './vault';
 
 export interface BatchItem extends BatchMatch {
-  rel: string; trajectory: string; runInput: string | null; structure: string | null; atoms: number | null; counts: number[] | null;
+  rel: string; /** Its own place below the root, when `rel` goes through a link (review). */ at?: string; trajectory: string; runInput: string | null; structure: string | null; atoms: number | null; counts: number[] | null;
 }
 
 const MAX_FILES = 20_000;
@@ -77,7 +77,8 @@ export function findTrajectories(rootPath: string, template: string, recipe: Rec
       }
       else problems.push(basename(structure) + ' is not a .gro or .pdb');
     }
-    return [{ ...m, rel, trajectory: abs, runInput, structure, atoms, counts, problems }];
+    const own = relative(root, real(abs)!).split('\\').join('/');
+    return [{ ...m, rel, ...(own !== rel ? { at: own } : {}), trajectory: abs, runInput, structure, atoms, counts, problems }];
   }).sort((a, b) => a.rel.localeCompare(b.rel)).filter(i => { const r = real(i.trajectory)!; return !once.has(r) && !!once.add(r); });
 }
 

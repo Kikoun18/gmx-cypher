@@ -137,13 +137,14 @@ export function stagesText(r: OverviewRow): string {
 /** The cells R1's grid shows for the rows: method (the repeated one) / saccharide / sequence. */
 export const rowCell = (r: OverviewRow) => r.base + '/' + r.saccharide + '/' + r.sequence
 
-/** Tokens that touch, or many in one name, make the Matrix's parsePath try every way to split it, for minutes (the review of 7a): a problem in words, or null. Batch's templates are held to it too (L2). */
+/** Tokens that touch, many in one name, or ** beside one in a name, make the Matrix's parsePath try every way to split it, for minutes (the review of 7a): a problem in words, or null. A token is what parsePath takes for one: anything between { and }, a / too. Batch's templates are held to it too (L2). */
 export function tokenProblem(template: string): string | null {
-  const s = template.replace(/\\/g, '/'), touching = /(\{[^/{}]*\})(\{[^/{}]*\})/.exec(s)
+  const s = template.replace(/\\/g, '/'), touching = /(\{[^}]*\})(\{[^}]*\})/.exec(s)
   if (touching) return 'two tokens touch in ' + touching[0] + ': put a character between them'
-  for (const seg of s.split('/')) {
-    const n = (seg.match(/\{[^/{}]*\}/g) ?? []).length
+  for (const seg of s.match(/(?:\{[^}]*\}|[^/])+/g) ?? []) {
+    const n = (seg.match(/\{[^}]*\}/g) ?? []).length
     if (n > 3) return 'a folder name in the template has ' + n + ' tokens: at most 3'
+    if (n && seg.replace(/\{[^}]*\}/g, '').includes('**')) return '** in ' + seg + ' is not a folder name of its own: write it between two /'
   }
   return null
 }

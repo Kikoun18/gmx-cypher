@@ -240,20 +240,41 @@ Finished mdrun on rank 0 Thu Dec 10 19:54:46 2026
   });
   it('a run shorter than its run input asks is named with both lengths; one without an end, and a trajectory without a .log, in words', () => {
     const dump = { ...HEAD, nsteps: 62500000, dt: 0.004, refT: [300] }, reached: Record<string, CheckedInput['reached']> = {
-      '5.eqnvt': { steps: 62500000 }, '7.awh': { steps: 62499999 }, '9.multiwalker/1': { steps: 62500000 }, '9.multiwalker/2': { no: 'end' }, '9.multiwalker/3': { steps: 53000000 }, '9.multiwalker/4': { no: 'end' },
+      '5.eqnvt': { steps: 62499999 }, '7.awh': { steps: 62500000 }, '9.multiwalker/1': { steps: 62500000 }, '9.multiwalker/2': { no: 'end' }, '9.multiwalker/3': { steps: 53000000 }, '9.multiwalker/4': { no: 'end' },
     };
     const inputs = inputsOf(f, row).map(i => ({ ...i, dump: i.folder === '9.multiwalker' || i.folder === '7.awh' ? { ...dump, pull: WINDOW.pull } : dump, ...(i.log ? { reached: reached[i.folder + (i.part ? '/' + i.part : '')] } : {}) }) as CheckedInput);
     expect(checkFindings(row, inputs).filter(x => !/done$|no \.gro/.test(x))).toEqual([
-      '6.eqnpt: no 6.eqnpt.log: how far it got is not known',
       // In steps where both lengths would read the same.
-      '7.awh: 62499999 of 62500000 steps',
+      '5.eqnvt: 62499999 of 62500000 steps',
+      '6.eqnpt: no 6.eqnpt.log: how far it got is not known',
       '9.multiwalker/2, 4: 9.multiwalker.log does not end as a finished mdrun\'s does: still running, or cut short; how far it got is not read',
       '9.multiwalker/3: 212 of 250 ns',
     ]);
     const text = checkReport({ day: '2026-12-11', hm: '09:41', gmx: '2025.4', root: '/r', template: OVERVIEW_TEMPLATE, systems: [{ rel: 'm/ha/aa', origin: 'built here', inputs, findings: [] }] }).split('\n');
-    expect(text.slice(9, 17).map(l => l.slice(48, 78).trimEnd())).toEqual(['62500000 steps –', '250 ns        250 ns', '250 ns        no .log', '250 ns        250 ns', '250 ns        250 ns', '250 ns        no end in .log', '250 ns        212 ns', '250 ns        no end in .log']);
+    expect(text.slice(9, 17).map(l => l.slice(48, 78).trimEnd())).toEqual(['62500000 steps –', '250 ns        250 ns', '250 ns        no .log', '250 ns        250 ns, part 2', '250 ns        250 ns', '250 ns        no end in .log', '250 ns        212 ns', '250 ns        no end in .log']);
     // A run input that asks for no end (-1 steps), or could not be read, compares with nothing.
     expect(checkFindings(row, inputs.map(i => ({ ...i, dump: { ...dump, pull: WINDOW.pull, nsteps: -1 } }) as CheckedInput)).filter(x => / of \d+ (ns|steps)/.test(x))).toEqual([]);
+  });
+  it('a later part of a run (mdrun -noappend) counts its own steps: too few of them say nothing of the whole run (review)', () => {
+    const dump = { ...HEAD, nsteps: 62500000, dt: 0.004, refT: [300], pull: WINDOW.pull }, awh = inputsOf(f, row).find(i => i.folder === '7.awh')!;
+    const said = (steps: number, log = awh.log) => { const i = { ...awh, log, dump, reached: { steps } } as CheckedInput; return [checkFindings(row, [i]).filter(x => x.startsWith('7.awh:') && !/no \.gro/.test(x)), checkReport({ day: '', hm: '', gmx: '', root: '', template: '', systems: [{ rel: 'm', origin: 'found', inputs: [i], findings: [] }] }).split('\n').find(l => l.includes('7.awh.tpr'))!.slice(54, 70).trim()]; };
+    expect(said(12500000)).toEqual([['7.awh: 7.awh.part0002.log counts only the 50 ns of its own part: how far it got in all is not known'], '50 ns, part 2']);
+    // Its own part alone as long as the run input asks: long enough.
+    expect(said(62500000)).toEqual([[], '250 ns, part 2']);
+    // The first part is the whole of its run so far.
+    expect(said(12500000, '7.awh/7.awh.part0001.log')).toEqual([['7.awh: 50 of 250 ns'], '50 ns']);
+    // The trajectory of such a run is in parts too.
+    const parts = folder('m/ha/aa', { files: ['3.salted.gro'], stages: { '7.awh': ['7.awh.tpr', '7.awh.part0002.xtc'], '8.pull': ['8.pull.tpr', '8.pull.part0001.trr'], '6.eqnpt': ['6.eqnpt.tpr', '6.eqnpt.part0001.edr'] } });
+    expect(inputsOf(parts, overviewRows(listing([parts])).rows[0]).map(i => [i.folder, i.trajectory])).toEqual([['6.eqnpt', false], ['7.awh', true], ['8.pull', true]]);
+  });
+  it('a .log become a link out of the allowed folders since they were listed is not read (review)', async () => {
+    const { base, sol } = tree(), out = tmp('out'), log = join(sol, 'm/ha/aa/9.multiwalker/1/9.multiwalker.log'), s = await apiServer();
+    file(join(sol, 'm/ha/aa/9.multiwalker/1/9.multiwalker.tpr')); file(log, END(10001));
+    const l = listOverview(sol, '{method}/{column}/{seq}', [base]);
+    rmSync(log); file(join(out, 'x.log'), END(10001)); symlinkSync(join(out, 'x.log'), log);
+    const r = await checkSystems(s.ctx.gmx, base, l, ['m/ha/aa'], [base]);
+    expect(r.systems[0].inputs.find(i => i.part === '1')!.reached).toEqual({ error: expect.stringContaining('outside the allowed folders') });
+    await s.close();
   });
   it('reads the end of each .log on disk, at most its last 64 kB, and nothing else', async () => {
     const { base, sol } = tree(), s = await apiServer(), at = join(sol, 'm/ha/aa/9.multiwalker');

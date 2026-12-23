@@ -1,6 +1,7 @@
 // A system's free-energy card (R5a): one name per method, what a record says of its PMF, the numbers over each
 // method's own range or the shared one, and what stands beside them in words.
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -160,6 +161,39 @@ describe('POST /api/pmf: a record\'s PMF, its files checked against it (R5a, T32
     edit({ status: 'failed', outputs: r.outputs });
     expect((await pmf()).status).toBe(400);
     expect((await pmf(FIX + 'awh/awh.edr')).status).toBe(403);
+    await s.close();
+  }, 30_000);
+
+  it('a named pipe, a folder or a file out of the allowed folders in the place of one is said, and nothing waits on it (review)', async () => {
+    const { s, sim, r, edit, pmf } = await ask(), f = join(sim, 'awh/awh_awh_t20.xvg'), older = { refT: undefined };
+    renameSync(f, f + '.old');
+    execFileSync('mkfifo', [f]);
+    expect((await pmf()).json).toMatchObject({ xvg: null, problem: f + ' is not a file' });
+    rmSync(f); mkdirSync(f);
+    expect((await pmf()).json).toMatchObject({ xvg: null, problem: f + ' is not a file' });
+    rmdirSync(f); symlinkSync(FIX + 'awh/out/awh_t20.xvg', f);
+    expect((await pmf()).json).toMatchObject({ xvg: null, problem: expect.stringContaining('outside the allowed folders') });
+    // A run input of the same size with other bytes isn't the one its job read; one whose record has no SHA-256 can't be told.
+    const tpr = join(sim, 'topol.tpr'), bytes = readFileSync(tpr);
+    bytes[0] ^= 1; writeFileSync(tpr, bytes);
+    edit(older);
+    expect((await pmf()).json.read).toEqual({ why: 'topol.tpr changed since the job read it' });
+    edit({ ...older, inputs: { ...r.inputs, runInput: { ...r.inputs.runInput!, sha256: undefined } } });
+    expect((await pmf()).json.read).toEqual({ why: "its record has no SHA-256 of topol.tpr, so it can't be told whether that is the file the job read" });
+    rmSync(tpr); execFileSync('mkfifo', [tpr]);
+    edit(older);
+    expect((await pmf()).json.read).toEqual({ why: tpr + ' is not a file' });
+    await s.close();
+  }, 30_000);
+
+  it('a record whose parts have other shapes is refused in words (review)', async () => {
+    const { s, at, r, edit, pmf } = await ask();
+    for (const bad of [{ awhUnits: 5 }, { awhUnits: [null] }, { refT: 'hot' }, { windows: {} }, { windows: [3] }, { outputs: [null] }, { outputs: [{ kind: 'xvg' }] }, { options: 7 }, { inputs: 'x', refT: undefined }]) {
+      edit(bad);
+      expect(await pmf(), JSON.stringify(bad)).toMatchObject({ status: 400, json: { error: expect.stringMatching(/^.*awh_awh\.run\.json is not a gmx-cypher run record: its \w+ (is|are) not/) } });
+    }
+    edit({ outputs: r.outputs });
+    expect((await pmf(at)).status).toBe(200);
     await s.close();
   }, 30_000);
 

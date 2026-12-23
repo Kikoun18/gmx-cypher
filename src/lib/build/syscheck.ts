@@ -34,7 +34,7 @@ export const LOG_TAIL = 64 * 1024
 
 /**
  * What the end of mdrun's .log says of a finished run: "Statistics over N steps", which counts step 0. mdrun continued
- * from a checkpoint writes on in the same file, so only an end with nothing after it is one, and only the steps of that part.
+ * from a checkpoint writes on in the same file, so only an end with nothing after it is one.
  */
 export function logEnd(tail: string): Reached {
   const parts = tail.split(/^Finished mdrun on rank \d+ .*$/m)
@@ -67,8 +67,10 @@ export function plannedText(i: CheckedInput): string | null {
 
 /** Steps as a length: in ns by the run input's dt. */
 const lengthOf = (steps: number, dt: number | undefined) => (dt == null ? steps + ' steps' : num((steps * dt) / 1000) + ' ns')
+/** The number of a run's later part (mdrun -noappend), whose .log counts its own steps alone (review); null for the first, or a run in one file. */
+const laterPart = (i: CheckedInput) => { const n = Number(/\.part(\d{4})\.log$/.exec(i.log ?? '')?.[1]); return n > 1 ? n : null }
 /** How far a run got, for the report's column. */
-const reachedText = (i: CheckedInput) => { const r = i.reached; return !r ? '–' : 'steps' in r ? lengthOf(r.steps, i.dump?.dt) : 'no' in r ? (r.no === 'log' ? 'no .log' : 'no ' + r.no + ' in .log') : 'not read' }
+const reachedText = (i: CheckedInput) => { const r = i.reached, later = laterPart(i); return !r ? '–' : 'steps' in r ? lengthOf(r.steps, i.dump?.dt) + (later ? ', part ' + later : '') : 'no' in r ? (r.no === 'log' ? 'no .log' : 'no ' + r.no + ' in .log') : 'not read' }
 /** Why a run's length needs a look: shorter than its run input asks, or not known though it wrote a trajectory or a .log; else null. */
 function shortText(i: CheckedInput): string | null {
   const r = i.reached, name = i.log?.split('/').pop(), planned = i.dump?.nsteps, unknown = 'how far it got is not known'
@@ -76,6 +78,7 @@ function shortText(i: CheckedInput): string | null {
   if ('error' in r) return name + ': ' + r.error
   if ('steps' in r) {
     if (planned == null || planned < 0 || r.steps >= planned) return null
+    if (laterPart(i)) return name + ' counts only the ' + lengthOf(r.steps, i.dump!.dt) + ' of its own part: how far it got in all is not known'
     const [a, b] = [r.steps, planned].map(n => lengthOf(n, i.dump!.dt))
     return a === b || !b.endsWith(' ns') ? r.steps + ' of ' + planned + ' steps' : a.replace(/ ns$/, '') + ' of ' + b
   }
@@ -142,8 +145,9 @@ export function checkReport(o: { day: string; hm: string; gmx: string; root: str
 export function inputsOf(f: { stages: Record<string, string[]>; parts: Record<string, Record<string, string[]>> }, row: OverviewRow): Omit<CheckedInput, 'dump'>[] {
   return row.stages.filter(s => s.id !== 'sb' && s.folder in f.stages).flatMap((s): Omit<CheckedInput, 'dump'>[] => {
     const of = (names: string[], dir: string, part?: string) => {
-      const log = s.id === 'min' ? undefined : names.filter(n => n === s.folder + '.log' || (n.startsWith(s.folder + '.part') && /^\d{4}\.log$/.test(n.slice(s.folder.length + 5)))).sort().at(-1)
-      return { stage: s.id, folder: s.folder, ...(part ? { part } : {}), tpr: names.includes(s.folder + '.tpr') ? dir + s.folder + '.tpr' : null, log: log ? dir + log : null, trajectory: s.id !== 'min' && names.some(n => n === s.folder + '.xtc' || n === s.folder + '.trr'), ...(log || s.id === 'min' ? {} : { reached: { no: 'log' as const } }) }
+      // Its files by their ending, as mdrun names them, or in parts: <folder>.log, <folder>.part0002.log.
+      const own = (end: RegExp) => (s.id === 'min' ? [] : names.filter(n => n.startsWith(s.folder + '.') && end.test(n) && /^(part\d{4}\.)?\w+$/.test(n.slice(s.folder.length + 1))).sort()), log = own(/\.log$/).at(-1)
+      return { stage: s.id, folder: s.folder, ...(part ? { part } : {}), tpr: names.includes(s.folder + '.tpr') ? dir + s.folder + '.tpr' : null, log: log ? dir + log : null, trajectory: own(/\.(xtc|trr)$/).length > 0, ...(log || s.id === 'min' ? {} : { reached: { no: 'log' as const } }) }
     }
     if (s.id !== 'walkers' && s.id !== 'us') return [of(f.stages[s.folder], s.folder + '/')]
     const ns = Object.keys(f.parts[s.folder] ?? {}).filter(n => /^[1-9]\d*$/.test(n)).sort((a, b) => Number(a) - Number(b))

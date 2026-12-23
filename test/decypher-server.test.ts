@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -8,6 +9,7 @@ import { findRuns, readRun, runsBySha, vaultFile, vaultRdfs } from '../server/de
 import { Jobs } from '../server/jobs'
 import { openVault } from '../server/vault'
 import { copyRecord } from '../server/space'
+import { spacePaths } from '../src/lib/space'
 import { apiServer, RUNNER, tmp } from './helpers'
 
 const F = RUNNER + 'test/fixtures/decypher/'
@@ -106,6 +108,26 @@ describe('(de)Cypher reads the RDFs of the Matrix, with their structures (read o
     expect(listing(dir)).toEqual(before)
   })
 
+  it('a record copy of the vault names files anywhere: only plain files in the allowed folders are looked at (review)', async () => {
+    const dir = await madeVault(), sims = tmp('sims'), out = tmp('out'), rec = JSON.parse(readFileSync(F + 'rdf_o111_Methionine_H.run.json', 'utf8'))
+    const sha = createHash('sha256').update(readFileSync(F + 'rdf_o111_Methionine_H.xvg')).digest('hex'), pipe = join(sims, 'pipe.gro'), secret = join(out, 'secret.gro'), linked = join(sims, 'linked.gro'), xtc = join(sims, 'big.xtc')
+    execFileSync('mkfifo', [pipe]); writeFileSync(secret, 'secret'); symlinkSync(secret, linked); writeFileSync(xtc, 'frames')
+    const found = async (structure: object, trajectory: object) => {
+      writeFileSync(join(dir, spacePaths.record(sha)), JSON.stringify({ ...rec, inputs: { ...rec.inputs, structure, trajectory } }))
+      const run = (await vaultRdfs(await openVault(dir), new Jobs(join(tmp('home'), 'jobs')), [sims])).projects[0].rows[0].rdfs[0].run!
+      return [run.structure, run.trajectory]
+    }
+    copyRecord(dir, sha, rec, [], '', 'gmx-cypher')
+    const of = (path: string, size = 6) => ({ path, size, mtime: '' }), hash = createHash('sha256').update('secret').digest('hex')
+    // A pipe would never end, and a file outside would say by its answer that it is there, and what it holds.
+    expect(await found(of(pipe, 0), of('../' + out.split('/').pop() + '/secret.gro'))).toEqual([null, null])
+    expect(await found({ ...of(secret), sha256: hash }, of(secret))).toEqual([null, null])
+    expect(await found({ ...of(linked), sha256: hash }, of(linked))).toEqual([null, null])
+    // A trajectory is told by its size alone: many GB would be read to open compare.
+    expect(await found(of(xtc), { ...of(xtc), sha256: 'not read' })).toEqual([xtc, xtc])
+    expect(await found({ ...of(xtc), sha256: 'another' }, of(xtc, 7))).toEqual([null, null])
+  })
+
   it('the routes: no vault is said in words; with one, the list and its files', async () => {
     const s = await apiServer()
     try {
@@ -161,6 +183,14 @@ describe('(de)Cypher finds the jobs gmx-cypher ran before, by their records', ()
     expect(readRun(h + '.run.json', [root]).cn).toBeUndefined()
     writeFileSync(h + '_cn.xvg', '0 0\n1 2\n')
     expect(readRun(h + '.run.json', [root]).cn).toBe('0 0\n1 2\n')
+    // Left out too when it leads out of the allowed folders, or is a pipe (review).
+    const elsewhere = join(tmp('out'), 'cn.xvg')
+    writeFileSync(elsewhere, '0 0\n1 2\n'); rmSync(h + '_cn.xvg'); symlinkSync(elsewhere, h + '_cn.xvg')
+    expect(readRun(h + '.run.json', [root]).cn).toBeUndefined()
+    rmSync(h + '_cn.xvg'); execFileSync('mkfifo', [h + '_cn.xvg'])
+    expect(readRun(h + '.run.json', [root]).cn).toBeUndefined()
+    execFileSync('mkfifo', [join(out, 'pipe.run.json')])
+    expect(() => readRun(join(out, 'pipe.run.json'), [root])).toThrow('is not a file')
     // Any command's record is read since R10a; one that names no .xvg of its own has nothing to show, and is not listed.
     expect(() => readRun(join(out, 'energy_nvt.run.json'), [root])).toThrow('names no .xvg of its own')
     // The record alone (a run diff, R13): read whatever its files.
