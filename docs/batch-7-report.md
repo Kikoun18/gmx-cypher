@@ -4,9 +4,9 @@ Batch 7 is done in three parts (T269): 7a is the systems (R1, R2), 7b the charts
 interactions (R5, R6). The spec is [`batch-7.md`](batch-7.md), 7b's task is [`batch-7b.md`](batch-7b.md), 7c's two are
 [`batch-7c-1.md`](batch-7c-1.md) and [`batch-7c-2.md`](batch-7c-2.md), the plan and your answers are in
 [`batch-7-phase0.md`](batch-7-phase0.md), and the decisions are T269–T299 (7a), T300–T319 (7b), T320–T338 (7c's first half) and
-from T339 (its second) in [`decisions.md`](decisions.md). Sections 11 to 13 are 7b's own: its start and items, its review, and the
-hand-over to sessions 2 and 4. Sections 14 to 16 are the same for 7c's first half, with its summary, tests and changed numbers in section 14
-and the hand-over to sessions 3 and 5 in section 16. Section 17 is 7c's second half.
+T339–T355 (its second) in [`decisions.md`](decisions.md). Sections 1 to 10 are about the whole batch. Sections 11 to 13 are 7b's own: its start and items, its
+review, and the hand-over to sessions 2 and 4. Sections 14 to 16 are the same for 7c's first half, with its changed numbers in section 14 and the
+hand-over to sessions 3 and 5 in section 16. Section 17 is 7c's second half, section 18 the steps that bring batch 7 to the main branch, and section 19 the review of 7c's second half.
 
 ## 1. Summary
 
@@ -15,7 +15,7 @@ and the hand-over to sessions 3 and 5 in section 16. Section 17 is 7c's second h
 | Phase 0 | done | `fd93e3c`, `dc7c7d5` | 0 | 0 | 1556, 1 skipped | T269–T294 |
 | R1 The systems grid | done | `9f61fe1` | +87 −17 | +110 −3 | 1572, 1 skipped | T270, T295 |
 | R2a The overview | done | `9c88646` | +460 −38 | +236 −2 | 1582, 1 skipped | T271, T289, T296 |
-| R2b The *check* | done, the trajectories' lengths wait for sample 7 | `312ed25` | +198 −11 | +111 −3 | 1587, 1 skipped | T272, T294, T297 |
+| R2b The *check* | done; the trajectories' lengths came with L1 | `312ed25` | +198 −11 | +111 −3 | 1587, 1 skipped | T272, T294, T297 |
 | R2c From the overview to batch | done | `a11bc57` | +64 −17 | +51 −2 | 1591, 1 skipped | T298 |
 | README and contract | done | `934d6f1` | 0 | 0 | 1591, 1 skipped | T289 |
 | The review's findings | done: 7 bugs or security findings fixed; of 3 places where code and decisions disagreed, 2 fixed and 1 left as T296 decided; test gaps closed | `59ec9e9` | +129 −55 | +168 −2 | 1600, 1 skipped | T299 |
@@ -34,8 +34,48 @@ and the hand-over to sessions 3 and 5 in section 16. Section 17 is 7c's second h
 | README | done | `ae97c27` | 0 | 0 | 1679, 1 skipped | – |
 | The review's findings | done: 10 of 13 fixed with a test, 2 fixed in part, 1 recorded | `d6afa57` | +93 −54 | +121 −7 | 1695, 1 skipped | T317–T319 |
 
-In 7a, Vitest went from 1556 passed (1 skipped) at the baseline to 1600 passed (1 skipped); Playwright from 21 to 25 passed.
-Criterion A (section 16) is met, with one part left: the *check* does not yet read how far each trajectory got.
+7c, first half:
+
+| Item | Status | Commit | Code lines (src, server) | Test lines (test, e2e) | Tests passing after it | Decisions |
+|---|---|---|---|---|---|---|
+| The start | done | `5e441db`, `271e977` | 0 | 0 | 1695, 1 skipped | T320–T325 |
+| R5a AWH, multiwalker AWH and umbrella on one graph; the card | done, in three parts you chose; about a third over the 450 lines estimated | `bf87d5e`, `9d141ec`, `003f085`, `0064873`, `04b00a6` | +782 −173 | +697 −26 | 1736, 1 skipped | T284, T326–T329 |
+| R5b Corrections and your formula | done; sample 6 has not come, so the suggestion rests on the fixture's run input and on constructed ones | `e6e52f6` | +279 −71 | +234 −15 | 1803, 1 skipped | T279, T280, T330–T332 |
+| R5c The integral; the band from repeats | done; the band is on no page until sample 4 | `c872f66` | +47 −24 | +85 −8 | 1812, 1 skipped | T281, T282, T333, T334 |
+| The review's findings | done: all 15 fixed, and 6 of 8 remarks; one is kept and said, one is the Matrix's (section 15) | `8ae312a` | +194 −113 | +198 −27 | 1829, 1 skipped | T335–T338 |
+
+7c, second half:
+
+| Item | Status | Commit | Code lines (src, server) | Test lines (test, e2e) | Tests passing after it | Decisions |
+|---|---|---|---|---|---|---|
+| The start | done | `0c1a641` | 0 | 0 | 1837, 1 skipped | – |
+| R6a The matrix | done | `20429e5` | +237 −30 | +143 −5 | 1845, 1 skipped | T285, T290, T339, T340 |
+| R6a The first shell by the rule as written, and between two distances | done, by your answer | `1d85f39` | +119 −73 | +76 −21 | 1862, 1 skipped | T343 |
+| R6a The coordination number at one r | done; no `-cn` file of yours has been read | `4e02501` | +82 −56 | +39 −3 | 1865, 1 skipped | T344 |
+| R6b A cell | done | `29c1479` | +263 −39 | +196 −7 | 1857, 1 skipped | T286, T287, T341, T342 |
+| R6c Fingerprints | done; pairing rows yourself is for a later session | `a3a3ca4` | +269 −101 | +168 −3 | 1878, 1 skipped | T288, T345, T346, T350 |
+| L4 The schema number in a test | done | `ede933b` | 0 | +7 −6 | 1878, 1 skipped | – |
+| L3 A window's centre and k in the vault's copy | done | `1bc0040` | +6 −4 | +11 −1 | 1879, 1 skipped | T347 |
+| L2 Batch's templates | done | `bd5e725` | +17 −9 | +13 −0 | 1880, 1 skipped | T348 |
+| L1 How far each trajectory got | done for finished runs; a `.log` cut short waits for its end (sample 7) | `33d4c30` | +73 −20 | +70 −9 | 1884, 1 skipped | T294, T349 |
+| The review's findings | done: all 33 fixed, each with a test (section 19) | `26a543c`, `d66a63b`, `ab982e1` | +246 −157 | +321 −28 | 1889, 1899 and 1906, 1 skipped | T351–T355 |
+
+**The whole batch**, from `6884bfd`: Vitest went from 1556 to 1906 passed (1 skipped, which needs a real `gmx`), Playwright from 21 to 35 passed.
+
+The acceptance criteria (section 16 of the spec):
+
+| Criterion | |
+|---|---|
+| A. Systems | met. The *check* names a trajectory shorter than its run input asks. For one whose `.log` has no finished end it says so without a length; that waits for the end of such a `.log`. |
+| B. Charts | met on the page and in the HTML export. SVG, PDF and PNG are drawn by the Matrix's code, which still puts the axis names in the corners, writes titles in capitals and gives one curve a legend line (section 8). |
+| C. Umbrella | met. |
+| D. Free energy | met on the test set. The band from repeats is built and on no page until sample 4; which correction your own systems get suggested was not seen (sample 6). By your answer, the card and the summary start with +2kT ln r for a distance in space (T325). |
+| E. Interactions | met. |
+| F. Quality | met here: lint, build, Vitest and Playwright pass, with no console errors, light and dark at 1024 px. |
+
+**Not run by anyone yet:** the batch on your own systems, with your real `gmx`, qq and vault. Section 6 lists each check.
+
+What each item gives you:
 
 - **R1.** Under the systems lists there is now one grid per saccharide (methods down, sequences across). You tick
   exactly the systems to build. Adding a name no longer builds every combination again.
@@ -45,8 +85,24 @@ Criterion A (section 16) is met, with one part left: the *check* does not yet re
 - **R2b.** *check N systems* reads each stage's run input with `gmx dump -s` and writes a dated report to `<base>/logs/`.
 - **R2c.** *analyse* opens batch on the systems shown, with the walkers', AWH's or the windows' trajectories, and
   ticks only those systems' matches.
+- **R3.** Charts have about twice as many ticks, light lines between them, a step you can set, a title such as "RDF – o111/MMMMMMMM", names centred on
+  their axes, no legend for one curve and the shortest names that tell several apart.
+- **R4.** The WHAM result marks low overlap and poor bins in red with a word. Its histograms and profile share their x axis and pointer. The predicted overlap
+  is a card that opens.
+- **R5.** One system's AWH, multiwalker and umbrella PMFs stand on one graph, with a correction or your own formula when you choose one, and with the range, zero
+  and temperature named beside every number. The card and the summary start with +2kT ln r for a distance in space, as you chose (T325).
+- **R6.** A comparison of RDFs starts with the matrix of references and selections. A cell rings its atoms and shows its RDF and H-bond occupancy, or opens the batch
+  that makes it. Two trajectories' fingerprints can be compared, also as a difference.
+- **G1.** *continue* stops before it would replace the run input of a cluster job that already ran.
+- **L1–L4.** How far each trajectory got, batch's templates checked, a window's centre and k in the vault's copy, and the schema number in a test.
 
 ## 2. Each request
+
+R1 and R2 are described here; G1, R3 and R4 in section 11, R5 in section 14, R6 and L1 to L4 in section 17. Limitations that remain in R3 to R6:
+
+- **R3, R4.** What SVG, PDF and PNG can't draw is said in words there (section 8). The predicted overlap has no export (T316).
+- **R5.** No umbrella PMF over time (R5d, T283, backlog).
+- **R6.** Distances and contact lifetimes are not offered in a cell (T286). A difference pairs rows by name only; pairing them yourself is for a later session (T350).
 
 ### R1 The systems grid (criterion A)
 
@@ -98,7 +154,7 @@ T299), and the page says when it stopped (T296).
 the overview names the PMFs only. The cluster column is as fresh as the cluster tab's last read: the overview starts
 no `qq`.
 
-### R2b The *check* (criterion A, in part)
+### R2b The *check* (criterion A)
 
 **Before.** Set-up's input check read a run input only up to `natoms`, and nothing checked a built system's stages.
 
@@ -114,10 +170,9 @@ and carry the word *check*:
 Several walkers or windows sharing a message become one line ("9.us/3, 4: …", "9.us, all 8 windows: …"). The report
 is written once to `<base>/logs/check_<YYYYMMDD_HHMM>.log` (`_2`, `_3` when the minute's name is taken). It has a line
 per run input with its `ref-t`, its planned length (nsteps × dt, or steps for the minimisation) and its pull
-coordinate. A `logs` folder that is a link is refused (T297).
+coordinate. A `logs` folder that is a link is refused (T297). Since L1 it also says how far each trajectory got (section 17, T349).
 
-**Limitations.** The length each trajectory reached is **not read**. T294 reads it from the end of mdrun's `.log`,
-and that reader waits for sample 7. The page and the report both say so. In the screenshots every pulling stage says
+**Limitations.** A `.log` without a finished end gives no length (T349). In the screenshots, taken before L1, every pulling stage says
 "no pull coordinate": the fake gmx answers every run input with the 2025.4 head, which has `pull = false`. The test
 with the WHAM fixture's head, which has a pull coordinate, shows no such finding.
 
@@ -141,16 +196,30 @@ pressed. Fixed in passing: the batch step said "6 matchs"; it now says "1 match"
 **Limitations.** The templates use `{run}`, the Matrix's run slot, so a window or walker numbered above 10 gets
 batch's own "not a run number 1–10" problem. The default plans have 8 windows and 8 walkers.
 
-## 3. Section 3, completed for 7a
+## 3. Section 3, completed
 
-The three claims about systems, as they stand after 7a. The rest of section 3 is about charts, free energy and
-interactions; 7b and 7c re-check those against the code at their start (T269).
+Every claim of the spec's section 3, as the code stands at the end of batch 7. Sections 11, 14 and 17 say what each session found when it checked them again.
 
-| Claim | After 7a |
+| Claim | Now |
 |---|---|
 | Any set of systems can be built | **Yes, from the page.** The grid writes `only`, which `systemsOf` reads (`src/lib/build/plan.ts`: `cellsOf`, `tickedCells`, `tickCells`, `keepCells`). A name added no longer drops `only`. `planProblems` still checks only that `only` is a list of strings; a cell no longer in the lists is dropped when systems opens. |
 | Systems not built here can be seen | **Yes.** The overview shows them as *found* (`server/overview.ts`, `src/lib/build/overview.ts`). |
 | Batch can run on chosen systems | **Yes.** `presetTicks` (`src/lib/batch.ts`) ticks only the chosen systems' matches; `ANALYSE_BELOW` adds the windows' template (`src/lib/build/analyse.ts`). |
+| Ticks | **Changed (R3a).** `kit.axisOf`: about one tick every 45 px of x and 28 px of y, steps of 1, 2, 2.5 or 5 × 10ⁿ or the one you set, light lines between. |
+| Axis names | **Changed (R3b).** Centred, the y name turned, at the text size; in SVG, PDF and PNG as the Matrix draws them. |
+| Titles | **Changed (R3b).** Every chart has one, from a template (`chartTitle`, `src/lib/displayName.ts`); so has its export. |
+| One-curve legends | **Changed (R3b, R3c).** None on the page or in HTML. The Matrix's figures keep one line. σ no longer makes two curves; a sentence says it. |
+| Exports draw with the Matrix's code | **Still true**, and why section 8 asks the Matrix for ten things. |
+| Shared x axis and pointer | **Yes (R4a).** `Twins` in `src/core/Chart.tsx`. |
+| Low overlap marked | **Yes (R4a).** Below 0.05, a setting, in the table and on both charts, with a word. |
+| Red on charts | **Allowed for poor sampling only** (T278); the contract and its scan say so. |
+| AWH and WHAM on one graph | **Yes (R5a).** Both are read as PMFs with their own unit and range (`src/decypher/pmfGraph.ts`); `unlike` still refuses unlike quantities. |
+| PMF over time | **AWH: yes, as before. WHAM: no** (R5d, backlog, T283). |
+| Entropy correction | **Changed (R5b).** Chosen on the page, in compare and in the card; the result pages still start as gmx wrote the PMF (T279). |
+| No code runs from text | **Still true.** A formula is read as data (`parseFormula`). |
+| My RDFs | **Confirmed.** The matrix is 2 × 13 for your two Methionine RDFs. |
+| H-bond lifetimes and per-pair occupancy | **Confirmed.** A cell shows the share of frames with an H-bond, from `gmx hbond`'s own count (T341). |
+| Pairwise distances | **Not used** (T286, backlog). |
 
 ## 4. Charts
 
@@ -179,6 +248,9 @@ job outside the connected project keeps its job's title instead, over its export
 | order | order parameters – {system} | – | carbon (gmx's number) | S_CD |
 | compare's cards (`src/decypher/Decypher.tsx`) | as the result's own | its chips and table | gmx's labels | gmx's labels |
 | compare's one graph | what the results share | the fewest fields that tell them apart | gmx's labels | gmx's labels |
+| compare's one graph of PMFs (R5a) | PMF – {system} | AWH, multiwalker AWH, umbrella | r or ξ (nm) | PMF, with the correction (kJ/mol) |
+| the interaction matrix (`src/decypher/MatrixView.tsx`, R6a) | Interaction matrix – {system} | its scale's ends | the selections, turned | the references |
+| two fingerprints (R6c) | Fingerprints – {system}, with their names above each | one scale for both | the same columns in both | the references of both |
 | the predicted overlap (`src/views/Windows.tsx`, R4b) | its card's and window's heading | the ramp's ends, by window | ξ (nm) | P(ξ) (nm⁻¹) |
 
 What each format shows of a chart:
@@ -193,6 +265,9 @@ What each format shows of a chart:
 | Error band | shaded | shaded | a sentence | a column, σ |
 | Poor sampling, beyond the windows | hatched or grey, with its word | the same | a sentence | no |
 | The pointer's readout | yes | yes | – | – |
+| A PMF's correction, zero, range and temperature | in the readout and the table | the same | under the title, or below the figure | in the `#` lines |
+| The matrix's values | on pointing or with the arrow keys | written in the cells | written in the cells | a line for each cell |
+| The matrix's column names | turned | turned | level, over a rule to their column | in each line |
 
 The predicted overlap has no export (T316).
 
@@ -217,6 +292,15 @@ The R2c screen is batch's existing page with the new caption, so one shot shows 
 | R3 compare's one graph, two sequences | `r3-compare-light-1280.png` | `r3-compare-dark-1280.png` |
 | R4a the WHAM result, windows 2 and 3 left out so that something is poor | `r4a-wham-light-1280.png` | `r4a-wham-dark-1280.png` |
 | R4b the predicted overlap, open | `r4b-overlap-light-1280.png` | `r4b-overlap-dark-1280.png` |
+
+7c, from the repository's own fixtures; the second trajectory of the fingerprints is made up:
+
+| Screen | Light | Dark |
+|---|---|---|
+| R5a the free-energy card, three methods | `r5-card-light-1280.png` | `r5-card-dark-1280.png` |
+| R5 their PMFs on one graph, +2kT ln r | `r5-graph-light-1280.png` | `r5-graph-dark-1280.png` |
+| R6a, R6b the matrix with a cell open | `r6-matrix-light-1280.png` | `r6-matrix-dark-1280.png` |
+| R6c the difference of two fingerprints | `r6c-difference-light-1280.png` | `r6c-difference-dark-1280.png` |
 
 ## 6. Tests
 
@@ -278,6 +362,24 @@ One older Playwright test, "two RDFs of the vault" (`e2e/decypher.spec.ts`), fai
 the unit tests. Alone it passed 3 of 3, and the whole suite passed again after it. It waits for a structure to load, so
 a busy machine can make it fail; it is not changed here.
 
+**7c** (each commit checked on its own in a scratch worktree: lint, build, Vitest):
+
+| | Baseline (`cc79ebd`) | After the first half | After the second half |
+|---|---|---|---|
+| oxlint | 0 warnings, 0 errors | 0 warnings, 0 errors | 0 warnings, 0 errors |
+| `npm run build` | passes | passes | passes |
+| Vitest | 1695 passed, 1 skipped | 1837 passed, 1 skipped | 1906 passed, 1 skipped |
+| Playwright | 28 passed | 33 passed | 35 passed |
+
+New tests of 7c's second half (the first half's are in section 14):
+- `test/decypher-matrix.test.ts` (new): the values of all 26 cells of your two RDFs against a separate script, the rows and columns, the coordination number, the exports.
+- `test/decypher-cell.test.ts` (new): the atoms ringed, the H-bond result found by atoms and trajectory, the occupancy, the batch a cell offers.
+- The review's: `test/free-energy.test.ts` and `test/decypher-server.test.ts` (files that are pipes, folders or links out), `test/core-chart.test.ts` (the readout), `test/space-views.test.ts` (what compare keeps).
+- `test/fingerprints.test.ts` (new): which RDFs make one fingerprint, their names, the difference and what it says of a cell without a value.
+- `test/peak.test.ts`: the first shell with wide bins and between two distances.
+- `test/build-overview.test.ts`: how far each trajectory got; `test/batch.test.ts`: the templates refused; `test/space.test.ts`: a window's centre and k in the copy.
+- Playwright (`e2e/decypher.spec.ts`): the matrix, a cell and its batch, the three ways to see fingerprints.
+
 **Real tools: not run.** No real `gmx` is in this container. The check ran against the fake gmx, which answers
 `gmx dump` with real 2025.4 text, and its parser is tested on real dump heads.
 
@@ -300,6 +402,14 @@ Manual checks in Chromium:
 | R3 and R4 on your own results, with a real gmx | **not run** (needs your machine) |
 | The review's fixes: an RDF, the WHAM result and compare's one graph, light and dark, 1024 and 1280 px; the SVGs at 85 mm; the HTML page from disk; no console errors | passed |
 | A chart sent to a real Matrix vault | **not run**; nothing about sending changed |
+| 7c's first half | section 14 |
+| R6: your nine RDFs in all three views, light and dark, 1024, 1280 and 1800 px; a cell with and without an H-bond result; the CSV, SVG, PNG and HTML files opened; no console errors | passed |
+| The PDF of a difference | written by the tests; **not looked at** |
+| The second review's fixes: the readout past a PMF's end at 1024 px light and 1280 px dark; the card, one graph, the matrix with a cell open and the difference in light and dark at 1280 px; no console errors | passed |
+| L1: the *check* on a made-up system with your finished `.log`, a shorter one, one without an end and none; light and dark | passed |
+| R6 with a real `gmx rdf -cn` and `gmx hbond`, or two rows of a vault | **not run** (needs your machine) |
+| The *check* on your own systems, with a real `gmx` | **not run** (needs your machine) |
+| Tank with this gmx-cypher | its type check and build pass, 3 of its tests fail (section 18); its Playwright tests **not run** |
 
 ## 7. Writes and programs (as the README now says)
 
@@ -321,25 +431,95 @@ free-energy card and compare, and a result page once a correction is chosen. Tha
 while the run input is still the file the job read. `gmx-cypher-charts` in the browser also keeps the umbrella PMF's range; a saved view keeps
 the correction, the formula as text, the zero and the typed temperatures.
 
+7c's second half writes nowhere new and starts no new program. A cell of the matrix opens set-up's batch, which runs `gmx hbond` as before and only once you press *run*. The
+*check* also reads the last 64 kB of each run's `.log`, inside the allowed folders. `gmx-cypher-charts` keeps the two distances of the first shell; a saved view keeps
+which fingerprints it shows and the r of the coordination number. The vault's copy of a WHAM record has one more field for each window, its centre and k.
+
 ## 8. For the Matrix
 
-Nothing from 7a. From 7b (R3c), what `GraphData` and `graphScene` would need so that SVG, PDF and PNG show what the page shows:
+The brief for sessions 4 to 6. It can be read on its own. Everything here is a request; nothing in `matrix/` was changed. Paths starting with
+`matrix/` are in the-matrix, all others in gmx-cypher. Line numbers of `matrix/` are those of its last change, `0b4a7da`.
 
-| Request | Today |
-|---|---|
-| A **band** for a series (± per point), left out of the legend | A figure's note says the band is not drawn (T291). |
-| **Marked stretches** of x: from, to, a word, red and hatched or grey | The note says them: "marked on the page: low overlap between windows 1 and 2; no samples in 9 bins; …" (T291, T315). |
-| **No legend** when a figure asks for none | One curve still has a legend line under the plot (T292). |
-| **Minor lines** halfway between the ticks | Only the ticks' lines. |
-| **Axis names** centred on their axes, the y name turned, at the text size | The y name is small at the top left, the x name small at the bottom right. |
-| The **title in its own case** | "RDF – o111/MMMMMMMM" is printed "RDF – O111/MMMMMMMM". |
-| **y labels** with the decimals of their step, or given like `xTicks` | "0" and "−2.5" on one axis, where the page writes "0.0" and "−2.5". |
-| `xTicks` clipped to the plot | gmx-cypher sends only those inside it. |
-| A **note that wraps** | It is one line, and runs out of a narrow figure. gmx-cypher says it shorter (T318). |
-| A **title that fits** a narrow figure | It is 24 px at every width, and cut: at 85 mm, "PMF – UMB…". |
-| More than **16 names** in the legend | It stops at 16 curves and doesn't say so. |
-| **Rows of words below a figure**, over its whole width (7c) | Only the legend's lines wrap, and at the plot's right or inside it they take the plot's room. gmx-cypher adds the rows itself (T335). |
-| **∫** and other characters in the PDF (7c) | The writer prints "?" for them. gmx-cypher writes *integral* (T333). |
+**How the two apps meet today.**
+
+- gmx-cypher sends one file at a time: the result's `.xvg` goes to `<vault>/<project folder>/_inbox/`, named by the project's pattern, and the Matrix imports it.
+- Beside it goes a copy of the run record, `<vault>/gmx-cypher/records/<sha256 of the sent file>.run.json`. The Matrix never reads that folder. The copy already
+  holds much of what is asked for below: the command and its options, the groups, the run input's temperatures (`refT`), what AWH's coordinate is (`awhUnits`), and,
+  since L3, each umbrella window's centre and k (`windows[].coord`). Its paths are relative and it names nothing of your machine (T158, T347). Copies from before
+  batch 7c lack some of these fields; a reader must say so, not guess.
+- gmx-cypher's SVG, PDF and PNG are drawn by the Matrix's own `graphScene`, so whatever session 4 adds there improves both apps. Its page and HTML export are
+  drawn by `kit.chart` (`src/core/kit.ts`), which already shows all of it.
+
+### For session 4: charts and figures
+
+"Today" is what `drawGraph` and `buildPlotMulti` do (`matrix/src/lib/export.ts:155–242`, `matrix/src/lib/seq.ts:1595–1671`).
+
+| # | gmx-cypher shows | The Matrix today | What could move |
+|---|---|---|---|
+| 1 | **Ticks** by the plot's size, about one every 45 px of x, in steps of 1, 2, 2.5 or 5 × 10ⁿ; a **step you set** for each unit; a **light line** halfway between ticks | about 6 ticks in x and 5 in y at every size; `yStep` for y alone; no lines between | `kit.axisOf`, `kit.niceTicks`, `kit.unitOf` |
+| 2 | **Axis names** centred on their axes at the text size, the y name turned | 10 px, the y name level at the top left, the x name at the bottom right. No item of a scene can turn a text (`Item`, `export.ts:81`) | a `turn` on the text item, drawn by all three writers (`toSVG`, `toPDF`, `toPNG`) |
+| 3 | **A title in its own case**: "RDF – o111/MMMMMMMM" | `header` prints capitals, at 24 px for every width, and cuts what doesn't fit: at 85 mm, "PMF – UMB…" | – |
+| 4 | **No legend for one curve**; for several, **the fewest words that tell them apart** | a legend line always; the first 16 curves only, and nothing says that there are more | `kit.legendNames` |
+| 5 | **A band** (± for each point), left out of the legend | none, so a figure's note says "± σ from 100 bootstraps: not drawn in this format" | the curve's `err`; the `shape` item can already fill a polygon, but has no opacity |
+| 6 | **Marked stretches** of x: red and hatched with a word, or grey for "beyond the windows" | none, so the note says them | `Interval` and `poorNote` (`src/lib/wham.ts:76`, `:107`) |
+| 7 | **Rows of words below a figure**, over its whole width | only the legend's lines wrap, and at the plot's right or inside it they take the plot's room; `note` is one line and runs out of a narrow figure | `figureScene` and `rowsOf` (`src/core/export.ts:127`, `:23`), which add them after `graphScene` |
+| 8 | **y labels** all with the decimals of their step: "0.0", "−2.5" | "0" and "−2.5" on one axis | `decimals`, from `kit.niceTicks` |
+| 9 | **Given ticks inside the plot only** | `xTicks` outside the x range are drawn outside the plot; gmx-cypher leaves them out itself | – |
+| 10 | **∫** and other characters | the PDF prints "?" for a character outside Latin-1 that isn't Greek or in its small table (`pdfStr`, `export.ts:411`); gmx-cypher writes *integral* | – |
+
+Arguments and results of these functions are in section 13. They take plain data. `kit.ts` is one function with everything inside, because the HTML page carries its text,
+so what moves has to be copied out of it, not imported.
+
+**Order that saves work:** 2 (the turned text) first, since session 11 needs it too; then 1, 4 and 8 together, since they change the same lines; then 5, 6 and 7. When
+`graphScene` can draw a band, stretches, rows and one curve without a legend, gmx-cypher's `graphData` (`src/core/export.ts:45`) can hand them over and drop the sentences
+that stand in for them. That is a change in gmx-cypher (session 11), so until then **the new parts must be off unless asked for**: gmx-cypher's exported figures, and
+Tank's, are drawn by the same function.
+
+### For session 5: free-energy methods
+
+| # | gmx-cypher shows | The Matrix today | What could move |
+|---|---|---|---|
+| 11 | **Three methods**, named AWH, multiwalker AWH and umbrella, for one system side by side, any other `.xvg` called a PMF beside them | One type, `pmf`. A `gmx wham` profile is filed as a *Histogram*, since its title "Umbrella potential" holds that type's keyword (T243). A run has no field for its method (`RunRec`, `matrix/src/lib/storage/records.ts:32`) | the names: `ANALYSIS` in `src/lib/displayName.ts` |
+| 12 | **Each method's numbers by themselves** | `cellValue` (`matrix/src/lib/seq.ts:640`) takes the mean over all runs of a cell. **An umbrella PMF filed as a run beside an AWH PMF would be averaged with it** | – |
+| 13 | **A correction per PMF**: none, +2kT ln r (a distance in space), +kT ln r (in a plane), or a formula you type; suggested from the pull coordinate | One choice for the whole project (`pmfTransform`): *entropy correction* (+2kT ln r), *none* or a script (`TRANSFORMS`, `seq.ts:574`). An umbrella PMF, or a distance in a plane, would get AWH's +2kT ln r and nothing would say that it may be wrong | `corrected`, `parseFormula`, `uncentred` (`src/lib/correct.ts`), `suggested` (`src/lib/freeEnergy.ts:45`) |
+| 14 | **The points that count**: all of an AWH PMF; an umbrella PMF from 0.25 nm to the last window's centre, both changeable | all points, always | `umbrellaRange`, `within`, `numbersOf` |
+| 15 | **Four zeros**: as written, minimum at 0, tail at 0, equal at a line | the tail at 0, inside `correctCurve` (`matrix/src/lib/pmf.ts:79`) | `zeroOf`, `shifted` |
+| 16 | **The temperature** from the run input, said with every number; asked for when it isn't known | each run has a `temp`: 310.15 K unless the project, the form or a file name says otherwise | `needsTemp` |
+| 17 | **One PMF's difference from the others**: its RMS and its largest value, over the range all share | none | `sharedRange`, `differenceOf` |
+| 18 | **∫ between two lines** | `wellArea`, only what lies below zero | `integral` |
+| 19 | **The bootstrap band** of an umbrella PMF | a curve stores one y column (`CurveRec.parse`), so the error column of `_bsres.xvg` is lost | `parseBootstrap` (`src/lib/wham.ts:121`); `bandOf` for repeats |
+
+The rules in words, the functions' arguments, and reference values for a test are in section 16. `src/lib/correct.ts` imports only the Matrix's `pmf.ts`, so session 5 can take
+the file as it is. A formula is read as data by a small parser and never run as code (T280); the Matrix's script kind is something else and stays.
+
+**To decide before anything is stored** (yours, at session 5's start):
+
+- Where the method is kept: a field on the run, or an analysis type of its own. By row 12, runs that share a cell must not be averaged over methods.
+- What an old vault means: every PMF filed until now is AWH's or the multiwalkers', because no umbrella profile was ever filed as a PMF by gmx-cypher.
+- Each stored number needs its correction, zero, range and temperature beside it. gmx-cypher shows none without them (T335).
+- A new field raises `SCHEMA_VERSION` (4 now). gmx-cypher's own test follows that number since L4. Its reader, `server/vault.ts`, takes the number from the Matrix's
+  code too, so an older gmx-cypher refuses a newer vault in words.
+
+### For session 6: histograms, poor sampling, the setup
+
+| # | gmx-cypher shows | The Matrix today | What could move |
+|---|---|---|---|
+| 20 | **Histograms under the profile**, on one x range, with one pointer | the histograms are a result of their own, of type Histogram; no graph shares its x axis with another | `parseHistograms`, `windowsInOrder` (`src/lib/wham.ts:32`, `:215`); `Twins` (`src/core/Chart.tsx`) for the shared pointer |
+| 21 | **Low overlap** between neighbours (below 0.05, a setting) and **poor bins** (gmx's empty ones, and those below 0.5 % of the mean count) | nothing | `neighbourOverlaps`, `poorIntervals`, `overlapNotes`, `poorNote` with `LIMITS` |
+| 22 | **Each window's centre, k, and how far its histogram's peak is off** | no place for them; the record's copy holds centre and k since L3 | `windowRows`, `centresUsed` (`:269`, `:283`) |
+| 23 | **The predicted overlap** of the planned windows, before anything ran | nothing | `predictedCurves`, `predictedLow` (`src/lib/build/windows.ts`) |
+| 24 | **What each mdp sets**: `dt`, `nsteps` as ns, `pull-nstxout`, lines with a `#` that grompp would read as a value | nothing; `FileKind` (`records.ts:9`) has no kind for an mdp, only *other* | `mdpSettings`, `mdpSummary` (`src/lib/build/mdp.ts:21`, `:33`) |
+
+**What is missing for row 24.** gmx-cypher shows these values but **keeps no mdp's whole text in a run record**: a record has the run input's path and SHA-256. The files are
+in the system's folders: `<base>/inputs/<name>.mdp` for a stage, `9.us/<n>/9.us.mdp` for a window, and what grompp made of them beside it as `…_mdout.mdp`. So session 6
+can store and show mdp files, and **session 7 has to send them**. An mdp may hold a comment with your name or a path; the Matrix should show the files as they are and
+say where they came from.
+
+### Not asked of the Matrix yet
+
+- **The interaction matrix** (R6) is on no list for the Matrix. gmx-cypher draws it as a scene of its own (`matrixFigure` in `src/core/export.ts`) and needs nothing new there but
+  the turned text of row 2: its column names stand level in SVG, PDF and PNG today and are turned on the page (T340). **Marked for session 11.**
+- **Tank** draws its plots with the same `graphScene`. What session 4 changes there reaches Tank as soon as the-matrix pins it (section 18).
 
 ## 9. Review
 
@@ -372,9 +552,11 @@ The reviewer found nothing for:
 
 R1's grid logic matched T270 and T295 in every case it traced.
 
-**Left from before 7a:** batch's preview takes any template, so tokens that touch can make its matching slow in the
-same way (finding 2). It is a local request from your own page, and changing batch's template rules belongs with batch,
-so it is listed here and not changed.
+**Left from before 7a, and since fixed** by L2 in 7c: batch's preview took any template, so tokens that touch could make its matching slow in the
+same way (finding 2).
+
+The other reviews, each by an agent that had not seen the work: 7b in section 12, 7c's first half in section 15, and its second half, with a second look at all of the charts and
+free energy, in section 19.
 
 ## 10. History
 
@@ -512,6 +694,175 @@ f350b89 G1: continue stops, with nothing written, where a cluster job already ra
 
 `matrix/` is unchanged in 7b too: the-matrix, at `7ae82be`, shows no change under `matrix/`, and
 `scripts/matrix-pinned.mjs` passed at every commit.
+
+**7c**, `git log --oneline cc79ebd..ab982e1`, then this report's commit:
+
+```
+ab982e1 The review of 7c's second half, the interaction matrix: references paired by gmx's own name, the chosen pair kept
+d66a63b The review of 7c's second half, free energy: no value where a curve has no point, and nothing kept from another file or root
+26a543c The review of 7c's second half, the server: files a record names are read only when they are plain files in the allowed folders
+33d4c30 L1 The check says how far each trajectory got, from the end of its .log
+bd5e725 L2 Batch refuses a template whose tokens touch, or crowd one name
+1bc0040 L3 The vault's copy of a WHAM record keeps each window's centre and k
+ede933b L4 The vault tests take the schema number from the Matrix
+a3a3ca4 R6c Fingerprints: side by side, and the difference of two
+4e02501 R6a The coordination number in the matrix, at one r you type
+1d85f39 R6a The first shell by the rule as written, between two distances you set
+29c1479 R6b A cell of the matrix: its atoms ringed, its RDF, its H-bond occupancy
+20429e5 R6a The interaction matrix at the top of an RDF comparison
+0c1a641 7c start, second half: the task, the baseline, and the plan checked against the code
+a065c21 7c, first half: the report, and the hand-over to sessions 3 and 5
+8ae312a The review of 7c's first half: a missing file, narrow figures, points without a number
+c872f66 R5c: the integral between two lines, and the band from repeats
+e6e52f6 R5b: corrections and your formula, in compare and on result pages
+04b00a6 R5a: a narrow figure says the whole sentence
+0064873 R5a (3 of 3): AWH, multiwalker AWH and umbrella on compare's one graph
+003f085 R5a (2 of 3): the free-energy card in the overview
+9d141ec R5a (1 of 3): the build's browser test at the run input's own 300 K
+bf87d5e R5a (1 of 3): a PMF's numbers with their range and temperature
+271e977 7c start: your answers as T320-T325
+5e441db 7c start: the task, the baseline, and the plan checked against the code
+```
+
+**The whole batch**, `git diff --stat 6884bfd..ab982e1`, without `docs/img/`:
+
+```
+ README.md                     |  191 +++++++++++--
+ docs/batch-7-phase0.md        |  586 +++++++++++++++++++++++++++++++++++++++
+ docs/batch-7-report.md        | 1056 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ docs/batch-7.md               |  458 +++++++++++++++++++++++++++++++
+ docs/batch-7b.md              |  199 ++++++++++++++
+ docs/batch-7c-1.md            |  185 +++++++++++++
+ docs/batch-7c-2.md            |  148 ++++++++++
+ docs/decisions.md             |   88 ++++++
+ docs/design-contract.md       |   46 +++-
+ docs/roadmap.md               |   58 ++++
+ e2e/build.spec.ts             |    5 +-
+ e2e/compare-kinds.spec.ts     |   24 ++
+ e2e/decypher.spec.ts          |  147 +++++++++-
+ e2e/export-html.spec.ts       |   58 ++++
+ e2e/free-energy.spec.ts       |  281 +++++++++++++++++++
+ e2e/symbuilder.spec.ts        |  179 +++++++++++-
+ e2e/umbrella.spec.ts          |   27 +-
+ server/api.ts                 |   45 ++-
+ server/batch.ts               |   11 +-
+ server/build-check.ts         |    2 +-
+ server/build-report.ts        |   41 +--
+ server/build-run.ts           |   94 ++++++-
+ server/decypher.ts            |   40 +--
+ server/files.ts               |   16 +-
+ server/overview.ts            |  124 +++++++++
+ server/pmf.ts                 |   69 +++++
+ server/runs.ts                |   14 +-
+ server/syscheck.ts            |   61 +++++
+ src/App.tsx                   |   16 +-
+ src/core/Chart.tsx            |  137 ++++++----
+ src/core/browserPrefs.ts      |   18 ++
+ src/core/cards.ts             |   17 +-
+ src/core/chartPrefs.ts        |   20 ++
+ src/core/chartState.ts        |    9 +-
+ src/core/contract.ts          |    3 +-
+ src/core/export.ts            |  151 +++++++++--
+ src/core/exportPrefs.ts       |   17 +-
+ src/core/index.ts             |    4 +-
+ src/core/kit.ts               |  423 ++++++++++++++++++++++++-----
+ src/core/theme.ts             |    3 +-
+ src/decypher/CellView.tsx     |   94 +++++++
+ src/decypher/Decypher.tsx     |  203 +++++++++-----
+ src/decypher/MatrixView.tsx   |   95 +++++++
+ src/decypher/cell.ts          |   84 ++++++
+ src/decypher/export.ts        |   56 +++-
+ src/decypher/matrix.ts        |  115 ++++++++
+ src/decypher/panels.tsx       |   24 +-
+ src/decypher/parse.ts         |   72 +++--
+ src/decypher/pmfGraph.ts      |  117 ++++++++
+ src/decypher/pmfResult.ts     |   40 +++
+ src/decypher/sources.ts       |   46 +++-
+ src/decypher/state.ts         |   46 +++-
+ src/decypher/vaultTypes.ts    |    2 +
+ src/draft.ts                  |   10 +
+ src/jobs.ts                   |    9 +-
+ src/lib/awh.ts                |   18 +-
+ src/lib/batch.ts              |   12 +
+ src/lib/build/analyse.ts      |   16 +-
+ src/lib/build/overview.ts     |  161 +++++++++++
+ src/lib/build/plan.ts         |   29 +-
+ src/lib/build/pmf.ts          |   27 +-
+ src/lib/build/retry.ts        |    7 +
+ src/lib/build/syscheck.ts     |  156 +++++++++++
+ src/lib/build/windows.ts      |   44 ++-
+ src/lib/correct.ts            |  193 +++++++++++++
+ src/lib/csv.ts                |    2 +-
+ src/lib/displayName.ts        |   64 ++++-
+ src/lib/draft.ts              |    6 +
+ src/lib/drop.ts               |    6 +-
+ src/lib/freeEnergy.ts         |  149 ++++++++++
+ src/lib/gmxText.ts            |    7 +-
+ src/lib/rdf.ts                |   34 ++-
+ src/lib/record.ts             |   11 +-
+ src/lib/route.ts              |    6 +-
+ src/lib/space.ts              |    5 +-
+ src/lib/wham.ts               |   87 ++++--
+ src/roles.json                |    2 +-
+ src/ui/checkbox.tsx           |    7 +-
+ src/ui/number-field.tsx       |   19 ++
+ src/views/Batch.tsx           |   20 +-
+ src/views/CellGrid.tsx        |   44 +++
+ src/views/ChartSettings.tsx   |   43 +++
+ src/views/ExportSettings.tsx  |   12 +-
+ src/views/FreeEnergy.tsx      |  160 +++++++++++
+ src/views/Overview.tsx        |  221 +++++++++++++++
+ src/views/Progress.tsx        |    5 +-
+ src/views/Result.tsx          |  156 +++++++----
+ src/views/Settings.tsx        |    3 +
+ src/views/Setup.tsx           |    4 +-
+ src/views/Summary.tsx         |   24 +-
+ src/views/SymBuilder.tsx      |    9 +-
+ src/views/Systems.tsx         |   39 ++-
+ src/views/Windows.tsx         |   56 +++-
+ test/awh-run.test.ts          |    4 +-
+ test/awh.test.ts              |    5 +-
+ test/batch.test.ts            |   21 +-
+ test/build-analyse.test.ts    |   28 +-
+ test/build-held.test.ts       |  239 ++++++++++++++++
+ test/build-overview.test.ts   |  412 ++++++++++++++++++++++++++++
+ test/build-plan.test.ts       |   51 +++-
+ test/build-pmf.test.ts        |   19 +-
+ test/build-resume.test.ts     |   17 +-
+ test/build-windows.test.ts    |   45 ++-
+ test/cards.test.ts            |   20 +-
+ test/contract.test.ts         |    5 +
+ test/core-chart.test.ts       |  207 +++++++++++++-
+ test/core.test.ts             |    2 +-
+ test/correct.test.ts          |  217 +++++++++++++++
+ test/decypher-cell.test.ts    |  124 +++++++++
+ test/decypher-export.test.ts  |   11 +
+ test/decypher-kit.test.ts     |   35 ++-
+ test/decypher-matrix.test.ts  |  185 +++++++++++++
+ test/decypher-morph.test.ts   |    3 +
+ test/decypher-server.test.ts  |   45 ++-
+ test/display-name.test.ts     |   45 ++-
+ test/export.test.ts           |   98 ++++++-
+ test/fake-gmx-build.mjs       |    2 +
+ test/fake-gmx.mjs             |    5 +-
+ test/fingerprints.test.ts     |  166 ++++++++++++
+ test/free-energy.test.ts      |  244 +++++++++++++++++
+ test/graph-settings.test.ts   |   17 ++
+ test/peak.test.ts             |   37 ++-
+ test/pmf-graph.test.ts        |  350 ++++++++++++++++++++++++
+ test/pmf-result.test.ts       |   78 ++++++
+ test/result-page.test.ts      |    9 +
+ test/route.test.ts            |    6 +-
+ test/space-views.test.ts      |   31 ++-
+ test/space.test.ts            |   10 +
+ test/symbuilder-views.test.ts |  142 +++++++++-
+ test/vault-read.test.ts       |   13 +-
+ test/wham-run.test.ts         |   18 +-
+ test/wham.test.ts             |   84 +++++-
+ 132 files changed, 10314 insertions(+), 684 deletions(-)
+```
+
+`matrix/` is unchanged by the whole batch: the-matrix, at `7ae82be`, shows no change under `matrix/`, and `scripts/matrix-pinned.mjs` passed at every commit.
 
 ## 11. 7b: the start
 
@@ -683,7 +1034,7 @@ is a one-line change in `legendNames`.
 | `chartTitle` | `src/lib/displayName.ts` | `template, places[], today` | the title; `today` when a result has no place in the project (T317) |
 | `placeOf` | `src/lib/displayName.ts` | `{kind, cwd}, naming \| null` | `Place {analysis, by, project, method, column, sequence, run}`, as the folders write them |
 | `overlapNotes` | `src/lib/wham.ts` | `pairs, limit` | `{low, text}[]`, one line per low pair, or the one line that says how low the overlaps go |
-| `poorIntervals` | `src/lib/wham.ts` | `histograms, centres, gmx's empty bins, {overlap, share}` | `{intervals, low, empty, poor}`; an `Interval` is `{from, to, word, more?, bins?, quiet?}` |
+| `poorIntervals` | `src/lib/wham.ts` | `histograms, centres, gmx's empty bins, {overlap, share}, unit` (the last since 7c: nm, or deg for an angle) | `{intervals, low, empty, poor}`; an `Interval` is `{from, to, word, more?, bins?, quiet?}` |
 | `poorNote` | `src/lib/wham.ts` | `intervals` | the sentence for formats without marks, or undefined |
 | `pairBand` | `src/lib/wham.ts` | `a, b, least?` | `{from, to}`: the middle half between two centres |
 | `predictedCurves` | `src/lib/build/windows.ts` | `windows, temperature` | `{n, at, x, y}[]`, each window's Gaussian on one grid |
@@ -789,13 +1140,7 @@ changeable. On the fixture's umbrella PMF that gives 164 points, 0.257–0.697 n
 
 ### The items
 
-| Item | Status | Commit | Code lines (src, server) | Test lines (test, e2e) | Tests passing after it | Decisions |
-|---|---|---|---|---|---|---|
-| The start | done | `5e441db`, `271e977` | 0 | 0 | 1695, 1 skipped | T320–T325 |
-| R5a AWH, multiwalker AWH and umbrella on one graph; the card | done, in three parts you chose; about a third over the 450 lines estimated | `bf87d5e`, `9d141ec`, `003f085`, `0064873`, `04b00a6` | +782 −173 | +697 −26 | 1736, 1 skipped | T284, T326–T329 |
-| R5b Corrections and your formula | done; sample 6 has not come, so the suggestion rests on the fixture's run input and on constructed ones | `e6e52f6` | +279 −71 | +234 −15 | 1803, 1 skipped | T279, T280, T330–T332 |
-| R5c The integral; the band from repeats | done; the band is on no page until sample 4 | `c872f66` | +47 −24 | +85 −8 | 1812, 1 skipped | T281, T282, T333, T334 |
-| The review's findings | done: all 15 fixed, and 6 of 8 remarks; one is kept and said, one is the Matrix's (section 15) | `8ae312a` | +194 −113 | +198 −27 | 1829, 1 skipped | T335–T338 |
+The table of these items is in section 1.
 
 - **R5a.** In symbuilder · *overview*, *free energy* opens a system's card: the newest PMF of each method with its temperature,
   range, minimum, area and band. *One graph in compare* draws the ones you chose together, with four zeros, three choices of
@@ -1044,6 +1389,7 @@ shell of 82 of the 97 curves is the maximum.
   *Checked by hand:* your seven attached RDFs beside the two fixtures, all three views, light and dark, at 1024, 1280 and 1800 px, no console errors; the CSV,
   SVG, PNG and HTML files opened. *Not run:* two vault rows of the Matrix's own.
   *Seen in your files:* both cysteine files of one system name their reference `S_Cys`, though one file's name ends in `_H` and their curves differ.
+- **R6c, your answers.** Where no name matches you will pair the rows yourself, in a later session (T350). The distances of the first shell limit the first shell only, as built.
 - **L1, how far each trajectory got** (T349). The *check* reads the end of each `.log` and names a trajectory shorter than its run input asks. Your finished
   `7.awh.log`, whose end you sent, reads as 250,000,000 steps (1000 ns at 4 fs). A `.log` without a finished end is named without a length.
   *Checked by hand:* a made-up system with your `.log` in it, one shorter, one without an end and none, light at 1280 and dark at 1024 px, no console errors.
@@ -1054,3 +1400,112 @@ shell of 82 of the 97 curves is the maximum.
 - **L4, the schema number in a test.** `test/vault-read.test.ts` takes it from the Matrix's `SCHEMA_VERSION`. With the Matrix's number raised to 5 in a scratch
   copy, three of the old tests failed and all of the new ones passed.
 - **Found on the way, and fixed:** the batch preview wrote a red "not run" beside every trajectory, also those without a problem that were ticked and would run.
+
+## 18. Bringing batch 7 to the main branch
+
+Looked at on 2026-12-23. **You approved steps 1 to 5 the same day**, to be done once every check passes, and chose to leave Tank as it is. They follow this
+report's commit, so nothing here says yet that they are done: the pull request and the-matrix's `main` do.
+
+**How it stands.**
+
+- gmx-cypher's main branch is `claude/quirky-cray-q845sa` (GitHub's default branch; there is no `main`).
+- **Pull request 5, batch 6, is already merged into it**, on 2026-12-22, as `5751ccc`. The task said that it was still open.
+- `cypher-batch-7` starts from batch 6's last commit. The main branch has one commit that it lacks, that merge, and its files are the same as batch 6's. A trial merge in
+  memory had **no conflict**, and its files were exactly those of `cypher-batch-7`.
+- the-matrix's `main` (`7ae82be`) pins gmx-cypher at `6de6a96`, "Pin check and README for the-matrix layout". **That is before batch 4**, so the pin moves over batches 4 to
+  7 at once.
+- Nothing is deployed by a push. The site is built and uploaded by hand (`deploy/README.md`), and gmx-cypher is not part of it.
+
+**The steps.**
+
+| # | Step | What it changes |
+|---|---|---|
+| 1 | Push `cypher-batch-7` | that branch on GitHub; nothing else |
+| 2 | Open a pull request from `cypher-batch-7` into `claude/quirky-cray-q845sa` and merge it with a **merge commit**, as the five before it. Not squashed: this report, the roadmap and the decisions name commits by their hash | gmx-cypher's main branch gets batch 7. the-matrix and Tank don't change: they use the pin |
+| 3 | In the-matrix, get that commit and test it (the commands below) | your copy of `cypher/` only |
+| 4 | `git add cypher` and one commit in the-matrix | one line: the pin goes from `6de6a96` to the merge commit |
+| 5 | Push the-matrix's `main` | whoever clones the-matrix, or pulls and runs `git submodule update`, gets batch 7. Session 4 can start its branch from here |
+| 6 | Tank: see below | – |
+
+For steps 3 to 5, in the-matrix's folder:
+
+```bash
+cd cypher && git fetch origin && git switch claude/quirky-cray-q845sa && git pull
+```
+
+```bash
+npm ci && npm test
+```
+
+```bash
+cd .. && git add cypher && git commit -m "Pin gmx-cypher at batch 7"
+```
+
+```bash
+git push origin main
+```
+
+**Tank stops passing its tests with the new pin.** The task didn't mention this. Tank reads gmx-cypher's code from the pinned commit. Tried in a scratch copy, Tank `5fe3fc5` beside this
+batch at `33d4c30` and again at `ab982e1`: its type check and its build pass, and 566 of its 569 tests. Three fail, and all three are Tank's own record of what it borrows:
+
+- `docs/borrowed.md` lists each borrowed file with its hash: 13 of them have changed, and Tank now reaches 9 files that have no row.
+- `test/fixtures/decypher-o111.html` has to be, byte for byte, the page gmx-cypher makes; the page has changed since.
+
+With today's pin all 569 pass. Tank's Playwright tests were not run. So Tank keeps working and can still be built, but its `npm test` fails until those rows and that page are made
+again: one commit in Tank and its pin in the-matrix. That is not part of batch 7 and is not done. **By your answer Tank stays as it is.** Session 4 reports these three as known, and Tank
+needs that commit before its `npm test` passes again.
+
+## 19. The review of 7c's second half
+
+Two agents that had not seen the work read it at `33d4c30`, one the charts and free energy of the whole batch, one R6 and L1–L4. Both were told to look first for wrong numbers and
+security problems, ran what they claim, and changed nothing. They found 33 things. All are fixed, each with a test that failed first or, where only a browser shows it, a browser step
+that was seen to fail on the old code. Three fix commits: the server `26a543c`, free energy `d66a63b`, the matrix `ab982e1`.
+
+**Did a number change that you already had?** Only in these cases: the readout past a curve's end, a card's shared range over nm and degrees, and an RDF with two
+selections of one name.
+
+Charts and free energy:
+
+| # | Finding | Kind | What was done |
+|---|---|---|---|
+| 1 | A named pipe or a huge file beside a record stopped the whole server when a PMF was read | security | Only a plain file inside the allowed folders is read, at most 256 MB; a run input is hashed in pieces (T353) |
+| 2 | The readout gave a curve's last value past its end: "umbrella −0.41" at 0.787 nm, where it ends at 0.697 | wrong number | A curve is named only where it has a point, and the pointer stops at every curve's points, also in the HTML page (T351) |
+| 3 | A tail at zero over a range without points gave NaN | wrong number | Said in words |
+| 4 | An open card kept another root's numbers | state | Each root's card reads its own files (T355) |
+| 5 | The temperature field showed 400 K where a saved view used 310 K | state | The field follows the view |
+| 6 | *One graph in compare* also drew a dropped PMF, which moved the shared range | state | It is hidden with the rest |
+| 7 | A new file with an old one's name was a PMF at once, at the old one's temperature | state | Forgotten when the files are cleared or the page is loaded again (T355) |
+| 8 | The card's shared range mixed nm and degrees | wrong number | Shared within one unit (T352) |
+| 9 | A WHAM over an angle was labelled nm | wrong unit | Degrees everywhere on its page and in its notes (T352) |
+| 10 | `gmx dump -s` started in more cases than the README said, once without a SHA-256 | disagreement | The README says when; without the SHA-256 it doesn't start |
+| 11 | A malformed record gave a raw JavaScript error | bug | Refused in words |
+| 12 | A difference of two long files took time with the square of their length | bug | Found by halving |
+| 13 | *Umbrella PMF from* at or above *to* silently dropped *to* | bug | Refused, and said |
+| 14 | Six tests passed with the code made wrong | test gap | Tests added |
+| 15, 16 | The setting's hint named only the summary; a broken sentence for a free-energy lambda state | wording | Reworded |
+
+The interaction matrix, fingerprints and the closing items:
+
+| # | Finding | Kind | What was done |
+|---|---|---|---|
+| 1 | A record copy in the vault could make the server look at files outside the allowed folders, or hang it on a named pipe | security | Only plain files inside the allowed folders (T353) |
+| 2 | The same look-up read a whole trajectory into memory | bug | A trajectory is told by its size |
+| 3 | An H-bond result without rows blanked the page when its cell opened | bug | The cell says why |
+| 4 | A finished run in parts (`-noappend`) was called too short | wrong number | Said that the length in all is not known; a trajectory in parts is seen (T349). *Not run:* a real `.log` in parts |
+| 5, 6 | A difference was empty when a reference name stood twice on a side, or when one was renamed | bug | Paired by gmx's name, then by the RDF's (T354) |
+| 7 | A space or `..` in the trajectory's path merged or split fingerprints | bug | Read to the closing quote, and the path made plain |
+| 8 | The chosen pair became another when one RDF was hidden | state | Kept while an RDF of each is shown; the export dialog says when it will be another (T354) |
+| 9 | Vault rows that differ in method alone were one fingerprint | bug | One for each row and run (T345) |
+| 10 | Templates with `**` beside a token still took minutes | bug | Refused (T348) |
+| 11 | Two selections of one name in an RDF had one curve | wrong number | Each its own |
+| 12 | The HTML page left *coordination number* for the maximum when no cell had one | disagreement | It shows what the page shows |
+| 13 | The note on two references of one name was untrue in a difference, and without a structure | wording | Said only where it holds |
+| 14 | A trajectory also reached through a link wasn't ticked in a cell's batch | bug | Ticked by its own place |
+| 15 | A header line of many blanks froze the page | security, low | Read in one pass |
+| 16 | The focus was lost at a cell's × and in the HTML page's buttons; Alt with an arrow was taken from the browser | keyboard | Fixed, the HTML page's theme buttons too |
+| 17 | Five tests passed with the code made wrong | test gap | Tests added |
+
+**Known and left:** a template with three tokens in each of three folder names, on a folder name with more than 60 dashes, still takes over 15 seconds. The rule allows it, and real names are
+answered at once.
+
+**Not reviewed:** a real `gmx`, a real log in parts, vault RDFs in a browser, and a screen reader.

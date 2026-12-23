@@ -396,17 +396,21 @@ From [`batch-7.md`](batch-7.md): any systems, clearer charts, free-energy method
 - [x] 7c start, second half: the plan re-checked against the code R5 left (`batch-7-report.md` section 17)
 - [x] R6a The matrix from the RDFs compared (T285, T290, T339, T340); the first shell by the rule as written, between two distances you set (T343); the coordination number at one r (T344)
 - [x] R6b A cell: its atoms ringed in 3D, its RDF, its H-bond occupancy (T287, T341, T342); distance and lifetime said to be not offered yet (T286)
-- [x] R6c Fingerprints side by side, and the difference of two by name (T288, T345, T346); matching rows by position waits for your answer
+- [x] R6c Fingerprints side by side, and the difference of two by name (T288, T345, T346)
 
 ### 7c Phase 5: Finish
 - [x] L1 The *check* says how far each trajectory got, from the end of its `.log` (T294, T349); the length of one cut short, whose `.log` has no end, waits for a sample of such a `.log` (sample 7's other half)
 - [x] L2 Batch's own preview refuses tokens that touch and more than three in one folder name, in the overview's words (T348)
 - [x] L3 The vault copy of a WHAM record keeps each window's centre and k (T347)
 - [x] L4 `test/vault-read.test.ts` takes the schema number from the Matrix
-- [ ] README, contract, fresh-context review, report (extended, with *For the Matrix*)
+- [x] README, contract, fresh-context review, report (extended, with *For the Matrix*): 33 findings fixed (T351–T355; `batch-7-report.md` section 19)
 
 ### Backlog (Batch 7: add to it, don't do it)
 - A check after each stage during a build (T272).
 - R5d The umbrella PMF over time: N WHAM jobs with `-e` at k/N (T283).
+- Pairing the rows of a difference yourself where no name matches, such as `S_Met` with `S_Cys` (T288, T350): a later session.
+- How far a trajectory got when its `.log` was cut short: waits for the end of such a `.log` (sample 7's other half; T349).
+- The band from repeats on a page: waits for two repeats of one system (sample 4; T334).
+- Tank's list of borrowed files and its page fixture, once the-matrix pins batch 7 (the report's section 18).
 - Distance distribution and contact lifetime per matrix cell: `gmx mindist` per cell, or `gmx pairdist` with its `-h` and an output (T286).
-- Requests for the Matrix (section 18; the draft is the Phase 0 report's section 10).
+- Requests for the Matrix: the report's section 8, for sessions 4 to 6.

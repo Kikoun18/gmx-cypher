@@ -154,7 +154,8 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
     writes its report once to `<base>/logs/check_<YYYYMMDD_HHMM>.log`. One check reads at most 2,000 run inputs, and
     one runs at a time. How far each trajectory got comes from the end of its `.log`: one shorter than its run input asks is
     named, as in "9.multiwalker/3: 212 of 250 ns". A `.log` that doesn't end as a finished mdrun's does is named without
-    a length: it is still running, or was cut short.
+    a length: it is still running, or was cut short. The `.log` of a later part (`mdrun -noappend`) counts only its own
+    part, so when that is shorter than asked, the check says that how far it got in all is not known.
   - **analyse** opens set-up's batch mode with the overview's root, its template followed by the walkers', AWH's or
     the windows' trajectories (`9.multiwalker/{run}/9.multiwalker.xtc`, `7.awh/7.awh.xtc`, `9.us/{run}/9.us.xtc`),
     and only the matches in the systems shown ticked. You choose the recipe there, preview, and press run.
@@ -283,7 +284,8 @@ trajectory of the same system, export or import them as JSON.
 **Batch** (set-up, *batch* mode): one recipe over every trajectory a path template finds under a root, for example
 `hmr+fast+6/{column}/{seq}/9.multiwalker/{run}/07_md.xtc`. *preview* lists every match, its fields, the inputs beside
 it, each group's atom count there, and any problem; nothing runs until you press *run*. A template with two tokens that
-touch (`{method}{column}`), or more than three in one folder or file name, is refused: matching it could take minutes. The queue runs a few at a time
+touch (`{method}{column}`), with `**` beside a token in one name, or with more than three in one folder or file name, is
+refused: matching it could take minutes. The queue runs a few at a time
 (2 by default); *cancel all* stops them; *send all to vault* sends each by the same rule as a single send.
 
 ## Results
@@ -364,7 +366,7 @@ greys out the one your gmx doesn't have, with the reason. Times are in ps and fi
   neighbouring windows that overlap less than 0.05, and bins between the windows with no samples or with under 0.5 % of
   the mean count (GROMACS's own rule, which gmx wham applies to the last 5 % of the bins alone). Both thresholds are in
   *settings → charts*. What lies beyond the first and last window is grey. The marks change no number. Vault: the histograms, typed Histogram; the profile stays here until the Matrix
-  has a PMF type for it (asked in `docs/batch-6-report.md`, *For the Matrix*). Each window's
+  has a PMF type for it (asked in `docs/batch-7-report.md`, *For the Matrix*). Each window's
   centre and k, read from its run input (`gmx dump -s`, pull-coord 0), stand beside its histogram's peak; a window
   whose centre could not be read is named, and its histogram's peak stands in for it. The marked bins between the
   windows' centres are also named under the profile, by number and place; those beyond, at its ends, are counted. A bin
@@ -398,8 +400,10 @@ open).
   runs until you press run there. Distances and contact lifetimes per cell are not offered yet.
 - **Fingerprints**: RDFs of more than one trajectory make one fingerprint each, named by the last folders that tell the
   trajectories apart. Show them *all in one* matrix, *side by side* on one scale, or as the *difference* of two you choose,
-  the first less the second. References and selections match by name; a cell only one of the two has is grey, and what only
-  one has is named below. An `.xvg` dropped on its own is placed by its header, which names the trajectory and the reference.
+  the first less the second. References pair by gmx's name of them, whatever you renamed them to; a name that stands more
+  than once on a side pairs by the name of its RDF too, and where that doesn't settle it no difference is made, and it is
+  said. A cell only one of the two has is grey, and what only one has is named below. An `.xvg` dropped on its own is
+  placed by its header, which names the trajectory and the reference.
 - **Each result**: a card per result with its structure beside its chart. RDF cards plot groups (click a group's atom
   or chip; ⌘/Ctrl-click adds); RMSF is painted on the structure; H-bond pairs, distance and mindist lines are drawn on
   it; `gmx rms` names its fit group. RDFs whose groups match can be morphed into one card (*morph with…*).
@@ -598,12 +602,14 @@ gmx-cypher can:
 - in SymBuilder: look up (stat) the files a build reads in the base folder, read an mdp or topology file there (at most
   256 kB, never through a link that leaves it), and read the connected project to say where results would land;
 - in compare: read the records and files you add, as above; a free energy's as the *free energy* card reads them, with
-  the same `gmx dump -s` for a record from before batch 7c, and on an AWH or WHAM result once you ask for a correction;
+  the same `gmx dump -s` in the same cases, and on an AWH or WHAM result once you ask for a correction.
+  A file a record names is read only when it is a plain file inside the allowed folders;
 - in the overview: list folder and file names under the base folder's `solutions/` or another root inside the allowed
   folders (links followed only inside them), read each system's `build.json` and set-up's run records there (files of
   at most 4 MB), and, for *check*, read the last 64 kB of each run's `.log` and start the configured `gmx dump -s` on each run input (never through a shell, four at
   a time, at most 2,000 in one check, one check at a time); and, for a *free energy* card, read a PMF's record and
-  files, and start `gmx dump -s` on the run input that record names, when the record is from before batch 7c;
+  files, and start `gmx dump -s` on the run input that record names, when the record lacks its temperature or its
+  coordinate's directions (one from before batch 7c) and that file still has the SHA-256 the record gives;
 - build: start the configured gmx (`pdb2gmx editconf trjconv solvate genion make_ndx grompp mdrun energy`) and the
   configured python with its two shipped scripts (`server/python/build_peptide.py`, PyMOL; `hmr.py`, gromologist),
   each argument from the build plan, never through a shell;
