@@ -30,6 +30,7 @@ import { inside, replaceOwn, sha256File, within } from './files';
 import { findTool, toolHelp } from './gmx';
 import { HttpError } from './http';
 import type { Job } from './jobs';
+import { ownWindow } from './wham';
 
 export interface RunRequest {
   /** The command's tool name (T98); RDF when it is left out. */
@@ -260,7 +261,7 @@ export async function startRun(ctx: Ctx, req: RunRequest, roots: string[]): Prom
   const estimate = d && cmd.groups ? runEstimate(frameEstimate(d, inputs.trajectory!.path), req.options || {}) : null;
   const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith('GMX'))) as Record<string, string>, ...plan.env };
   const help = await toolHelp(ctx.gmx, plan.gmxTool);
-  const windows = plan.windows ? await Promise.all(plan.windows.map(async (w, i) => ({ tpr: await fileInfo(w.tpr, true), pull: await fileInfo(w.pull, true), coord: plan.coords?.[i] ?? null }))) : null;
+  const windows = plan.windows ? await Promise.all(plan.windows.map(async (w, i) => ({ ...(({ n }) => (n ? { n } : {}))(ownWindow(w.tpr, roots)), tpr: await fileInfo(w.tpr, true), pull: await fileInfo(w.pull, true), coord: plan.coords?.[i] ?? null }))) : null;
   // What gmx awh's ξ is (R7c) and its temperature (R5): read once from the run input, kept in the record so it never needs the run input again.
   const awhDump = plan.tool === 'awh' ? await dumpText(ctx.gmx, inside(req.inputs.runInput!, roots), plan.cwd) : null;
   // The record holds the job's log, read from its file (R12a): at the start nothing yet, at the end all of it.

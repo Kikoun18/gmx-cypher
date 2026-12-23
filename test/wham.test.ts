@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { parseDump, parseHelp, pullCoord } from '../src/lib/gmxText';
 import {
   bhistCaveat, binNotes, commonFolder, listFile, matchesGlob, naturalCompare, neighbourOverlaps, overlapNotes, parseBootstrap, parseHistograms, parseRefT, pullFileOf,
-  LIMITS, poorIntervals, poorNote, whamArgv, whamOptionProblems, whamOutputNames, whamWarnings, windowRows, centresUsed,
+  LIMITS, ownNumbers, poorIntervals, poorNote, whamArgv, whamOptionProblems, whamOutputNames, whamWarnings, windowRows, centresUsed,
 } from '../src/lib/wham';
 import { whamUnit } from '../src/lib/awh';
 
@@ -79,6 +79,10 @@ describe('the overlap check (R6): neighbouring windows, sorted by where each his
     expect(r.order).toEqual([1, 3, 2]);
     expect(r.pairs.map(p => [p.a, p.b, +p.overlap.toFixed(3)])).toEqual([[1, 3, 0.208], [3, 2, 0]]);
     expect(overlapNotes(r.pairs, 0.05)).toEqual([{ low: true, text: 'windows 3 and 2 do not overlap at all: WHAM across a gap is not reliable' }]);
+    // A built system's windows by their own numbers (8b R5), only when each of them has one.
+    const own = ownNumbers([{ n: 4 }, { n: 11 }, { n: 7 }]);
+    expect(overlapNotes(r.pairs, 0.05, own)[0].text).toBe('windows 7 and 11 do not overlap at all: WHAM across a gap is not reliable');
+    expect([ownNumbers([{ n: 4 }, {}, { n: 7 }]), ownNumbers([{ n: 4 }, { n: 4 }, { n: 7 }]), ownNumbers(undefined)].map(f => [1, 2, 3].map(f))).toEqual([[1, 2, 3], [1, 2, 3], [1, 2, 3]]);
   });
 
   it('the umbrella set made here: 9 windows in list order, each overlapping its neighbour', () => {
@@ -298,6 +302,7 @@ describe('where the sampling is poor (R4a, T278, T300, T301): the stretches the 
 
   it("the thresholds are the ones given; an empty bin only gmx names counts; without centres the peaks stand in", () => {
     expect(poorIntervals(h, centres, [], { ...LIMITS, overlap: 0.37 }).low).toHaveLength(1);
+    expect(poorIntervals(h, centres, [], { ...LIMITS, overlap: 0.37 }, 'nm', n => n + 20).intervals.filter(i => i.more?.startsWith('windows'))).toMatchObject([{ more: 'windows 21 and 22' }]);
     expect(poorIntervals(h, centres, [], { ...LIMITS, overlap: 0.35 }).low).toEqual([]);
     expect(poorIntervals(h, centres, [{ bin: 74, z: h.x[74] }], LIMITS).intervals.filter(i => !i.quiet).map(i => i.word)).toEqual(['no samples']);
     const peaks = centresUsed(windowRows(h, []), []).at, p = poorIntervals(h, peaks, [], LIMITS);

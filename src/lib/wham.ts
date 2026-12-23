@@ -24,9 +24,18 @@ export function pullFileOf(tpr: string, kind: 'pullx' | 'pullf', siblings: strin
 }
 
 /** A window found under a folder: its run input, the pull file beside it, and whether its system's build plan lacks it (T356). */
-export interface FoundWindow { rel: string; tpr: string; pull: string | null; notInPlan?: boolean; /** A system's window you left out of WHAM (8b R4). */ leftOut?: boolean }
-/** The windows WHAM uses until you change it: each with its pull file, but one the build plan doesn't have. */
-export const ticked = (found: FoundWindow[]) => found.flatMap(w => (w.pull && !w.notInPlan && !w.leftOut ? [{ tpr: w.tpr, pull: w.pull }] : []));
+export interface FoundWindow {
+  rel: string; tpr: string; pull: string | null; notInPlan?: boolean; /** A system's window you left out of WHAM (8b R4). */ leftOut?: boolean
+  /** A system's window: its number, whether it has no 9.us.gro yet (T368), and, when it started anew on the page, what was done and when (T362). */
+  n?: number; unfinished?: boolean; anew?: string
+}
+/** The windows WHAM uses until you change it: each with its pull file, but one the build plan doesn't have, one you left out, and one that hasn't finished (T368). */
+export const ticked = (found: FoundWindow[]) => found.flatMap(w => (w.pull && !w.notInPlan && !w.leftOut && !w.unfinished ? [{ tpr: w.tpr, pull: w.pull }] : []));
+/** What the result calls the window at each place of the lists (8b R5): its own number when every window of the record has one, else its place. */
+export function ownNumbers(windows: { n?: number }[] | undefined): (place: number) => number {
+  const own = (windows ?? []).flatMap(w => w.n ?? []);
+  return new Set(own).size === windows?.length ? place => own[place - 1] : place => place;
+}
 
 /** A window list as gmx wham reads it: one path per line. */
 export const listFile = (paths: string[]) => paths.map(p => p + '\n').join('');
@@ -65,7 +74,8 @@ export const LIMITS: Limits = { overlap: 0.05, share: 0.005 };
 export const isLow = (overlap: number, limit: number) => overlap === 0 || overlap < limit;
 
 /** What the overlaps say in words: a gap by its windows; the pairs below the threshold (T278), more than two in one line; without any, the lowest. */
-export function overlapNotes(pairs: Overlap[], limit: number): { low: boolean; text: string }[] {
+export function overlapNotes(measured: Overlap[], limit: number, name = (place: number) => place): { low: boolean; text: string }[] {
+  const pairs = measured.map(p => ({ ...p, a: name(p.a), b: name(p.b) }));
   const widen = ': a window between them, or a smaller k, widens it', low = pairs.filter(p => p.overlap > 0 && isLow(p.overlap, limit));
   const notes = [
     ...pairs.filter(p => p.overlap === 0).map(p => 'windows ' + p.a + ' and ' + p.b + ' do not overlap at all: WHAM across a gap is not reliable'),
@@ -89,7 +99,7 @@ export const pairBand = (a: number, b: number, least = 0) => { const half = Math
  * (GROMACS's rule, which gmx wham applies to the last 5 % of the bins alone); and, quiet, what lies beyond the windows.
  * `at`: where each window stands, in order along ξ (its centre, else its histogram's peak: `centresUsed`).
  */
-export function poorIntervals(h: Histograms, at: number[], gmxEmpty: BinWarning[], limits: Limits, unit = 'nm'): { intervals: Interval[]; low: Overlap[]; empty: BinWarning[]; poor: BinWarning[] } {
+export function poorIntervals(h: Histograms, at: number[], gmxEmpty: BinWarning[], limits: Limits, unit = 'nm', name = (place: number) => place): { intervals: Interval[]; low: Overlap[]; empty: BinWarning[]; poor: BinWarning[] } {
   const n = h.x.length, w = n > 1 ? (h.x[n - 1] - h.x[0]) / (n - 1) : 0, lo = Math.min(...at), hi = Math.max(...at);
   const count = h.x.map((_, i) => h.windows.reduce((s, c) => s + c[i], 0)), mean = count.reduce((s, v) => s + v, 0) / (n || 1), said = new Set(gmxEmpty.map(b => b.bin));
   const bins = (is: (i: number) => boolean) => h.x.flatMap((z, bin) => (is(bin) ? [{ bin, z }] : []));
@@ -97,7 +107,7 @@ export function poorIntervals(h: Histograms, at: number[], gmxEmpty: BinWarning[
   const { pairs } = neighbourOverlaps(h), low = pairs.filter(p => isLow(p.overlap, limits.overlap));
   const between = low.map((p): Interval => {
     const k = pairs.indexOf(p);
-    return { ...pairBand(at[k], at[k + 1], w), word: 'low overlap ' + p.overlap.toFixed(3), more: 'windows ' + p.a + ' and ' + p.b };
+    return { ...pairBand(at[k], at[k + 1], w), word: 'low overlap ' + p.overlap.toFixed(3), more: 'windows ' + name(p.a) + ' and ' + name(p.b) };
   });
   const runs = (list: BinWarning[], word: string) => list.filter(b => b.z >= lo && b.z <= hi).reduce<(Interval & { bins: number })[]>((l, { bin, z }, i, all) => {
     const run = l[l.length - 1];
@@ -285,10 +295,10 @@ export function windowRows(h: Histograms, coords: (PullCoord | null | undefined)
  * histogram's peak, and is named; a record from before R5b, or a vault's copy from before
  * L3, has no centres, and every window stands at its peak.
  */
-export function centresUsed(rows: ReturnType<typeof windowRows>, coords: (PullCoord | null | undefined)[]): { at: number[]; by: 'centres' | 'histogram peaks'; caption: string } {
+export function centresUsed(rows: ReturnType<typeof windowRows>, coords: (PullCoord | null | undefined)[], name = (place: number) => place): { at: number[]; by: 'centres' | 'histogram peaks'; caption: string } {
   const peaks = { at: rows.map(r => r.peak), by: 'histogram peaks' as const };
   if (!coords.some(c => c !== undefined)) return { ...peaks, caption: 'no centres in this record: it is from before gmx-cypher kept them in it' };
-  const unread = rows.filter(r => r.centre == null).map(r => r.window).sort((a, b) => a - b);
+  const unread = rows.filter(r => r.centre == null).map(r => name(r.window)).sort((a, b) => a - b);
   const not = 'not read from ' + (unread.length === 1 ? 'its run input' : 'their run inputs') + ' (gmx dump -s failed, or printed no pull-coord 0)';
   if (unread.length === rows.length) return { ...peaks, caption: 'no window\'s centre could be read from its run input (gmx dump -s failed, or printed no pull-coord 0): the histograms\' peaks stand in for them' };
   return {

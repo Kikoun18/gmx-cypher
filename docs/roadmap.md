@@ -439,8 +439,8 @@ From [`batch-8b.md`](batch-8b.md) (session 8 of 11): run one umbrella window aga
 - [x] R4 Add, take out, put back (T385–T390) — **stop**
 
 ### Phase 3: Longer, and WHAM (R3, R5)
-- [ ] R3 Run longer (needs sample 3)
-- [ ] R5 WHAM again — **stop**
+- [ ] R3 Run longer (**waits for sample 3**, not sent yet, 2026-12-23)
+- [x] R5 WHAM again (T391–T395) — **stop**
 
 ### Phase 4: Finish
 - [ ] README (*Umbrella windows*, *Where files go*, *Safety*: what may now be moved), the contract's words, a fresh-context review told to look first for a run beside a run input that isn't its own, the report extended — **stop**

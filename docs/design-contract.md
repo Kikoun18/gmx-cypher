@@ -38,6 +38,8 @@ Morpheus is the brief; the Matrix is the neighbour. Where gmx-cypher and the Mat
 | **replaced** | a window's earlier folder, kept in `9.us/replaced/<n>_<stamp>/`, yours to delete (T364) | deleted; *failed* (one that couldn't be prepared) |
 | **take out** · **put back** (a window) | its folder moved to `9.us/removed/`, and the system's own plan without it; and undone (8b R4) | *delete*, *remove* |
 | **left out of WHAM** (a window) | its files stay; set-up's WHAM names it, unticked, until you put it back there | *taken out* |
+| **older** (an umbrella PMF) | its windows are no longer those its WHAM job read; each difference is named, with its date where one is known (8b R5) | *outdated*, *stale* |
+| **started anew** (a window) | added or rerun on the page, so its first part is equilibration (T362) | *restarted* |
 | **sampled** (an overlap) | of two windows' histograms in the newest WHAM result; *half sampled*: one's histogram against the other's predicted curve (T371) | *predicted* |
 | **predicted overlap** | the shared area of two neighbouring windows' Gaussians, from k and kT alone, always with *predicted* | the overlap of sampled histograms (WHAM's, *overlap* with its source named) |
 | **go on** | continue a system from what the cluster left, on a press, preparing what its build plan has after the pull | resume (a failed system); rebuild |

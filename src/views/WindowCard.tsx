@@ -15,7 +15,9 @@ import { Input } from '../ui/input'
 import { Field, Label } from '../ui/label'
 import { Status } from '../ui/status'
 import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group'
-import { FailedWindows, StateMark } from './UmbrellaWindows'
+import type { OnGraph } from './FreeEnergy'
+import type { OnWham } from './Summary'
+import { FailedWindows, StateMark, WhamOffer } from './UmbrellaWindows'
 import { PredictedOverlap } from './Windows'
 
 const TH = 'py-1 pr-3 text-left font-normal', TD = 'py-1 pr-3 align-baseline'
@@ -236,7 +238,7 @@ export function WindowCard({ run, row, read, onChanged }: { run: string; row: Um
 }
 
 /** The overview: a system's windows by its folder, from the build that made it last. */
-export function SystemWindowsCard({ folder }: { folder: string }) {
+export function SystemWindowsCard({ folder, onWham, onGraph }: { folder: string; onWham?: OnWham; onGraph?: OnGraph }) {
   const [got, setGot] = React.useState<{ run: string; read: string | null; rows: UmbrellaRow[] } | null>(null), [error, setError] = React.useState(''), [turn, again] = React.useReducer((n: number) => n + 1, 0)
   React.useEffect(() => {
     let alive = true
@@ -245,5 +247,5 @@ export function SystemWindowsCard({ folder }: { folder: string }) {
   }, [folder, turn])
   if (error) return <Status level="info" word="note">{error}</Status>
   if (!got) return <span className="text-caption text-muted-foreground" aria-live="polite">reading its windows…</span>
-  return got.rows[0] ? <WindowCard run={got.run} row={got.rows[0]} read={got.read} onChanged={again} /> : <span className="text-caption text-muted-foreground">no umbrella windows prepared here yet</span>
+  return got.rows[0] ? <div className="flex flex-col gap-3"><WhamOffer row={got.rows[0]} onWham={onWham} onGraph={onGraph} /><WindowCard run={got.run} row={got.rows[0]} read={got.read} onChanged={again} /></div> : <span className="text-caption text-muted-foreground">no umbrella windows prepared here yet</span>
 }

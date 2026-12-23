@@ -187,5 +187,38 @@ test('from a built system\'s pull to its WHAM result: go on in the cluster tab, 
   await page.goto(url + '#symbuilder/summary')
   await umb.getByText('its windows, and changing one').click()
   await expect(card.getByText(/k 1000 → 1500/)).toBeVisible()
+  // The PMF is older than its windows now (8b R5): what changed; set-up's WHAM names what hasn't finished and leaves it out.
+  await expect(umb.getByText(/^this PMF, of .*, is older than its windows: window 2 left out by you · window 3 rerun .*, k 1000 → 1500 · window 13 added /)).toBeVisible()
+  await expect(umb.getByText(/^7 of 10 windows ticked · not ticked: 2 \(left out by you\) · 3, 13 \(prepared\)/)).toBeVisible()
+  expect(await serious(page)).toEqual([])
+  await umb.getByRole('button', { name: 'WHAM of ' + NAME + ' in set-up' }).click()
+  const use = (n: number) => page.getByRole('checkbox', { name: 'use ' + n + '/9.us.tpr' })
+  await expect(page.getByRole('row').filter({ has: use(3) })).toContainText('not finished')
+  await expect(use(3)).not.toBeChecked()
+  // The cluster ran the two (the fixture's files); found again, they are ticked, and said to have started anew.
+  for (const n of [3, 13]) {
+    const f = join(RUNNER, 'test/fixtures/wham/win0' + (n === 3 ? 2 : 1))
+    copyFileSync(join(f, 'umbrella.tpr'), win(n, '9.us.tpr')); copyFileSync(join(f, 'umbrella_pullf.xvg'), win(n, '9.us_pullf.xvg'))
+    writeFileSync(win(n, '9.us.gro'), 'placeholder: the window ran\n')
+  }
+  await page.getByRole('button', { name: 'find windows' }).click()
+  await expect(use(13)).toBeChecked()
+  await expect(page.getByText(/^window 3 \(rerun .*\) and window 13 \(added .*\) started anew/)).toBeVisible()
+  expect(await serious(page)).toEqual([])
+  await page.getByRole('button', { name: 'run', exact: true }).click()
+  await expect(page).toHaveURL(/#results\//)
+  // The result says each window by its own number, not by its place in WHAM's lists.
+  await expect(each.getByRole('row')).toHaveCount(10)
+  await expect(each.getByRole('cell', { name: '13', exact: true })).toBeVisible()
+  await expect(each.getByRole('cell', { name: '2', exact: true })).toHaveCount(0)
+  // Both profiles on compare's one graph, in one press.
+  await page.goto(url + '#symbuilder/summary')
+  await expect(umb.getByRole('button', { name: 'compare the last two profiles' })).toBeVisible()
+  await expect(umb.getByText(/is older than its windows/)).toHaveCount(0)
+  await umb.getByRole('button', { name: 'compare the last two profiles' }).click()
+  await expect(page).toHaveURL(/#compare/)
+  const compare = page.getByRole('region', { name: 'compare', exact: true })
+  await expect(compare.getByRole('radio', { name: 'one graph' })).toBeChecked()
+  for (const name of ['wham_9.us', 'wham_9.us (2)']) await expect(compare.getByRole('complementary', { name: 'sources' }).getByText(name, { exact: true })).toBeVisible()
   expect(errors).toEqual([])
 })

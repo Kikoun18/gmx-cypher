@@ -5,7 +5,7 @@
 
 import { BOLTZMANN } from '../../../../matrix/src/lib/pmf'
 import type { JobState } from '../cluster'
-import type { PmfNumbers } from '../correct'
+import type { Correction, PmfNumbers } from '../correct'
 import { isLow, LIMITS, pairBand, type Interval } from '../wham'
 import { mdpSettings } from './mdp'
 import { numberWindows, SCIENCE, type Umbrella, type Window } from './plan'
@@ -290,9 +290,22 @@ export interface UmbrellaPmf {
   /** The correction its numbers have, and why (T330). */ correction: string; /** Its coordinate's. */ unit: string
   /** Which points count, in words (T320); `below`: the first window's centre, when the minimum lies below it. */
   range: string; below: number | null
+  /** When its job started, and how the windows differ from those it read (8b R5): empty when they are the same. */
+  when: string; since: string[]
+  /** Its record, and the finished WHAM job's before it, for compare; `how`: the correction its numbers have. */
+  record: string; before: string | null; how: Correction
 }
 /** WHAM needs at least two windows, each with its run input and its pull forces. */
 export const whamReady = (row: UmbrellaRow) => row.windows.filter(w => w.tpr && w.pullf).length >= 2
+/** The windows set-up's WHAM ticks (`ticked`, T368), and in words why each other one isn't. */
+export function windowsForWham(row: UmbrellaRow): { ticked: number[]; out: string } {
+  const why = (w: UmbrellaRow['windows'][number]) => (w.leftOut ? 'left out by you' : w.state !== 'done' ? WINDOW_WORD[w.state] : !w.tpr || !w.pullf ? 'no pull forces' : '')
+  const out = new Map<string, number[]>()
+  for (const w of row.windows) out.set(why(w), [...(out.get(why(w)) ?? []), w.n])
+  const ticked = out.get('') ?? []
+  out.delete('')
+  return { ticked, out: out.size ? 'not ticked: ' + [...out].map(([k, n]) => n.join(', ') + ' (' + k + ')').join(' · ') : '' }
+}
 /** The windows counted by state, in words: "1 done · 2 running · 5 prepared". */
 export const countText = (row: UmbrellaRow) => (Object.keys(WINDOW_WORD) as WindowState[]).flatMap(s => { const n = row.windows.filter(w => w.state === s).length; return n ? [n + ' ' + WINDOW_WORD[s]] : [] }).join(' · ')
 /**

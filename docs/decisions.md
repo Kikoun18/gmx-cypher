@@ -487,3 +487,13 @@ Decided by the spec ([`batch-8b.md`](batch-8b.md)). Your answers to the question
 | T388 | **An added window's mdp** (T369) is the template as it is now, or a neighbour's with the new centre and k. Its own centre and k aside, each neighbour's settings that differ are listed. | One button takes all of a neighbour's settings; picking them one by one would make an mdp nobody has. |
 | T389 | **Taking out** needs the same fresh answer from qq as a rerun (T380). The only window left can't be taken out. A window *put back* gets its folder, its number, its centre and k as they were, and is refused when another window has that centre. Adding, leaving out of WHAM and putting back move no folder that a job could be in, so qq isn't asked. | A folder in use must not move. |
 | T390 | **An added window whose pull's trajectory is gone** starts from the last frame of its nearest finished neighbour, said before the press; with none finished it is refused. | T361. |
+
+### Phase 3: WHAM again (R5)
+
+| | Decision | Why |
+|---|---|---|
+| T391 | **What makes an umbrella PMF older than its windows:** since its WHAM job started, a window was rerun, added or taken out, has finished, ran on (its pull file is longer), has another run input (by SHA-256), was left out of WHAM, or is there (finished, or put back) and not in it. A rerun counts even when the new run input has the same bytes. A folder taken out and put back as it was is no change. A window that hasn't finished and wasn't in it is none either. | With a fixed seed in the mdp, a rerun's run input can equal the old one while the run differs. |
+| T392 | **The WHAM record keeps each window's own number** (`windows[].n`), beside its centre, k and run input SHA-256, for a built system's windows. The result, its exports and compare's marks then name a window by it when every window has one; otherwise by its place in the lists, as before. | After a window is taken out, window 10 stood ninth in the lists and read "9 (10)". |
+| T393 | **WHAM and the "older" line are in the overview too**, above the windows of the opened system. | The summary shows the last build only, and an older system is the one rerun weeks later (T360). |
+| T394 | ***Compare the last two profiles*** takes the two newest finished WHAM results of the system, with the correction the summary's numbers have. It shows once there are two. | One press; the older result stays where it is. |
+| T395 | **"Not finished" in set-up's WHAM** (T368) means a built system's window without its `9.us.gro`. Windows of other folders are ticked as before. | gmx-cypher knows the file that ends a run only for the windows it prepared. |

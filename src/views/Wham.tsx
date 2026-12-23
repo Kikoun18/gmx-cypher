@@ -57,6 +57,7 @@ export function Wham({ gmx, draft, setDraft, onStarted }: { gmx: GmxState; draft
   const toggle = (f: FoundWindow) => setWham({ windows: used.has(f.tpr) ? w.windows.filter(x => x.tpr !== f.tpr) : (found ?? []).filter(x => x.pull && (used.has(x.tpr) || x.tpr === f.tpr)).map(x => ({ tpr: x.tpr, pull: x.pull! })) })
   // Windows from a run again or an earlier visit, before a new search: shown as they are.
   const rows: FoundWindow[] = found ?? w.windows.map(x => ({ rel: x.tpr.split('/').slice(-2).join('/'), tpr: x.tpr, pull: x.pull }))
+  const anew = rows.filter(f => f.anew && used.has(f.tpr)).map(f => 'window ' + f.n + ' (' + f.anew + ')')
   const start = async () => {
     setStarting(true)
     try { onStarted((await postJson<{ id: string }>('/api/runs', body)).id) }
@@ -114,7 +115,7 @@ export function Wham({ gmx, draft, setDraft, onStarted }: { gmx: GmxState; draft
                   <tr key={f.tpr} className="border-t border-border">
                     <td className="py-1 pr-3"><Checkbox aria-label={'use ' + f.rel} checked={n >= 0} disabled={!f.pull || !found} onCheckedChange={() => toggle(f)} /></td>
                     <td className="pr-3 text-muted-foreground">{n >= 0 ? n + 1 : '—'}</td>
-                    <td className="pr-3">{f.rel}{f.notInPlan && <Status inline level="info" word="not in the plan" className="ml-2" />}{f.leftOut && <Status inline level="info" word="left out by you" className="ml-2" />}</td>
+                    <td className="pr-3">{f.rel}{f.notInPlan && <Status inline level="info" word="not in the plan" className="ml-2" />}{f.leftOut && <Status inline level="info" word="left out by you" className="ml-2" />}{f.unfinished && <Status inline level="info" word="not finished" className="ml-2" />}</td>
                     <td>{f.pull ? <Status inline level="ok" word={f.pull.split('/').pop()!} /> : <Status inline level="warning" word="none beside it" />}</td>
                   </tr>
                 )
@@ -124,6 +125,7 @@ export function Wham({ gmx, draft, setDraft, onStarted }: { gmx: GmxState; draft
         )}
         {found && !found.length && <p className="m-0 text-control text-muted-foreground">no run input matches {glob} under {root}</p>}
         <p className="m-0 text-caption text-muted-foreground">{w.windows.length} window{w.windows.length === 1 ? '' : 's'} in the lists, numbered as gmx wham reads them · the lists are written beside the outputs, never over your own</p>
+        {anew.length > 0 && <Status level="info" word="note" className="text-caption">{anew.join(' and ')} started anew, so the first part of {anew.length === 1 ? 'it' : 'each'} is equilibration · first (-b), below, leaves its time out of every window, not of {anew.length === 1 ? 'that one' : 'those'} alone</Status>}
 
         <Section label="Options" />
         <div className="grid grid-cols-3 gap-4">{FIRST.map(field)}</div>

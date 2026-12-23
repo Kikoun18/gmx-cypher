@@ -16,6 +16,7 @@ import { PMF_RANGE, umbrellaRange, type PmfNumbers, type PmfRange } from '../src
 import { molSections, pullReport, summaryText, TERMINI_HEAD, terminiFooter, terminiRow, termini, walkerMark, walkerReport, type SummaryRow, type WalkerMark } from '../src/lib/build/report';
 import { awhCorrection, startsWith, suggested } from '../src/lib/freeEnergy';
 import { pullx } from '../src/lib/build/text';
+import type { FileInfo } from '../src/lib/record';
 import { parseHistograms } from '../src/lib/wham';
 import { UMBRELLA_TEMP, windowsInOrder, windowState, type Sampled, type UmbrellaPmf, type UmbrellaRow } from '../src/lib/build/windows';
 import { linkIn, readRecord, removedTo, type BuildRecord, type BuildRun, type SystemRun } from './build-run';
@@ -24,6 +25,13 @@ import { inside } from './files';
 
 const two = (n: number) => String(n).padStart(2, '0');
 export const local = (iso: string) => { const d = new Date(iso); return { d, day: d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()), hm: two(d.getHours()) + ':' + two(d.getMinutes()) }; };
+export const stamp = (iso: string) => local(iso).day + ' ' + local(iso).hm;
+/** What was done to a window on the page (8b), the oldest first: added, rerun (and why), taken out, put back. */
+export const windowChanges = (rec: BuildRecord, n: number): { what: string; when: string; why?: string }[] => {
+  const added = rec.windows?.find(x => x.window === n)?.added;
+  return [...(added ? [{ what: 'added', when: added }] : []), ...(rec.moved ?? []).flatMap(m => (m.window !== n || !m.when || m.to.includes('/failed/') ? [] : [m.to.includes('/replaced/') ? { what: 'rerun', when: m.when, why: m.why } : { what: m.why!, when: m.when }]))];
+};
+const changeText = (c: ReturnType<typeof windowChanges>[number]) => c.what + ' ' + stamp(c.when) + (c.why ? ', ' + c.why : '');
 
 /** A system's line of the summary: OK for built or waiting for the cluster, RETRIED once a later build took it again. */
 function summaryRow(run: BuildRun, i: number): SummaryRow {
@@ -72,17 +80,50 @@ function newestPmf(base: string, w1: string): PmfRow['pmf'] {
   return 'error' in n ? { ...at, numbers: null, problem: f.name + ': ' + n.error } : { ...at, numbers: n, problem: null };
 }
 
-/** The newest finished WHAM job of set-up's in `<system>/9.us/wham/`: its record, its profile's entry, and that folder. */
-function whamJob(base: string, dir: string) {
+/** The finished WHAM jobs of set-up's in `<system>/9.us/wham/`, the newest first: each one's record, its name, its profile's entry, and that folder. */
+function whamJobs(base: string, dir: string) {
   const out = join(base, dir, NAMES.us, 'wham');
-  if (!existsSync(out) || linkIn(base, out)) return null;
-  const jobs = readdirSync(out).filter(n => n.endsWith('.run.json')).flatMap(n => {
+  if (!existsSync(out) || linkIn(base, out)) return [];
+  return readdirSync(out).filter(n => n.endsWith('.run.json')).flatMap(n => {
     try {
       const r = JSON.parse(readFileSync(join(out, n), 'utf8')), o = Array.isArray(r.outputs) ? r.outputs.find((x: { path?: unknown }) => String(x.path).endsWith('_profile.xvg')) : null;
-      return r.format === 'gmx-cypher run' && r.analysis === 'wham' && r.status === 'done' && r.complete !== false && o ? [{ r, o, out }] : [];
+      return r.format === 'gmx-cypher run' && r.analysis === 'wham' && r.status === 'done' && r.complete !== false && o ? [{ r, o, out, record: join(out, n) }] : [];
     } catch { return []; }
   }).sort((a, b) => String(b.r.ended).localeCompare(String(a.r.ended)));
-  return jobs[0] ?? null;
+}
+type WhamJob = ReturnType<typeof whamJobs>[number];
+const begun = (job: WhamJob) => String(job.r.started ?? job.r.ended);
+/** Which of the system's windows each of that job's is, by its folder 9.us/<n> as its record names it; NaN for another's. */
+const numbersOf = (job: WhamJob, dir: string): number[] => (Array.isArray(job.r.windows) ? job.r.windows : []).map((w: { tpr?: { path?: string } }) => {
+  const p = String(w?.tpr?.path), us = '/' + dir + '/' + NAMES.us + '/';
+  return p.includes(us) ? Number(/^(\d+)\/[^/]+$/.exec(p.slice(p.lastIndexOf(us) + us.length))?.[1]) : NaN;
+});
+
+/**
+ * How the system's windows differ from those that job read (8b R5), by centre, each with when: rerun or added
+ * on the page, its run input another one (by SHA-256, read only when its size or time is not the record's), its pull file
+ * longer, finished since, left out, or never in it; then those taken out. One that hasn't finished and wasn't in it is no
+ * change, nor is a folder put back as it was.
+ */
+function changedSince(base: string, rec: BuildRecord, job: WhamJob): string[] {
+  const planned = rec.plan.science.umbrella.windows, from = begun(job), read = new Map<number, { tpr: FileInfo; pull?: FileInfo }>(numbersOf(job, rec.system.dir).map((n, i) => [n, job.r.windows[i]]));
+  const last = (n: number, what: string[]) => { const c = windowChanges(rec, n).filter(x => x.when >= from && what.includes(x.what)).at(-1); return c && changeText(c); };
+  // A record without its windows says nothing of them.
+  if (!read.size) return [];
+  const gone = [...read.keys()].filter(n => n && !planned.some(w => w.n === n)).sort((a, b) => a - b);
+  const says = ({ n }: { n: number }): string | null => {
+    const was = read.get(n), file = (f: string) => join(base, rec.system.dir, NAMES.us, String(n), f), at = (f: string) => statSync(file(f)).mtime.toISOString(), tpr = NAMES.us + '.tpr', gro = NAMES.us + '.gro';
+    if (rec.whamWithout?.includes(n)) return was ? 'left out by you' : null;
+    // One made anew is another run, whatever its files' bytes: with a fixed seed its run input can be the same.
+    const made = last(n, ['added', 'rerun']);
+    if (made) return made;
+    if (!was) return last(n, ['put back']) ?? (!existsSync(file(gro)) ? null : at(gro) > from ? 'finished ' + stamp(at(gro)) : 'is not in it');
+    if (!existsSync(file(tpr))) return 'has no run input now';
+    if ((statSync(file(tpr)).size !== was.tpr.size || at(tpr) !== was.tpr.mtime) && was.tpr.sha256 && createHash('sha256').update(readFileSync(file(tpr))).digest('hex') !== was.tpr.sha256) return 'has another run input, of ' + stamp(at(tpr));
+    const pull = String(was.pull?.path).split('/').pop()!;
+    return was.pull?.size == null || (existsSync(file(pull)) && statSync(file(pull)).size === was.pull.size) ? null : existsSync(file(pull)) ? 'ran on, to ' + stamp(at(pull)) : 'has no ' + pull + ' now';
+  };
+  return [...windowsInOrder(planned).map(w => ({ n: w.n, said: says(w) })), ...gone.map(n => ({ n, said: last(n, ['taken out']) ?? null }))].flatMap(x => (x.said ? ['window ' + x.n + ' ' + x.said] : []));
 }
 
 /**
@@ -91,15 +132,14 @@ function whamJob(base: string, dir: string) {
  * gmx-cypher takes from the windows' run inputs unless you set it; over the points that count (T320), by the centres
  * its record holds.
  */
-function newestWham(base: string, dir: string, set: PmfRange): UmbrellaPmf | null {
-  const job = whamJob(base, dir);
+function newestWham(base: string, rec: BuildRecord, [job, before]: WhamJob[], set: PmfRange): UmbrellaPmf | null {
   if (!job) return null;
   const { r, o, out } = job, name = String(o.path).split('/').pop()!, file = join(out, name);
   const t = Number(Array.isArray(r.options) ? r.options.find((x: { flag?: string }) => x.flag === 'temp')?.value : NaN);
   const coords = (Array.isArray(r.windows) ? r.windows : []).flatMap((w: { coord?: { init?: unknown; geometry?: string } | null }) => (Number.isFinite(w?.coord?.init) ? [w.coord!] : [])) as { init: number; geometry: string; dim?: number[] }[];
   const unit = coords.length ? GEOMETRY[coords[0].geometry] ?? 'nm' : 'nm', range = umbrellaRange(coords.map(c => c.init), unit, set), first = Math.min(...coords.map(c => c.init));
   const how = startsWith(suggested(coords[0]?.geometry ?? '', coords[0]?.dim, 'its record has none'));
-  const at = { file: relative(base, file), job: String(r.job), correction: how.said, range: range.said, below: null, unit, temp: t > 0 ? t : DEFAULT_TEMP, tempFrom: t > 0 ? 'the WHAM job\'s -temp' : 'the Matrix\'s default (no -temp in its record)' };
+  const at = { file: relative(base, file), job: String(r.job), record: job.record, before: before?.record ?? null, when: stamp(begun(job)), since: changedSince(base, rec, job), how: how.how, correction: how.said, range: range.said, below: null, unit, temp: t > 0 ? t : DEFAULT_TEMP, tempFrom: t > 0 ? 'the WHAM job\'s -temp' : 'the Matrix\'s default (no -temp in its record)' };
   if (!existsSync(file) || linkIn(base, file)) return { ...at, numbers: null, problem: name + ' is gone from ' + relative(base, out) };
   const bytes = readFileSync(file);
   if (createHash('sha256').update(bytes).digest('hex') !== o.sha256) return { ...at, numbers: null, problem: name + ' changed since its job wrote it' };
@@ -112,18 +152,18 @@ function newestWham(base: string, dir: string, set: PmfRange): UmbrellaPmf | nul
  * one the job read, none moved since it started, and when that run input had the window's centre and k; null when the
  * file is gone or changed, or not in nm.
  */
-function sampledBy(base: string, rec: BuildRecord): Sampled | null {
-  const dir = rec.system.dir, job = whamJob(base, dir), o = job?.r.outputs.find((x: { path?: unknown }) => String(x.path).endsWith('_histo.xvg'));
+function sampledBy(base: string, rec: BuildRecord, job: WhamJob | undefined): Sampled | null {
+  const o = job?.r.outputs.find((x: { path?: unknown }) => String(x.path).endsWith('_histo.xvg'));
   if (!job || !o || !Array.isArray(job.r.windows)) return null;
   const file = join(job.out, String(o.path).split('/').pop()!), units = job.r.windows.map((w: { coord?: { geometry?: string } | null }) => GEOMETRY[w?.coord?.geometry ?? ''] ?? 'nm');
   if (!existsSync(file) || linkIn(base, file) || units.some((u: string) => u !== 'nm')) return null;
-  const bytes = readFileSync(file), from = String(job.r.started ?? job.r.ended);
+  const bytes = readFileSync(file), from = begun(job), numbers = numbersOf(job, rec.system.dir);
   if (createHash('sha256').update(bytes).digest('hex') !== o.sha256) return null;
-  const h = parseHistograms(bytes.toString('utf8')), us = '/' + dir + '/' + NAMES.us + '/', of: Sampled['of'] = {};
-  job.r.windows.forEach((w: { tpr?: { path?: string }; coord?: { init?: number; k?: number } | null }, i: number) => {
-    const p = String(w?.tpr?.path), n = p.includes(us) ? Number(/^(\d+)\/[^/]+$/.exec(p.slice(p.lastIndexOf(us) + us.length))?.[1]) : NaN, sum = (h.windows[i] ?? []).reduce((a, v) => a + v, 0);
+  const h = parseHistograms(bytes.toString('utf8')), of: Sampled['of'] = {};
+  job.r.windows.forEach((w: { coord?: { init?: number; k?: number } | null }, i: number) => {
+    const n = numbers[i], sum = (h.windows[i] ?? []).reduce((a, v) => a + v, 0);
     const x = rec.plan.science.umbrella.windows.find(y => y.n === n), near = (a: number | undefined, b: number) => a == null || Math.abs(a - b) <= 1e-3 * b;
-    if (x && near(w.coord?.init, x.at) && near(w.coord?.k, x.k) && sum > 0 && !(rec.moved ?? []).some(m => m.window === n && m.when && m.when >= from)) of[n] = h.windows[i].map(v => v / sum);
+    if (x && near(w?.coord?.init, x.at) && near(w?.coord?.k, x.k) && sum > 0 && !(rec.moved ?? []).some(m => m.window === n && m.when && m.when >= from)) of[n] = h.windows[i].map(v => v / sum);
   });
   return Object.keys(of).length ? { job: String(job.r.job), x: h.x, of } : null;
 }
@@ -158,11 +198,9 @@ export function umbrellaRows(run: BuildRun, read: ClusterRead | null, roots: str
     let refused: string | null = null;
     if (roots && existsSync(wham.root)) try { inside(wham.root, roots); } catch (e) { refused = 'not offered: ' + (e as Error).message + ' · add the base folder\'s folder in settings'; }
     const us = join(run.base, s.dir, NAMES.us), first = join(us, String(rec.plan.science.umbrella.windows[0].n), NAMES.us + '.mdp'), temp = (existsSync(first) && refT(readFileSync(first, 'utf8'))) || UMBRELLA_TEMP;
-    // What was done to a window on the page, in the order it was done.
-    const at = (iso: string) => local(iso).day + ' ' + local(iso).hm, did = (n: number) => (rec.moved ?? []).filter(m => m.window === n && m.when && !m.to.includes('/failed/')).map(m => (m.to.includes('/replaced/') ? 'rerun ' + at(m.when!) + ', ' + m.why : m.why + ' ' + at(m.when!)));
-    const said = (n: number) => { const a = rec.windows?.find(x => x.window === n)?.added; return [...(a ? ['added ' + at(a)] : []), ...did(n)]; };
-    const removed = windowsInOrder((rec.windows ?? []).filter(w => removedTo(rec, w.window) && existsSync(join(run.base, removedTo(rec, w.window)!))).map(w => ({ n: w.window, at: w.centre, k: w.k }))).map(w => ({ ...w, said: did(w.n).at(-1)! }));
-    return [{ name: s.method + '/' + s.saccharide + '/' + s.sequence, dir: s.dir, wham, refused, pmf: newestWham(run.base, s.dir, set), temp, aside: aside(us), removed, sampled: sampledBy(run.base, rec), windows: windowsInOrder(rec.plan.science.umbrella.windows).map(w => {
+    const said = (n: number) => windowChanges(rec, n).map(changeText), whams = whamJobs(run.base, s.dir);
+    const removed = windowsInOrder((rec.windows ?? []).filter(w => removedTo(rec, w.window) && existsSync(join(run.base, removedTo(rec, w.window)!))).map(w => ({ n: w.window, at: w.centre, k: w.k }))).map(w => ({ ...w, said: said(w.n).at(-1)! }));
+    return [{ name: s.method + '/' + s.saccharide + '/' + s.sequence, dir: s.dir, wham, refused, pmf: newestWham(run.base, rec, whams, set), temp, aside: aside(us), removed, sampled: sampledBy(run.base, rec, whams[0]), windows: windowsInOrder(rec.plan.science.umbrella.windows).map(w => {
       const n = w.n, d = join(run.base, s.dir, NAMES.us, String(n)), tpr = existsSync(join(d, NAMES.us + '.tpr')), b = rec.windows?.find(x => x.window === n);
       return { n, at: w.at, k: w.k, said: said(n), ...(rec.whamWithout?.includes(n) ? { leftOut: true } : {}), tpr, pullf: existsSync(join(d, NAMES.us + '_pullf.xvg')), built: b ? { k: b.k, time: b.time ?? null, pullx: b.pullx ?? null, start: b.start ?? null, donor: b.donor ?? null, ...(b.last ? { last: true } : {}) } : null, ...windowState({ gro: existsSync(join(d, NAMES.us + '.gro')), tpr, jobs: jobs.filter(j => of(j.inputDir) === n), failed: ended.filter(e => e.word === 'failed' && of(e.inputDir) === n).map(e => e.key) }) };
     }) }];

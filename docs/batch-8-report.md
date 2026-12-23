@@ -12,9 +12,11 @@ Started in session 8 (batch 8b): session 7 (batch 8a) isn't on the remote yet. T
 | R1b The plan's new format, the number everywhere | done | `f559c34` | +147 −102 | +190 −76 | Vitest 1922, 1 skipped; Playwright 35 | T373–T375 |
 | R1c Steps matched by what they do | done | `4ca31cc` | +82 −37 | +163 −48 | Vitest 1931, 1 skipped; Playwright 35 | T376–T378 |
 | R2 Rerun one window | done | `27e43b9` | +581 −109 | +487 −65 | Vitest 1960, 1 skipped; Playwright 35 | T379–T384 |
-| R4 Add, take out, put back | done | this commit | +477 −162 | +322 −25 | Vitest 1978, 1 skipped; Playwright 34 of 35, then 35 | T385–T390 |
+| R4 Add, take out, put back | done | `c6fad69` | +477 −162 | +322 −25 | Vitest 1978, 1 skipped; Playwright 34 of 35, then 35 | T385–T390 |
+| R3 Run longer | waits for sample 3 | – | – | – | – | T363, T370 |
+| R5 WHAM again | done | this commit | +170 −74 | +165 −6 | Vitest 1983, 1 skipped; Playwright 35 | T391–T395 |
 
-R1 in code: +229 −139 lines, of a budget of 260. R2: +581 −109, of 480, so 21 % over: the page's part (the card in three places, the panel) is larger than planned. R4: +477 −162, of 330, so 45 % over: about 100 of its lines are R2's, split into pieces both use; the rest is the panel, and what WHAM sampled.
+R1 in code: +229 −139 lines, of a budget of 260. R2: +581 −109, of 480, so 21 % over: the page's part (the card in three places, the panel) is larger than planned. R4: +477 −162, of 330, so 45 % over: about 100 of its lines are R2's, split into pieces both use; the rest is the panel, and what WHAM sampled. R5: +170 −74, of 190.
 
 ## 2. Not run
 

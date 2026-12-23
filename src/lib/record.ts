@@ -52,8 +52,9 @@ export interface RunRecord {
   /** gmx energy's statistics block, read from its output (version 3, R4); null when gmx printed none. */
   statistics?: EnergyStats | null;
   /** gmx wham's windows (version 3, R6): each window's run input and pull file, hashed, in the order of the lists; its
-   *  pull coordinate as gmx dump read it (R5b: centre and k; null when unread, absent in records from before). */
-  windows?: { tpr: FileInfo; pull: FileInfo; coord?: PullCoord | null }[];
+   *  pull coordinate as gmx dump read it (R5b: centre and k; null when unread, absent in records from before); `n`: a
+   *  built system's window by its own number, its folder 9.us/<n> (8b R5; absent for other windows, and before). */
+  windows?: { n?: number; tpr: FileInfo; pull: FileInfo; coord?: PullCoord | null }[];
   /** gmx distance's averages per selection, as it printed them (version 3, R7). */
   distances?: DistanceStat[];
   /** What gmx awh's ξ is for each bias, read with `gmx dump -s` when the job started (version 3, R7c, question 22). */
@@ -94,7 +95,7 @@ export interface RecordParts {
   stdin?: string;
   terms?: number[];
   statistics?: EnergyStats | null;
-  windows?: { tpr: FileInfo; pull: FileInfo; coord?: PullCoord | null }[];
+  windows?: RunRecord['windows'];
   pull?: 'pullx' | 'pullf';
   distances?: DistanceStat[];
   awhUnits?: AwhUnit[];

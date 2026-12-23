@@ -18,7 +18,7 @@ import { awhAxis, awhTargetError, whamUnit, type AwhConvergence } from '../lib/a
 import { PMF_VIEW, type PmfView } from '../decypher/pmfGraph'
 import { resultPmfs, type ResultPmfs } from '../decypher/pmfResult'
 import type { PmfFiles } from '../lib/freeEnergy'
-import { bhistCaveat, binNotes, centresUsed, neighbourOverlaps, overlapNotes, parseBootstrap, parseHistograms, poorIntervals, whamWarnings, windowRows, windowsInOrder } from '../lib/wham'
+import { bhistCaveat, binNotes, centresUsed, neighbourOverlaps, overlapNotes, ownNumbers, parseBootstrap, parseHistograms, poorIntervals, whamWarnings, windowRows, windowsInOrder } from '../lib/wham'
 import { COMMANDS } from '../lib/commands'
 import { driftLarger, type EnergyRow } from '../lib/energy'
 import { curveStats } from '../lib/curves'
@@ -312,7 +312,7 @@ function WhamChart({ job, record }: { job: Job; record: RunRecord }) {
   const histo = useOutput(job.id, 'xvg'), profile = useNamed(job.id, file('_profile.xvg')), bsres = useNamed(job.id, file('_bsres.xvg')), pmfs = usePmfs(job, record, histo)
   const labels = (record.windows ?? []).map(w => w.tpr.path.split('/').slice(-2, -1)[0] || w.tpr.path.split('/').pop()!)
   // A window's folder beside its number, unless the folder is the number (a built system's 9.us/<n>).
-  const label = (n: number) => n + (labels[n - 1] && labels[n - 1] !== String(n) ? ' (' + labels[n - 1] + ')' : '')
+  const own = ownNumbers(record.windows), label = (n: number) => own(n) + (labels[n - 1] && labels[n - 1] !== String(own(n)) ? ' (' + labels[n - 1] + ')' : '')
   const option = (flag: string) => record.options.find(o => o.flag === flag)?.value
   const h = React.useMemo(() => (histo ? parseHistograms(histo) : null), [histo])
   const ov = React.useMemo(() => (h ? neighbourOverlaps(h) : null), [h])
@@ -325,8 +325,8 @@ function WhamChart({ job, record }: { job: Job; record: RunRecord }) {
   const ordered = windowsInOrder(h!), colors = rampColors(ordered.length, TOKENS_BY_THEME)
   const hist: Series[] = ordered.map((w, k) => ({ label: 'window ' + label(w.window), points: w.x.map((x, i) => [x, w.y[i]] as [number, number]), tone: 'coral', colors: colors[k] }))
   // Where the windows are: their centres from the run inputs (R5b), else, in a record from before, the histograms' peaks.
-  const coords = (record.windows ?? []).map(w => w.coord), rows = windowRows(h!, coords), where = centresUsed(rows, coords)
-  const unit = whamUnit(coords), xlabel = 'ξ (' + unit + ')', poor = poorIntervals(h!, where.at, whamWarnings(record.log ?? '').empty, limits, unit), bins = binNotes(poor, [Math.min(...where.at), Math.max(...where.at)], where.by, unit)
+  const coords = (record.windows ?? []).map(w => w.coord), rows = windowRows(h!, coords), where = centresUsed(rows, coords, own)
+  const unit = whamUnit(coords), xlabel = 'ξ (' + unit + ')', poor = poorIntervals(h!, where.at, whamWarnings(record.log ?? '').empty, limits, unit, own), bins = binNotes(poor, [Math.min(...where.at), Math.max(...where.at)], where.by, unit)
   const caveat = bhistCaveat(h!, Number(option('nBootstrap') ?? 0), String(option('bs-method') ?? 'b-hist'))
   // Both charts on one x range: the profile's bins and the histograms' together.
   const x = [...prof.map(p => p[0]), ...h!.x], shared = { bands: poor.intervals, share: { x: [Math.min(...x), Math.max(...x)] as [number, number] } }
@@ -370,7 +370,7 @@ function WhamChart({ job, record }: { job: Job; record: RunRecord }) {
           ))}
         </tbody>
       </table>
-      {overlapNotes(ov!.pairs, limits.overlap).map(n => (n.low ? <Status key={n.text} level="error" word="low" className="text-control">{n.text}</Status> : <p key={n.text} className="m-0 text-control text-muted-foreground">{n.text}</p>))}
+      {overlapNotes(ov!.pairs, limits.overlap, own).map(n => (n.low ? <Status key={n.text} level="error" word="low" className="text-control">{n.text}</Status> : <p key={n.text} className="m-0 text-control text-muted-foreground">{n.text}</p>))}
       <p className="m-0 text-caption text-muted-foreground">overlap: the share two neighbours' normalised histograms have in common, 0 to 1 · low below {limits.overlap} (settings → charts)</p>
     </div></Twins>
   )

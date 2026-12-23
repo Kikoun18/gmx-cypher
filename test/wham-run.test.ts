@@ -41,7 +41,7 @@ describe('finding the windows (R6): a folder template, each run input with its p
 
   it('a built system\'s windows: a folder its build plan doesn\'t have is marked, and not ticked; nothing is marked without a build.json, or with one outside the allowed folders (8b R1)', () => {
     const base = tmp('built'), S = 'solutions/hmr+fast+6/o111/hhhhhhhh', us = join(base, S, '9.us');
-    for (const n of [2, 9, 12]) { mkdirSync(join(us, String(n)), { recursive: true }); for (const f of ['9.us.tpr', '9.us_pullf.xvg']) writeFileSync(join(us, String(n), f), ''); }
+    for (const n of [2, 9, 12]) { mkdirSync(join(us, String(n)), { recursive: true }); for (const f of ['9.us.tpr', '9.us_pullf.xvg', '9.us.gro']) writeFileSync(join(us, String(n), f), ''); }
     const found = (roots: string[]) => findWindows(us, '*/9.us.tpr', 'pullf', roots), marked = (roots: string[]) => found(roots).map(w => [w.rel, !!w.notInPlan]);
     const none = [['2/9.us.tpr', false], ['9/9.us.tpr', false], ['12/9.us.tpr', false]];
     expect(marked([base])).toEqual(none);
@@ -49,6 +49,18 @@ describe('finding the windows (R6): a folder template, each run input with its p
     expect(marked([base])).toEqual([['2/9.us.tpr', false], ['9/9.us.tpr', false], ['12/9.us.tpr', true]]);
     expect(ticked(found([base])).map(w => w.tpr)).toEqual(['2', '9'].map(n => join(us, n, '9.us.tpr')));
     expect(marked([us])).toEqual(none);
+  });
+
+  it('the record keeps a built system\'s window by its own number, beside its centre, k and run input; other windows have none (8b R5)', async () => {
+    const { root, us: free, s, req, roots } = await setup(), us = join(root, 'solutions/hmr+fast+6/o111/hhhhhhhh/9.us');
+    ['1', '2', '4', '11'].forEach((n, i) => { mkdirSync(join(us, n), { recursive: true }); for (const f of ['.tpr', '_pullf.xvg']) cpSync(join(free, 'win0' + i, 'umbrella' + f), join(us, n, '9.us' + f)); writeFileSync(join(us, n, '9.us.gro'), ''); });
+    cpSync(RUNNER + 'test/fixtures/build/build-json-plan-v2.json', join(us, '../build.json'));
+    const windows = findWindows(us, '*/9.us.tpr', 'pullf', roots).map(w => ({ tpr: w.tpr, pull: w.pull! }));
+    const r = await (await startRun(s.ctx, { ...req, windows, pull: 'pullf' }, roots)).record, plain = await (await startRun(s.ctx, req, roots)).record;
+    expect(r.windows!.map(w => [w.n, w.coord?.init, w.coord?.k, /^[0-9a-f]{64}$/.test(w.tpr.sha256!)])).toEqual([[1, 0.3, 2000, true], [2, 0.35, 2000, true], [4, 0.4, 2000, true], [11, 0.45, 2000, true]]);
+    expect(recordProblems(r)).toEqual([]);
+    expect(plain.windows!.some(w => 'n' in w)).toBe(false);
+    await s.close();
   });
 
   it('through the API', async () => {
