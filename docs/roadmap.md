@@ -390,6 +390,7 @@ From [`batch-7.md`](batch-7.md): any systems, clearer charts, free-energy method
 - [x] R5a AWH, multiwalker AWH and WHAM on one graph; the free-energy card (T284, T320–T329)
 - [x] R5b Corrections and my formula (T279, T280, T330–T332)
 - [x] R5c The integral between two lines (T282, T333); the band from repeats is built and tested but on no page until sample 4 (T281, T334)
+- [x] The review of 7c's first half: 15 findings fixed, and the hand-over to sessions 3 and 5 (T335–T338; `batch-7-report.md` sections 14–16)
 
 ### 7c Phase 4: Interactions (R6)
 - [ ] R6a The matrix from the RDFs compared (T285, T290; sample 5)

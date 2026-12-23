@@ -184,3 +184,22 @@ describe('a band from repeats (R5c, T281): off the page until two real repeats a
     expect([bandOf([c(1)]), bandOf([c(1), { x: [2, 3], y: [0, 0] }])]).toEqual([{ error: 'one run gives no band' }, { error: 'the repeats share no range' }]);
   });
 });
+
+describe('the reference values handed to sessions 3 and 5 (batch-7-report.md, section 16)', () => {
+  const U = within(WHAM, umbrellaRange(CENTRES, 'nm')), S = sharedRange([AWH, U].map(c => ({ from: c.x[0], to: c.x.at(-1)! })))!, own = { from: -Infinity, to: Infinity };
+  const minus = parseFormula('y - 2.5') as Formula, drawn = (c: typeof WHAM, how: Correction | Formula, zero: Zero, span = own) => { const u = uncentred(c, how, T); return shifted(u, zeroOf(u, zero, span, 0.5) as number) };
+  it.each<[string, Correction | Formula, Zero, typeof own, number[], number[]]>([
+    ['none, its own tail', 'none', 'tail', own, [-0.9133, 0.3, -0.0243], [-1.5238, 0.6893, -0.0139]],
+    ['+2kT ln r, its own tail', '2kT', 'tail', own, [-5.6527, 0.3, -0.9671], [-4.3247, 0.2763, -0.1798]],
+    ['+2kT ln r, the tail over the shared range', '2kT', 'tail', S, [-4.9736, 0.3, -0.6789], [-4.3296, 0.2763, -0.1809]],
+    ['+2kT ln r, equal at 0.5 nm', '2kT', 'line', S, [-3.4897, 0.3, -0.2523], [-3.1426, 0.2763, -0.0461]],
+    ['+kT ln r, its own tail', 'kT', 'tail', own, [-3.283, 0.3, -0.4915], [-2.0891, 0.2763, -0.0355]],
+    ['+kT ln r, the tail over the shared range', 'kT', 'tail', S, [-2.9431, 0.3, -0.3475], [-2.0889, 0.2763, -0.0355]],
+    ['y - 2.5, the zero it gives', minus, 'written', S, [-2.5, 0.3, -0.8092], [-9.7899, 0.6893, -2.8364]],
+  ])('at 300 K, each over its own range: %s', (_, how, zero, span, awh, umbrella) => {
+    expect([AWH, U].map(c => { const n = four(numbersOf(drawn(c, how, zero, span))) as Record<string, number>; return [n.min, n.at, n.area] })).toEqual([awh, umbrella]);
+  });
+  it('umbrella minus AWH with +2kT ln r, on AWH\'s 91 points of the shared range', () => {
+    expect(four(differenceOf(drawn(AWH, '2kT', 'tail', S), drawn(U, '2kT', 'tail', S), S))).toMatchObject({ mean: 1.7837, rms: 1.5644, max: 3.7033, at: 0.3614 });
+  });
+});

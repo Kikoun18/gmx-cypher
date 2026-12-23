@@ -1,10 +1,11 @@
 # Batch 7 — report
 
 Batch 7 is done in three parts (T269): 7a is the systems (R1, R2), 7b the charts (R3, R4), 7c free energy and
-interactions (R5, R6). This report covers **7a and 7b**, and section 14 the start of 7c. The spec is [`batch-7.md`](batch-7.md),
+interactions (R5, R6). This report covers **7a, 7b and the first half of 7c** (R5). The spec is [`batch-7.md`](batch-7.md),
 7b's task is [`batch-7b.md`](batch-7b.md), 7c's first is [`batch-7c-1.md`](batch-7c-1.md), the plan and your answers are in [`batch-7-phase0.md`](batch-7-phase0.md), and
-the decisions are T269–T299 (7a) and T300–T319 (7b) in [`decisions.md`](decisions.md). Sections 11 to 13 are 7b's own:
-its start and items, its review, and the hand-over to sessions 2 and 4.
+the decisions are T269–T299 (7a) T300–T319 (7b) and T320–T338 (7c's first half) in [`decisions.md`](decisions.md). Sections 11 to 13 are 7b's own:
+its start and items, its review, and the hand-over to sessions 2 and 4. Sections 14 to 16 are the same for 7c's first half,
+with its summary, tests and changed numbers in section 14 and the hand-over to sessions 3 and 5 in section 16.
 
 ## 1. Summary
 
@@ -314,6 +315,11 @@ before its first step where it would have replaced a run input, start frame or m
 them for me* leaves such a folder out. The browser keeps one new entry, `gmx-cypher-charts`: the tick steps, the title
 template and the two thresholds.
 
+7c's first half writes nowhere new. It starts `gmx dump -s <run input>`, the program and arguments set-up already uses, in two more places: the
+free-energy card and compare, and a result page once a correction is chosen. That happens only for a record from before batch 7c, inside the allowed folders, and only
+while the run input is still the file the job read. `gmx-cypher-charts` in the browser also keeps the umbrella PMF's range; a saved view keeps
+the correction, the formula as text, the zero and the typed temperatures.
+
 ## 8. For the Matrix
 
 Nothing from 7a. From 7b (R3c), what `GraphData` and `graphScene` would need so that SVG, PDF and PNG show what the page shows:
@@ -331,6 +337,8 @@ Nothing from 7a. From 7b (R3c), what `GraphData` and `graphScene` would need so 
 | A **note that wraps** | It is one line, and runs out of a narrow figure. gmx-cypher says it shorter (T318). |
 | A **title that fits** a narrow figure | It is 24 px at every width, and cut: at 85 mm, "PMF – UMB…". |
 | More than **16 names** in the legend | It stops at 16 curves and doesn't say so. |
+| **Rows of words below a figure**, over its whole width (7c) | Only the legend's lines wrap, and at the plot's right or inside it they take the plot's room. gmx-cypher adds the rows itself (T335). |
+| **∫** and other characters in the PDF (7c) | The writer prints "?" for them. gmx-cypher writes *integral* (T333). |
 
 ## 9. Review
 
@@ -713,7 +721,7 @@ light lines, names centred on their axes, the title in its own case, the y label
   write the beginning of a path differently. Session 8 could learn which beginnings are the same.
 - A job queued since the cluster tab last read qq, in a folder still without files, is not seen by *continue*.
 
-## 14. 7c, first half: the start
+## 14. 7c, first half: the start and the items
 
 The task is [`batch-7c-1.md`](batch-7c-1.md). Started from gmx-cypher `cc79ebd` on `cypher-batch-7`, with the-matrix at `7ae82be`.
 
@@ -777,3 +785,177 @@ At 300 K, +2kT ln r, the tail at zero:
 Your answers are T320–T325. For question 1 you chose the range between the centres, but starting at 0.25 nm as AWH does, and
 changeable. On the fixture's umbrella PMF that gives 164 points, 0.257–0.697 nm, a minimum of −4.325 kJ/mol at 0.2763 nm and an area of
 −0.1798.
+
+### The items
+
+| Item | Status | Commit | Code lines (src, server) | Test lines (test, e2e) | Tests passing after it | Decisions |
+|---|---|---|---|---|---|---|
+| The start | done | `5e441db`, `271e977` | 0 | 0 | 1695, 1 skipped | T320–T325 |
+| R5a AWH, multiwalker AWH and umbrella on one graph; the card | done, in three parts you chose; about a third over the 450 lines estimated | `bf87d5e`, `9d141ec`, `003f085`, `0064873`, `04b00a6` | +782 −173 | +697 −26 | 1736, 1 skipped | T284, T326–T329 |
+| R5b Corrections and your formula | done; sample 6 has not come, so the suggestion rests on the fixture's run input and on constructed ones | `e6e52f6` | +279 −71 | +234 −15 | 1803, 1 skipped | T279, T280, T330–T332 |
+| R5c The integral; the band from repeats | done; the band is on no page until sample 4 | `c872f66` | +47 −24 | +85 −8 | 1812, 1 skipped | T281, T282, T333, T334 |
+| The review's findings | done: all 15 fixed, and 6 of 8 remarks; one is kept and said, one is the Matrix's (section 15) | `8ae312a` | +194 −113 | +198 −27 | 1829, 1 skipped | T335–T338 |
+
+- **R5a.** In symbuilder · *overview*, *free energy* opens a system's card: the newest PMF of each method with its temperature,
+  range, minimum, area and band. *One graph in compare* draws the ones you chose together, with four zeros, three choices of
+  points and one PMF's difference from the others. A dropped file can be called a PMF.
+- **R5b.** *None*, *+2kT ln r*, *+kT ln r* or *your formula*, in compare and on every AWH and WHAM result. Both start with
+  none and suggest one from the pull coordinate. The summary now has the correction its card starts with.
+- **R5c.** Two vertical lines on the graph give ∫PMF dr between them for each curve.
+
+### Found on the way, and fixed
+
+- **Part 1 of R5a was committed before its whole Playwright run had ended.** One expected number was old; it was fixed in a commit of its own (`9d141ec`).
+- **A narrow figure lost the correction, the zero or the range** (R5a, in the commits you had me push): at 85 mm the line under
+  the title was cut, and without a title it ran out of the figure. `04b00a6` put it
+  under the legend, which broke the plot with the legend at the right or inside it; it now stands below the figure (`8ae312a`, section 15).
+- **The PDF printed "?" for ∫**, a character the Matrix's PDF writer doesn't have. Figures say *integral*.
+
+### Numbers that changed for results you already have
+
+At 300 K on the test set, in kJ/mol, nm and kJ mol⁻¹ nm:
+
+| Where | Before | Now | Why |
+|---|---|---|---|
+| The summary's umbrella PMF | −5.760 at 0.276, area −0.767 (200 points, 0.257–0.795 nm) | −4.325 at 0.276, area −0.180 (164 points, 0.257–0.697 nm) | the points that count (T320) |
+| The summary's AWH PMF, when walker 1's mdout was missing | read at 310.15 K: −5.81 | read at the run input's 300 K: −5.65 | the temperature comes from the record (T324) |
+| The summary, for a pull that isn't a distance in space | +2kT ln r | no correction, the tail at zero; both named | your answer (T331). With `dim` 1 1 0 the test set's umbrella PMF goes from −4.325 at 0.276 to −1.524 at 0.689 |
+
+AWH's numbers for a distance in space, every result page before a correction is chosen, and a compare view saved before batch
+7c are as they were.
+
+### Tests and checks
+
+| | Baseline (`cc79ebd`) | After 7c's first half |
+|---|---|---|
+| oxlint | 0 warnings, 0 errors | 0 warnings, 0 errors |
+| `npm run build` | passes | passes |
+| Vitest | 1695 passed, 1 skipped | 1837 passed, 1 skipped |
+| Playwright | 28 passed | 33 passed |
+
+Each commit was checked on its own in a scratch worktree (lint, build, Vitest). New files: `test/correct.test.ts`,
+`test/free-energy.test.ts`, `test/pmf-graph.test.ts`, `test/pmf-result.test.ts` and `e2e/free-energy.spec.ts`. The plan names
+`test/awh.test.ts` for the bands and integrals; they are in `test/correct.test.ts`, beside the module they test. The expected numbers come
+from separate Python scripts that share no code with gmx-cypher.
+
+| Manual check in Chromium | Result |
+|---|---|
+| The card with one, two and three methods | passed |
+| The fixture pair on one graph: as written, minimum at 0, tail at 0; none, +2kT ln r, +kT ln r, `y - 2.5`; with an integral | passed |
+| An HTML export and a PDF of the graph: each says the correction, the zero and the range | passed, after the ∫ was changed |
+| AWH's and WHAM's result pages, none and +2kT ln r | passed |
+| After the review: figures at 85, 114 and 174 mm with the legend below, at the right and inside; a graph with an integral; an AWH page; a dropped file of 130,000 points; a result page whose file is gone | passed |
+| The above in light and dark, 1280 and 1024 px; no console errors; nothing wider than the window | passed; not every picture was opened, and the console and the width were checked by the script |
+| A real `gmx dump -s` on an older result's run input | **not run** (needs your machine) |
+| Your own AWH, multiwalker and umbrella results | **not run** (needs your machine) |
+| A view saved to and opened from a real Matrix vault | **not run** |
+
+**Size.** R5a took 609 lines net against the 450 estimated, which you allowed in three commits. R5b took 208 of 220, R5c 23 of 150. The
+review's fixes add 81.
+
+## 15. The review of 7c's first half
+
+A fresh-context reviewer read `cc79ebd..c872f66`, told to look first for a number whose range, grid, temperature or correction isn't said,
+and for a way past the formula's parser. They computed the minima, areas, integrals and differences again in separate Python: **all agreed with the
+code**. About 90 hand-made attacks and 200,000 random strings gave no way past the parser, and 6,000 random formulas gave Python's
+numbers. They found 15 defects. Each fix has a test that failed first.
+
+| # | Finding | What was done |
+|---|---|---|
+| 1 | An AWH or WHAM result page went blank when a PMF file was gone or empty. New in R5b, never pushed. | Fixed: the page stays, the file is named, the other frames are drawn (T336). |
+| 2 | With the legend at the right, a figure at 85 or 114 mm was drawn mirrored or crushed. From `04b00a6`, never pushed. | Fixed: the words stand below the figure (T335). At 85 mm the Matrix leaves a legend at the right only 51 px of plot, with or without words. |
+| 3 | `nan` and `inf` counted as 0 in the card, compare and the result pages, but were left out of the summary: −8.31 and −4.34 kJ/mol for one PMF. | Fixed: left out and counted everywhere (T336). |
+| 4 | An AWH file with more columns (`-more`) lost its correction, zero and range in compare, though the view said +2kT ln r. | Fixed: the PMF is drawn as asked, the other columns are named. |
+| 5 | An HTML page held this machine's folder when a run input was gone. | Fixed, also in SVG, PDF and PNG, and for folders with a space in their name. |
+| 6 | A long formula or number was still cut in a narrow figure. | Fixed: broken where the row ends. |
+| 7 | A figure without a correction named no temperature, and no figure each PMF's range. | Fixed (T335). |
+| 8 | The sentence said "over its own range" for numbers over the shared range, when the other PMF was left out. | Fixed. |
+| 9 | An older record's page said "reading its run input…" though nothing was being read. | Fixed: it says that this happens once a correction is chosen. |
+| 10 | With several AWH biases, the numbers were one bias's and didn't say whose. | Fixed: each bias's last frame, by name. |
+| 11 | A dropped file from the largest x to the smallest had a positive area. | Fixed: it is sorted. |
+| 12 | Two dropped files given one name couldn't be told apart, and a mark moved between their differences. | Fixed: their files' names are added. |
+| 13 | A dropped file of 130,000 points called a PMF stopped the page. | Fixed. *Each result* had the same fault from before this batch: fixed too. |
+| 14 | The summary wrote nm for any coordinate, and the walkers' table didn't say when a minimum is at the edge. | Fixed. |
+| 15 | The README promised more of a result page's figures than they say. | The README says what they do say. |
+
+Of the remarks, these were fixed: one frame a formula leaves empty no longer keeps the whole AWH page as written; a sentence without a range has no
+empty one; the tail's range is that of the points a formula leaves; a range that holds no points is named; `min(y, 2,5)` is
+refused (T337); another system's graph starts without the last one's lines (T338). Kept, and written into T336: an area or an integral runs straight across
+points a formula leaves out; the page says how many there are. The Matrix's: its PDF writer prints "?" for characters it doesn't have, also in a method's name.
+
+**Not reviewed:** a real `gmx`, use by keyboard or screen reader beyond the automatic check, and the PNG's pixels.
+
+## 16. Hand-over to sessions 3 and 5
+
+**The pure functions of `src/lib/correct.ts`.** They import only the Matrix's `pmf.ts` (`BOLTZMANN`, `correctCurve`, `runStats`, `wellArea`), so
+session 5 can take the file as it is. A `Curve` is `{x: number[], y: number[]}`, x rising; energies in kJ/mol, temperatures in kelvin.
+
+| Function | Arguments | Returns |
+|---|---|---|
+| `cleanRange` | a stored range, anything | `{from, to}`: from 0 nm or more, `to` null for the last window's centre; `PMF_RANGE` is the default, 0.25 to null |
+| `umbrellaRange` | the windows' centres, the unit, the range set | `{from, to, said}`: which points count, and that in words |
+| `within` | a curve, `{from, to}` | its points in that range, both ends in; one without a number left out |
+| `corrected` | a curve, `none`, `2kT` or `kT`, the temperature | the Matrix's `correctCurve` with f 2 or 1, so with the tail at zero |
+| `parseFormula` | the text typed | `{text, tree}` or `{error}` in words; the tree holds numbers, `x y kT T` and whitelisted operators and functions |
+| `needsTemp` | a correction or a formula | whether it changes with the temperature |
+| `uncentred` | a curve, a correction or a formula, the temperature | the term added, or what the formula gives, on the file's own zero; points where a formula gives no number left out |
+| `zeroOf` | a curve, `written`, `minimum`, `tail` or `line`, the range for the tail, the line's x | what to take off, or `{error}` |
+| `shifted` | a curve, a number | the curve less that number |
+| `numbersOf` | a curve, the unit | `{min, at, edge, area, points, from, to}`, or `{error}` for fewer than four points |
+| `leftOut` | a count, why | "3 points left out: …", in a list; nothing for 0 |
+| `sharedRange` | ranges | the one all of them have, or null |
+| `valueAt` | a curve, x | y, straight between points; null outside them |
+| `differenceOf` | the reference, the other, a range | `{curve, mean, rms, max, at}`: the other minus the reference, on the reference's points; or `{error}` |
+| `integral` | a curve, two x, the unit | ∫ y dx in kJ/mol × the unit, or `{error}`; the order of the two doesn't matter |
+| `bandOf` | repeats, already on one zero | `{curve, sd, said}`: mean and sample standard deviation on the first one's points; or `{error}` |
+| `rangeText` | a range, the unit | "0.257–0.697 nm" |
+
+**The rules, in words the Matrix can copy:**
+
+1. *Which points count.* An AWH PMF: all of them. An umbrella PMF: from 0.25 nm to the last window's centre, both changeable in one
+   setting; without centres, to the profile's end; a coordinate that isn't in nm: between its first and last window's centre. The minimum,
+   the area, the zero and the integral use these points, whatever is drawn (T320). A point for which the file has no number is left out and counted, never 0 (T336).
+2. *The correction.* None; +2kT ln r for a distance in space (`dim` 1 1 1); +kT ln r for a distance in a plane (two of the three); or a formula. A distance
+   along one axis, an angle or any other geometry has none. Suggested, never put on silently, except in the card and the summary, which start with +2kT ln r
+   for a distance in space and say so (T279, T325, T331). kT = 0.008314463 kJ mol⁻¹ K⁻¹ × T. A point at r ≤ 0 is left as it is.
+3. *The temperature.* From the job's own run input or WHAM's `-temp`; for an older record, `gmx dump -s` on the run input it names; else typed. It is never
+   assumed: a PMF without one is left out until you type it, when the correction needs it (T324).
+4. *The zero.* As written; each one's minimum at 0; the tail at 0, the mean of the last tenth of the points (at least one), on a graph of several those in the range
+   they all share; or equal at a line. A graph starts with the minimum without a correction, the tail with one, and what a formula itself gives with a formula (T321, T330).
+5. *The shared range.* From the largest first point to the smallest last one, of the points that count and that a formula leaves (T322, T336).
+6. *A difference.* The others minus one, on its own points in the shared range, the others straight between their points; its RMS and largest value once the mean difference is taken out (T328).
+7. *The area* is the Matrix's `wellArea`: only what lies below zero. *∫ from a to b* is all of it, between two lines (T282, T333).
+8. *Bands.* WHAM's is named *bootstrap*. One from repeats is their mean ± a sample's standard deviation and never called bootstrap. One run has none (T281, T334).
+9. *Words.* The names are AWH, multiwalker AWH and umbrella. Every number stands with its range, temperature and correction, in every export too; the temperature also
+   without a correction (T335).
+
+**The reference values**, as `test/correct.test.ts` holds them. `awh_t20.xvg` (115 points, 0.3000–0.8000 nm) and `profile.xvg` (its 164 points from 0.2574 to 0.6974 nm), at 300 K, each number
+over its method's own range:
+
+| Correction | Zero | AWH: minimum, at, area | Umbrella: minimum, at, area |
+|---|---|---|---|
+| none | tail at 0, its own | −0.9133, 0.3000, −0.0243 | −1.5238, 0.6893, −0.0139 |
+| +2kT ln r | tail at 0, its own | −5.6527, 0.3000, −0.9671 | −4.3247, 0.2763, −0.1798 |
+| +2kT ln r | tail at 0, over the shared 0.3000–0.6974 nm | −4.9736, 0.3000, −0.6789 | −4.3296, 0.2763, −0.1809 |
+| +2kT ln r | equal at 0.5 nm | −3.4897, 0.3000, −0.2523 | −3.1426, 0.2763, −0.0461 |
+| +kT ln r | tail at 0, its own | −3.2830, 0.3000, −0.4915 | −2.0891, 0.2763, −0.0355 |
+| +kT ln r | tail at 0, over the shared range | −2.9431, 0.3000, −0.3475 | −2.0889, 0.2763, −0.0355 |
+| `y - 2.5` | as the formula gives it | −2.5000, 0.3000, −0.8092 | −9.7899, 0.6893, −2.8364 |
+
+Over the shared range alone (91 and 148 points), +2kT ln r, the tail at 0: AWH −4.9736, 0.3000, −0.6789; umbrella −2.1420, 0.3006, −0.0941. Umbrella minus AWH there, with
++2kT ln r: RMS 1.5644, largest 3.7033 at 0.3614 nm, mean 1.7837. ∫ from 0.5 to 0.6 nm, +2kT ln r, the tail at 0 over the shared range: AWH −0.1067, umbrella −0.0027; from 0.35
+to 0.65 nm: −0.4779 and 0.0151; as written, 0.5 to 0.6 nm: 0.0890 and −0.4744.
+
+**For session 3** (R6 and closing batch 7):
+- `oneGraph` (`src/decypher/pmfGraph.ts`) is where compare's graph decides what it draws and says; R6's matrix needs nothing of it. A quantity other than a PMF goes through `likeOf` as before.
+- A figure takes rows below it as `also`, and `said` for the sentence that must never be cut. `figureScene` and `figureFiles` (`src/core/export.ts`) draw them; use these, not the Matrix's `renderExport` and `renderBatch`, which don't.
+- Compare's `kit.ts` keeps `gaps` on a curve: the rows where its file has no number. Only PMFs use it; every other quantity still has 0 there, as before this batch.
+- Still open from session 1: whether the folder's method is always named in legends (section 12).
+
+**For session 5** (the Matrix):
+- The Matrix's PDF writer prints "?" for characters outside Latin-1, except Greek ones and a few it replaces. ∫ is one of them.
+- `correctCurve` puts the tail at zero as it corrects. For another zero, the term has to be added without that: `uncentred`.
+- The Matrix's own page corrects at 310.15 K when it knows no temperature. gmx-cypher asks instead.
+
+**Samples still waiting:** sample 4, two repeats of one system (the band from repeats), and sample 6, the `pull-coord` lines of one of your run inputs (which correction your systems get suggested). Also useful: one record of yours from
+before batch 7c with its run input, to try `gmx dump -s` on.
