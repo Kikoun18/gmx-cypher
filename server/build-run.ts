@@ -16,6 +16,7 @@ import { fatalText } from '../src/lib/build/fatal';
 import { local, writeSummary } from './build-report';
 import { afterPull, BASE, NAMES, nameProblem, plannedWindows, planProblems, systemsOf, upgradePlan, type BuildPlan, type Systems, type System, type Umbrella } from '../src/lib/build/plan';
 import { jobSystem } from '../src/lib/build/jobs';
+import { continuedPlan, keptMdp } from '../src/lib/build/made';
 import { mdpSettings } from '../src/lib/build/mdp';
 import { freeRepeat, hint, needed, quarantineName, stepsLeft } from '../src/lib/build/retry';
 import { DEFAULT_QUEUE, PROFILES, qqScript, qqSubmit, type Profile } from '../src/lib/build/qq';
@@ -72,11 +73,18 @@ export interface StepRecord {
   i: number; stage: string; label: string; program: Step['program']; cwd: string; argv: string[]; stdin?: string;
   started: string; ended?: string; status: 'done' | 'failed' | 'cancelled' | 'refused';
   job?: string; exit?: number | null; error?: string;
+  /** The files it read (8c R1), relative to the base folder, by SHA-256 as it started; null for the force field's folder, known by its name only (T405). None for a step recorded before. */
+  reads?: Record<string, string | null>;
+  /** What ran it: GROMACS's version, or python's and its package's. */
+  version?: string;
+  /** The science values it ran with where the record's plan has others since (T407): { "mdp.min": "minim.mdp" }. */
+  under?: Record<string, unknown>;
 }
 /** A system's build record, <system>/build.json (T208). */
 export interface BuildRecord {
   format: typeof BUILD_FORMAT; version: number; runner: string; build: string;
   system: { dir: string; method: string; saccharide: string; sequence: string };
+  /** The plan its steps ran with (T407), but for the values a step has in `under`. */
   plan: BuildPlan; started: string; ended?: string; status: SystemStatus;
   steps: StepRecord[];
   /** Every file this build wrote or replaced, relative to the base folder, with the step that last wrote it. */
@@ -183,6 +191,16 @@ export function sha256File(path: string): Promise<string> {
   return new Promise((done, fail) => { const h = createHash('sha256'); createReadStream(path).on('data', d => h.update(d)).on('error', fail).on('end', () => done(h.digest('hex'))); });
 }
 
+/** The SHA-256 of the files a build's steps read, each once while its size and time stay the same: every walker and window reads the pull's .xtc. */
+const sums = new Map<string, { mark: string | null; sha256: string }>();
+async function sumOf(path: string): Promise<string> {
+  const at = mark(path), had = sums.get(path);
+  if (had && had.mark === at) return had.sha256;
+  const sha256 = await sha256File(path);
+  sums.set(path, { mark: at, sha256 });
+  return sha256;
+}
+
 /** The stages that run on the cluster: a system waits for them once their qq script is written (the windows' since R4a). */
 const CLUSTER = ['awh', 'pull', 'walkers', 'us'];
 /**
@@ -277,6 +295,7 @@ export class Builder extends EventEmitter {
       systems: list.map(s => ({ dir: s.dir, method: s.method, saccharide: s.saccharide, sequence: s.sequence, status: 'waiting', step: 0, steps: 0, notes: [], submit: [] })),
     };
     this.runs.set(id, run);
+    sums.clear();
     this.current = { id, cancelled: false };
     this.save(run);
     const done = (async () => {
@@ -389,6 +408,7 @@ export class Builder extends EventEmitter {
   async change<T>(id: string, dir: string, work: (w: SystemWindows, step: (x: Step, i: number) => Promise<void>) => Promise<T>): Promise<T> {
     this.alone();
     const w = this.windowsOf(id, dir);
+    sums.clear();
     this.current = { id: w.run.id, cancelled: false, windows: dir };
     w.run.changing = dir; this.save(w.run);
     try { return await work(w, async (x, i) => { await this.step(w.run, w.rec.plan, w.sys, x, i, w.rec.values ??= {}, w.rec); writeJson(join(w.root, 'build.json'), w.rec); }); }
@@ -469,17 +489,21 @@ export class Builder extends EventEmitter {
         if (!prev) return leave(sys.dir + ' exists, and no gmx-cypher build made it (no build.json of its own): it is left as it is · choose repeat to build beside it');
       }
     }
-    // Its windows changed on the page: it keeps its own, whatever the plan says of them; the plan's other values apply (T366).
+    // Its windows changed on the page: it keeps its own, whatever the plan says of them (T366).
     const own = prev && ownWindows(prev, plan);
     if (prev?.windowsChanged) plan = { ...plan, science: { ...plan.science, umbrella: prev.plan.science.umbrella } };
-    const steps = planSystem(plan, sys, { base, profiles: this.o.profiles?.() ?? {} });
     // Continue: the steps the record does not have as done, or whose output is gone (T376).
-    const left = prev ? stepsLeft(steps, prev, p => existsSync(resolve(base, p))) : steps.map((_, i) => i);
+    const toDo = (p: BuildPlan) => { const steps = planSystem(p, sys, { base, profiles: this.o.profiles?.() ?? {} }); return { steps, left: prev ? stepsLeft(steps, prev, f => existsSync(resolve(base, f))) : steps.map((_, i) => i) }; };
+    let { steps, left } = toDo(plan);
+    // What is done keeps the values it ran with, and the record's plan with it (T407).
+    const goes = prev && continuedPlan(prev, plan, left.map(i => steps[i]));
+    if (goes) { plan = goes.plan; ({ steps, left } = toDo(plan)); }
     const held = prev && this.inTheWay(base, sys, steps, left, plan, prev);
     if (held) { s.status = 'failed'; s.error = held; s.ended = now(); this.save(run); return; }
     // A continued system keeps what its earlier builds noted and the submit lines they printed (the review's finding 9).
-    if (prev) { s.notes.unshift(...prev.notes.filter(n => !/^(continued at|waits for|its own) /.test(n))); s.submit = offered(prev.submit, sys, plan); }
+    if (prev) { s.notes.unshift(...prev.notes.filter(n => !/^(continued at|waits for|its own|not applied to) /.test(n))); s.submit = offered(prev.submit, sys, plan); }
     if (own) s.notes.push('its own ' + own + ': the build plan\'s are not used');
+    if (goes?.not.length) s.notes.push('not applied to what was done before: ' + goes.not.join(' · '));
     const record: BuildRecord = prev
       ? { ...prev, runner: this.o.version, build: run.id, plan, started: s.started!, ended: undefined, status: 'building', notes: s.notes, submit: [...prev.submit] }
       : {
@@ -500,7 +524,7 @@ export class Builder extends EventEmitter {
     s.steps = steps.length;
     const values: Record<string, string> = { ...(prev?.values ?? {}) };
     record.values = values;
-    if (prev) { record.steps = [...prev.steps]; s.notes.push(left.length ? 'continued at step ' + (left[0] + 1) + ' of ' + steps.length + ': ' + steps[left[0]].label + othersStay(steps, left) : 'every step was done before'); }
+    if (goes) { record.steps = goes.steps; s.notes.push(left.length ? 'continued at step ' + (left[0] + 1) + ' of ' + steps.length + ': ' + steps[left[0]].label + othersStay(steps, left) : 'every step was done before'); }
     // T233: a build before the fix wrote the peptide's .itp (and gromologist's split of it) with its position
     // restraints included from ff/, where pdb2gmx ran: from the system's folder that leads nowhere. Files a build of
     // this system wrote, so they are put right in place, said, and recorded anew.
@@ -688,7 +712,14 @@ export class Builder extends EventEmitter {
       for (let d = dir; !existsSync(d); d = dirname(d)) missing.unshift(d);
       for (const d of missing) { mkdirSync(d); if (!record.folders.includes(relative(base, d))) record.folders.push(relative(base, d)); }
     }
-    const before = new Set(backupsOf(step, base));
+    const before = new Set(backupsOf(step, base)), read = new Map(step.reads.map(p => [p, mark(abs(p))]));
+    rec.reads = {};
+    for (const p of step.reads) {
+      // One that isn't there: the step says so. One waited for may still be written.
+      if (!read.get(p) || step.program === 'wait') continue;
+      rec.reads[p] = statSync(abs(p)).isDirectory() ? null : await sumOf(abs(p));
+      if (dirname(p) === BASE.inputs) { const link = await this.keepMdp(base, sys, p, i, record); if (link) throw stop('failed', link + ' is a link: nothing is written through it'); }
+    }
     let net: number | undefined;
     switch (step.program) {
       case 'gmx': case 'python': {
@@ -714,6 +745,8 @@ export class Builder extends EventEmitter {
           const last = step.program === 'python' ? r.log.trim().split('\n').pop() : undefined;
           throw stop('failed', (last ? last + ' (exit ' + r.code + ')' : r.error) ?? 'exit ' + r.code);
         }
+        const version = step.program === 'gmx' ? this.o.gmxVersion?.() : /^versions: (.+)$/m.exec(r.log)?.[1];
+        if (version && version !== 'unknown') rec.version = version;
         if (step.label === 'grompp before the salt') net = netCharge(r.log);
         if (step.stage === 'us' && argv[0] === 'grompp') windowGrompp(r.log, record, Number(basename(cwd)), stop);
         // The summary's warnings per stage, as the notebook counts them; the charge check is not a stage's build.
@@ -773,6 +806,8 @@ export class Builder extends EventEmitter {
         break;
       }
     }
+    // Which text it read isn't known when the file changed meanwhile: none is recorded, and it is said. A rename takes its own file away.
+    for (const p of Object.keys(rec.reads)) if (step.program !== 'rename' && !step.replaces.includes(p) && mark(abs(p)) !== read.get(p)) { delete rec.reads[p]; record.notes.push(p + ' was changed while "' + step.label + '" read it: which text it used isn\'t known'); }
     // What it should have made (require): a step whose output is missing stops the system. mdrun's trajectory and
     // checkpoint depend on its mdp, and its .gro is the next step's wait.
     const optional = (p: string) => p.startsWith('scripts/') || /\.(trr|cpt|xtc)$/.test(p) || (step.argv[0] === 'mdrun' && p.endsWith('.gro'));
@@ -783,6 +818,23 @@ export class Builder extends EventEmitter {
     for (const b of backupsOf(step, base)) if (!before.has(b) && !record.backups.includes(b)) { record.backups.push(b); record.files[b] = await fileRecord(abs(b), i); }
     rec.ended = now();
     return { ...(net != null ? { net } : {}) };
+  }
+
+  /**
+   * The text of an mdp file a step reads, kept in the system's folder (T402): once per different text, under the first
+   * free name, never over a file. Returns the link it would have gone through, if any.
+   */
+  private async keepMdp(base: string, sys: System, file: string, i: number, record: BuildRecord): Promise<string | null> {
+    const text = readFileSync(join(base, file)), dir = sys.dir + '/' + NAMES.inputs, link = linkIn(base, join(base, dir));
+    if (link) return link;
+    if (!existsSync(join(base, dir))) { mkdirSync(join(base, dir)); record.folders.push(dir); }
+    for (let n = 1; ; n++) {
+      const to = keptMdp(sys.dir, basename(file), n), at = join(base, to);
+      if (existsSync(at)) { if (lstatSync(at).isFile() && readFileSync(at).equals(text)) return null; continue; }
+      try { writeFileSync(at, text, { flag: 'wx' }); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'EEXIST') continue; throw e; }
+      record.files[to] = await fileRecord(at, i);
+      return null;
+    }
   }
 
   /** The text a write step writes (text.ts), from the files it reads. */
@@ -910,7 +962,8 @@ const few = (f: string[]) => f.slice(0, 4).join(', ') + (f.length > 4 ? ' and ' 
 export const isStartFrame = (step: Step) => member(step) != null && /: its start frame(, |$)/.test(step.label);
 
 async function fileRecord(path: string, step: number): Promise<FileRecord> {
-  return { size: statSync(path).size, sha256: await sha256File(path), step };
+  sums.delete(path);
+  return { size: statSync(path).size, sha256: await sumOf(path), step };
 }
 
 /** GROMACS's backups (#name.N#) of the files a step writes or replaces, relative to the base folder. */

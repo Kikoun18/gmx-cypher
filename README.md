@@ -123,7 +123,8 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   exists is continued if a gmx-cypher build made it, skipped, or built beside as the next repeat, as you choose.
   A continued system goes on from the first step that is new, changed or not done; its umbrella windows go on each by
   itself, so a window added, changed or not finished leaves the others as they are, and a k changed and changed back
-  is prepared each time. It stops first, with nothing written, when a step it would run prepares a folder in which a
+  is prepared each time. A value that only finished steps use (the salt, an mdp file's name) is not applied to them:
+  the system's notes name it, and its `build.json` keeps the value that ran. It stops first, with nothing written, when a step it would run prepares a folder in which a
   cluster job already ran, runs or waits: a changed k would put another run input beside a finished run. The line names
   each folder and what still works, and a queued or running job's own folder. A
   walker whose preparation fails is moved to `9.multiwalker/failed/` and prepared again, once, from the start of the
@@ -581,7 +582,8 @@ words when it needs more than its walltime left.
 | Jobs (an event log each) | `~/.gmx-cypher/jobs/<id>.ndjson`; archived: `~/.gmx-cypher/jobs/archive/<id>.ndjson` |
 | Recipes, settings | `~/.gmx-cypher/recipes/<name>.json`, `~/.gmx-cypher/config.json` |
 | Build plans (SymBuilder) | `~/.gmx-cypher/builds/<name>.json` |
-| A built system | `<base>/solutions/<method>/<saccharide>/<sequence>/`, the notebook's names, with its record `build.json` (every file written or replaced, with its size and SHA-256) |
+| A built system | `<base>/solutions/<method>/<saccharide>/<sequence>/`, the notebook's names, with its record `build.json` (every step with the SHA-256 of the files it read, every file written or replaced with its size and SHA-256) |
+| The mdp files it was built with | `<system>/inputs/<name>`, each text once: one you edited since is `<name>_2` |
 | Its qq scripts | `<base>/scripts/<stage>/<method>_<stage>_<sequence>.sh` (an umbrella window's `<base>/scripts/us/<method>_us_<sequence>_<n>.sh`), kept if it exists, copied into the step's folder (a window's into `9.us/<n>/`) |
 | Its umbrella windows | `<system>/9.us/<n>/` (`start.gro`, `9.us.mdp`, `9.us.tpr`, `9.us_mdout.mdp`, its qq script), n the window's own number |
 | A window rerun | its folder before, whole, in `<system>/9.us/replaced/<n>_<stamp>/`; yours to delete |

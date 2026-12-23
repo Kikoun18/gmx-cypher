@@ -8,7 +8,9 @@ sections cleared, saved split, which writes system_hmr.top and, beside it, Prote
 those in the system's folder (the notebook copied them into ff/, shared between systems) and rewrites the system's
 topology to include them.
 """
+import platform
 import sys
+from importlib.metadata import version
 
 
 def number(text):
@@ -33,6 +35,8 @@ def main(argv):
     t.clear_sections()
     t.save_top(out, split=True)
     print(out + " written, with Protein.itp and CARB.itp beside it")
+    # gmx-cypher keeps this line in the build record.
+    print("versions: python " + platform.python_version() + ", gromologist " + version("gromologist"))
 
 
 if __name__ == "__main__":

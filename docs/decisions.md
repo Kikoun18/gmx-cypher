@@ -509,7 +509,7 @@ Decided by the spec ([`batch-8b.md`](batch-8b.md)). Your answers to the question
 | T400 | **Only the page's own base folder is changed.** A system whose `build.json` names a build of another base folder (one copied over the other) is refused, as in the overview (T384); so is any change while the umbrella stage is off, and a window put back when there are 64. | A press on the copy moved a window of the original. |
 | T401 | **A window left out of WHAM has its time** (`whamWithout: { window, when }`), and makes a PMF older only when left out since that job started. A number alone, as R4 wrote it, is read without a time. | A new PMF was called older because of a window left out before it, and ticked by hand. |
 
-## Batch 8c — Phase 0 answered 2026-12-24
+## Batch 8c — Phase 0 answered 2026-12-23
 
 From [`batch-8c-phase0.md`](batch-8c-phase0.md), section 8: seven of the eight questions as recommended, question 4 (the force field) otherwise.
 
@@ -520,8 +520,17 @@ From [`batch-8c-phase0.md`](batch-8c-phase0.md), section 8: seven of the eight q
 | T404 | ***Export how it was built* writes a readable text** (question 3 a), not a script. | A script that runs could not be tested without your tools. |
 | T405 | **The force field is not hashed** (question 4 b): it is compared by its name only, and so are the files beside it that the topology includes (`ADDff.itp`, `ions/`, `TIP3PF/`, `<saccharide>-ADD.itp`). The record and the page say "by name only" where it matters. | Your answer. The page must not suggest a check that was not made. |
 | T406 | **"Touched since"** (question 5 a): an input of a result with the same size, another time and no SHA-256 has its own word on the result's page, and its own choice in the filter. | It may be a copy, or a rerun of the same length: neither is known. |
-| T407 | ***continue* with a plan that differs from what is done** (question 6 a) leaves what is done, names what differs and that it wasn't applied, and uses the new plan for the steps still to do. `build.json` keeps the true values. | As today, but said, and the record tells the truth. |
+| T407 | ***continue* with a plan that differs from what is done** (question 6 a) leaves what is done, names what differs and that it wasn't applied, and uses the new plan for the steps still to do. `build.json` keeps the true values. | As today, but said, and the record tells the truth. It narrows T366: the plan's other values reach only the steps still to do. |
 | T408 | **A system built beside with a change is named by the change** (question 7 a), `hmr+fast+6_salt0.3`, which you can edit; `r` only for an exact repeat. A name that turns `hmr` or `fast` on or off is refused. | A name ending in `r` stands among the repeats of the same system, and the method's name decides the hydrogen masses and the water. |
 | T409 | **Results in a folder that is set aside stay where they are** (question 8 a), and are marked out of date; batch 8b's *rerun…* and *take out…* do the same. | Saved views, links and vault records keep their paths. |
 | T410 | **`-maxwarn` and *strict* never make a step run again.** | They only decide whether a build stops; a step that is done would come out the same. |
 | T411 | **A changed stage runs again with what depends on it, not with everything after it:** min → nvt → npt, then awh by itself, and the pull with the walkers and the windows. Inside the solution builder it starts at the last step that writes the topology anew. | awh and the pull read nothing of each other. Six steps change `<sequence>.top` in place, so what a later step read is gone. |
+
+### R1 What each step was made from
+
+| | Decision | Why |
+|---|---|---|
+| T412 | **A step's record gets three things** (R1): `reads`, the SHA-256 of every file its arguments name, taken as it starts; `version`, what ran it; and `under`, the values it ran with where the record's plan has others since. `build.json` stays version 1. | An older gmx-cypher still reads it, and an older record simply has none of the three. |
+| T413 | **What a topology includes is not in `reads`** (R1): neither the force field's files (T405) nor the system's own `.itp` files, which are in the record's `files` with their SHA-256, as the build wrote them. | A step names the topology, not what it includes. |
+| T414 | **The plan in a record from before may not be what ran** (R1): until now *continue* wrote the new plan over it. A value that differs from it is said with "is what its build.json has". | What ran was not recorded, and it isn't guessed. |
+| T415 | **A file changed while a step reads it has no SHA-256** (R1), and the system's notes say which. | Which of the two texts the step used can't be known. |

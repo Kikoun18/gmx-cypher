@@ -85,7 +85,7 @@ function differences(now: string, then: string) {
 function stepsOf(o: BuilderOptions, w: SystemWindows, plan: BuildPlan, n: number, from: { start?: string; mdp?: string; copy?: string }): [Step, number][] {
   return planSystem(plan, w.sys, { base: w.base, profiles: o.profiles?.() ?? {} }).flatMap((x, i): [Step, number][] => {
     if (x.stage !== 'us' || x.cwd !== w.sys.dir + '/' + folderOf(n)) return [];
-    const copy = (file: string, to: string): [Step, number][] => [[{ ...x, program: 'copy', argv: [file, to], resolves: undefined, make: undefined }, i]];
+    const copy = (file: string, to: string): [Step, number][] => [[{ ...x, program: 'copy', argv: [file, to], reads: [file], resolves: undefined, make: undefined }, i]];
     if (isStartFrame(x) && from.start) return copy(from.start, START);
     if (x.make === 'us-mdp' && from.copy) return copy(from.copy, MDP);
     // Its source is in its record's arguments, by which a build continued knows that it isn't the template's (T397).

@@ -124,9 +124,9 @@ describe('the umbrella windows\' steps (R3a, T246, T356): window n in 9.us/<n>, 
   });
   it('what each reads and writes: the pull\'s frames, the template, the window\'s own files', () => {
     expect(us.slice(0, 3).map(s => [s.reads, s.writes, s.replaces, s.resolves, s.make])).toEqual([
-      [[S + '/8.pull/8.pull.xtc', S + '/8.pull/pullx.xvg'], [W + '1/start.gro'], [], ['u1'], undefined],
+      [['8.pull.xtc', '8.pull.tpr', 'index.ndx', 'pullx.xvg'].map(f => S + '/8.pull/' + f), [W + '1/start.gro'], [], ['u1'], undefined],
       [['inputs/10.us.1.mdp'], [W + '1/9.us.mdp'], [], undefined, 'us-mdp'],
-      [[S + '/' + P + '.top', W + '1/start.gro', W + '1/9.us.mdp'], [W + '1/9.us.tpr', W + '1/9.us_mdout.mdp'], [], undefined, undefined],
+      [[S + '/' + P + '.top', W + '1/start.gro', W + '1/9.us.mdp', S + '/8.pull/index.ndx'], [W + '1/9.us.tpr', W + '1/9.us_mdout.mdp'], [], undefined, undefined],
     ]);
   });
   it('in order of centre, whatever order the plan lists them in, each in its number\'s folder', () => {

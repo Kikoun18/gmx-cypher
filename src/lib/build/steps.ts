@@ -17,6 +17,7 @@ export interface Step {
   stdin?: string
   /** Where it runs, relative to the base folder. */
   cwd: string
+  /** Every file its arguments name for it to read; the force field's folder too, whose files and what a topology includes are not listed (T405). */
   reads: string[]; writes: string[]; replaces: string[]
   where: 'here' | 'cluster'
   /** Values only the run knows (ion counts, a walker's frame), shown as {tokens} in argv. */
@@ -32,19 +33,19 @@ const join = (...p: string[]) => p.filter(Boolean).join('/').split('/').reduce<s
 /** Every step of one system under a plan, in order; a stage or tile that is off has none. */
 export function planSystem(plan: BuildPlan, sys: System, o: { base: string; profile?: Profile; profiles?: Partial<Record<StageId, Profile>> } = { base: '' }): Step[] {
   const sc = plan.science, { hmr, fast } = switches(sys.method), d = sys.dir, q = sys.sequence, c = sys.saccharide
-  const inputs = (f: string) => (o.base ? o.base + '/' : '') + join(BASE.inputs, f), steps: Step[] = []
+  const mdpFile = (f: string) => join(BASE.inputs, f), inputs = (f: string) => (o.base ? o.base + '/' : '') + mdpFile(f), steps: Step[] = []
   const profile = o.profile ?? PROFILES[0]
   const add = (s: Omit<Step, 'reads' | 'writes' | 'replaces' | 'where'> & Partial<Pick<Step, 'reads' | 'writes' | 'replaces' | 'where'>>) =>
     steps.push({ reads: [], writes: [], replaces: [], where: 'here', ...s })
   const gromppMd = (stage: StageId, dir: string, mdp: string, from: string, quietFirst: boolean) => {
     add({ stage, tile: 'md', label: 'grompp ' + dir, program: 'gmx', cwd: join(d, dir), argv: ['grompp', '-f', inputs(mdp), '-p', '../' + q + '.top', '-c', from, '-r', from, '-o', dir + '.tpr', '-po', (dir === NAMES.min ? '4.min' : dir) + '_mdout.mdp', ...(quietFirst ? ['-quiet', '-maxwarn', String(sc.maxwarn)] : ['-maxwarn', String(sc.maxwarn), '-quiet'])],
-      reads: [join(d, q + '.top'), join(d, dir, from)], writes: [join(d, dir, dir + '.tpr'), join(d, dir, (dir === NAMES.min ? '4.min' : dir) + '_mdout.mdp')] })
+      reads: [join(d, q + '.top'), join(d, dir, from), mdpFile(mdp)], writes: [join(d, dir, dir + '.tpr'), join(d, dir, (dir === NAMES.min ? '4.min' : dir) + '_mdout.mdp')] })
     add({ stage, tile: 'md', label: 'mdrun ' + dir, program: 'gmx', cwd: join(d, dir), argv: ['mdrun', '-deffnm', dir, '-v', '-quiet'], reads: [join(d, dir, dir + '.tpr')], writes: ['.gro', '.edr', '.log', '.trr', '.cpt'].map(x => join(d, dir, dir + x)) })
     add({ stage, tile: 'md', label: 'wait for ' + dir + '.gro', program: 'wait', cwd: join(d, dir), argv: [dir + '.gro'], reads: [join(d, dir, dir + '.gro')] })
   }
   const index = (stage: StageId, cwd: string, ndx: string, gro: string) => {
     add({ stage, tile: stage === 'awh' ? 'awh' : 'pull', label: 'make_ndx', program: 'gmx', cwd, argv: ['make_ndx', '-f', gro, '-o', ndx, '-quiet'], stdin: 'q\n', reads: [join(cwd, gro)], writes: [join(cwd, ndx)] })
-    add({ stage, tile: stage === 'awh' ? 'awh' : 'pull', label: '[ CARB ] appended', program: 'write', make: 'carb', cwd, argv: [ndx], reads: [join(d, c + '.gro')], replaces: [join(cwd, ndx)] })
+    add({ stage, tile: stage === 'awh' ? 'awh' : 'pull', label: '[ CARB ] appended', program: 'write', make: 'carb', cwd, argv: [ndx], reads: [join(d, c + '.gro'), join(cwd, ndx)], replaces: [join(cwd, ndx)] })
   }
   const script = (stage: StageId, cwd: string, window?: number) => {
     const s = qqScript(stage, sys, o.profiles?.[stage] ?? profile, sc.walkers.length, undefined, window)
@@ -52,6 +53,8 @@ export function planSystem(plan: BuildPlan, sys: System, o: { base: string; prof
   }
   const water = (to: 'TIP3F' | 'SOL') => fast && add({ stage: 'sb', tile: 'solvate', label: 'water named ' + to, program: 'write', make: to === 'TIP3F' ? 'water-tip3f' : 'water-sol', cwd: d, argv: [q + '.top'], reads: [join(d, q + '.top')], replaces: [join(d, q + '.top')] })
   const npt = '../' + NAMES.npt + '/' + NAMES.npt + '.gro'
+  // The pull's files a walker's or a window's start frame is taken from.
+  const ndx = join(d, NAMES.pull, 'index.ndx'), frame = [NAMES.pull + '.xtc', NAMES.pull + '.tpr', 'index.ndx', 'pullx.xvg'].map(f => join(d, NAMES.pull, f))
   /** One tile's steps (its type, and for trjconv and editconf its molecule). */
   const emit = (stage: StageId, tile: Tile) => {
     switch (tile.type) {
@@ -81,7 +84,7 @@ export function planSystem(plan: BuildPlan, sys: System, o: { base: string; prof
         return water('TIP3F')
       case 'genion':
         add({ stage, tile: 'genion', label: 'grompp before the salt', program: 'gmx', cwd: d, argv: ['grompp', '-f', inputs(sc.mdp.min), '-p', q + '.top', '-c', NAMES.solvated, '-r', NAMES.solvated, '-o', NAMES.preSalted, '-po', '3.pre_salted_mdout.mdp', '-quiet', '-maxwarn', String(sc.maxwarn)],
-          reads: [join(d, q + '.top'), join(d, NAMES.solvated)], writes: [join(d, NAMES.preSalted), join(d, '3.pre_salted_mdout.mdp')] })
+          reads: [join(d, q + '.top'), join(d, NAMES.solvated), mdpFile(sc.mdp.min)], writes: [join(d, NAMES.preSalted), join(d, '3.pre_salted_mdout.mdp')] })
         water('SOL')
         add({ stage, tile: 'genion', label: 'add salt', program: 'gmx', cwd: d, argv: ['genion', '-s', NAMES.preSalted, '-p', q + '.top', '-o', NAMES.salted, '-pname', sc.positive, '-nname', sc.negative, '-np', '{np}', '-nn', '{nn}', '-quiet'], stdin: 'SOL\n',
           reads: [join(d, NAMES.preSalted), join(d, q + '.top')], writes: [join(d, NAMES.salted)], replaces: [join(d, q + '.top')], resolves: ['np', 'nn'] })
@@ -100,18 +103,18 @@ export function planSystem(plan: BuildPlan, sys: System, o: { base: string; prof
         return
       }
       case 'charge': return add({ stage, tile: 'charge', label: 'charge check (in a temporary folder)', program: 'gmx', cwd: d, argv: ['grompp', '-f', inputs(sc.mdp.min), '-p', q + '.top', '-c', NAMES.npt + '/' + NAMES.npt + '.gro', '-r', NAMES.npt + '/' + NAMES.npt + '.gro', '-o', '{tmp}/_charge_check.tpr', '-po', '{tmp}/_charge_check_mdout.mdp', '-maxwarn', String(sc.maxwarn), '-quiet'],
-        reads: [join(d, q + '.top'), join(d, NAMES.npt, NAMES.npt + '.gro')], resolves: ['tmp'] })
+        reads: [join(d, q + '.top'), join(d, NAMES.npt, NAMES.npt + '.gro'), mdpFile(sc.mdp.min)], resolves: ['tmp'] })
       case 'awh': {
-        const cwd = join(d, NAMES.awh); index('awh', cwd, 'index.ndx', npt)
-        add({ stage, tile: 'awh', label: 'grompp 7.awh', program: 'gmx', cwd, argv: ['grompp', '-f', inputs(hmr ? sc.mdp.awhHmr : sc.mdp.awh), '-p', '../' + q + '.top', '-n', 'index.ndx', '-c', npt, '-r', npt, '-o', NAMES.awh + '.tpr', '-po', NAMES.awh + '_mdout.mdp', '-maxwarn', String(sc.maxwarn), '-quiet'],
-          reads: [join(d, q + '.top'), join(cwd, 'index.ndx')], writes: [join(cwd, NAMES.awh + '.tpr'), join(cwd, NAMES.awh + '_mdout.mdp')] })
+        const cwd = join(d, NAMES.awh), mdp = hmr ? sc.mdp.awhHmr : sc.mdp.awh; index('awh', cwd, 'index.ndx', npt)
+        add({ stage, tile: 'awh', label: 'grompp 7.awh', program: 'gmx', cwd, argv: ['grompp', '-f', inputs(mdp), '-p', '../' + q + '.top', '-n', 'index.ndx', '-c', npt, '-r', npt, '-o', NAMES.awh + '.tpr', '-po', NAMES.awh + '_mdout.mdp', '-maxwarn', String(sc.maxwarn), '-quiet'],
+          reads: [join(d, q + '.top'), join(cwd, 'index.ndx'), mdpFile(mdp), join(cwd, npt)], writes: [join(cwd, NAMES.awh + '.tpr'), join(cwd, NAMES.awh + '_mdout.mdp')] })
         // The script after its run input, as the pull's and the walkers': it is submitted only once there is one (review).
         return script('awh', cwd)
       }
       case 'pull': {
         const cwd = join(d, NAMES.pull); index('pull', d, NAMES.pull + '/index.ndx', NAMES.npt + '/' + NAMES.npt + '.gro')
         add({ stage, tile: 'pull', label: 'grompp 8.pull', program: 'gmx', cwd, argv: ['grompp', '-f', inputs(sc.mdp.pull), '-p', '../' + q + '.top', '-n', 'index.ndx', '-c', npt, '-r', npt, '-o', NAMES.pull + '.tpr', '-po', NAMES.pull + '_mdout.mdp', '-maxwarn', String(sc.maxwarn), '-quiet'],
-          reads: [join(d, q + '.top'), join(cwd, 'index.ndx')], writes: [join(cwd, NAMES.pull + '.tpr'), join(cwd, NAMES.pull + '_mdout.mdp')] })
+          reads: [join(d, q + '.top'), join(cwd, 'index.ndx'), mdpFile(sc.mdp.pull), join(cwd, npt)], writes: [join(cwd, NAMES.pull + '.tpr'), join(cwd, NAMES.pull + '_mdout.mdp')] })
         return script('pull', cwd)
       }
       case 'walkers': {
@@ -119,9 +122,9 @@ export function planSystem(plan: BuildPlan, sys: System, o: { base: string; prof
         sc.walkers.forEach((_, i) => {
           const cwd = join(d, NAMES.walkers, String(i + 1))
           add({ stage, tile: 'walkers', label: 'walker ' + (i + 1) + ': its start frame', program: 'gmx', cwd, argv: ['trjconv', '-f', pullDir + NAMES.pull + '.xtc', '-s', pullDir + NAMES.pull + '.tpr', '-o', 'start.gro', '-dump', '{t' + (i + 1) + '}', '-pbc', 'whole', '-n', pullDir + 'index.ndx', '-quiet'], stdin: 'System\n',
-            reads: [join(d, NAMES.pull, NAMES.pull + '.xtc'), join(d, NAMES.pull, 'pullx.xvg')], writes: [join(cwd, 'start.gro')], resolves: ['t' + (i + 1)] })
+            reads: frame, writes: [join(cwd, 'start.gro')], resolves: ['t' + (i + 1)] })
           add({ stage, tile: 'walkers', label: 'walker ' + (i + 1) + ': grompp', program: 'gmx', cwd, argv: ['grompp', '-f', inputs(sc.mdp.walkers), '-p', '../../' + q + '.top', '-n', pullDir + 'index.ndx', '-c', 'start.gro', '-r', 'start.gro', '-o', NAMES.walkers + '.tpr', '-po', NAMES.walkers + '_mdout.mdp', '-maxwarn', String(sc.maxwarn), '-quiet'],
-            reads: [join(cwd, 'start.gro')], writes: [join(cwd, NAMES.walkers + '.tpr'), join(cwd, NAMES.walkers + '_mdout.mdp')] })
+            reads: [join(cwd, 'start.gro'), mdpFile(sc.mdp.walkers), join(d, q + '.top'), ndx], writes: [join(cwd, NAMES.walkers + '.tpr'), join(cwd, NAMES.walkers + '_mdout.mdp')] })
         })
         return script('walkers', join(d, NAMES.walkers))
       }
@@ -130,15 +133,15 @@ export function planSystem(plan: BuildPlan, sys: System, o: { base: string; prof
         // from the template (T236), grompp with the walkers' arguments. The start frame's label names the centre, as the
         // mdp's does: a centre changed takes the frame again (T260). Then each window's qq script (R4a, T237), once every
         // window is prepared: a failed one is rebuilt before any script is written or submitted.
-        const pullDir = '../../' + NAMES.pull + '/', tpl = join(BASE.inputs, sc.mdp.us), n = NAMES.us
+        const pullDir = '../../' + NAMES.pull + '/', tpl = mdpFile(sc.mdp.us), n = NAMES.us
         const windows = windowsInOrder(sc.umbrella.windows)
         for (const w of windows) {
           const cwd = join(d, n, String(w.n)), at = (f: string) => join(cwd, f)
           add({ stage, tile: 'us', label: 'window ' + w.n + ': its start frame, nearest ' + w.at + ' nm', program: 'gmx', cwd, argv: ['trjconv', '-f', pullDir + NAMES.pull + '.xtc', '-s', pullDir + NAMES.pull + '.tpr', '-o', 'start.gro', '-dump', '{u' + w.n + '}', '-pbc', 'whole', '-n', pullDir + 'index.ndx', '-quiet'], stdin: 'System\n',
-            reads: [join(d, NAMES.pull, NAMES.pull + '.xtc'), join(d, NAMES.pull, 'pullx.xvg')], writes: [at('start.gro')], resolves: ['u' + w.n] })
+            reads: frame, writes: [at('start.gro')], resolves: ['u' + w.n] })
           add({ stage, tile: 'us', label: 'window ' + w.n + ': ' + n + '.mdp, centre ' + w.at + ' nm, k ' + w.k, program: 'write', make: 'us-mdp', cwd, argv: [n + '.mdp'], reads: [tpl], writes: [at(n + '.mdp')] })
           add({ stage, tile: 'us', label: 'window ' + w.n + ': grompp', program: 'gmx', cwd, argv: ['grompp', '-f', n + '.mdp', '-p', '../../' + q + '.top', '-n', pullDir + 'index.ndx', '-c', 'start.gro', '-r', 'start.gro', '-o', n + '.tpr', '-po', n + '_mdout.mdp', '-maxwarn', String(sc.maxwarn), '-quiet'],
-            reads: [join(d, q + '.top'), at('start.gro'), at(n + '.mdp')], writes: [at(n + '.tpr'), at(n + '_mdout.mdp')] })
+            reads: [join(d, q + '.top'), at('start.gro'), at(n + '.mdp'), ndx], writes: [at(n + '.tpr'), at(n + '_mdout.mdp')] })
         }
         for (const w of windows) script('us', join(d, n, String(w.n)), w.n)
         return

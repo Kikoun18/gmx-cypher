@@ -45,6 +45,8 @@ describe('one system, end to end', () => {
       '7.awh/7.awh.tpr', '7.awh/7.awh_mdout.mdp', '7.awh/hmr+fast+6_awh_hhhhhhhh.sh', '7.awh/index.ndx',
       '8.pull/8.pull.tpr', '8.pull/8.pull_mdout.mdp', '8.pull/hmr+fast+6_pull_hhhhhhhh.sh', '8.pull/index.ndx',
       'CARB.itp', 'Protein.itp', 'build.json', 'hhhhhhhh.gro', 'hhhhhhhh.itp', 'hhhhhhhh.pdb', 'hhhhhhhh.top', 'hhhhhhhh_hmr.top', 'hhhhhhhh_restraints.itp',
+      // The mdp files it was built with (T402).
+      'inputs/awh_hmr.mdp', 'inputs/eq_npt.mdp', 'inputs/eq_nvt.mdp', 'inputs/minim.mdp', 'inputs/pull.mdp',
       'o111.gro', 'pre.gro', 'visualization/4.potE_minim.xvg', 'visualization/hhhhhhhh.png',
     ]);
     // The peptide's moleculetype includes its position restraints from its own folder: pdb2gmx wrote them from ff/ (T233).

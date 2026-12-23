@@ -30,7 +30,7 @@ Morpheus is the brief; the Matrix is the neighbour. Where gmx-cypher and the Mat
 | **stage** | one of the notebook's processes: solution builder · minimisation · nvt · npt · awh · pull · multiwalker · umbrella | a step |
 | **step** | one tile's work in a build (pdb2gmx, add water, …) | a stage; a job |
 | **build plan** | a saved stack of tiles, with the science values | a recipe |
-| **build record** | a system's `build.json`: every step, every file it wrote or replaced | a record |
+| **build record** | a system's `build.json`: every step with what it read, every file it wrote or replaced | a record |
 | **repeat** | a method again with `r`, `r1`, … in a new folder tree | a run (*repeated runs* → *repeats*) |
 | **qq script** | the script a heavy stage gets for the cluster; its **submit line** | a job script |
 | **window** | one umbrella window: a centre (nm) and a force constant k, with a number of its own that never changes, in `9.us/<n>`; listed by centre | a time span (*from … to … ps*); a walker |

@@ -283,7 +283,7 @@ describe('what follows a rerun', () => {
     expect(done.submitted).toMatch(/^window 3: qq job 1500135\S* submitted$/);
   }, 60_000);
 
-  it('a saved plan continued: the system keeps its own windows, and says so before and after; the plan\'s other values apply', async () => {
+  it('a saved plan continued: the system keeps its own windows, and says so before and after; so does what else is done (T407)', async () => {
     const { base, b, at } = await finished(), sys = { dir: S, method: 'hmr+fast+6', saccharide: 'o111', sequence: 'hhhhhhhh' };
     const saved: BuildPlan = { ...PLAN, science: { ...PLAN.science, maxwarn: 7 } }, kept = /^hmr\+fast\+6 \/ o111 \/ hhhhhhhh, continued: its own 8 umbrella windows are kept, as changed on the page on \d{4}-\d\d-\d\d \d\d:\d\d$/;
     expect(umbrellaCheck(base, saved, [sys as never])!.checks.filter(c => kept.test(c.text))).toEqual([]);
@@ -294,7 +294,7 @@ describe('what follows a rerun', () => {
     expect(s.notes).toEqual(expect.arrayContaining([expect.stringMatching(/^its own 8 umbrella windows are kept, as changed on the page on \d{4}-\d\d-\d\d \d\d:\d\d: the build plan's are not used$/)]));
     expect(changes(base, was).elsewhere).toEqual([]);
     expect(stamps(base)['9.us/3/9.us.tpr']).toBe(was['9.us/3/9.us.tpr']);
-    expect(record(base).plan.science).toMatchObject({ maxwarn: 7, umbrella: { windows: expect.arrayContaining([{ n: 3, at: 0.8, k: 2000 }]) } });
+    expect(record(base).plan.science).toMatchObject({ maxwarn: 6, umbrella: { windows: expect.arrayContaining([{ n: 3, at: 0.8, k: 2000 }]) } });
     // And once more: the mark stays in build.json, and the note is said once.
     const twice = (await b.start(saved, ONE, opts(base)).done).systems[0];
     expect(twice.error).toBeUndefined();

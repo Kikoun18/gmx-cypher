@@ -107,7 +107,7 @@ Budgets are lines of code without tests. **No new program is started in this bat
 
 **Budget:** 190. **Programs:** none. **Writes:** `<system>/inputs/` (question 1).
 
-**Tests:** frozen first: a `build.json` of today's version 3 plan. New `test/build-made.test.ts`: `every step has the SHA-256 of what it read` · `an edited mdp, an edited ADDff.itp` · `touched but equal is the same` · `the mdp text kept once per different text` · `salt changed and nothing run: the plan still says 0.15` · `a step under an older plan says so` · `a record from before: not recorded`.
+**Tests:** frozen first: a `build.json` of today's version 3 plan. New `test/build-made.test.ts`: `every step has the SHA-256 of what it read` · `an edited mdp` · `touched but equal is the same` · `the mdp text kept once per different text` · `salt changed and nothing run: the plan still says 0.15` · `a step under an older plan says so` · `a record from before: not recorded`.
 
 **Risk:** a file edited while its step reads it. It is hashed before and its size and time are checked after; a difference is said in the system's notes.
 
@@ -217,7 +217,7 @@ These follow from the prompt, the code or your earlier answers. Tell me if one i
 
 ## 8. Questions
 
-**Answered on 2026-12-24** (T402–T409): as recommended, but for question 4, where you chose (b): the force field is compared by its name only. So sections 3 to 6 change in this: no file of the force field is hashed, an edited one isn't noticed, and the page says so.
+**Answered on 2026-12-23** (T402–T409): as recommended, but for question 4, where you chose (b): the force field is compared by its name only. So sections 3 to 6 change in this: no file of the force field is hashed, an edited one isn't noticed, and the page says so.
 
 Numbers 1 to 5 are the prompt's section 9.
 

@@ -109,7 +109,7 @@ export const repeatName = (method: string, n: number) => (n <= 0 ? method : meth
 /** The folders and files every system has, by the notebook's names, so folders built by it are recognised. */
 export const NAMES = {
   conf: '01.conf.gro', solvated: '2.solvated.gro', preSalted: '3.pre_salted.tpr', salted: '3.salted.gro', pre: 'pre.gro',
-  min: '4.minim', nvt: '5.eqnvt', npt: '6.eqnpt', awh: '7.awh', pull: '8.pull', walkers: '9.multiwalker', us: '9.us', visualization: 'visualization',
+  min: '4.minim', nvt: '5.eqnvt', npt: '6.eqnpt', awh: '7.awh', pull: '8.pull', walkers: '9.multiwalker', us: '9.us', visualization: 'visualization', inputs: 'inputs',
 } as const
 /** The base folder's layout, as the notebook's (its BASE_DIR). */
 export const BASE = { solutions: 'solutions', ff: 'ff', inputs: 'inputs', saccharides: 'molecules/saccharides', molecules: 'molecules', scripts: 'scripts', logs: 'logs' } as const

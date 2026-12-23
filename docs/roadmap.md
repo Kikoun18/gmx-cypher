@@ -468,7 +468,7 @@ From [`batch-8c.md`](batch-8c.md) (session 9 of 11): change, reproduce and rerun
 - [x] Questions answered (T402–T411) — **stop**
 
 ### Phase 1: What it was made from (R1, R2)
-- [ ] R1 What each step was made from
+- [x] R1 What each step was made from (T412–T415)
 - [ ] R2 What would change — **stop**
 
 ### Phase 2: Change and reproduce (R3, R4)
