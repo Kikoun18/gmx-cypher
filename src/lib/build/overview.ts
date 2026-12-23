@@ -137,6 +137,17 @@ export function stagesText(r: OverviewRow): string {
 /** The cells R1's grid shows for the rows: method (the repeated one) / saccharide / sequence. */
 export const rowCell = (r: OverviewRow) => r.base + '/' + r.saccharide + '/' + r.sequence
 
+/** Tokens that touch, or many in one name, make the Matrix's parsePath try every way to split it, for minutes (the review of 7a): a problem in words, or null. Batch's templates are held to it too (L2). */
+export function tokenProblem(template: string): string | null {
+  const s = template.replace(/\\/g, '/'), touching = /(\{[^/{}]*\})(\{[^/{}]*\})/.exec(s)
+  if (touching) return 'two tokens touch in ' + touching[0] + ': put a character between them'
+  for (const seg of s.split('/')) {
+    const n = (seg.match(/\{[^/{}]*\}/g) ?? []).length
+    if (n > 3) return 'a folder name in the template has ' + n + ' tokens: at most 3'
+  }
+  return null
+}
+
 /** A template the overview walks: a fixed depth (no `**`) with {method}, {column} and {seq}; a problem in words, or null. */
 export function overviewTemplateProblem(t: string): string | null {
   const s = t.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
@@ -145,12 +156,5 @@ export function overviewTemplateProblem(t: string): string | null {
   const missing = ['{method}', '{column}', '{seq}'].filter(k => !s.includes(k))
   if (missing.length) return 'the template needs ' + missing.join(', ') + ': a row is a method, a saccharide and a sequence'
   if (s.split('/').length > 8) return 'the template is deeper than 8 folders'
-  // Tokens that touch, or many in one folder name, make matching a name take very long (the review of 7a).
-  const touching = /(\{[^/{}]*\})(\{[^/{}]*\})/.exec(s)
-  if (touching) return 'two tokens touch in ' + touching[0] + ': put a character between them'
-  for (const seg of s.split('/')) {
-    const n = (seg.match(/\{[^/{}]*\}/g) ?? []).length
-    if (n > 3) return 'a folder name in the template has ' + n + ' tokens: at most 3'
-  }
-  return null
+  return tokenProblem(s)
 }

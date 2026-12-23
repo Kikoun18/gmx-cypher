@@ -281,7 +281,8 @@ trajectory of the same system, export or import them as JSON.
 
 **Batch** (set-up, *batch* mode): one recipe over every trajectory a path template finds under a root, for example
 `hmr+fast+6/{column}/{seq}/9.multiwalker/{run}/07_md.xtc`. *preview* lists every match, its fields, the inputs beside
-it, each group's atom count there, and any problem; nothing runs until you press *run*. The queue runs a few at a time
+it, each group's atom count there, and any problem; nothing runs until you press *run*. A template with two tokens that
+touch (`{method}{column}`), or more than three in one folder or file name, is refused: matching it could take minutes. The queue runs a few at a time
 (2 by default); *cancel all* stops them; *send all to vault* sends each by the same rule as a single send.
 
 ## Results

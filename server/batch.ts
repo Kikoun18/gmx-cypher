@@ -7,6 +7,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { structFormat } from '../../matrix/src/lib/structFile';
 import { atomTable } from '../src/lib/atoms';
+import { tokenProblem } from '../src/lib/build/overview';
 import { matchTrajectory, nameValues, vaultFields, type BatchMatch } from '../src/lib/batch';
 import { renderStem } from '../src/lib/names';
 import { inputRole, suggestInputs } from '../src/lib/inputs';
@@ -32,9 +33,12 @@ const MAX_FILES = 20_000;
  * Every trajectory under root that the template takes, with the inputs beside it and the recipe's groups
  * counted on its structure. Linked folders inside the allowed ones are followed; what can't be looked into
  * (an unreadable folder, a link out or to nothing, a loop) is added to `unread`, and the rest goes on
- * (review finding 11). A trajectory reached twice through links is listed once.
+ * (review finding 11). A trajectory reached twice through links is listed once. A template that would take minutes
+ * to match is refused first (L2).
  */
 export function findTrajectories(rootPath: string, template: string, recipe: Recipe, roots: string[], unread: string[] = []): BatchItem[] {
+  const problem = tokenProblem(template);
+  if (problem) throw new HttpError(400, problem);
   const root = inside(rootPath, roots), found: string[] = [], allowed = roots.map(real).filter(r => r !== null);
   const at = (p: string) => relative(root, p).split('\\').join('/');
   const walk = (d: string, above: string[]) => {

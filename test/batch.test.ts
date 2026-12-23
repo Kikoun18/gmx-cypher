@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { batchSummary, matchTrajectory, sentSummary, vaultFields } from '../src/lib/batch';
 import { recipeFromDraft } from '../src/lib/recipe';
+import { overviewTemplateProblem } from '../src/lib/build/overview';
 import { findTrajectories } from '../server/batch';
 import { apiServer, clusterCopy, tmp } from './helpers';
 
@@ -51,6 +52,18 @@ describe('the preview of a batch: every match, its inputs, its groups\' atoms, a
 
   it('only inside the allowed folders', () => {
     expect(() => findTrajectories(clusterCopy(), TEMPLATE, recipe, [tmp('elsewhere')])).toThrow('outside the allowed folders');
+  });
+
+  // A name a template's tokens can split in many ways takes the Matrix's parsePath minutes (the review of 7a, finding 2).
+  it('refuses tokens that touch and more than three in one name, in the overview\'s words, before a folder is read (L2)', () => {
+    const none = join(tmp('l2'), 'not-there');
+    for (const [template, why] of [['{method}{column}/{seq}/x.xtc', 'two tokens touch in {method}{column}: put a character between them'], ['**/{method}_{column}_{seq}_{run}.xtc', 'a folder name in the template has 4 tokens: at most 3']] as const) {
+      expect(() => findTrajectories(none, template, recipe, [none])).toThrow(why);
+      expect(overviewTemplateProblem(template.replace('**/', ''))).toBe(why);
+    }
+    // What batch takes and the overview doesn't stays: ** and a template without some of the tokens.
+    const root = clusterCopy();
+    expect(findTrajectories(root, '**/{seq}/{*}/{run}/07_md.xtc', recipe, [root]).length).toBeGreaterThan(0);
   });
 });
 
