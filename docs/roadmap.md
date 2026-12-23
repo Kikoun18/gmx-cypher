@@ -414,3 +414,38 @@ From [`batch-7.md`](batch-7.md): any systems, clearer charts, free-energy method
 - Tank's list of borrowed files and its page fixture, once the-matrix pins batch 7 (the report's section 18).
 - Distance distribution and contact lifetime per matrix cell: `gmx mindist` per cell, or `gmx pairdist` with its `-h` and an output (T286).
 - Requests for the Matrix: the report's section 8, for sessions 4 to 6.
+
+## Batch 8b
+
+From [`batch-8b.md`](batch-8b.md) (session 8 of 11): run one umbrella window again, run it longer, add one or take one out, and make the PMF again. Baseline `acea79f` (cypher) in the-matrix `c6f3f92`, on `cypher-batch-8`. The Phase 0 report is [`batch-8b-phase0.md`](batch-8b-phase0.md).
+
+**Why this order:**
+- **The numbers first:** every other request moves, adds or names one window, which is only safe once a window's number is its own.
+- **Run again and add before longer:** they need no sample to start; running longer needs samples 1 to 3.
+- **WHAM last:** it says what the other actions changed.
+
+### Phase 0: Plan and design
+- [x] Baseline recorded; section 3 checked, with one correction; A → B → A reproduced; `convert-tpr -extend` tried with a real GROMACS 2025.4
+- [x] The numbers' migration planned; mock-ups (a window's menu, *run again*, *add a window* with its overlaps)
+- [ ] Questions answered; samples 1 to 3
+
+### Phase 1: The numbers (R1)
+- [ ] R1a Frozen files
+- [ ] R1b The plan's new format, the number everywhere
+- [ ] R1c Steps matched by what they do — **stop**
+
+### Phase 2: One window (R2, R4)
+- [ ] R2 Run again
+- [ ] R4 Add, take out, put back — **stop**
+
+### Phase 3: Longer, and WHAM (R3, R5)
+- [ ] R3 Run longer (needs samples 1 to 3)
+- [ ] R5 WHAM again — **stop**
+
+### Phase 4: Finish
+- [ ] README (*Umbrella windows*, *Where files go*, *Safety*: what may now be moved), the contract's words, a fresh-context review told to look first for a run beside a run input that isn't its own, the report extended — **stop**
+
+### Backlog (Batch 8b: add to it, don't do it)
+- Putting a *replaced* run back from the page.
+- The other stages' steps have the same fault as the windows' before R1c: a value changed back isn't noticed, and a walker's centre isn't in its step's name (session 9; T260).
+- The windows' script name has no saccharide in it, so two saccharides share one file in `scripts/us/`.
