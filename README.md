@@ -161,8 +161,8 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
     *umbrella*, the names used on every page and in every export), the older ones a press away. Each has when it was
     made, its temperature and where that comes from, its range, minimum, where the minimum is, its area and what its
     band means. The numbers are over each method's own range, as in the summary, or all over the range the chosen ones
-    share; +2kT ln r is on for a distance in space and can be switched off; the mean of the last tenth of the points is
-    at zero either way. The card says when a minimum lies at the edge of its range, below the first window or in a
+    share; +2kT ln r is on for a distance in space and can be switched off, or changed to +kT ln r; any other pull starts
+    with no correction, and the card says why; the mean of the last tenth of the points is at zero either way. The card says when a minimum lies at the edge of its range, below the first window or in a
     stretch the WHAM result marks, and when the temperatures differ. *One graph in compare* draws the chosen ones
     together, with the card's correction and temperatures; what compare holds already stays there, hidden.
 
@@ -176,7 +176,9 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   gives it). Once the walkers ran, the summary's *PMF in set-up* fills set-up's AWH command with walker 1's
   `9.multiwalker.edr` and `.tpr` (inside the allowed folders only). Its result is sent to the vault as every AWH result
   is. The summary then shows the newest PMF's minimum, where it is, its area and its range, by the Matrix's own code at
-  the run input's temperature (a job from before 7c: walker 1's `ref_t`).
+  the run input's temperature (a job from before 7c: walker 1's `ref_t`), with the correction its free-energy card
+  starts with, named: +2kT ln r for a distance in space, none for any other pull. Before batch 7c it was +2kT ln r
+  for every pull, so these numbers change for a pull that isn't a distance in space.
 - The build being planned is kept in this browser.
 
 ### Umbrella windows
@@ -347,7 +349,8 @@ greys out the one your gmx doesn't have, with the reason. Times are in ps and fi
 - **`gmx awh`**: the PMF of each stored frame (the last, every N-th, or all), drawn along a ramp from the oldest to the
   newest, with its **convergence**: how far each frame moved from the one before and from the final one (frames aligned
   by their mean; no threshold). The axis unit is read from the run input with `gmx dump -s` when the job starts, or the
-  page says why it keeps gmx's label. Vault: the last frame, typed PMF, in kJ/mol.
+  page says why it keeps gmx's label. A **correction** can be put on every frame, as below. Vault: the last frame, typed
+  PMF, in kJ/mol, as gmx wrote it.
 
 **Window lists:**
 
@@ -364,6 +367,12 @@ greys out the one your gmx doesn't have, with the reason. Times are in ps and fi
   is empty when the histogram file has no count in it or gmx wham says *no data point in bin*. With a b-hist bootstrap, the result says when fewer than 10 histograms cover a point,
   as gmx wham's help asks for. *More options* has the profile's range (`-min`, `-max`, passed with `-noauto`, which
   gmx wham needs to use them) and `-ac`.
+
+**A correction on an AWH or WHAM result**, above its PMF: *none*, which it starts with each time, *+2kT ln r*, *+kT ln r*
+or *your formula* (*Compare* explains them). The page suggests one from the run input's pull coordinate and never puts it
+on by itself. With one on, a line says the correction, its temperature, the zero, and the minimum and area of the last
+frame or of the profile with their range; the figures, the CSV and the HTML page say it too, and the CSV then holds the
+points drawn. The job's files stay as gmx wrote them. WHAM's bootstrap band stays with +2kT ln r and +kT ln r, and is left out with a formula.
 
 ## Compare
 
@@ -384,11 +393,18 @@ open).
   file not known to be a PMF, is left out with the reason. One line under the graph, in the figures, the CSV and the
   HTML page says the correction, the zero and the points; a table gives each PMF's range, minimum, where it is, area,
   temperature and band.
-  - *correction*: none, which it starts with, or +2kT ln r at each PMF's own temperature. One whose temperature isn't
-    known is left out until you type it.
+  - *correction*: none, which it starts with; *+2kT ln r*, the Matrix's, for a distance in space; *+kT ln r*, for a
+    distance in a plane; or *your formula*; each at the PMF's own temperature. A line suggests one from the pull
+    coordinates (its geometry and `dim`). A PMF whose temperature is needed and isn't known is left out until you type it.
+  - *your formula*, `y′ = f(x, y, kT, T)`: x the coordinate, y the PMF as written, kT and y′ in kJ/mol, T in kelvin; with
+    + − × ÷ ^, parentheses, numbers, and ln, log10, exp, sqrt, abs, min and max. `y + 2*kT*ln(x)` is +2kT ln r. It
+    has at most 200 characters and 50 levels of parentheses. What can't be read is said, and the graph keeps the last
+    one that could. A point where it gives no number is left out and counted. It is kept with the view and named in every
+    export; it is read by a small parser and never run as code, also when it comes from a view somebody else saved.
   - *zero*: *as written*, each file's own; *minimum at 0*, each one's lowest point in its range; *tail at 0*, the mean
     of the last tenth of its points in the range all of them share; *equal at a line*, at the first vertical line you
-    place. It starts with the minimum at 0, or with the tail at 0 when the correction is on.
+    place. It starts with the minimum at 0; with the tail at 0 for +2kT ln r and +kT ln r; and with a formula, with
+    the zero the formula gives, or `y - 2.5` would change nothing.
   - *points*: each over *its own range* (an umbrella PMF's is in settings → charts), all over *the range they share*,
     or *whole curves*, whose numbers are still over their own range.
   - *differences*: the others minus the one you choose, on its points in the range they share. Each has its RMS and
@@ -550,7 +566,7 @@ gmx-cypher can:
 - in SymBuilder: look up (stat) the files a build reads in the base folder, read an mdp or topology file there (at most
   256 kB, never through a link that leaves it), and read the connected project to say where results would land;
 - in compare: read the records and files you add, as above; a free energy's as the *free energy* card reads them, with
-  the same `gmx dump -s` for a record from before batch 7c;
+  the same `gmx dump -s` for a record from before batch 7c, and on an AWH or WHAM result once you ask for a correction;
 - in the overview: list folder and file names under the base folder's `solutions/` or another root inside the allowed
   folders (links followed only inside them), read each system's `build.json` and set-up's run records there (files of
   at most 4 MB), and, for *check*, start the configured `gmx dump -s` on each run input (never through a shell, four at

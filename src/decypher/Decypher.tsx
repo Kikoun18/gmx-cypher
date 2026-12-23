@@ -29,8 +29,7 @@ import { ResultPage } from '../ui/result-page'
 import { ChartPanel, ExportMenu, Swatch } from '../core/Chart'
 import { charts, type ChartExport } from '../core/chartState'
 import { curvesCsv, groupNotes } from '../lib/csv'
-import { CORRECTIONS } from '../lib/correct'
-import { Choice, FreeEnergyTable } from '../views/FreeEnergy'
+import { Choice, CorrectionChoice, FreeEnergyTable } from '../views/FreeEnergy'
 import { lineOf, oneGraph, pinsBack, pinsOn, type OneGraph, type PmfView } from './pmfGraph'
 import { download as downloadBlob, renderBatch } from '../../../matrix/src/lib/export'
 import { graphData } from '../core/export'
@@ -245,8 +244,8 @@ function PmfControls({ g, view, patch }: { g: OneGraph; view: View; patch: Retur
   const v = view.pmf, set = (p: Partial<PmfView>) => patch(x => ({ pmf: { ...x.pmf, ...p } })), with_ = g.pmf!.rows.filter(r => !('error' in r.numbers)).map(r => r.p)
   return (
     <div className="flex flex-wrap items-end gap-x-5 gap-y-2 border-b border-border px-4 py-2">
-      <Choice label="correction" value={v.how} options={CORRECTIONS} onChange={how => set({ how })} />
-      <Choice label="zero" value={v.zero ?? (v.how === 'none' ? 'minimum' : 'tail')} options={{ written: 'as written', minimum: 'minimum at 0', tail: 'tail at 0', line: 'equal at a line' }} onChange={zero => set({ zero })} />
+      <CorrectionChoice how={v.how} formula={v.formula} onChange={set} />
+      <Choice label="zero" value={v.zero ?? g.pmf!.start} options={{ written: v.how === 'formula' ? 'as the formula gives it' : 'as written', minimum: 'minimum at 0', tail: 'tail at 0', line: 'equal at a line' }} onChange={zero => set({ zero })} />
       <Choice label="points" value={v.points} options={{ own: 'its own range', shared: 'the range they share', whole: 'whole curves' }} onChange={points => set({ points })} />
       <Field><Label htmlFor="pmf-minus">differences</Label>
         <Select value={with_.some(p => p.id === v.minus) ? v.minus! : 'none'} onValueChange={id => set({ minus: id === 'none' ? null : id })}>
@@ -254,6 +253,7 @@ function PmfControls({ g, view, patch }: { g: OneGraph; view: View; patch: Retur
           <SelectContent><SelectItem value="none">none</SelectItem>{with_.length > 1 && with_.map(p => <SelectItem key={p.id} value={p.id}>minus {p.method}</SelectItem>)}</SelectContent>
         </Select></Field>
       {v.zero === 'line' && lineOf(view.pins.one) == null && <FieldHint className="pb-1">{modName()}-click the graph where they are to be equal</FieldHint>}
+      {g.pmf!.suggested.length > 0 && <FieldHint className="basis-full">{g.pmf!.suggested.join(' · ')}</FieldHint>}
     </div>
   )
 }

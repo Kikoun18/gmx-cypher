@@ -31,10 +31,83 @@ export function within(c: Curve, r: { from: number; to: number }): Curve {
   return { x: keep.map(i => c.x[i]), y: keep.map(i => c.y[i]) }
 }
 
-/** `2kT`: the Matrix's own correction for a distance in space, y + 2kT ln r, with the mean of the last 10 % of the points at zero. */
-export type Correction = 'none' | '2kT'
-export const CORRECTIONS: Record<Correction, string> = { none: 'none', '2kT': '+2kT ln r' }
-export const corrected = (c: Curve, how: Correction, temp: number): Curve => (how === 'none' ? c : { x: c.x, y: correctCurve(c.x, c.y, { temperature: temp }) })
+/** `2kT`: the Matrix's own correction for a distance in space, y + 2kT ln r, with the mean of the last 10 % of the points at zero; `kT`: the same for a distance in a plane, y + kT ln r (T279). */
+export type Correction = 'none' | '2kT' | 'kT'
+export const CORRECTIONS: Record<Correction, string> = { none: 'none', '2kT': '+2kT ln r', kT: '+kT ln r' }
+const TIMES = { '2kT': 2, kT: 1 }
+export const corrected = (c: Curve, how: Correction, temp: number): Curve => (how === 'none' ? c : { x: c.x, y: correctCurve(c.x, c.y, { temperature: temp, f: TIMES[how] }) })
+
+/**
+ * Your formula, y' = f(x, y, kT, T), read into a tree of numbers, those four names and the rules below (T280). It is
+ * data that others open in a view or an export: `valueOf` walks the tree, and nothing of it ever runs as code.
+ */
+export type Term = number | 'x' | 'y' | 'kT' | 'T' | { of: string; args: Term[] }
+export interface Formula { text: string; tree: Term }
+/** What a PMF is drawn after. */
+export type How = Correction | Formula
+const FUNCTIONS = new Map<string, (...v: number[]) => number>([['ln', Math.log], ['log10', Math.log10], ['exp', Math.exp], ['sqrt', Math.sqrt], ['abs', Math.abs], ['min', Math.min], ['max', Math.max]])
+const RULES = new Map<string, (...v: number[]) => number>([...FUNCTIONS, ['+', (a, b) => a + b], ['-', (a, b) => a - b], ['*', (a, b) => a * b], ['/', (a, b) => a / b], ['^', (a, b) => a ** b], ['minus', a => -a]])
+const NAMES = ['x', 'y', 'kT', 'T'] as const
+
+export function parseFormula(raw: string): Formula | { error: string } {
+  const text = raw.trim().replace(/[−–]/g, '-').replace(/[×·]/g, '*').replace(/÷/g, '/')
+  const tokens = text.slice(0, 201).match(/\d+(?:\.\d*)?(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?|[A-Za-z_]\w*|\S/gu) ?? []
+  let i = 0, depth = 0
+  const no = (why: string): never => { throw new Error(why) }, is = (...s: string[]) => s.includes(tokens[i])
+  const junk = (t: string) => no(t === ')' ? 'a ")" has no "("' : t === ',' ? 'a comma stands only between the values of min and max: write 2.5, not 2,5' : /^(\.?\d|\w|\()/.test(t) ? 'an operator is missing before "' + t + '"' : '"' + t + '" is not allowed')
+  /** What stands in parentheses: one value, or several with commas between them. */
+  const inside = (several: boolean): Term[] => {
+    if (++depth > 50) no('more than 50 levels of parentheses')
+    const out = [sum()]
+    while (several && is(',')) { i++; out.push(sum()) }
+    if (i >= tokens.length) no('a parenthesis is not closed')
+    if (!is(')')) junk(tokens[i])
+    i++; depth--
+    return out
+  }
+  const value = (): Term => {
+    const t = tokens[i++]
+    if (t == null) return no('it ends where a value should stand')
+    if (/^\.?\d/.test(t)) return Number(t)
+    if (t === '(') return inside(false)[0]
+    if ((NAMES as readonly string[]).includes(t)) return t as Term
+    if (/^\w/.test(t)) {
+      if (!FUNCTIONS.has(t)) no('"' + t + '" is not known: ' + [...NAMES, ...FUNCTIONS.keys()].join(', '))
+      if (!is('(')) no(t + ' needs parentheses: ' + t + '(…)')
+      i++
+      const args = inside(true), many = t === 'min' || t === 'max'
+      return many === args.length > 1 ? { of: t, args } : no(t + (many ? ' takes two values or more' : ' takes one value'))
+    }
+    return no('+-*/^,)'.includes(t) ? 'a value is missing before "' + t + '"' : '"' + t + '" is not allowed')
+  }
+  // ^ before a sign, a sign before × and ÷, these before + and −; ^ from the right, the others from the left.
+  const signed = (): Term => {
+    if (is('-', '+')) { const minus = tokens[i++] === '-', a = signed(); return minus ? { of: 'minus', args: [a] } : a }
+    const a = value()
+    if (!is('^')) return a
+    i++
+    return { of: '^', args: [a, signed()] }
+  }
+  const row = (part: () => Term, ...ops: string[]) => (): Term => { let a = part(); while (is(...ops)) { const of = tokens[i++]; a = { of, args: [a, part()] } } return a }
+  const product = row(signed, '*', '/'), sum = row(product, '+', '-')
+  try {
+    if (!text) no('no formula yet')
+    if (text.length > 200) no('it is ' + text.length + ' characters long, and 200 is the most')
+    const tree = sum()
+    if (i < tokens.length) junk(tokens[i])
+    return { text, tree }
+  } catch (e) { return { error: (e as Error).message } }
+}
+
+function valueOf(t: Term, at: Record<'x' | 'y' | 'kT' | 'T', number>): number {
+  if (typeof t !== 'object') return typeof t === 'number' ? t : at[t]
+  const rule = RULES.get(t.of)
+  if (!rule) throw new Error('no such rule')
+  return rule(...t.args.map(a => valueOf(a, at)))
+}
+const reads = (t: Term, names: string[]): boolean => (typeof t === 'object' ? t.args.some(a => reads(a, names)) : names.includes(String(t)))
+/** Whether it changes with the temperature, which then must be known. */
+export const needsTemp = (how: How) => (typeof how === 'string' ? how !== 'none' : reads(how.tree, ['kT', 'T']))
 
 export interface PmfNumbers {
   /** The lowest point, kJ/mol, and where it is; `edge`: it is the first or the last point, so the range ends there and not the well. */
@@ -61,8 +134,13 @@ export function sharedRange(ranges: { from: number; to: number }[]): { from: num
   return from < to ? { from, to } : null
 }
 
-/** A correction's term alone, on the file's own zero: `corrected` before its tail is put at zero. */
-export const uncentred = (c: Curve, how: Correction, temp: number): Curve => (how === 'none' ? c : { x: c.x, y: c.y.map((v, i) => (c.x[i] > 0 ? v + 2 * BOLTZMANN * temp * Math.log(c.x[i]) : v)) })
+/** A correction's term alone, on the file's own zero: `corrected` before its tail is put at zero; or what your formula gives, without the points where it gives no number. */
+export function uncentred(c: Curve, how: How, temp: number): Curve {
+  if (how === 'none') return c
+  const kT = BOLTZMANN * temp
+  if (typeof how === 'string') return { x: c.x, y: c.y.map((v, i) => (c.x[i] > 0 ? v + TIMES[how] * kT * Math.log(c.x[i]) : v)) }
+  return within({ x: c.x, y: c.x.map((x, i) => valueOf(how.tree, { x, y: c.y[i], kT, T: temp })) }, { from: -Infinity, to: Infinity })
+}
 export const shifted = (c: Curve, off: number): Curve => ({ x: c.x, y: c.y.map(v => v - off) })
 
 /** A curve at x, straight between its two nearest points; null outside them. */

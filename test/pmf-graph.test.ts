@@ -98,7 +98,7 @@ describe('AWH and umbrella on one graph (R5a)', () => {
 
 describe('marks, saved views and dropped files (R5a, T321, T323)', () => {
   it('a mark stays on its point of the file whatever range is drawn', () => {
-    const at: Pins = { points: [{ key: U.id + '|series 1|PMF', i: 20 }, { key: U.id + '|series 1|PMF', i: 3 }], lines: [] }, g = graph({ points: 'shared' }), cut = g.pmf!.cuts[U.id], on = pinsOn(at, g.pmf!.cuts);
+    const at: Pins = { points: [{ key: U.id + '|series 1|PMF', i: 20 }, { key: U.id + '|series 1|PMF', i: 3 }], lines: [] }, g = graph({ points: 'shared' }), cut = g.pmf!.cuts[U.id][0], on = pinsOn(at, g.pmf!.cuts);
     expect(cut).toBe(16);
     expect(g.plotted[1].x[on.points[0].i]).toBe(U.x[20]);
     // One outside what is drawn is not drawn, nor lost.
@@ -113,7 +113,10 @@ describe('marks, saved views and dropped files (R5a, T321, T323)', () => {
     expect([g.plotted[0].x, g.plotted[0].sels[0].y]).toEqual([U.x, U.sels[0].y]);
     expect(g.pmf!.brief).toBe('no correction · the zero its file has · the whole curve, its numbers over its own range');
     expect(checkView(DEFAULT_VIEW)!.pmf).toEqual(PMF_VIEW);
-    expect(cleanPmfView({ how: 'alert(1)', zero: 'x', points: 3, minus: 4, temps: { a: 300, b: '3', c: -1 }, called: { f: 'metadynamics', g: 1 } })).toEqual({ ...PMF_VIEW, temps: { a: 300 }, called: { f: 'metadynamics' } });
+    // One saved in this batch before formulas.
+    const { formula: __, ...first1 } = { ...PMF_VIEW, how: '2kT' as const };
+    expect(checkView({ ...DEFAULT_VIEW, pmf: first1 })!.pmf).toEqual({ ...PMF_VIEW, how: '2kT' });
+    expect(cleanPmfView({ how: 'alert(1)', formula: 7, zero: 'x', points: 3, minus: 4, temps: { a: 300, b: '3', c: -1 }, called: { f: 'metadynamics', g: 1 } })).toEqual({ ...PMF_VIEW, temps: { a: 300 }, called: { f: 'metadynamics' } });
     // Only its own sources' state is saved.
     expect(viewOf({ ...DEFAULT_VIEW, pmf: { ...PMF_VIEW, minus: 'x', temps: { x: 300, y: 310 }, called: { x: 'm' } } }, new Set(['y'])).pmf).toEqual({ ...PMF_VIEW, temps: { y: 310 } });
   });
@@ -133,9 +136,9 @@ describe('marks, saved views and dropped files (R5a, T321, T323)', () => {
 });
 
 const TOKENS = themeTokens(readFileSync(RUNNER + 'src/tokens.json', 'utf8'), readFileSync(RUNNER + 'src/roles.json', 'utf8')) as ThemeTokens;
+const data = (view: Partial<PmfView>) => exportData({ analyses: [A, U], structs: {}, selected: first, tones: {}, compare: { ids: [A.id, U.id], focus: A.id, selected: first(A), colorBy: 'job', pmf: { ...PMF_VIEW, ...view }, set: PMF_RANGE }, theme: 'light', tokens: TOKENS, structures: false, by: 'x',
+  view: { rep: 'sticks', rest: 'grey', labels: true, hydrogens: true, arrange: 'side by side', pins: { one: { points: [{ key: U.id + '|series 1|PMF', i: 20 }], lines: [] } } } });
 describe('every export says the correction, the zero and the range (R5a)', () => {
-  const data = (view: Partial<PmfView>) => exportData({ analyses: [A, U], structs: {}, selected: first, tones: {}, compare: { ids: [A.id, U.id], focus: A.id, selected: first(A), colorBy: 'job', pmf: { ...PMF_VIEW, ...view }, set: PMF_RANGE }, theme: 'light', tokens: TOKENS, structures: false, by: 'x',
-    view: { rep: 'sticks', rest: 'grey', labels: true, hydrogens: true, arrange: 'side by side', pins: { one: { points: [{ key: U.id + '|series 1|PMF', i: 20 }], lines: [] } } } });
   it('the HTML page: the same curves as the page\'s, with the sentences; no path of this machine', () => {
     const d = data({ how: '2kT', points: 'shared' }), c = d.compare!, g = graph({ how: '2kT', points: 'shared' });
     expect(c.said).toEqual([g.pmf!.brief, ...g.pmf!.said]);
@@ -157,5 +160,56 @@ describe('every export says the correction, the zero and the range (R5a)', () =>
     // 85 mm at the default text size is 241 wide. Read back from the drawing: every word of it, and the marks' sentence.
     const drawn = (layout: SceneOpts) => (toSVG(graphScene(graphData(f, 'light', layout), layout)).match(/>[^<]*<\/text>/g) ?? []).map(t => t.slice(1, -7)).join(' ');
     for (const layout of [{}, { title: false }, { w: 241 }, { w: 241, title: false }]) { expect(drawn(layout)).toContain(g.pmf!.brief); expect(drawn(layout)).toMatch(/marked on the page|not drawn here/) }
+  });
+});
+
+describe('corrections and your formula on the graph (R5b, T279, T280)', () => {
+  it('+kT ln r, named with its temperature, and what the pull suggests', () => {
+    const g = graph({ how: 'kT' });
+    expect(g.plotted.map(low)).toEqual([[-2.9431, 0.3, 115], [-2.0889, 0.2763, 164]]);
+    expect([g.pmf!.brief, g.focus.ylabel]).toEqual(['+kT ln r at 300 K · tail at 0 over 0.300–0.697 nm · each over its own range', 'PMF + kT ln r (kJ/mol)']);
+    expect(g.pmf!.suggested).toEqual(['suggested: +2kT ln r, a distance in space (dim 1 1 1)']);
+    const plane = load('wham', { record: { ...FILES.wham.record, windows: FILES.wham.record.windows!.map(w => ({ ...w, coord: { ...w.coord!, dim: [1, 1, 0] } })) } as PmfFiles['record'] });
+    expect(graph({}, null, [A, plane]).pmf!.suggested).toEqual(['suggested for AWH: +2kT ln r, a distance in space (dim 1 1 1)', 'suggested for umbrella: +kT ln r, a distance in a plane (dim 1 1 0)']);
+  });
+
+  it('your formula: the zero it gives itself unless another is chosen; named; points without a number left out, counted', () => {
+    const g = graph({ how: 'formula', formula: 'y - 2.5' });
+    expect(g.plotted.map(low)).toEqual([[-2.5, 0.3, 115], [-9.7899, 0.6893, 164]]);
+    expect([g.pmf!.brief, g.focus.ylabel]).toEqual(['your formula: y - 2.5 · the zero it gives · each over its own range', 'PMF by your formula (kJ/mol)']);
+    expect(graph({ how: 'formula', formula: 'y + 2*kT*ln(x)', zero: 'tail' }).plotted.map(low)).toEqual(graph({ how: '2kT' }).plotted.map(low));
+    expect(graph({ how: 'formula', formula: 'y + kT' }).pmf!.brief).toBe('your formula: y + kT at 300 K · the zero it gives · each over its own range');
+    const half = graph({ how: 'formula', formula: 'sqrt(y + 2)' });
+    expect(half.pmf!.rows[1].notes).toContain('140 points left out: the formula gives no number there');
+    expect(half.pmf!.said.join()).toContain('140 points left out: the formula gives no number there');
+    // One that reads no temperature needs none; one that does asks for it.
+    const none = load('awh', { record: { ...FILES.awh.record, refT: undefined } as PmfFiles['record'], read: { why: 'gone' } });
+    expect([graph({ how: 'formula', formula: 'y - 1' }, null, [none]).plotted.length, graph({ how: 'formula', formula: 'y - T' }, null, [none]).refused[0].why]).toEqual([1, 'AWH: needs its temperature: gone']);
+    // None typed yet: as without a correction.
+    expect(graph({ how: 'formula' }).pmf!.brief).toBe(graph().pmf!.brief);
+  });
+
+  it('a mark stays on its point where the formula leaves others out', () => {
+    const g = graph({ how: 'formula', formula: 'sqrt(y + 2)' }), i = U.x.indexOf(g.plotted[1].x[5]), at: Pins = { points: [{ key: U.id + '|series 1|PMF', i }, { key: U.id + '|series 1|PMF', i: 5 }], lines: [] }, on = pinsOn(at, g.pmf!.cuts);
+    expect(U.sels[0].y[5]).toBeLessThan(-2);
+    expect([on.points[0].i, on.points[1].i > 1e6, pinsBack(on, g.pmf!.cuts)]).toEqual([5, true, at]);
+  });
+
+  it('a formula from a saved view goes through the same parser: what it refuses draws nothing, in words', () => {
+    const view = checkView({ ...DEFAULT_VIEW, pmf: { ...PMF_VIEW, how: 'formula', formula: 'constructor.constructor("alert(1)")()' } })!, g = oneGraph(A, [A, U], first(A), view.pmf, PMF_RANGE, null);
+    expect([g.plotted, g.refused.map(r => r.why)[0]]).toEqual([[], 'AWH: your formula is not read: "constructor" is not known: x, y, kT, T, ln, log10, exp, sqrt, abs, min, max']);
+    expect(checkView({ ...DEFAULT_VIEW, pmf: { ...PMF_VIEW, how: 'formula', formula: 'y'.repeat(5000) } })!.pmf.formula).toHaveLength(201);
+  });
+
+  it('the HTML page holds the points drawn and the formula as text, nothing to run; a long one is whole in every figure', () => {
+    const long = 'y - ' + Array.from({ length: 24 }, (_, i) => '0.' + (i + 10) + '1').join(' - '), d = data({ how: 'formula', formula: long });
+    expect(long.length).toBeLessThanOrEqual(200);
+    expect(d.compare!.said![0]).toBe('your formula: ' + long + ' · the zero it gives · each over its own range');
+    expect(Object.keys(d.compare!)).not.toContain('formula');
+    const g = graph({ how: 'formula', formula: long }), curves = kit.withLegend(kit.buildCurves({ focus: g.focus, plotted: g.plotted, selected: g.selected, colorBy: 'job', pal: kit.palette(false, TOKENS.light), tones: {} }));
+    const f = { title: 't', said: g.pmf!.brief, file: 'f', xlabel: g.focus.xlabel, ylabel: g.focus.ylabel, curves, y: 'data' as const, rule: null };
+    // Typed without a space, it has none to wrap at: broken after its operators.
+    for (const said of [g.pmf!.brief, g.pmf!.brief.replace(long, long.replaceAll(' ', ''))]) for (const layout of [{}, { w: 241 }])
+      expect((toSVG(graphScene(graphData({ ...f, said }, 'light', layout), layout)).match(/>[^<]*<\/text>/g) ?? []).map(t => t.slice(1, -7)).join('').replaceAll(' ', '')).toContain(long.replaceAll(' ', ''));
   });
 });

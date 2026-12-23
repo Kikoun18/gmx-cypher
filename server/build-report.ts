@@ -11,9 +11,10 @@ import { whamOffer } from '../src/lib/build/analyse';
 import { jobSystem } from '../src/lib/build/jobs';
 import { afterPull, NAMES } from '../src/lib/build/plan';
 import { lastFrame, pmfNumbers, PMF_FROM, refT } from '../src/lib/build/pmf';
-import { GEOMETRY } from '../src/lib/awh';
+import { GEOMETRY, type AwhUnit } from '../src/lib/awh';
 import { PMF_RANGE, umbrellaRange, type PmfNumbers, type PmfRange } from '../src/lib/correct';
 import { molSections, pullReport, summaryText, TERMINI_HEAD, terminiFooter, terminiRow, termini, walkerMark, walkerReport, type SummaryRow, type WalkerMark } from '../src/lib/build/report';
+import { awhCorrection, startsWith, suggested } from '../src/lib/freeEnergy';
 import { pullx } from '../src/lib/build/text';
 import { windowsInOrder, windowState, type UmbrellaPmf, type UmbrellaRow } from '../src/lib/build/windows';
 import { linkIn, readRecord, type BuildRun, type SystemRun } from './build-run';
@@ -47,7 +48,7 @@ export interface PmfRow {
   /** Why set-up is not offered on them, in words. */
   refused: string | null
   /** The last frame of the newest AWH job of set-up's in 9.multiwalker/1/awh/, with the Matrix's numbers. */
-  pmf: { file: string; time: number; job: string; temp: number; tempFrom: string; numbers: PmfNumbers | null; problem: string | null } | null
+  pmf: { file: string; time: number; job: string; temp: number; tempFrom: string; /** The correction its numbers have, and why (T330). */ correction: string; numbers: PmfNumbers | null; problem: string | null } | null
 }
 
 function newestPmf(base: string, w1: string): PmfRow['pmf'] {
@@ -61,11 +62,12 @@ function newestPmf(base: string, w1: string): PmfRow['pmf'] {
   let temp = DEFAULT_TEMP, tempFrom = 'the Matrix\'s default (no ' + PMF_FROM.mdout + ')';
   if (r.refT?.[0] > 0) { temp = r.refT[0]; tempFrom = 'the run input'; }
   else try { const t = refT(readFileSync(join(w1, PMF_FROM.mdout), 'utf8')); if (t) { temp = t; tempFrom = 'ref_t of ' + PMF_FROM.mdout; } } catch { /* the default */ }
-  const at = { file: relative(base, file), time: f.frame.time, job: String(r.job), temp, tempFrom };
+  const how = startsWith(awhCorrection((Array.isArray(r.awhUnits) ? r.awhUnits as AwhUnit[] : []).find(u => u.bias === (f.frame.bias ?? 1)), 'its record has none'));
+  const at = { file: relative(base, file), time: f.frame.time, job: String(r.job), temp, tempFrom, correction: how.said };
   if (!existsSync(file) || linkIn(base, file)) return { ...at, numbers: null, problem: f.name + ' is gone from ' + relative(base, out) };
   const bytes = readFileSync(file);
   if (createHash('sha256').update(bytes).digest('hex') !== f.sha256) return { ...at, numbers: null, problem: f.name + ' changed since its job wrote it' };
-  const n = pmfNumbers(bytes.toString('utf8'), temp);
+  const n = pmfNumbers(bytes.toString('utf8'), temp, undefined, how.how);
   return 'error' in n ? { ...at, numbers: null, problem: f.name + ': ' + n.error } : { ...at, numbers: n, problem: null };
 }
 
@@ -87,13 +89,14 @@ function newestWham(base: string, dir: string, set: PmfRange): UmbrellaPmf | nul
   if (!jobs.length) return null;
   const { r, o } = jobs[0], name = String(o.path).split('/').pop()!, file = join(out, name);
   const t = Number(Array.isArray(r.options) ? r.options.find((x: { flag?: string }) => x.flag === 'temp')?.value : NaN);
-  const coords = (Array.isArray(r.windows) ? r.windows : []).flatMap((w: { coord?: { init?: unknown; geometry?: string } | null }) => (Number.isFinite(w?.coord?.init) ? [w.coord!] : [])) as { init: number; geometry: string }[];
+  const coords = (Array.isArray(r.windows) ? r.windows : []).flatMap((w: { coord?: { init?: unknown; geometry?: string } | null }) => (Number.isFinite(w?.coord?.init) ? [w.coord!] : [])) as { init: number; geometry: string; dim?: number[] }[];
   const range = umbrellaRange(coords.map(c => c.init), coords.length ? GEOMETRY[coords[0].geometry] ?? 'nm' : 'nm', set), first = Math.min(...coords.map(c => c.init));
-  const at = { file: relative(base, file), job: String(r.job), range: range.said, below: null, temp: t > 0 ? t : DEFAULT_TEMP, tempFrom: t > 0 ? 'the WHAM job\'s -temp' : 'the Matrix\'s default (no -temp in its record)' };
+  const how = startsWith(suggested(coords[0]?.geometry ?? '', coords[0]?.dim, 'its record has none'));
+  const at = { file: relative(base, file), job: String(r.job), correction: how.said, range: range.said, below: null, temp: t > 0 ? t : DEFAULT_TEMP, tempFrom: t > 0 ? 'the WHAM job\'s -temp' : 'the Matrix\'s default (no -temp in its record)' };
   if (!existsSync(file) || linkIn(base, file)) return { ...at, numbers: null, problem: name + ' is gone from ' + relative(base, out) };
   const bytes = readFileSync(file);
   if (createHash('sha256').update(bytes).digest('hex') !== o.sha256) return { ...at, numbers: null, problem: name + ' changed since its job wrote it' };
-  const n = pmfNumbers(bytes.toString('utf8'), at.temp, range);
+  const n = pmfNumbers(bytes.toString('utf8'), at.temp, range, how.how);
   return 'error' in n ? { ...at, numbers: null, problem: name + ': ' + n.error } : { ...at, below: n.at < first && Number.isFinite(first) ? first : null, numbers: n, problem: null };
 }
 

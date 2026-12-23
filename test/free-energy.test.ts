@@ -53,7 +53,7 @@ describe('a PMF as its record says it (R5a)', () => {
 
   it('an older record: from the run input as the server read it, or why not', () => {
     const old = awh({ refT: undefined, awhUnits: [{ bias: 1, unit: 'nm', what: 'pull coordinate 1, distance' }] });
-    expect(pmfOf({ ...old, read: { refT: [310], units: [{ bias: 1, unit: 'nm', what: 'pull coordinate 1, distance', dim: [1, 1, 0] }] } }, LIMITS)).toMatchObject({ temp: 310, tempFrom: 'the run input', correction: { how: 'none' } });
+    expect(pmfOf({ ...old, read: { refT: [310], units: [{ bias: 1, unit: 'nm', what: 'pull coordinate 1, distance', dim: [1, 1, 0] }] } }, LIMITS)).toMatchObject({ temp: 310, tempFrom: 'the run input', correction: { how: 'kT' } });
     const gone = pmfOf({ ...old, read: { why: 'x.tpr is gone' } }, LIMITS);
     expect(gone).toMatchObject({ temp: null, tempFrom: 'x.tpr is gone', correction: { how: '2kT', why: "a distance; whether in space or in a plane isn't known: x.tpr is gone" } });
     // Without its temperature there is no correction, and no number is made up; typed, there is.
@@ -70,7 +70,7 @@ describe('a PMF as its record says it (R5a)', () => {
 
   it('the correction it starts with (T325): +2kT ln r for a distance in space, else none, with why', () => {
     expect([suggested('distance', [1, 1, 1]), suggested('distance', [1, 1, 0]), suggested('distance', [0, 0, 1]), suggested('angle', [1, 1, 1]), suggested('cylinder', [0, 0, 1])]).toEqual([
-      { how: '2kT', why: 'a distance in space (dim 1 1 1)' }, { how: 'none', why: 'a distance in a plane (dim 1 1 0), where +2kT ln r is not the correction' },
+      { how: '2kT', why: 'a distance in space (dim 1 1 1)' }, { how: 'kT', why: 'a distance in a plane (dim 1 1 0)' },
       { how: 'none', why: 'a distance along one axis (dim 0 0 1), which needs no correction' }, { how: 'none', why: 'its pull coordinate is an angle, not a distance in space' }, { how: 'none', why: 'its pull coordinate is a cylinder, not a distance in space' },
     ]);
   });

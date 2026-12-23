@@ -60,7 +60,7 @@ describe('the summary\'s PMF, from a built system', () => {
     expect((await record).status).toBe('done');
     const [row] = await report();
     expect(row.pmf).toEqual({
-      file: 'solutions/hmr+fast+6/o111/hhhhhhhh/9.multiwalker/1/awh/awh_9.multiwalker_t20.xvg', time: 20, job: expect.any(String), temp: 300, tempFrom: 'the run input',
+      file: 'solutions/hmr+fast+6/o111/hhhhhhhh/9.multiwalker/1/awh/awh_9.multiwalker_t20.xvg', time: 20, job: expect.any(String), temp: 300, tempFrom: 'the run input', correction: '+2kT ln r: a distance in space (dim 1 1 1)',
       numbers: pmfNumbers(T20, 300), problem: null,
     });
     // A record from before 7c has no temperature: the mdout's, as before (T324).
@@ -69,6 +69,10 @@ describe('the summary\'s PMF, from a built system', () => {
     writeFileSync(at, JSON.stringify(older));
     writeFileSync(join(w1, '9.multiwalker_mdout.mdp'), 'ref_t                   = 310 310\n');
     expect((await report())[0].pmf).toMatchObject({ temp: 310, tempFrom: 'ref_t of 9.multiwalker_mdout.mdp' });
+    writeFileSync(at, kept);
+    // A pull along one axis: no correction, the tail at zero, and why (T330).
+    writeFileSync(at, kept.replaceAll(/"dim":\s*\[\s*1,\s*1,\s*1\s*\]/g, '"dim": [0, 0, 1]'));
+    expect((await report())[0].pmf).toMatchObject({ correction: 'no correction: a distance along one axis (dim 0 0 1), which needs no correction', numbers: { min: expect.closeTo(-0.9133, 4), at: expect.closeTo(0.3, 4), points: 115 } });
     writeFileSync(at, kept);
     // A file changed after its job: no numbers, said.
     writeFileSync(join(w1, 'awh/awh_9.multiwalker_t20.xvg'), T20 + '# changed by hand\n');

@@ -12,9 +12,12 @@ import { LabelInput } from '../ui/label-input'
 import { rampColors } from '../core/ramp'
 import { TOKENS_BY_THEME } from '../core/theme'
 import { Section } from '../ui/separator'
-import { getJson } from '../api'
+import { getJson, postJson } from '../api'
 import { estimateOf, type Job } from '../jobs'
 import { awhAxis, awhTargetError, type AwhConvergence } from '../lib/awh'
+import { PMF_VIEW, type PmfView } from '../decypher/pmfGraph'
+import { resultPmfs, type ResultPmfs } from '../decypher/pmfResult'
+import type { PmfFiles } from '../lib/freeEnergy'
 import { bhistCaveat, binNotes, centresUsed, neighbourOverlaps, overlapNotes, parseBootstrap, parseHistograms, poorIntervals, whamWarnings, windowRows, windowsInOrder } from '../lib/wham'
 import { COMMANDS } from '../lib/commands'
 import { driftLarger, type EnergyRow } from '../lib/energy'
@@ -27,6 +30,7 @@ import type { RunRecord } from '../lib/record'
 import { groupText, type Tone } from '../lib/tones'
 import { cn } from '../lib/utils'
 import { modName } from '../lib/platform'
+import { ResultCorrection } from './FreeEnergy'
 import { SendDialog } from './SendDialog'
 import { Status } from '../ui/status'
 import { PathText, ResultPage } from '../ui/result-page'
@@ -170,6 +174,29 @@ function EnergyChart({ job, record }: { job: Job; record: RunRecord }) {
   )
 }
 
+/**
+ * The correction of a page's PMFs (R5b, T279): none until you ask. Then `/api/pmf` says what a record from before batch
+ * 7c lacks, from its own run input (T324). `of` gives any of the run's files as drawn, for the chart and its CSV.
+ */
+function usePmfs(job: Job, record: RunRecord, histo: string | null) {
+  const [{ limits, pmf: range }] = useChartPrefs(), [v, setV] = React.useState<PmfView>(PMF_VIEW), [typed, setTyped] = React.useState<number | null>(null), [read, setRead] = React.useState<PmfFiles['read']>({ why: 'reading its run input…' })
+  const asked = v.how !== 'none', path = String(job.meta?.record ?? '')
+  React.useEffect(() => {
+    if (!asked) return
+    let alive = true
+    postJson<PmfFiles>('/api/pmf', { record: path }).then(f => alive && setRead(f.read), e => alive && setRead({ why: (e as Error).message }))
+    return () => { alive = false }
+  }, [asked, path])
+  const of = (files: { name: string; text: string }[]) => resultPmfs(record, files, { histo, ...(read ? { read } : {}) }, v, typed, range, limits)
+  /** The chart's export with the correction named, its CSV the points drawn: `points` reads every curve when it is made. */
+  const exported = (exp: ChartExport, d: ResultPmfs['drawn'], source: string, xlabel: string, points: () => Promise<{ name: string; x: number[]; y: number[] }[]>): ChartExport => (d ? {
+    ...exp, said: d.brief, points: 'the points as drawn', csv: async () => { const l = labelsOf('job:' + job.id); return curvesCsv((await points()).map(c => ({ ...c, name: l[c.name] ?? c.name })), xlabel, d.ylabel, { ...csvMeta(record, path, source, g => l[g.name] ?? g.name), notes: [d.brief, ...d.said] }) },
+  } : exp)
+  return { v, of, exported, controls: { v, onChange: (p: Partial<PmfView>) => setV(x => ({ ...x, ...p })), typed, onTemp: setTyped } }
+}
+/** Points as a CSV's columns. */
+const xy = (p: [number, number][]) => ({ x: p.map(q => q[0]), y: p.map(q => q[1]) })
+
 /** The time of an AWH frame's file, from its name (`…_t12.5.xvg`). */
 const frameTime = (n: string) => Number(/_t(-?\d+(?:\.\d+)?)\.xvg$/.exec(n)?.[1] ?? NaN)
 
@@ -189,6 +216,7 @@ function AwhChart({ job, record }: { job: Job; record: RunRecord }) {
   const shown = React.useMemo(() => spread(names, 12), [names])
   const [texts, setTexts] = React.useState<Record<string, string>>({})
   const read = React.useCallback((n: string) => fetch('/api/jobs/' + job.id + '/output?name=' + encodeURIComponent(n)).then(r => (r.ok ? r.text() : Promise.reject(new Error(n + ' could not be read')))), [job.id])
+  const pmfs = usePmfs(job, record, null)
   React.useEffect(() => {
     let alive = true
     for (const n of shown) read(n).catch(() => '').then(t => alive && setTexts(x => ({ ...x, [n]: t })))
@@ -196,15 +224,21 @@ function AwhChart({ job, record }: { job: Job; record: RunRecord }) {
   }, [read, shown])
   if (shown.some(n => texts[n] == null)) return <p className="m-0 text-caption text-muted-foreground" aria-live="polite">reading {shown.length} PMF file{shown.length > 1 ? 's' : ''}…</p>
   const time = (n: string) => /_t(-?\d+(?:\.\d+)?)\.xvg$/.exec(n)?.[1] ?? '?', colors = rampColors(shown.length, TOKENS_BY_THEME)
+  const now = pmfs.of(shown.map(name => ({ name, text: texts[name] }))), ylabel = now.drawn?.ylabel ?? 'PMF (kJ/mol)'
   // The frames along the ramp, oldest to newest (R7a).
-  const series: Series[] = shown.map((n, i) => ({ label: 't = ' + time(n) + ' ps', points: resultSeries(texts[n])[0]?.points ?? [], tone: 'coral', colors: colors[i] }))
+  const series: Series[] = shown.map((n, i) => ({ label: 't = ' + time(n) + ' ps', points: now.drawn?.curves[i] ?? resultSeries(texts[n])[0]?.points ?? [], tone: 'coral', colors: colors[i] }))
   // What ξ is (R7c): the unit the record read from the run input, else gmx awh's own "(nm, deg or lambda state)" and why.
   const last = texts[shown[shown.length - 1]], target = awhTargetError(last), bias = Number(/(\d+)_t-?[\d.]+\.xvg$/.exec(shown[shown.length - 1])?.[1] ?? 1)
   const axis = awhAxis(record.awhUnits, bias, parseTable(last).head.xLabel || 'coordinate'), xLabel = axis.label
   return (
     <div className="flex flex-col gap-3">
-      <SeriesChart series={series} xlabel={xLabel} ylabel="PMF (kJ/mol)" height={300} ramp={{ first: series[0].label, last: series[series.length - 1].label }} y="data" rule={0}
-        exp={chartExport(job, record, shown[shown.length - 1], () => Promise.all(names.map(async n => ({ text: texts[n] ?? await read(n), col: 1, name: 't = ' + time(n) + ' ps' }))), xLabel, 'PMF (kJ/mol)')} />
+      <ResultCorrection {...pmfs.controls} r={now} />
+      <SeriesChart key={now.drawn?.cut ?? 'whole'} series={series} xlabel={xLabel} ylabel={ylabel} height={300} ramp={{ first: series[0].label, last: series[series.length - 1].label }} y="data" rule={0}
+        exp={pmfs.exported(chartExport(job, record, shown[shown.length - 1], () => Promise.all(names.map(async n => ({ text: texts[n] ?? await read(n), col: 1, name: 't = ' + time(n) + ' ps' }))), xLabel, 'PMF (kJ/mol)'), now.drawn, shown[shown.length - 1], xLabel, async () => {
+          const all = await Promise.all(names.map(async name => ({ name, text: texts[name] ?? await read(name) }))), d = pmfs.of(all)
+          if (!d.drawn) throw new Error(d.why ?? '')
+          return d.drawn.curves.map((c, i) => ({ name: 't = ' + time(names[i]) + ' ps', ...xy(c) }))
+        })} />
       {names.length > shown.length && <p className="m-0 text-caption text-muted-foreground">{shown.length} of {names.length} frames drawn, evenly spaced; every file is in the folder</p>}
       {axis.why ? <Status level="info" className="text-control">the axis keeps gmx awh's own label: {axis.why}</Status> : <p className="m-0 text-caption text-muted-foreground">ξ read from the run input when the job started · the files keep gmx's own label</p>}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
@@ -275,7 +309,7 @@ function useNamed(id: string, name: string | null) {
 function WhamChart({ job, record }: { job: Job; record: RunRecord }) {
   const [{ limits }] = useChartPrefs()
   const file = (end: string) => record.outputs.map(o => o.path.split('/').pop()!).find(n => n.endsWith(end)) ?? null
-  const histo = useOutput(job.id, 'xvg'), profile = useNamed(job.id, file('_profile.xvg')), bsres = useNamed(job.id, file('_bsres.xvg'))
+  const histo = useOutput(job.id, 'xvg'), profile = useNamed(job.id, file('_profile.xvg')), bsres = useNamed(job.id, file('_bsres.xvg')), pmfs = usePmfs(job, record, histo)
   const labels = (record.windows ?? []).map(w => w.tpr.path.split('/').slice(-2, -1)[0] || w.tpr.path.split('/').pop()!)
   // A window's folder beside its number, unless the folder is the number (a built system's 9.us/<n>).
   const label = (n: number) => n + (labels[n - 1] && labels[n - 1] !== String(n) ? ' (' + labels[n - 1] + ')' : '')
@@ -283,9 +317,10 @@ function WhamChart({ job, record }: { job: Job; record: RunRecord }) {
   const h = React.useMemo(() => (histo ? parseHistograms(histo) : null), [histo])
   const ov = React.useMemo(() => (h ? neighbourOverlaps(h) : null), [h])
   if (histo == null || profile == null || bsres == null) return <p className="m-0 text-caption text-muted-foreground" aria-live="polite">reading the profile and the histograms…</p>
-  const prof = resultSeries(profile)[0]?.points ?? [], bs = parseBootstrap(bsres)
-  // The band is the bootstrap's standard deviation at each point of the profile (the same bins).
-  const errors = bs.length === prof.length ? bs.map(b => b[2]) : undefined
+  const written = resultSeries(profile)[0]?.points ?? [], bs = parseBootstrap(bsres)
+  const now = pmfs.of([{ name: outName(job, record, '_profile.xvg'), text: profile }]), prof = now.drawn?.curves[0] ?? written
+  // The band is the bootstrap's standard deviation at each point of the profile (the same bins); a formula's PMF has another.
+  const sigma = bs.length === written.length ? bs.map(b => b[2]) : undefined, errors = now.drawn && pmfs.v.how === 'formula' ? undefined : sigma
   // The windows along the ramp in their order along ξ (R7a), as the overlap table sorts them, not in column order.
   const ordered = windowsInOrder(h!), colors = rampColors(ordered.length, TOKENS_BY_THEME)
   const hist: Series[] = ordered.map((w, k) => ({ label: 'window ' + label(w.window), points: w.x.map((x, i) => [x, w.y[i]] as [number, number]), tone: 'coral', colors: colors[k] }))
@@ -297,9 +332,10 @@ function WhamChart({ job, record }: { job: Job; record: RunRecord }) {
   const x = [...prof.map(p => p[0]), ...h!.x], shared = { bands: poor.intervals, share: { x: [Math.min(...x), Math.max(...x)] as [number, number] } }
   return (
     <Twins><div className="flex flex-col gap-3">
-      <SeriesChart {...shared} series={[{ label: 'profile', points: prof, tone: 'coral', ...(errors ? { err: errors, errFrom: (option('nBootstrap') ?? '') + ' bootstraps' } : {}) }]} xlabel="ξ (nm)" ylabel="E (kJ/mol)" height={260} y="data" rule={0}
-        exp={chartExport(job, record, outName(job, record, '_profile.xvg'), [{ text: profile, col: 1, name: 'profile' }, ...(errors ? [{ text: bsres, col: 2, name: 'σ (bootstrap)' }] : [])], 'ξ (nm)', 'E (kJ/mol)')} />
-      <p className="m-0 text-caption text-muted-foreground">{errors ? 'the band: ± one standard deviation over ' + (option('nBootstrap') ?? '') + ' bootstraps' : 'no error estimate: run with bootstraps for one'} · the profile is not sent to the vault: the Matrix would read it as a histogram</p>
+      <ResultCorrection {...pmfs.controls} r={now} />
+      <SeriesChart key={now.drawn?.cut ?? 'whole'} {...shared} series={[{ label: 'profile', points: prof, tone: 'coral', ...(errors ? { err: errors, errFrom: (option('nBootstrap') ?? '') + ' bootstraps' } : {}) }]} xlabel="ξ (nm)" ylabel={now.drawn?.ylabel ?? 'E (kJ/mol)'} height={260} y="data" rule={0}
+        exp={pmfs.exported(chartExport(job, record, outName(job, record, '_profile.xvg'), [{ text: profile, col: 1, name: 'profile' }, ...(errors ? [{ text: bsres, col: 2, name: 'σ (bootstrap)' }] : [])], 'ξ (nm)', 'E (kJ/mol)'), now.drawn, outName(job, record, '_profile.xvg'), 'ξ (nm)', async () => [{ name: 'profile', ...xy(prof) }, ...(errors ? [{ name: 'σ (bootstrap)', x: prof.map(p => p[0]), y: errors }] : [])])} />
+      <p className="m-0 text-caption text-muted-foreground">{errors ? 'the band: ± one standard deviation over ' + (option('nBootstrap') ?? '') + ' bootstraps' : sigma ? 'the bootstrap band is of the PMF as written, so your formula has none' : 'no error estimate: run with bootstraps for one'} · the profile is not sent to the vault: the Matrix would read it as a histogram</p>
       {caveat && <Status level="warning" word="check" className="text-control">{caveat}</Status>}
       {bins.map(n => (n.level === 'info' ? <p key={n.text} className="m-0 text-control text-muted-foreground">{n.text}</p> : <Status key={n.text} level={n.level} className="text-control">{n.text}</Status>))}
       <Section label={'Histograms · ' + h!.windows.length + ' windows'} />
@@ -574,7 +610,7 @@ const flagsLine = (r: RunRecord) => r.options.filter(o => !o.isDefault).map(o =>
 /** The result of one kind of job: its charts and their stats. */
 function Charts({ job, record }: { job: Job; record: RunRecord }) {
   const k = job.kind
-  return k === 'energy' ? <EnergyChart job={job} record={record} /> : k === 'awh' ? <AwhChart job={job} record={record} /> : k === 'wham' ? <WhamChart job={job} record={record} />
+  return k === 'energy' ? <EnergyChart job={job} record={record} /> : k === 'awh' ? <AwhChart key={job.id} job={job} record={record} /> : k === 'wham' ? <WhamChart key={job.id} job={job} record={record} />
     : k === 'distance' ? <DistanceChart job={job} record={record} /> : k === 'hbond' || k === 'hbond-legacy' ? <HbondChart job={job} record={record} /> : k === 'rms' ? <RmsChart job={job} record={record} />
     : k === 'rmsf' ? <RmsfChart job={job} record={record} /> : k === 'gyrate' || k === 'gyrate-legacy' ? <GyrateChart job={job} record={record} /> : k === 'mindist' ? <MindistChart job={job} record={record} />
     : k === 'density' ? <DensityChart job={job} record={record} /> : k === 'order' ? <OrderChart job={job} record={record} /> : <RdfChart job={job} record={record} />

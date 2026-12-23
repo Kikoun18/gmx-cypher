@@ -4,7 +4,7 @@
 
 import { quantityOf } from '../core/cards'
 import { parseXvg } from '../decypher/parse'
-import { numbersOf, rangeText, sharedRange, shifted, umbrellaRange, uncentred, within, zeroOf, type Correction, type Curve, type PmfNumbers, type PmfRange, type Zero } from './correct'
+import { CORRECTIONS, needsTemp, numbersOf, rangeText, sharedRange, shifted, umbrellaRange, uncentred, within, zeroOf, type Correction, type Curve, type How, type PmfNumbers, type PmfRange, type Zero } from './correct'
 import { GEOMETRY, type AwhUnit } from './awh'
 import { lastFrame } from './build/pmf'
 import { METHODS, methodKind, type PmfKind } from './displayName'
@@ -41,15 +41,20 @@ export interface Pmf {
   problem: string | null
 }
 
-/** The correction a pull coordinate starts with (T325), and why: only a distance in space has +2kT ln r. */
+/** The correction a pull coordinate suggests (T279), and why: +2kT ln r for a distance in space, +kT ln r for one in a plane. The card and the summary start with the first alone (T325). */
 export function suggested(geometry: string, dim: number[] | undefined, unknown = ''): { how: Correction; why: string } {
   const an = /^[aeiou]/.test(geometry) ? 'an ' : 'a '
   if (geometry && geometry !== 'distance') return { how: 'none', why: 'its pull coordinate is ' + an + geometry + ', not a distance in space' }
   if (!geometry || !dim) return { how: '2kT', why: (geometry ? 'a distance; whether in space or in a plane isn\'t known' : 'its pull coordinate isn\'t known') + (unknown ? ': ' + unknown : '') }
   const said = ' (dim ' + dim.join(' ') + ')', n = dim.filter(Boolean).length
   if (n === 3) return { how: '2kT', why: 'a distance in space' + said }
-  return { how: 'none', why: n === 2 ? 'a distance in a plane' + said + ', where +2kT ln r is not the correction' : 'a distance along one axis' + said + ', which needs no correction' }
+  return n === 2 ? { how: 'kT', why: 'a distance in a plane' + said } : { how: 'none', why: 'a distance along one axis' + said + ', which needs no correction' }
 }
+
+/** The correction the card and the summary start with (T325): +2kT ln r where the pull suggests it, none elsewhere; and that in words. */
+export const startsWith = (c: { how: Correction; why: string }): { how: Correction; said: string } => ({ how: c.how === '2kT' ? '2kT' : 'none', said: (c.how === '2kT' ? '+2kT ln r' : 'no correction') + ': ' + c.why + (c.how === 'kT' ? ', where +kT ln r is the one suggested' : '') })
+/** An AWH coordinate's, from what its record read in the run input. */
+export const awhCorrection = (u: AwhUnit | undefined, unknown: string) => suggested(u?.what.split(', ').pop() ?? '', u?.dim, unknown)
 
 export function pmfOf(f: PmfFiles, limits: Limits): Pmf {
   const r = f.record, kind = methodKind(r.analysis ?? '', f.folder), read = f.read && 'refT' in f.read ? f.read : null, why = f.read && 'why' in f.read ? f.read.why : ''
@@ -78,7 +83,7 @@ export function pmfOf(f: PmfFiles, limits: Limits): Pmf {
   const temp = r.refT?.[0] ?? read?.refT[0]
   return {
     ...base, time: frame?.time ?? null, curve, problem, unit: u?.unit ?? 'nm', ...(u?.unit ? {} : { unsure: "its coordinate's unit isn't known, and is taken to be nm: " + (u?.why || why || 'its record has none') }), temp: temp && temp > 0 ? temp : null, tempFrom: temp && temp > 0 ? 'the run input' : why || 'its run input sets none',
-    centres: [], marks: [], band: 'none: one run', correction: suggested(u?.what.split(', ').pop() ?? '', u?.dim, why || 'its record has none'),
+    centres: [], marks: [], band: 'none: one run', correction: awhCorrection(u, why || 'its record has none'),
   }
 }
 
@@ -101,20 +106,27 @@ export function minimumNotes(n: PmfNumbers, first: number | null, unit = 'nm', m
  * for one whose temperature isn't known. `graph` (T321): compare's zero, whose tail is that of the range they share, and
  * whether a curve is drawn whole.
  */
-export function pmfRows(pmfs: Pmf[], o: { shared: boolean; set: PmfRange; how: Correction; temps: Record<string, number>; graph?: { zero: Zero; line: number | null; whole: boolean } }): PmfRow[] {
+export function pmfRows(pmfs: Pmf[], o: { shared: boolean; set: PmfRange; how: How; temps: Record<string, number>; graph?: { zero: Zero; line: number | null; whole: boolean } }): PmfRow[] {
   const own = pmfs.map(p => { const r = p.kind === 'wham' ? umbrellaRange(p.centres, p.unit, o.set) : { from: -Infinity, to: Infinity, said: 'the whole PMF' }; return { said: r.said, curve: within(p.curve, r) } })
-  const said = pmfs.map(p => p.problem ?? (o.how === '2kT' && p.temp == null && !(p.id in o.temps) ? 'needs its temperature: ' + p.tempFrom : null))
+  const said = pmfs.map(p => p.problem ?? (needsTemp(o.how) && p.temp == null && !(p.id in o.temps) ? 'needs its temperature: ' + p.tempFrom : null))
   const span = sharedRange(own.filter((r, i) => !said[i] && r.curve.x.length).map(r => ({ from: r.curve.x[0], to: r.curve.x[r.curve.x.length - 1] }))), share = o.shared ? span : null
   return pmfs.map((p, i) => {
-    const temp = p.temp ?? o.temps[p.id] ?? null, of = (c: Curve) => uncentred(c, o.how, temp ?? 0), c = of(share ? within(own[i].curve, share) : own[i].curve), error = said[i] ?? (o.shared && !share ? 'they share no range' : null)
+    const temp = p.temp ?? o.temps[p.id] ?? null, of = (c: Curve) => uncentred(c, o.how, temp ?? 0), from = share ? within(own[i].curve, share) : own[i].curve, c = of(from), out = from.x.length - c.x.length
+    const lost = out ? [out + (out === 1 ? ' point' : ' points') + ' left out: the formula gives no number there'] : [], error = said[i] ?? (o.shared && !share ? 'they share no range' : null)
     const off = error ? { error } : zeroOf(c, o.graph?.zero ?? 'tail', o.graph ? span : { from: -Infinity, to: Infinity }, o.graph?.line ?? null)
-    const numbers = typeof off === 'number' ? numbersOf(shifted(c, off), p.unit) : off
+    const n = typeof off === 'number' ? numbersOf(shifted(c, off), p.unit) : off, numbers = 'error' in n && lost.length ? { error: [n.error, ...lost].join(' · ') } : n
     return {
       p, temp, tempFrom: p.temp == null && temp != null ? 'typed' : p.tempFrom, range: share ? 'the range they share, ' + rangeText(share, p.unit) : own[i].said, numbers,
-      notes: [...('error' in numbers ? [] : minimumNotes(numbers, p.centres[0] ?? null, p.unit, p.marks)), ...(p.unsure ? [p.unsure] : [])],
+      notes: [...('error' in numbers ? [] : minimumNotes(numbers, p.centres[0] ?? null, p.unit, p.marks)), ...lost, ...(p.unsure ? [p.unsure] : [])],
       curve: typeof off === 'number' ? shifted(o.graph?.whole ? of(p.curve) : c, off) : { x: [], y: [] }, span,
     }
   })
+}
+
+/** What the PMFs' pull coordinates suggest, in words, each said once; nothing for a file that says nothing of it. */
+export function suggestions(pmfs: Pmf[]): string[] {
+  const words = pmfs.filter(p => p.correction.why).map(p => ({ p, say: (p.correction.how === 'none' ? 'no correction' : CORRECTIONS[p.correction.how]) + ', ' + p.correction.why })), all = [...new Set(words.map(w => w.say))]
+  return all.map(say => 'suggested' + (all.length > 1 ? ' for ' + words.filter(w => w.say === say).map(w => w.p.method).join(' and ') : '') + ': ' + say)
 }
 
 /** That the PMFs shown are at different temperatures, in words; null when they are not. */

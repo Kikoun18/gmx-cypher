@@ -2,7 +2,9 @@ import * as React from 'react'
 import { postJson } from '../api'
 import { useChartPrefs } from '../core/chartPrefs'
 import type { FoundPmf } from '../lib/build/overview'
-import { CORRECTIONS, rangeText, type Correction } from '../lib/correct'
+import { CORRECTIONS, parseFormula, rangeText, type Correction } from '../lib/correct'
+import type { PmfView } from '../decypher/pmfGraph'
+import type { ResultPmfs } from '../decypher/pmfResult'
 import { METHODS, type PmfKind } from '../lib/displayName'
 import { pmfOf, pmfRows, temperatures, type Pmf, type PmfFiles, type PmfRow } from '../lib/freeEnergy'
 import { Button } from '../ui/button'
@@ -63,11 +65,41 @@ export function Choice<T extends string>({ label, value, options, onChange }: { 
   )
 }
 
+/** The correction, or your formula (T279, T280). What you type is taken once it reads as one; until then the last that did stands, and why is said. */
+export function CorrectionChoice({ how, formula, onChange }: { how: Correction | 'formula'; formula: string; onChange: (p: { how?: Correction | 'formula'; formula?: string }) => void }) {
+  // What is being typed, while the formula in use is the one it was typed over; another view opened shows its own.
+  const [typed, setTyped] = React.useState({ text: formula, over: formula }), draft = typed.over === formula ? typed.text : formula, read = parseFormula(draft), id = React.useId(), wrong = draft.trim() && 'error' in read ? read.error : null
+  const type = (text: string) => { const f = parseFormula(text), over = 'error' in f ? (text.trim() ? formula : '') : f.text; setTyped({ text, over }); if (over !== formula) onChange({ formula: over }) }
+  return (
+    <>
+      <Choice label="correction" value={how} options={{ ...CORRECTIONS, formula: 'your formula' }} onChange={v => onChange({ how: v })} />
+      {how === 'formula' && <Field><Label htmlFor={id} className="normal-case">your formula · y′ =</Label>
+        <Input id={id} size="sm" className="w-72" spellCheck={false} aria-invalid={!!wrong} aria-describedby={id + '-hint'} placeholder="y - 2.5" value={draft} onChange={e => type(e.target.value)} />
+        <FieldHint id={id + '-hint'}>{wrong ? 'not read yet: ' + wrong + (formula && formula !== draft ? ' · drawn with ' + formula : '') : 'x: the coordinate · y: the PMF, y′ too in kJ/mol · kT · T · + − × ÷ ^ ( ) · ln log10 exp sqrt abs min max'}</FieldHint></Field>}
+    </>
+  )
+}
+
 /** A temperature typed in for a job whose run input is gone: kept as it is typed, used once it is one. */
 function TempField({ name, typed, onTemp }: { name: string; typed: number | null; onTemp: (t: number | null) => void }) {
   const [v, setV] = React.useState(typed == null ? '' : String(typed)), t = Number(v.replace(',', '.')), ok = v.trim() !== '' && t > 0 && t < 2000
   return <Input size="sm" inputMode="decimal" className="w-[80px]" aria-label={'temperature of ' + name + ', K'} placeholder="K" aria-invalid={v.trim() !== '' && !ok} value={v}
     onChange={e => { setV(e.target.value); const n = Number(e.target.value.replace(',', '.')); onTemp(e.target.value.trim() && n > 0 && n < 2000 ? n : null) }} />
+}
+
+/** A result page's correction (T279), off until you ask: the choice, what the pull suggests, and then what the curve is, with its numbers; or why it stays as written. */
+export function ResultCorrection({ v, onChange, typed, onTemp, r }: { v: PmfView; onChange: (p: Partial<PmfView>) => void; typed: number | null; onTemp: (t: number | null) => void; r: ResultPmfs }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-start gap-4">
+        <CorrectionChoice how={v.how} formula={v.formula} onChange={onChange} />
+        {(r.needsTemp || typed != null) && <Field><Label>temperature, K</Label><TempField name="this job" typed={typed} onTemp={onTemp} /></Field>}
+      </div>
+      {r.suggested.length > 0 && <FieldHint>{r.suggested.join(' · ')}</FieldHint>}
+      {r.why && <Status level="warning" word="check" className="text-control">drawn as written: {r.why}</Status>}
+      {r.drawn && <p className="m-0 text-caption">{[r.drawn.brief, ...r.drawn.said].join(' · ')}</p>}
+    </div>
+  )
 }
 
 /** The records of the PMFs chosen, with the correction and the temperatures typed, by record. */
@@ -97,7 +129,7 @@ export function FreeEnergyCard({ name, folder, found, onGraph }: { name: string;
   const failed = shown.flatMap(p => { const f = files[p.record]; return f && 'error' in f ? [p.path + ': ' + f.error] : [] }), waiting = shown.filter(p => !files[p.record]).length
   const isChosen = (r: { p: Pmf; newest: boolean }) => ticks[r.p.id] ?? r.newest, picks = read.filter(isChosen), chosen = picks.map(r => r.p)
   // It starts with +2kT ln r unless a chosen PMF's coordinate has another correction, or none (T325).
-  const start: Correction = chosen.some(p => p.correction.how === 'none') ? 'none' : '2kT', how = picked ?? start
+  const start: Correction = chosen.some(p => p.correction.how !== '2kT') ? 'none' : '2kT', how = picked ?? start
   const o = { set, how, temps }, over = pmfRows(chosen, { ...o, shared })
   const rows = read.map(({ p }): PmfRow => over.find(r => r.p === p) ?? { ...pmfRows([p], { ...o, shared: false })[0], ...(shared ? { numbers: { error: 'not chosen, so not in the range they share' }, notes: [] } : {}) })
   const why = [...new Set(chosen.map(p => p.correction.why))], differ = temperatures(over)
@@ -107,11 +139,11 @@ export function FreeEnergyCard({ name, folder, found, onGraph }: { name: string;
       <div className="flex flex-wrap items-end gap-x-5 gap-y-2">
         <Choice label="numbers over" value={shared ? 'shared' : 'own'} options={{ own: 'its own range', shared: 'the range they share' }} onChange={v => setShared(v === 'shared')} />
         <Choice label="correction" value={how} options={CORRECTIONS} onChange={setPicked} />
-        {why.length > 0 && <FieldHint className="pb-1">it starts with {start === '2kT' ? '+2kT ln r' : 'none'}: {why.join('; ')}</FieldHint>}
+        {why.length > 0 && <FieldHint className="pb-1">it starts with {CORRECTIONS[start]}: {why.join('; ')}{chosen.some(p => p.correction.how === 'kT') ? ' · suggested in a plane: +kT ln r' : ''}</FieldHint>}
       </div>
       {differ && <Status level="warning" word="temperature">{differ}</Status>}
       {rows.length > 0 && <FreeEnergyTable rows={rows} chosen={chosen.map(p => p.id)} onChoose={(id, on) => setTicks(t => ({ ...t, [id]: on }))}
-        said={(how === '2kT' ? 'corrected: +2kT ln r, each at its own temperature' : 'no correction') + ' · the mean of the last tenth of the points at zero, ' + (shared ? 'of the range they share' : 'each over its own range')}
+        said={(how === 'none' ? 'no correction' : 'corrected: ' + CORRECTIONS[how] + ', each at its own temperature') + ' · the mean of the last tenth of the points at zero, ' + (shared ? 'of the range they share' : 'each over its own range')}
         onTemp={(id, t) => setTemps(s => { const { [id]: _, ...rest } = s; return t == null ? rest : { ...rest, [id]: t } })} />}
       {failed.map(f => <Status key={f} level="warning" word="not read">{f}</Status>)}
       {waiting > 0 && <span className="text-muted-foreground" aria-live="polite">reading {waiting} PMF{waiting === 1 ? '' : 's'}…</span>}

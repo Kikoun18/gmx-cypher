@@ -271,22 +271,26 @@ describe('the umbrella windows', () => {
     // Two WHAM jobs as set-up leaves them (their records and profiles; the fixture's real profile), and one still running.
     const out = join(base, S, '9.us/wham'), profile = readFileSync(RUNNER + 'test/fixtures/wham/out/profile.xvg');
     mkdirSync(out, { recursive: true });
-    const job = (stem: string, ended: string | null, temp: string, status = 'done', centres: number[] = []) => {
+    const job = (stem: string, ended: string | null, temp: string, status = 'done', centres: number[] = [], dim?: number[]) => {
       writeFileSync(join(out, stem + '_profile.xvg'), profile);
       writeFileSync(join(out, stem + '.run.json'), JSON.stringify({ format: 'gmx-cypher run', version: 3, analysis: 'wham', record: stem + '.run.json', job: 'job-' + stem, status, complete: status !== 'running', ended,
-        ...(centres.length ? { windows: centres.map(init => ({ coord: { type: 'umbrella', geometry: 'distance', start: false, init, rate: 0, k: 2000 } })) } : {}),
+        ...(centres.length ? { windows: centres.map(init => ({ coord: { type: 'umbrella', geometry: 'distance', start: false, init, rate: 0, k: 2000, ...(dim ? { dim } : {}) } })) } : {}),
         options: [{ flag: 'temp', value: temp, default: '298', isDefault: false }], outputs: [{ kind: 'xvg', path: join(out, stem + '_profile.xvg'), size: profile.length, sha256: createHash('sha256').update(profile).digest('hex') }] }));
     };
     job('wham_9.us', '2026-12-09T10:00:00Z', '310');
     job('wham_9.us (2)', '2026-12-09T11:00:00Z', '300');
     job('wham_9.us (3)', null, '300', 'running');
-    expect(rows()[0].pmf).toEqual({ file: S + '/9.us/wham/wham_9.us (2)_profile.xvg', job: 'job-wham_9.us (2)', temp: 300, tempFrom: 'the WHAM job\'s -temp',
+    expect(rows()[0].pmf).toEqual({ file: S + '/9.us/wham/wham_9.us (2)_profile.xvg', job: 'job-wham_9.us (2)', temp: 300, tempFrom: 'the WHAM job\'s -temp', correction: "+2kT ln r: its pull coordinate isn't known: its record has none",
       range: "from 0.25 nm to the profile's end: its record has no window's centre", below: null,
       numbers: { min: expect.closeTo(-5.7605, 4), at: expect.closeTo(0.2763, 4), area: expect.closeTo(-0.7671, 4), points: 200, from: expect.closeTo(0.2574, 4), to: expect.closeTo(0.7946, 4), edge: false }, problem: null });
     // With its windows' centres (T320): from 0.25 nm to the last one, unless you set the range; a minimum below the first centre is said to be.
     job('wham_9.us (4)', '2026-12-09T12:00:00Z', '300', 'done', [0.7, 0.3, 0.5]);
     expect(rows()[0].pmf).toMatchObject({ range: "from 0.25 nm to the last window's centre, 0.7 nm", below: 0.3, numbers: { min: expect.closeTo(-4.3247, 4), at: expect.closeTo(0.2763, 4), area: expect.closeTo(-0.1798, 4), points: 164 } });
     expect(umbrellaRows(b.get(run.id)!, null, null, { from: 0.3, to: 0.7 })[0].pmf).toMatchObject({ range: 'from 0.3 nm to 0.7 nm', below: null, numbers: { min: expect.closeTo(-2.142, 4), points: 148, edge: true } });
+    // A pull that isn't a distance in space (T330): no correction, as the card starts, the tail still at zero; the reference script's numbers.
+    job('wham_9.us (5)', '2026-12-09T13:00:00Z', '300', 'done', [0.7, 0.3, 0.5], [1, 1, 0]);
+    expect(rows()[0].pmf).toMatchObject({ correction: 'no correction: a distance in a plane (dim 1 1 0), where +kT ln r is the one suggested', numbers: { min: expect.closeTo(-1.5238, 4), at: expect.closeTo(0.6893, 4), area: expect.closeTo(-0.0139, 4), points: 164 } });
+    unlinkSync(join(out, 'wham_9.us (5).run.json'));
     unlinkSync(join(out, 'wham_9.us (4).run.json'));
     writeFileSync(join(out, 'wham_9.us (2)_profile.xvg'), 'changed\n');
     expect(rows()[0].pmf).toMatchObject({ numbers: null, problem: 'wham_9.us (2)_profile.xvg changed since its job wrote it' });

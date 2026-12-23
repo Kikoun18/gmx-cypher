@@ -19,6 +19,9 @@ export interface Figure { title: string; sub?: string; /** What its numbers rest
   /** The stretches marked on the page (R4a): the Matrix draws none, so the note says them. */
   bands?: Interval[] }
 
+/** A sentence the Matrix can wrap: a long word, a formula typed without spaces, is broken after its signs. */
+const breakable = (s: string) => s.replace(/\S{25,}/g, w => w.replace(/(\d+\.?\d*(?:[eE][+-]?\d+)?)|[-+*/^,()]/g, (m, n) => n ?? m + ' '))
+
 /**
  * A figure as the Matrix's graph: each curve a series in its colour (grey for print) and dash; the peaks pinned as
  * marks; g = 1 a reference line (the Matrix draws 0 itself); from 0 when asked; the page's ticks (T293). The Matrix
@@ -51,7 +54,7 @@ export function graphData(f: Figure, theme: ExportPrefs['theme'], layout: SceneO
   const zero = (f.y ?? 'zero') === 'zero', sy = f.share?.y, pad = sy ? (sy[1] - sy[0]) * 0.06 || Math.abs(sy[1]) * 0.06 || 1 : 0
   if (sy) hi = sy[1]
   const g: GraphData = {
-    file: f.file, title: f.title, ...(sub ? { sub } : {}), xLabel: f.xlabel, yLabel: f.ylabel, series, ...(note ? { note } : {}), ...(f.said && !own ? { values: [f.said] } : {}),
+    file: f.file, title: f.title, ...(sub ? { sub } : {}), xLabel: f.xlabel, yLabel: f.ylabel, series, ...(note ? { note } : {}), ...(f.said && !own ? { values: [breakable(f.said)] } : {}),
     ...(zero ? { domain: { lo: 0, hi: Math.max(Number.isFinite(hi) ? hi : 0, rule != null && rule > 0 ? rule : 0) * 1.12 || 1 } } : sy ? { domain: { lo: sy[0] - pad, hi: sy[1] + pad } } : {}),
     pins: {
       marks: [...pins, ...(f.pins?.points ?? []).flatMap(p => { const c = f.curves.find(x => x.key === p.key); return c && p.i < c.x.length ? [{ x: c.x[p.i], y: c.y[p.i], color: ink(c), label: p.label ?? fmtValue(c.y[p.i]), curve: name(c) }] : [] })],

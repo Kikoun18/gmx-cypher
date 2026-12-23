@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ENTROPY, parseTable, transformXY } from '../../matrix/src/lib/seq';
-import { cleanRange, corrected, differenceOf, numbersOf, PMF_RANGE, rangeText, sharedRange, uncentred, umbrellaRange, valueAt, within, zeroOf, type Zero } from '../src/lib/correct';
+import { cleanRange, corrected, differenceOf, needsTemp, numbersOf, parseFormula, PMF_RANGE, rangeText, sharedRange, uncentred, umbrellaRange, valueAt, within, zeroOf, type Correction, type Formula, type Zero } from '../src/lib/correct';
 import { RUNNER } from './helpers';
 
 const curve = (f: string) => { const t = parseTable(readFileSync(RUNNER + 'test/fixtures/' + f, 'utf8')); return { x: t.cols[0], y: t.cols[1] }; };
@@ -91,5 +91,60 @@ describe('differences: the others minus one, on its own points in the range they
   it('a correction at one temperature changes none of it; no range in common is said', () => {
     expect(d(uncentred(AWH, '2kT', T), uncentred(U, '2kT', T), { from: 0.3, to: U.x.at(-1)! })).toEqual([91, 0.3, 0.6947, -4.8902, 1.5644, 3.7033, 0.3614]);
     expect(d(AWH, { x: [2, 3], y: [0, 0] }, { from: 2, to: 3 })).toBe('no points in the range they share');
+  });
+});
+
+describe('the corrections (R5b, T279), at 300 K', () => {
+  const U = within(WHAM, umbrellaRange(CENTRES, 'nm'));
+  it('+kT ln r: half of +2kT ln r, with the tail at zero as the Matrix puts it; the reference script\'s values', () => {
+    const at = (c: typeof WHAM) => { const n = four(numbersOf(corrected(c, 'kT', T))) as Record<string, number>; return [n.min, n.at, n.area, n.points] };
+    expect([at(AWH), at(U)]).toEqual([[-3.283, 0.3, -0.4915, 115], [-2.0891, 0.2763, -0.0355, 164]]);
+    // By hand: kT = 0.008314463 · 300 kJ/mol; ln 1 = 0, and a point at or below 0 has no logarithm, so it stays as it is.
+    expect(uncentred({ x: [0, 1, Math.E], y: [5, 1, 1] }, 'kT', T).y).toEqual([5, 1, 1 + 0.008314463 * 300]);
+    expect((['none', 'kT', '2kT'] as Correction[]).map(needsTemp)).toEqual([false, true, true]);
+  });
+});
+
+describe('your formula (R5b, T280): read into a tree, never run as code', () => {
+  const read = (t: string) => { const f = parseFormula(t); if ('error' in f) throw new Error(f.error); return f }, why = (t: string) => { const f = parseFormula(t); return 'error' in f ? f.error : 'read as ' + JSON.stringify(f.tree) };
+  // At one point: x = 2, y = -3, T = 300, so kT = 2.4943389.
+  const at = (t: string) => uncentred({ x: [2], y: [-3] }, read(t), T).y[0], kT = 0.008314463 * 300, KNOWN = ' is not known: x, y, kT, T, ln, log10, exp, sqrt, abs, min, max';
+  it.each([
+    ['y - 2.5', -5.5], ['y−2.5', -5.5], ['y + 2*kT*ln(x)', -3 + 2 * kT * Math.log(2)], ['y + 2 × kT · ln(x) ÷ 1', -3 + 2 * kT * Math.log(2)],
+    ['1 + 2 * 3 ^ 2', 19], ['2 ^ 3 ^ 2', 512], ['-x ^ 2', -4], ['2 ^ -1', 0.5], ['8 / 4 / 2', 1], ['8 - 4 - 2', 2], ['(8 - (4 - 2)) * x', 12], ['--x', 2], ['+y', -3],
+    ['min(y, x, 1)', -3], ['max(y, min(x, 1))', 1], ['abs(y)', 3], ['sqrt(x + 2)', 2], ['log10(1e3) + ln(exp(1))', 4], ['T / 100', 3], ['.5 + 1.', 1.5], ['1.5E-1', 0.15],
+  ])('%s = %d', (t, v) => expect(at(t)).toBeCloseTo(v, 12));
+
+  it('+2kT ln r typed as a formula is the correction', () => {
+    const f = uncentred(AWH, read('y + 2*kT*ln(x)'), T), c = uncentred(AWH, '2kT', T);
+    f.y.forEach((v, i) => expect(v).toBeCloseTo(c.y[i], 12));
+    expect([read('y - 2.5'), read('y + kT'), read('min(1, T)')].map(needsTemp)).toEqual([false, true, true]);
+    expect(read(' y−2.5·x ')).toMatchObject({ text: 'y-2.5*x' });
+  });
+
+  it.each([
+    ['', 'no formula yet'],
+    ['constructor', '"constructor"' + KNOWN], ['__proto__', '"__proto__"' + KNOWN], ['toString(1)', '"toString"' + KNOWN], ['alert(1)', '"alert"' + KNOWN], ['kt', '"kt"' + KNOWN], ['x2', '"x2"' + KNOWN],
+    ['x.y', '"." is not allowed'], ['y[0]', '"[" is not allowed'], ['[]', '"[" is not allowed'], ['y; x', '";" is not allowed'], ['`y`', '"`" is not allowed'], ['y = 2', '"=" is not allowed'], ["'y'", '"\'" is not allowed'], ['y => y', '"=" is not allowed'], ['y < x', '"<" is not allowed'],
+    ['(y + 1', 'a parenthesis is not closed'], ['y + 1)', 'a ")" has no "("'], ['min(y, 1', 'a parenthesis is not closed'], ['()', 'a value is missing before ")"'],
+    ['y +', 'it ends where a value should stand'], ['* y', 'a value is missing before "*"'], ['y ** 2', 'a value is missing before "*"'],
+    ['2kT', 'an operator is missing before "kT"'], ['y (2)', 'an operator is missing before "("'], ['1.2.3', 'an operator is missing before ".3"'],
+    ['y - 2,5', 'a comma stands only between the values of min and max: write 2.5, not 2,5'],
+    ['ln x', 'ln needs parentheses: ln(…)'], ['ln', 'ln needs parentheses: ln(…)'], ['sqrt(x, y)', 'sqrt takes one value'], ['min(y)', 'min takes two values or more'], ['ln()', 'a value is missing before ")"'],
+  ])('refused in words: %s', (t, w) => expect(why(t)).toBe(w));
+
+  it('its limits: 200 characters and 50 levels of parentheses', () => {
+    expect(why('y' + '+1'.repeat(100))).toBe('it is 201 characters long, and 200 is the most');
+    expect(at('y' + '+1'.repeat(99) + ' ')).toBe(96);
+    expect(at('('.repeat(50) + 'y' + ')'.repeat(50))).toBe(-3);
+    expect(why('('.repeat(51) + 'y' + ')'.repeat(51))).toBe('more than 50 levels of parentheses');
+    expect(at('-'.repeat(198) + 'y')).toBe(-3);
+  });
+
+  it('a point where it gives no number is left out', () => {
+    expect(uncentred({ x: [0, 1, 2, 3], y: [1, 4, -1, 9] }, read('sqrt(y) / x'), T)).toEqual({ x: [1, 3], y: [2, 1] });
+    expect(uncentred({ x: [1], y: [1] }, read('1e999'), T).x).toEqual([]);
+    // Only the names the parser knows are ever looked up.
+    expect(() => uncentred({ x: [1], y: [1] }, { text: '', tree: { of: 'constructor', args: [] } } as Formula, T)).toThrow();
   });
 });

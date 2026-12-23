@@ -298,7 +298,7 @@ export function ExportAll({ figures, file, fields }: { figures: Map<string, Page
 async function resultHtml(given: ChartExport, series: Series[], xlabel: string, ylabel: string, o: Pick<ChartOptions, 'y' | 'rule' | 'xDigits' | 'bands'>, pins: Pins, named: Record<string, string>) {
   const { exportData, exportHtml, fontData } = await import('../decypher/export')
   const { steps, title: template } = chartPrefs()
-  const from = series.find(s => s.err)?.errFrom, sub = [given.sub, from && 'the band: ± σ from ' + from].filter(Boolean).join(' · ')
+  const from = series.find(s => s.err)?.errFrom, sub = [given.said ?? given.sub, from && 'the band: ± σ from ' + from].filter(Boolean).join(' · ')
   const a = { ...kit.withLabels(resultAnalysis({ id: 'result', title: given.title, sub, xlabel, ylabel, series, y: o.y ?? 'zero', rule: o.rule === undefined ? 1 : o.rule, xDigits: o.xDigits, bands: o.bands })!, named), place: given.place }
   const theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
   const d = exportData({ analyses: [a], structs: {}, selected: () => a.sels.map(g => g.name), tones: {}, compare: null, view: { rep: 'ball & stick', rest: 'grey', labels: true, hydrogens: true, arrange: 'side by side', pins: resultPins(pins, series) }, theme, tokens: TOKENS_BY_THEME, structures: false, by: 'gmx-cypher', header: chartTitle(template, [given.place], given.title), steps, template })
@@ -325,7 +325,7 @@ export function SeriesChart({ series, xlabel, ylabel, marks = 'none', height = 2
   const figures = React.useContext(FiguresContext), fid = React.useId()
   React.useEffect(() => {
     if (!figures || !exp) return
-    figures.set(fid, { exp, figure: p => ({ title: exp.title, sub: exp.sub, file: exp.file, xlabel, ylabel, curves: labelled(p), marks, ...o, pins, steps: charts.steps.get(fid) }) })
+    figures.set(fid, { exp, figure: p => ({ title: exp.title, sub: exp.sub, said: exp.said, file: exp.file, xlabel, ylabel, curves: labelled(p), marks, ...o, pins, steps: charts.steps.get(fid) }) })
     return () => { figures.delete(fid) }
   })
   const { y, rule, xDigits, bands } = o, twins = React.useContext(TwinsContext)

@@ -28,7 +28,7 @@ export interface BuildReport {
 /** A system's multiwalker PMF (server/build-report.ts). */
 export interface PmfRow {
   name: string; dir: string; edr: string | null; tpr: string | null; refused: string | null
-  pmf: { file: string; time: number; job: string; temp: number; tempFrom: string; numbers: PmfNumbers | null; problem: string | null } | null
+  pmf: { file: string; time: number; job: string; temp: number; tempFrom: string; correction: string; numbers: PmfNumbers | null; problem: string | null } | null
 }
 /** Set-up on a system's walker 1: its energy file and run input, and the system's name. */
 export type OnPmf = (edr: string, tpr: string, name: string) => void
@@ -61,7 +61,7 @@ export function PmfReport({ rows, onPmf }: { rows: PmfRow[]; onPmf?: OnPmf }) {
                 <td className="px-3 tabular-nums">{n ? n.at.toFixed(2) : ''}</td>
                 <td className="px-3 tabular-nums">{n ? n.area.toFixed(2) : ''}</td>
                 <td className="whitespace-nowrap px-3 tabular-nums">{n ? rangeText(n) : ''}</td>
-                <td className="px-3">{p.pmf ? (p.pmf.problem ? <Status inline level="warning" word="check">{p.pmf.problem}</Status> : <span className="text-muted-foreground">{p.pmf.file.split('/').pop()} · {p.pmf.temp} K, {p.pmf.tempFrom}</span>) : <span className="text-muted-foreground">{p.edr ? 'no PMF from set-up yet' : 'the walkers have not made 9.multiwalker/1/9.multiwalker.edr'}</span>}</td>
+                <td className="px-3">{p.pmf ? (p.pmf.problem ? <Status inline level="warning" word="check">{p.pmf.problem}</Status> : <span className="text-muted-foreground">{p.pmf.file.split('/').pop()} · {p.pmf.temp} K, {p.pmf.tempFrom} · {p.pmf.correction}</span>) : <span className="text-muted-foreground">{p.edr ? 'no PMF from set-up yet' : 'the walkers have not made 9.multiwalker/1/9.multiwalker.edr'}</span>}</td>
                 <td className="px-3 py-1 text-right">{p.edr && p.tpr && (p.refused ? <Status inline level="warning" word="check">{p.refused}</Status>
                   : onPmf && <Button size="sm" variant="outline" aria-label={'PMF of ' + p.name + ' in set-up'} onClick={() => onPmf(p.edr!, p.tpr!, p.name)}>PMF in set-up</Button>)}</td>
               </tr>
@@ -69,7 +69,7 @@ export function PmfReport({ rows, onPmf }: { rows: PmfRow[]; onPmf?: OnPmf }) {
           })}</tbody>
         </table>
       </div>
-      <span className="text-caption text-muted-foreground">the walkers share one bias, so gmx awh on walker 1&apos;s energy file gives the PMF · set-up runs it in 9.multiwalker/1, and its result sends the last frame to the vault by the project&apos;s name pattern · min, at and area after the Matrix&apos;s PMF correction (+2kT ln r, the tail at zero), by the Matrix&apos;s own code</span>
+      <span className="text-caption text-muted-foreground">the walkers share one bias, so gmx awh on walker 1&apos;s energy file gives the PMF · set-up runs it in 9.multiwalker/1, and its result sends the last frame to the vault by the project&apos;s name pattern · min, at and area with the correction named beside them and the tail at zero, by the Matrix&apos;s own code</span>
     </section>
   )
 }
@@ -93,7 +93,7 @@ function UmbrellaSystem({ row: u, onWham, onResult }: { row: UmbrellaRow; onWham
             {onResult && <Button size="sm" variant="outline" className="ml-auto" aria-label={'the WHAM result of ' + u.name} onClick={() => onResult(p.job)}>result</Button>}
           </>}
       </div>
-      {n && <span className="text-muted-foreground">{p.range}{p.below != null ? " · its minimum lies below the first window's centre, " + p.below + ' nm, where few or no samples may be' : n.edge ? ' · its minimum is at the edge of the range' : ''}</span>}
+      {n && <span className="text-muted-foreground">{p.correction} · {p.range}{p.below != null ? " · its minimum lies below the first window's centre, " + p.below + ' nm, where few or no samples may be' : n.edge ? ' · its minimum is at the edge of the range' : ''}</span>}
       {onWham && (!whamReady(u) ? <span className="text-muted-foreground">WHAM once two windows have 9.us_pullf.xvg: the cluster writes it as a window runs</span>
         : u.refused ? <Status inline level="warning" word="check">{u.refused}</Status>
         : <div className="flex flex-wrap items-center gap-2"><Button size="sm" variant="outline" aria-label={'WHAM of ' + u.name + ' in set-up'} onClick={() => onWham(u.wham)}>WHAM in set-up</Button>
@@ -180,7 +180,7 @@ export function SummaryReport({ report, onPmf, onWham, onResult }: { report: Bui
           <div className="overflow-hidden rounded-2xl border border-border bg-card">
             {report.umbrellaRows.map(u => <UmbrellaSystem key={u.dir} row={u} onWham={onWham} onResult={onResult} />)}
           </div>
-          <span className="text-caption text-muted-foreground">{readText(report.clusterRead)} · min, at and area after the Matrix&apos;s PMF correction (+2kT ln r, the tail at zero), by the Matrix&apos;s own code, at the WHAM job&apos;s temperature · which points count: settings → charts</span>
+          <span className="text-caption text-muted-foreground">{readText(report.clusterRead)} · min, at and area with the correction named beside them and the tail at zero, by the Matrix&apos;s own code, at the WHAM job&apos;s temperature · which points count: settings → charts</span>
         </section>
       )}
       <section aria-label="termini" className="flex flex-col gap-2">

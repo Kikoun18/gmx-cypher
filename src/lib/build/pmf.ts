@@ -5,7 +5,7 @@
 
 import { DEFAULT_TEMP, parseTable } from '../../../../matrix/src/lib/seq'
 import { awhFrames, type AwhFrame } from '../awh'
-import { corrected, numbersOf, within, type PmfNumbers } from '../correct'
+import { corrected, numbersOf, shifted, within, zeroOf, type Correction, type PmfNumbers } from '../correct'
 import type { RunRecord } from '../record'
 import { mdpValue } from './mdp'
 import { NAMES } from './plan'
@@ -19,10 +19,10 @@ export function refT(mdp: string): number | null {
   return Number.isFinite(t) && t > 0 ? t : null
 }
 
-/** A PMF file's numbers, as the Matrix computes them for a run at `temp` K, over `range` (an umbrella PMF's, T320) or the whole file; a reason when it has no curve there. */
-export function pmfNumbers(xvg: string, temp: number, range: { from: number; to: number } = { from: -Infinity, to: Infinity }): PmfNumbers | { error: string } {
-  const t = parseTable(xvg)
-  return numbersOf(corrected(within({ x: t.cols[0] ?? [], y: t.cols[1] ?? [] }, range), '2kT', temp || DEFAULT_TEMP))
+/** A PMF file's numbers, as the Matrix computes them for a run at `temp` K, over `range` (an umbrella PMF's, T320) or the whole file; a reason when it has no curve there. `how`: the correction it starts with (T330); the tail is at zero either way. */
+export function pmfNumbers(xvg: string, temp: number, range: { from: number; to: number } = { from: -Infinity, to: Infinity }, how: Correction = '2kT'): PmfNumbers | { error: string } {
+  const t = parseTable(xvg), c = within({ x: t.cols[0] ?? [], y: t.cols[1] ?? [] }, range), off = how === 'none' && c.x.length ? zeroOf(c, 'tail', range, null) : 0
+  return numbersOf(typeof off === 'number' ? shifted(corrected(c, how, temp || DEFAULT_TEMP), off) : c)
 }
 
 /**
