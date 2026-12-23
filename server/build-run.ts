@@ -14,10 +14,10 @@ import { fileURLToPath } from 'node:url';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fatalText } from '../src/lib/build/fatal';
 import { local, writeSummary } from './build-report';
-import { afterPull, BASE, NAMES, nameProblem, planProblems, systemsOf, upgradePlan, type BuildPlan, type Systems, type System } from '../src/lib/build/plan';
+import { afterPull, BASE, NAMES, nameProblem, plannedWindows, planProblems, systemsOf, upgradePlan, type BuildPlan, type Systems, type System } from '../src/lib/build/plan';
 import { jobSystem } from '../src/lib/build/jobs';
 import { mdpSettings } from '../src/lib/build/mdp';
-import { freeRepeat, hint, quarantineName, resumeAt, stepsDone } from '../src/lib/build/retry';
+import { freeRepeat, hint, needed, quarantineName, stepsLeft } from '../src/lib/build/retry';
 import { DEFAULT_QUEUE, PROFILES, qqScript, qqSubmit, type Profile } from '../src/lib/build/qq';
 import type { StageId } from '../src/lib/build/plan';
 import { planSystem, type Step } from '../src/lib/build/steps';
@@ -310,7 +310,7 @@ export class Builder extends EventEmitter {
     const walkers = step.stage === 'walkers' ? list('').filter(e => e.isDirectory() && /^\d+$/.test(e.name)).map(e => e.name + '/') : [];
     const left = ['', ...walkers].flatMap(d => list(d).filter(e => !e.isDirectory()).map(e => d + e.name))
       .filter(f => !files[at + '/' + f] && !own.includes(at + '/' + f.replace(/\.part$/, '')) && !/^(#.*#$|\.)/.test(basename(f))).sort();
-    if (left.length) return left.slice(0, 4).join(', ') + (left.length > 4 ? ' and ' + (left.length - 4) + ' more' : '');
+    if (left.length) return few(left);
     const read = this.o.jobs?.(), here = (dir: string | null) => { const j = jobSystem(dir, [sys]); return j?.stage === step.stage && (j.window ?? null) === (step.stage === 'us' ? Number(basename(at)) : null); };
     const jobs = read?.qq.ok ? read.qq.table.jobs.filter(j => here(j.inputDir)) : [], { state, job } = windowState({ gro: false, tpr: true, failed: [], jobs });
     if (!job || !(state === 'queued' || state === 'running')) return null;
@@ -320,18 +320,23 @@ export class Builder extends EventEmitter {
   }
 
   /**
-   * Why a continued system stops before its first step (G1), or null: a step from `from` on writes a run input, a start
-   * frame or an mdp file where a run or its job already is. gmx wham and gmx awh read the run input beside a run's
+   * Why a continued system stops before its first step (G1), or null: a step still to do (`left`) writes a run input, a
+   * start frame or an mdp file where a run or its job already is. gmx wham and gmx awh read the run input beside a run's
    * output, so a new one there would give that run a centre or a k it did not have.
    */
-  private inTheWay(base: string, sys: System, steps: Step[], from: number, plan: BuildPlan, prev: BuildRecord): string | null {
-    const own = steps.flatMap(x => x.writes), again = new Map(steps.slice(from).filter(preparesRun).map(x => [runFolder(x), x]));
-    const held = [...again].flatMap(([at, x]) => { const h = this.holds(base, sys, x, own, prev.files); return h ? [{ x, line: relative(sys.dir, at) + ' holds ' + h + ' · ' + askedOf(base, x, plan, prev.plan) }] : []; });
+  private inTheWay(base: string, sys: System, steps: Step[], left: number[], plan: BuildPlan, prev: BuildRecord): string | null {
+    const own = steps.flatMap(x => x.writes), again = new Map(left.map(i => steps[i]).filter(preparesRun).map(x => [runFolder(x), x]));
+    const held = [...again].flatMap(([at, x]) => { const h = this.holds(base, sys, x, own, prev.files); return h ? [{ x, at, line: relative(sys.dir, at) + ' holds ' + h + ' · ' + askedOf(base, x, plan, prev.plan) }] : []; });
     if (!held.length) return null;
-    const lost = resumeAt(steps, stepsDone(steps, prev), () => false) > from && steps[from].writes.concat(steps[from + 1]?.writes ?? []).find(p => p in prev.files && !existsSync(join(base, p)));
+    // Steps to do again only because a file is gone: the files, by the window they are of, or none for a stage before them.
+    const asDone = new Set(stepsLeft(steps, prev, () => true)), gone = new Map<string, string[]>();
+    for (const x of left.filter(i => !asDone.has(i)).map(i => steps[i])) {
+      if (x.stage === 'us' && !held.some(h => h.at === runFolder(x))) continue;
+      for (const p of x.writes) if (needed(p) && (x.stage === 'us' || p in prev.files) && !existsSync(join(base, p))) { const of = x.stage === 'us' ? basename(x.cwd) : ''; gone.set(of, [...(gone.get(of) ?? []), relative(sys.dir, p)]); }
+    }
+    const lost = [...gone].map(([n, f]) => few(f) + ', which a build wrote, ' + (f.length > 1 ? 'are' : 'is') + ' gone, so ' + (n ? 'window ' + n + ' would be prepared' : 'its step and every later one would be done') + ' again: put ' + (f.length > 1 ? 'them' : 'it') + ' back');
     return ['stopped before its first step, and nothing was changed: the plan writes a new run input where a cluster job already ran, runs or waits', ...held.map(h => h.line),
-      lost ? relative(sys.dir, lost) + ', which a build wrote, is gone, so its step and every later one would be done again: put it back'
-        : 'the plan these were prepared with still continues' + (held.some(h => h.x.stage === 'us') ? ', and so does it with a window added whose centre is above all the others: that renumbers nothing' : '')].join('\n');
+      ...(lost.length ? lost : ['the plan these were prepared with still continues' + (held.some(h => h.x.stage === 'us') ? ', and so does it with windows added or taken out' : '')])].join('\n');
   }
 
   private async system(run: BuildRun, plan: BuildPlan, asked: System, s: SystemRun) {
@@ -356,17 +361,19 @@ export class Builder extends EventEmitter {
       }
     }
     const steps = planSystem(plan, sys, { base, profiles: this.o.profiles?.() ?? {} });
-    // Continue: from the first step the record does not have as done, or whose output is gone.
-    const from = prev ? resumeAt(steps, stepsDone(steps, prev), p => p in prev.files && !existsSync(resolve(base, p))) : 0;
-    const held = prev && this.inTheWay(base, sys, steps, from, plan, prev);
+    // Continue: the steps the record does not have as done, or whose output is gone (T376).
+    const left = prev ? stepsLeft(steps, prev, p => existsSync(resolve(base, p))) : steps.map((_, i) => i);
+    const held = prev && this.inTheWay(base, sys, steps, left, plan, prev);
     if (held) { s.status = 'failed'; s.error = held; s.ended = now(); this.save(run); return; }
     // A continued system keeps what its earlier builds noted and the submit lines they printed (the review's finding 9).
-    if (prev) { s.notes.unshift(...prev.notes.filter(n => !n.startsWith('continued at ') && !n.startsWith('waits for '))); for (const l of prev.submit) if (!s.submit.includes(l)) s.submit.push(l); }
+    // The submit line of a window the plan no longer has stays in the record, and is not offered.
+    const offered = (lines: string[]) => lines.filter(l => { const n = jobSystem(dirname(l.split(' ').pop()!), [sys])?.window; return n == null || plannedWindows(plan)?.includes(n) !== false; });
+    if (prev) { s.notes.unshift(...prev.notes.filter(n => !n.startsWith('continued at ') && !n.startsWith('waits for '))); s.submit = offered(prev.submit); }
     const record: BuildRecord = prev
-      ? { ...prev, runner: this.o.version, build: run.id, plan, started: s.started!, ended: undefined, status: 'building', notes: s.notes, submit: s.submit }
+      ? { ...prev, runner: this.o.version, build: run.id, plan, started: s.started!, ended: undefined, status: 'building', notes: s.notes, submit: [...prev.submit] }
       : {
         format: BUILD_FORMAT, version: BUILD_VERSION, runner: this.o.version, build: run.id, system: { dir: sys.dir, method: sys.method, saccharide: sys.saccharide, sequence: sys.sequence },
-        plan, started: s.started!, status: 'building', steps: [], files: {}, backups: [], folders: [], notes: s.notes, submit: s.submit,
+        plan, started: s.started!, status: 'building', steps: [], files: {}, backups: [], folders: [], notes: s.notes, submit: [],
       };
     const recordFile = join(root, 'build.json');
     if (!prev) {
@@ -382,7 +389,7 @@ export class Builder extends EventEmitter {
     s.steps = steps.length;
     const values: Record<string, string> = { ...(prev?.values ?? {}) };
     record.values = values;
-    if (prev) { record.steps = [...prev.steps]; s.notes.push(from >= steps.length ? 'every step was done before' : 'continued at step ' + (from + 1) + ' of ' + steps.length + ': ' + steps[from].label); }
+    if (prev) { record.steps = [...prev.steps]; s.notes.push(left.length ? 'continued at step ' + (left[0] + 1) + ' of ' + steps.length + ': ' + steps[left[0]].label + othersStay(steps, left) : 'every step was done before'); }
     // T233: a build before the fix wrote the peptide's .itp (and gromologist's split of it) with its position
     // restraints included from ff/, where pdb2gmx ran: from the system's folder that leads nowhere. Files a build of
     // this system wrote, so they are put right in place, said, and recorded anew.
@@ -395,12 +402,12 @@ export class Builder extends EventEmitter {
       record.files[key] = await fileRecord(at, f.step);
       s.notes.push(basename(key) + ': its includes of files in this folder now read ./<file> (written from ff/ before, they led nowhere)');
     }
-    let cluster = steps.slice(0, from).some(x => scriptOf(x) && CLUSTER.includes(x.stage));
+    let cluster = steps.some((x, i) => !left.includes(i) && scriptOf(x) && CLUSTER.includes(x.stage));
     // The walkers and the windows that failed to prepare, each with why: the others go on (T219, T248).
     const failed: Record<Group, Map<number, string>> = { walkers: new Map(), us: new Map() };
     let frames = false, windowed = false, pulled: ReturnType<typeof pullx> | null = null;
     try {
-      for (let i = from; i < steps.length; i++) {
+      for (const i of left) {
         const step = steps[i];
         if (this.current?.cancelled) throw new Stop('cancelled', 'cancelled');
         // The walkers and the umbrella windows start from the pull's frames, which the cluster makes: without them the
@@ -423,7 +430,7 @@ export class Builder extends EventEmitter {
         // from the pull's processed mdp, the distances from pullx.xvg.
         if (step.stage === 'us' && !windowed && pulled) {
           windowed = true;
-          record.windows = this.windowStarts(root, pulled, plan, record.windows ?? [], s.notes);
+          record.windows = this.windowStarts(root, pulled, plan, record.windows ?? [], left.map(k => steps[k]).filter(isStartFrame).flatMap(x => (x.stage === 'us' ? [member(x)!.n] : [])), s.notes);
           for (const w of record.windows) values['u' + w.window] = String(w.time);
         }
         // A walker or a window that failed keeps the others going (the notebook's cell does); once they are all prepared,
@@ -456,12 +463,13 @@ export class Builder extends EventEmitter {
           continue;
         }
         // awh, the pull and the walkers run on the cluster; min, nvt and npt get a script too, but run here.
-        if (scriptOf(step) && CLUSTER.includes(step.stage)) cluster = true;
+        if (scriptOf(step) && CLUSTER.includes(step.stage)) { cluster = true; s.submit = offered(record.submit); }
         if (r.net != null) values.net = String(r.net);
         s.step = i + 1;
         writeJson(recordFile, record);
       }
       await this.rebuildFailed(run, plan, sys, steps, failed, undefined, values, record, s);
+      s.step = steps.length;
       record.status = s.status = cluster ? 'cluster' : 'built';
       if (cluster) s.notes.push(clusterWait(steps));
     } catch (e) {
@@ -480,19 +488,25 @@ export class Builder extends EventEmitter {
     this.save(run);
   }
 
-  /** The windows' start frames, read from the pull as it is now; what grompp said of a window whose frame is the same, and its donor, are kept. */
-  private windowStarts(root: string, pulled: ReturnType<typeof pullx>, plan: BuildPlan, was: WindowRecord[], notes: string[]): WindowRecord[] {
+  /**
+   * The windows' records, by centre: those of `anew` and any without one read from the pull as it is now. Every other
+   * window's stays, a window's that the plan no longer has too, with what its grompp said, its donor, and k as the plan has it.
+   */
+  private windowStarts(root: string, pulled: ReturnType<typeof pullx>, plan: BuildPlan, was: WindowRecord[], anew: number[], notes: string[]): WindowRecord[] {
     const mdout = NAMES.pull + '/' + NAMES.pull + '_mdout.mdp', why = (m: string) => new Stop('failed', TAG.us + ' · the windows\' start frames: ' + m);
     if (!existsSync(join(root, mdout))) throw why('no ' + mdout + ', which says how often the pull wrote its .xtc frames');
     let starts: ReturnType<typeof windowFrames>;
     try { starts = windowFrames(pulled, xtcFrames(readFileSync(join(root, mdout), 'utf8'), mdout), plan.science.umbrella.windows); }
     catch (e) { throw why((e as Error).message); }
-    return starts.map(w => {
+    const all = new Map(was.map(w => [w.window, w]));
+    for (const w of starts) {
+      const old = all.get(w.window);
+      if (old && !anew.includes(w.window)) { all.set(w.window, { ...old, k: w.k }); continue; }
       const said = 'window ' + w.window + ' starts at ' + w.distance.toFixed(3) + ' nm, ' + w.off.toFixed(2) + ' nm from its centre ' + w.centre + ' nm';
       if (w.far && !notes.includes(said)) notes.push(said);
-      const old = was.find(o => o.window === w.window && o.centre === w.centre && o.time === w.time);
-      return { window: w.window, centre: w.centre, k: w.k, time: w.time, pullx: w.distance, ...(old?.start != null ? { start: old.start, reference: old.reference } : {}), ...(old?.donor != null ? { donor: old.donor } : {}) };
-    });
+      all.set(w.window, { window: w.window, centre: w.centre, k: w.k, time: w.time, pullx: w.distance });
+    }
+    return [...all.values()].sort((a, b) => a.centre - b.centre);
   }
 
   /** The failed walkers or windows rebuilt once the steps of their group are behind (`next` is not one of them). */
@@ -759,6 +773,13 @@ function askedOf(base: string, step: Step, plan: BuildPlan, was: BuildPlan): str
   const set = existsSync(mdp) ? mdpSettings(readFileSync(mdp, 'utf8')) : [], get = (k: string) => set.findLast(x => x.key === k)?.value ?? '?';
   return said(get('pull_coord1_init') + ' nm, k ' + get('pull_coord1_k'), w.at + ' nm, k ' + w.k);
 }
+/** The windows a continued build prepares, when it does nothing but some of them. */
+function othersStay(steps: Step[], left: number[]): string {
+  const of = (x: Step) => Number(basename(x.cwd)), mine = [...new Set(left.map(i => of(steps[i])))], all = new Set(steps.filter(x => x.stage === 'us').map(of));
+  return left.some(i => steps[i].stage !== 'us') || mine.length === all.size ? '' : ' · only window' + (mine.length > 1 ? 's ' : ' ') + mine.join(', ') + ': the others stay as they are';
+}
+/** The first of a list of files, and how many more. */
+const few = (f: string[]) => f.slice(0, 4).join(', ') + (f.length > 4 ? ' and ' + (f.length - 4) + ' more' : '');
 /** A walker's or a window's step that takes its start frame from the pull's .xtc. */
 const isStartFrame = (step: Step) => member(step) != null && /: its start frame(, |$)/.test(step.label);
 

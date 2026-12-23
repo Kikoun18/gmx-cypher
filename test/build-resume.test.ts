@@ -4,16 +4,16 @@
 // gmx-cypher build made it), skipped, or built beside as a repeat; a walker whose grompp fails (walker 8's real
 // pbcatom error) is set aside and rebuilt once from the nearest working walker, and an umbrella window the same way.
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { umbrellaRows } from '../server/build-report';
 import { Builder, jobsExec, type BuildRecord } from '../server/build-run';
 import { Cluster } from '../server/cluster';
 import { Jobs } from '../server/jobs';
-import { DEFAULT_PLAN, type BuildPlan } from '../src/lib/build/plan';
+import { DEFAULT_PLAN, type BuildPlan, type Umbrella } from '../src/lib/build/plan';
 import { whamOffer } from '../src/lib/build/analyse';
-import { windowsInOrder } from '../src/lib/build/windows';
+import { addWindow, leaveOut, windowsInOrder } from '../src/lib/build/windows';
 import { findWindows } from '../server/wham';
 import { baseFolder, FAKE_GMX, RUNNER, tmp } from './helpers';
 
@@ -346,7 +346,7 @@ describe('the umbrella windows', () => {
     const moved = { ...UMBRELLA, science: { ...UMBRELLA.science, umbrella: { ...UMBRELLA.science.umbrella, windows: UMBRELLA.science.umbrella.windows.map(w => (w.at === 1.5 ? { ...w, at: 1.4 } : w)) } } };
     const s = (await b.start(moved, ONE, opts(base)).done).systems[0];
     expect(s.error).toBeUndefined();
-    expect(s.notes.find(n => n.startsWith('continued'))).toBe('continued at step ' + (was.steps.find(x => x.label === 'window 5: its start frame, nearest 1.5 nm')!.i + 1) + ' of ' + s.steps + ': window 5: its start frame, nearest 1.4 nm');
+    expect(s.notes.find(n => n.startsWith('continued'))).toBe('continued at step ' + (was.steps.find(x => x.label === 'window 5: its start frame, nearest 1.5 nm')!.i + 1) + ' of ' + s.steps + ': window 5: its start frame, nearest 1.4 nm · only window 5: the others stay as they are');
     const rec: BuildRecord = JSON.parse(readFileSync(join(base, S, 'build.json'), 'utf8')), w5 = rec.windows![4];
     expect(w5).toMatchObject({ window: 5, centre: 1.4, reference: 1.4 });
     expect(Math.abs(w5.pullx - 1.4)).toBeLessThan(0.01);
@@ -376,5 +376,64 @@ describe('the umbrella windows', () => {
     const rec: BuildRecord = JSON.parse(readFileSync(join(base, S, 'build.json'), 'utf8'));
     expect(rec.moved).toBeUndefined();
     expect(rec.windows!.filter(w => w.donor != null || w.reference !== w.centre)).toEqual([]);
+  }, 60_000);
+
+  // T376: each window's steps by themselves. The windows prepared once, then continued with another plan's windows.
+  const windowed = async (): Promise<{ base: string; b: Builder }> => {
+    const base = baseFolder(), b = builder();
+    writeFileSync(join(base, 'inputs/10.us.1.mdp'), readFileSync(new URL('./fixtures/build/us/10.us.1.mdp', import.meta.url), 'utf8'));
+    writeFileSync(join(base, 'inputs/pull.mdp'), '; pull.mdp\ndt                      = 0.004\nnstxout-compressed      = 10000\n');
+    await b.start(UMBRELLA, ONE, opts(base)).done;
+    writeFileSync(join(base, S, '8.pull/pullx.xvg'), pull());
+    writeFileSync(join(base, S, '8.pull/8.pull.xtc'), 'placeholder: the pull\'s trajectory\n');
+    expect((await b.start(UMBRELLA, ONE, opts(base)).done).systems[0].error).toBeUndefined();
+    return { base, b };
+  };
+  const having = (u: Umbrella): BuildPlan => ({ ...UMBRELLA, science: { ...UMBRELLA.science, umbrella: u } }), U = UMBRELLA.science.umbrella;
+  const rec = (base: string): BuildRecord => JSON.parse(readFileSync(join(base, S, 'build.json'), 'utf8'));
+  /** Every file of the system but its record and window `n`'s, with its SHA-256 and its time. */
+  const others = (base: string, n: number) => Object.fromEntries(readdirSync(join(base, S), { recursive: true, withFileTypes: true }).filter(e => e.isFile()).map(e => join(e.parentPath, e.name))
+    .filter(p => !p.endsWith('/build.json') && !p.includes('/9.us/' + n + '/')).map(p => [p, hash(p) + ' ' + statSync(p).mtimeMs]));
+
+  it('A → B → A: a k changed and changed back prepares the window each time, and its files say the plan\'s (T376)', async () => {
+    const { base, b } = await windowed(), B = having({ ...U, windows: U.windows.map(w => (w.n === 3 ? { ...w, k: 2000 } : w)) }), was = others(base, 3), first = rec(base).windows!;
+    for (const [plan, k] of [[B, 2000], [UMBRELLA, 1000]] as const) {
+      const s = (await b.start(plan, ONE, opts(base)).done).systems[0];
+      expect(s).toMatchObject({ status: 'cluster', step: s.steps });
+      expect(readFileSync(join(base, S, '9.us/3/9.us.mdp'), 'utf8')).toMatch(new RegExp('^pull_coord1_k\\s*= ' + k + '\\b', 'm'));
+      expect(rec(base).windows).toEqual(first.map(w => (w.window === 3 ? { ...w, k } : w)));
+    }
+    expect(rec(base).steps.filter(x => x.label === 'window 3: grompp')).toHaveLength(3);
+    expect(rec(base).steps.filter(x => x.label === 'window 4: grompp')).toHaveLength(1);
+    expect(others(base, 3)).toEqual(was);
+  }, 60_000);
+
+  it('window 9 added between two runs window 9\'s steps and nothing else; taken out, nothing runs, its folder stays and its submit line goes; one more is window 10 (T376)', async () => {
+    const { base, b } = await windowed(), was = others(base, 9), before = rec(base), U9 = { windows: [...U.windows, { n: 9, at: 0.9, k: 1000 }], last: 9 };
+    const s = (await b.start(having(U9), ONE, opts(base)).done).systems[0], after = rec(base);
+    expect(s.status).toBe('cluster');
+    expect(after.steps.slice(before.steps.length).map(x => x.label)).toEqual(['window 9: its start frame, nearest 0.9 nm', 'window 9: 9.us.mdp, centre 0.9 nm, k 1000', 'window 9: grompp', 'qq script for window 9']);
+    expect(others(base, 9)).toEqual(was);
+    // Its record stands by centre, between windows 3 (0.8 nm) and 4 (1 nm), which are as they were.
+    expect(after.windows!.map(w => w.window)).toEqual([1, 2, 3, 9, 4, 5, 6, 7, 8]);
+    expect(after.windows!.filter(w => w.window !== 9)).toEqual(before.windows);
+    expect(s.submit.at(-1)).toBe('qq submit -q gpu ' + S + '/9.us/9/hmr+fast+6_us_hhhhhhhh_9.sh');
+    const out = (await b.start(having(leaveOut(U9, 9)), ONE, opts(base)).done).systems[0];
+    expect(out.notes).toContain('every step was done before');
+    expect(out).toMatchObject({ status: 'cluster', step: out.steps });
+    expect(out.submit).toEqual(before.submit);
+    expect(existsSync(join(base, S, '9.us/9/9.us.tpr'))).toBe(true);
+    // Put back as it was, it is as prepared, its submit line with it.
+    expect((await b.start(having(U9), ONE, opts(base)).done).systems[0]).toMatchObject({ notes: expect.arrayContaining(['every step was done before']), submit: s.submit });
+    const ten = (await b.start(having(addWindow(leaveOut(U9, 9))), ONE, opts(base)).done).systems[0];
+    expect(ten.notes.find(n => n.startsWith('continued'))).toMatch(/: window 10: its start frame, nearest 3\.5 nm · only window 10: the others stay as they are$/);
+  }, 60_000);
+
+  it('the walkers turned on after the windows are prepared; the windows, which they share only the pull with, stay as they are (T376)', async () => {
+    const { base, b } = await windowed(), was = others(base, 0);
+    const s = (await b.start({ ...UMBRELLA, stages: UMBRELLA.stages.map(x => (x.id === 'walkers' ? { ...x, on: true } : x)) }, ONE, opts(base)).done).systems[0], now = others(base, 0);
+    expect(s.status).toBe('cluster');
+    expect(existsSync(join(base, S, '9.multiwalker/8/9.multiwalker.tpr'))).toBe(true);
+    for (const [p, h] of Object.entries(was)) expect([p, now[p]]).toEqual([p, h]);
   }, 60_000);
 });

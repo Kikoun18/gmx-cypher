@@ -121,9 +121,11 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   before it rewritten, except a position-restraint include an earlier version wrote from `ff/`, which leads nowhere
   and is corrected) or *rebuilt anew* (its folder moved to `failed/` first, with `FAILED.txt`). A folder that
   exists is continued if a gmx-cypher build made it, skipped, or built beside as the next repeat, as you choose.
-  A continued system stops first, with nothing written, when a step it would run prepares a folder in which a cluster
-  job already ran, runs or waits: a window added between others, one removed, or a changed k would put another run input
-  beside a finished run. The line names each folder and what still works, and a queued or running job's own folder. A
+  A continued system goes on from the first step that is new, changed or not done; its umbrella windows go on each by
+  itself, so a window added, changed or not finished leaves the others as they are, and a k changed and changed back
+  is prepared each time. It stops first, with nothing written, when a step it would run prepares a folder in which a
+  cluster job already ran, runs or waits: a changed k would put another run input beside a finished run. The line names
+  each folder and what still works, and a queued or running job's own folder. A
   walker whose preparation fails is moved to `9.multiwalker/failed/` and prepared again, once, from the start of the
   nearest working walker, as your notebook's retry does; an umbrella window, the same way, in `9.us/failed/`. A system
   with umbrella windows lists each one: its centre and its state (done once its `9.us.gro` exists; running, queued or
@@ -208,8 +210,9 @@ either or both may be on.
   window's centre, k, frame time, its distance in `pullx.xvg`, and grompp's distance at start and reference are in the
   system's `build.json`. A window whose grompp fails is set aside in `9.us/failed/` and prepared once more from the
   start of the nearest working window. Continued with a centre changed, that window takes its frame again, nearest the
-  new centre; the windows before it keep theirs. Once a window or a later one has a cluster job, the build stops
-  instead; a window added above all the others still works. A resume after you put the template right writes the failed window's
+  new centre; with a k changed, its `9.us.mdp` and what comes after it are made again; the other windows' files stay as
+  they are. Once that window has a cluster job, the build stops instead. A window added gets its own folder and its own
+  submit line; one taken out of the plan keeps its folder, and its submit line is no longer offered. A resume after you put the template right writes the failed window's
   mdp again from it.
 - **What it submits**: one qq job per window. Once every window is prepared (a failed one rebuilt first), each gets
   its own script, `<base>/scripts/us/<method>_us_<sequence>_<n>.sh` (kept if it exists), copied into `9.us/<n>/`:
