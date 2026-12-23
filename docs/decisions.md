@@ -508,3 +508,20 @@ Decided by the spec ([`batch-8b.md`](batch-8b.md)). Your answers to the question
 | T399 | **A rerun or a take out is refused** when a relative link in the window's folder leads out of it, and *as it was* or *from another start frame* when its `9.us.mdp` no longer has the window's centre and k. The message says what to do. | The link would lead nowhere from a folder one level deeper; `build.json` would say another k than the one that runs. |
 | T400 | **Only the page's own base folder is changed.** A system whose `build.json` names a build of another base folder (one copied over the other) is refused, as in the overview (T384); so is any change while the umbrella stage is off, and a window put back when there are 64. | A press on the copy moved a window of the original. |
 | T401 | **A window left out of WHAM has its time** (`whamWithout: { window, when }`), and makes a PMF older only when left out since that job started. A number alone, as R4 wrote it, is read without a time. | A new PMF was called older because of a window left out before it, and ticked by hand. |
+
+## Batch 8c — Phase 0 answered 2026-12-24
+
+From [`batch-8c-phase0.md`](batch-8c-phase0.md), section 8: seven of the eight questions as recommended, question 4 (the force field) otherwise.
+
+| | Decision | Why |
+|---|---|---|
+| T402 | **The mdp files a system was built with are kept in its folder** (question 1 a): `<system>/inputs/<name>`, once per different text; an edited one gets the next free name, `eq_nvt_2.mdp`. | The copies go along when the system's folder is copied. |
+| T403 | **A change to a finished system is built beside it by default** (question 2 a). Changing it in place is offered too, and always takes a second press. | Results that exist are never overwritten. |
+| T404 | ***Export how it was built* writes a readable text** (question 3 a), not a script. | A script that runs could not be tested without your tools. |
+| T405 | **The force field is not hashed** (question 4 b): it is compared by its name only, and so are the files beside it that the topology includes (`ADDff.itp`, `ions/`, `TIP3PF/`, `<saccharide>-ADD.itp`). The record and the page say "by name only" where it matters. | Your answer. The page must not suggest a check that was not made. |
+| T406 | **"Touched since"** (question 5 a): an input of a result with the same size, another time and no SHA-256 has its own word on the result's page, and its own choice in the filter. | It may be a copy, or a rerun of the same length: neither is known. |
+| T407 | ***continue* with a plan that differs from what is done** (question 6 a) leaves what is done, names what differs and that it wasn't applied, and uses the new plan for the steps still to do. `build.json` keeps the true values. | As today, but said, and the record tells the truth. |
+| T408 | **A system built beside with a change is named by the change** (question 7 a), `hmr+fast+6_salt0.3`, which you can edit; `r` only for an exact repeat. A name that turns `hmr` or `fast` on or off is refused. | A name ending in `r` stands among the repeats of the same system, and the method's name decides the hydrogen masses and the water. |
+| T409 | **Results in a folder that is set aside stay where they are** (question 8 a), and are marked out of date; batch 8b's *rerun…* and *take out…* do the same. | Saved views, links and vault records keep their paths. |
+| T410 | **`-maxwarn` and *strict* never make a step run again.** | They only decide whether a build stops; a step that is done would come out the same. |
+| T411 | **A changed stage runs again with what depends on it, not with everything after it:** min → nvt → npt, then awh by itself, and the pull with the walkers and the windows. Inside the solution builder it starts at the last step that writes the topology anew. | awh and the pull read nothing of each other. Six steps change `<sequence>.top` in place, so what a later step read is gone. |

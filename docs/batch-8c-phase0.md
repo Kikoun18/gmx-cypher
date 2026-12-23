@@ -217,6 +217,8 @@ These follow from the prompt, the code or your earlier answers. Tell me if one i
 
 ## 8. Questions
 
+**Answered on 2026-12-24** (T402–T409): as recommended, but for question 4, where you chose (b): the force field is compared by its name only. So sections 3 to 6 change in this: no file of the force field is hashed, an edited one isn't noticed, and the page says so.
+
 Numbers 1 to 5 are the prompt's section 9.
 
 1. **Where the kept mdp files go.** (a) `<system>/inputs/<name>`, once per different text; an edited one gets the next free name, `eq_nvt_2.mdp`. (b) Inside `build.json`. (c) `<base>/inputs/kept/`, shared by all systems. *Recommendation: (a). It goes with the system when you copy its folder.*

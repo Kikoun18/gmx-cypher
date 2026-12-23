@@ -465,7 +465,7 @@ From [`batch-8c.md`](batch-8c.md) (session 9 of 11): change, reproduce and rerun
 
 ### Phase 0: Plan and design
 - [x] Baseline; section 3 confirmed after session 8 by running it; the record's new fields and how old records read; mock-ups (*what would change*, *change it*)
-- [ ] Questions answered — **stop**
+- [x] Questions answered (T402–T411) — **stop**
 
 ### Phase 1: What it was made from (R1, R2)
 - [ ] R1 What each step was made from
