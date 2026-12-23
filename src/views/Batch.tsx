@@ -39,6 +39,8 @@ export interface BatchPreset {
   template?: string
   /** The overview's systems (R2c), their folders below the root: only their matches are ticked while the root and template are these. */
   systems?: string[]
+  /** The trajectories of a matrix's cell (R6b), below the root: only these are ticked; and what the batch is of. */
+  only?: string[]; what?: string
 }
 
 /** One batch: its matches' states, cancel all (armed), and send all to the vault. */
@@ -111,13 +113,13 @@ export function BatchView({ state, draft, jobs, onOpenJob, onMatches, preset }: 
   React.useEffect(() => onMatches(items ? items.length : null), [items]) // eslint-disable-line react-hooks/exhaustive-deps -- the count, as the preview changes
   React.useEffect(() => { getJson<{ id: string; name: string }[]>('/api/recipes').then(setRecipes, () => {}) }, [])
   // The overview's systems (R2c) tick their matches only while the root and template are the ones it gave.
-  const fromOverview = !!preset?.systems && root === preset.root && template === (preset.template ?? '')
+  const asGiven = !!preset && root === preset.root && template === (preset.template ?? ''), fromOverview = asGiven && !!preset.systems, only = asGiven ? preset.only : undefined
   const recipe = async (): Promise<Recipe> => (recipeId === FORM ? recipeFromDraft(draft, 'the ' + (draft.analysis ?? 'rdf') + ' form') : getJson<Recipe>('/api/recipes/' + encodeURIComponent(recipeId)))
   const preview = async () => {
     setBusy(true); setError('')
     try {
       const r = await postJson<{ items: Item[]; unread: string[] }>('/api/batch/preview', { root, template, recipe: await recipe() })
-      setItems(r.items); setUnread(r.unread); setChosen(presetTicks(r.items, fromOverview ? preset!.systems : null, template))
+      setItems(r.items); setUnread(r.unread); setChosen(presetTicks(r.items, fromOverview ? preset!.systems : null, template, only))
     } catch (e) { setError((e as Error).message); setItems(null) } finally { setBusy(false) }
   }
   const run = async () => {
@@ -157,7 +159,7 @@ export function BatchView({ state, draft, jobs, onOpenJob, onMatches, preset }: 
         <Button variant="outline" disabled={!root || !template || busy} onClick={preview}>{busy && !items ? 'looking…' : 'preview'}</Button>
         {items && state.gmx.ok && <Button size="lg" disabled={!chosen.size || busy} onClick={run}>{busy ? 'starting…' : 'run ' + chosen.size + ' of ' + items.length}</Button>}
         {items && !state.gmx.ok && <Status level="error" className="text-control">no working gmx: set it in settings to run these</Status>}
-        <span className="text-caption text-muted-foreground" aria-live="polite">{items ? (items.length === 1 ? '1 trajectory matches' : items.length + ' trajectories match') + ' · nothing runs until you press run' : 'nothing runs until you have seen the preview'}{fromOverview ? ' · only the matches in the ' + preset!.systems!.length + ' system' + (preset!.systems!.length === 1 ? '' : 's') + ' chosen in the overview are ticked' : ''}</span>
+        <span className="text-caption text-muted-foreground" aria-live="polite">{items ? (items.length === 1 ? '1 trajectory matches' : items.length + ' trajectories match') + ' · nothing runs until you press run' : 'nothing runs until you have seen the preview'}{only ? ' · ' + preset!.what + ' · only the ' + (only.length === 1 ? 'trajectory' : only.length + ' trajectories') + ' of the RDFs compared ' + (only.length === 1 ? 'is' : 'are') + ' ticked' : ''}{fromOverview ? ' · only the matches in the ' + preset!.systems!.length + ' system' + (preset!.systems!.length === 1 ? '' : 's') + ' chosen in the overview are ticked' : ''}</span>
       </div>
       {error && <Alert variant="destructive"><X /><AlertTitle>no batch</AlertTitle><AlertDescription><p className="whitespace-pre-line">{error}</p></AlertDescription></Alert>}
       {items && unread.length > 0 && (
@@ -175,7 +177,7 @@ export function BatchView({ state, draft, jobs, onOpenJob, onMatches, preset }: 
                 <td className="pr-3 text-caption">{Object.entries(i.fields).filter(([k]) => k !== 'run').map(([k, v]) => (FIELD_LABEL[k as keyof typeof FIELD_LABEL] || k) + ' ' + v).concat(i.run ? ['run ' + i.run] : []).join(' · ')}</td>
                 <td className="pr-3 text-caption text-muted-foreground">{[i.runInput, i.structure].filter(Boolean).map(p => p!.split('/').pop()).join(' · ')}</td>
                 <td className="pr-3 text-caption">{i.counts?.join(' · ')}</td>
-                <td className="text-caption"><Status inline level="error" word="not run">{i.problems.join('; ')}</Status></td>
+                <td className="text-caption">{i.problems.length > 0 && <Status inline level="error" word="not run">{i.problems.join('; ')}</Status>}</td>
               </tr>
             ))}
           </tbody>

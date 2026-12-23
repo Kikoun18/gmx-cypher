@@ -10,16 +10,22 @@ import { chartTitle } from '../lib/displayName'
 export const isRdf = (a: Analysis) => !a.plot && a.sels.length > 0 && (a.kind !== 'file' || a.ylabel === 'g(r)')
 
 /** A row for each RDF; a column for each group, the same one in another RDF by its atoms or its name as on one graph, but never by its place in the list (T288). */
-export function interactionMatrix(rdfs: Analysis[]): Matrix {
-  const names = kit.refLabels(rdfs), cols: { g: Sel; a: Analysis }[] = []
+export function matrixGroups(rdfs: Analysis[]): { cols: Sel[]; rows: (Sel | undefined)[][] } {
+  const cols: { g: Sel; a: Analysis }[] = []
   const rows = rdfs.map(a => {
     const row = new Map<number, Sel>(), taken = new Set<Sel>()
     cols.forEach((c, j) => { const g = kit.sameGroup(c.g, a, c.a); if (g && !taken.has(g)) { row.set(j, g); taken.add(g) } })
     for (const g of a.sels) if (!taken.has(g)) { row.set(cols.length, g); cols.push({ g, a }) }
     return row
   })
+  return { cols: cols.map(c => c.g), rows: rows.map(row => cols.map((_, j) => row.get(j))) }
+}
+
+/** The matrix of those groups: each cell with its curve's own two peaks. */
+export function interactionMatrix(rdfs: Analysis[]): Matrix {
+  const names = kit.refLabels(rdfs), { cols, rows } = matrixGroups(rdfs)
   const of = (g: Sel | undefined) => (g ? { peak: g.peak, shell: g.shell ?? null } : null)
-  return { rows: rdfs.map(a => ({ id: a.id, name: names[a.id] })), cols: cols.map(c => ({ name: kit.shownName(c.g) })), cells: rows.map(row => cols.map((_, j) => of(row.get(j)))) }
+  return { rows: rdfs.map(a => ({ id: a.id, name: names[a.id] })), cols: cols.map(g => ({ name: kit.shownName(g) })), cells: rows.map(row => row.map(of)) }
 }
 
 /** References of one name with different atoms, in one structure (T290): said, with the atoms of each. */

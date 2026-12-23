@@ -39,6 +39,8 @@ import { chartTitle, type Naming } from '../lib/displayName'
 import { fileBase } from '../../../matrix/src/lib/exportPrefs'
 import { isRdf, matrixFigureOf } from './matrix'
 import { MatrixCard } from './MatrixView'
+import { CellView } from './CellView'
+import type { HbondOffer } from './cell'
 import { CurveTable, GroupChips, Renames, StructurePanel, type StructureHandle } from './panels'
 import type { LoadedFile } from './parse'
 import { useAnalyses, type Item } from './sources'
@@ -569,8 +571,9 @@ function ExportDialog({ open, onOpenChange, analyses, structs, view, theme, tone
   )
 }
 
-export function Decypher({ sources, files, onFiles, onClearFiles, jobs, naming, jobsLoaded, allow, vaultPath, version, keyName }: {
+export function Decypher({ sources, files, onFiles, onClearFiles, jobs, naming, jobsLoaded, allow, vaultPath, version, keyName, onBatch, onOpenJob }: {
   sources: DecypherSources; files: LoadedFile[]; onFiles: (f: LoadedFile[]) => void; onClearFiles: () => void; jobs: Job[]; naming: Naming | null; jobsLoaded: boolean; allow: string[]; vaultPath: string | null; version: string; keyName: string | null
+  onBatch: (o: HbondOffer) => void; onOpenJob: (id: string) => void
 }) {
   const [view, patch] = useView()
   const theme = usePageTheme(), pal = PALETTES[theme], [{ title: template }] = useChartPrefs()
@@ -708,7 +711,8 @@ export function Decypher({ sources, files, onFiles, onClearFiles, jobs, naming, 
             <AddPanel sources={sources} allow={allow} vaultPath={vaultPath} vault={vault} loadVault={loadVault} fileRows={fileRows} onFiles={onFiles} onClearFiles={onClearFiles} />
           </aside>
           <div role="region" aria-label="analyses" className="flex min-w-0 flex-col gap-4 p-5">
-            {rdfs.length > 0 && <MatrixCard rdfs={rdfs} rule={view.matrix} onRule={matrix => patch({ matrix })} pal={pal} template={template} />}
+            {rdfs.length > 0 && <MatrixCard rdfs={rdfs} rule={view.matrix} onRule={matrix => patch({ matrix })} pal={pal} template={template}
+              cell={c => <CellView {...c} rdfs={rdfs} shown={shown} jobs={jobs} allow={allow} mol={c.a.struct ? mols.get(c.a.struct) ?? null : null} struct={c.a.struct ? structs[c.a.struct] : undefined} pal={pal} view={view} handle={h => handles.current.set('cell', h)} onActive={() => { active.current = 'cell' }} onBatch={onBatch} onOpenJob={onOpenJob} />} />}
             {!items.length ? (
               <div className="mx-auto mt-10 flex max-w-[620px] flex-col gap-4 rounded-2xl border-2 border-dashed border-input bg-card p-10">
                 <span className="text-display font-bold">Nothing to decipher yet</span>

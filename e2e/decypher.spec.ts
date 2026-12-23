@@ -18,12 +18,15 @@ test.beforeAll(async () => {
   const out = join(sim, 'rdf')
   mkdirSync(out)
   mkdirSync(join(home, 'jobs'))
-  copyFileSync(F + '9.multiwalker.gro', join(sim, '9.multiwalker.gro'))
+  // The run input holds the structure's text: the fake gmx reads its number of atoms there.
+  for (const ext of ['gro', 'tpr']) copyFileSync(F + '9.multiwalker.gro', join(sim, '9.multiwalker.' + ext))
+  writeFileSync(join(sim, '9.multiwalker.xtc'), 'frames')
   for (const [k, id] of [['H', 'jaaaaaaaaaaa1'], ['S', 'jaaaaaaaaaaa2']]) {
     const stem = 'rdf_o111_Methionine_' + k, rec = JSON.parse(readFileSync(F + stem + '.run.json', 'utf8'))
     for (const ext of ['.xvg', '.ndx']) copyFileSync(F + stem + ext, join(out, stem + ext))
     rec.job = id
     rec.inputs.structure.path = join(sim, '9.multiwalker.gro')
+    rec.inputs.trajectory.path = join(sim, '9.multiwalker.xtc')
     rec.outputs = [{ kind: 'xvg', path: join(out, stem + '.xvg'), size: 1, sha256: 'x' }]
     writeFileSync(join(out, stem + '.run.json'), JSON.stringify(rec))
     const at = k === 'H' ? '2026-10-12T17:16:09.289Z' : '2026-10-12T17:20:00.000Z'
@@ -87,8 +90,8 @@ test('tick two jobs, see them side by side and on one graph, export them as one 
 
   // The interaction matrix over both cards (R6a): a row for each reference, the two of one name told apart; its value and r as the card's table has them.
   const matrix = dialog.getByRole('region', { name: 'interaction matrix' })
-  await expect(matrix.getByRole('img')).toHaveCount(26)
-  const cell = matrix.getByRole('img', { name: /^H_Met · Methionine_H × O5\.\.\.S/ })
+  await expect(matrix.locator('[data-cell]')).toHaveCount(26)
+  const cell = matrix.getByRole('button', { name: /^H_Met · Methionine_H × O5\.\.\.S/ })
   await expect(cell).toHaveText('18.4')
   await cell.hover()
   await expect(matrix.getByText('H_Met · Methionine_H × O5...S: maximum g(r) 18.42 at r = 0.540 nm · first shell 2.52 at 0.240 nm', { exact: true })).toBeVisible()
@@ -180,6 +183,37 @@ test('the key opens compare and goes back; settings rebind it; records on disk a
   await dialog.getByText('rdf_o111_Methionine_H', { exact: true }).click()
   await expect(dialog.getByRole('region', { name: /rdf_o111_Methionine_H · H_Met → 13 groups/ })).toBeVisible()
   await expect(dialog.getByText('run on disk · 51 frames', { exact: false }).first()).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test('the matrix tops an RDF comparison; a cell opens: its RDF, and the batch that gives its H-bond occupancy', async ({ page }) => {
+  const errors = watch(page)
+  await page.goto(url + '#compare?jobs=jaaaaaaaaaaa1,jaaaaaaaaaaa2')
+  const matrix = page.getByRole('region', { name: 'interaction matrix' }), cell = matrix.getByRole('region', { name: 'cell H_Met · Methionine_S × OH_O...S' })
+  await matrix.getByRole('button', { name: /^H_Met · Methionine_S × OH_O\.\.\.S/ }).click()
+  await expect(cell.getByText(/maximum g\(r\) 18\.10 at r = 0\.570 nm/)).toBeVisible()
+  await expect(cell.locator('canvas')).toBeVisible()
+  await expect(cell.locator('[data-slot=chart] svg')).toBeVisible()
+  await expect(cell.getByText(/^H_Met has no N or O atom/)).toBeVisible()
+  // The number of runs is said before anything is pressed; set-up opens with the two groups and the one trajectory, and runs nothing.
+  await expect(cell.getByText('1 run of gmx hbond for this cell, one for each trajectory of the RDFs compared. The whole matrix, 26 cells, would be 26 runs.')).toBeVisible()
+  await cell.getByRole('button', { name: 'set up 1 run as a batch' }).click()
+  await expect(page).toHaveURL(/#setup/)
+  await page.getByRole('button', { name: 'preview', exact: true }).click()
+  await expect(page.getByText(/1 trajectory matches · nothing runs until you press run · H-bonds of H_Met and OH_O\.\.\.S · only the trajectory of the RDFs compared is ticked/)).toBeVisible()
+  await expect(page.getByRole('row', { name: /9\.multiwalker\.xtc/ })).toContainText('8 · 10')
+  // A trajectory without a problem says none: it will run.
+  await expect(page.getByRole('row', { name: /9\.multiwalker\.xtc/ })).not.toContainText('not run')
+  await page.getByRole('button', { name: 'run 1 of 1' }).click()
+  await expect(page.getByText('1 of 1 done')).toBeVisible()
+  // Back in compare, the same cell reads its occupancy from that job.
+  await page.goto(url + '#compare?jobs=jaaaaaaaaaaa1,jaaaaaaaaaaa2')
+  await matrix.getByRole('button', { name: /^H_Met · Methionine_S × OH_O\.\.\.S/ }).focus()
+  await page.keyboard.press('Enter')
+  await expect(cell.getByText('100.0 %')).toBeVisible()
+  await expect(cell.getByText(/frames have at least one H-bond between them/)).toBeVisible()
+  await cell.getByRole('button', { name: 'open its result' }).click()
+  await expect(page).toHaveURL(/#results\//)
   expect(errors).toEqual([])
 })
 

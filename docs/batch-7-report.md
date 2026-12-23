@@ -1025,3 +1025,10 @@ settles where the coordination number is read.
   and the HTML page have it (T339, T340). Your two references of one name are two rows, with their atoms named below.
   *Checked by hand:* your two RDFs in Chromium, light and dark, at 1280 and 1024 px, no console errors; all four files opened; the HTML page in both themes.
   *Not run:* a vault of the Matrix's own.
+- **R6b, a cell.** Pressing a cell opens it under the matrix: both groups ringed on the structure, its RDF with both marks, and its H-bond occupancy from a finished
+  H-bond job on the same trajectory (T341). Without one it says so, says when a group has no N or O atom, gives the number of runs, and opens set-up's batch on
+  the H-bond form with the cell's groups and trajectories (T342). A vault RDF without groups opens too; its structure says why nothing is ringed. Distances and lifetimes are
+  said to be not offered yet (T286). In the HTML page the matrix shows its values and its cells don't open: the page's cards below hold the structures and RDFs.
+  *Checked by hand:* a cell without and with an H-bond result, light and dark, at 1280 and 1024 px, no console errors; the batch opened, previewed and run with the
+  fake `gmx`. *Not run:* a real `gmx hbond`, and a batch over several real systems.
+- **Found on the way, and fixed:** the batch preview wrote a red "not run" beside every trajectory, also those without a problem that were ticked and would run.

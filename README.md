@@ -386,7 +386,11 @@ open).
 - **Interaction matrix**: above everything else whenever an RDF is shown. A row is an RDF's reference, a column a
   selection, and a cell the *maximum* or the *first shell* of that g(r), as the RDF's chart marks it; point at a cell,
   or move with the arrow keys, for its r. A group is the same column in every RDF by its atoms, else its name. Two
-  references of one name with different atoms are told apart by their file and named below.
+  references of one name with different atoms are told apart by their file and named below. Press a cell to open it: its
+  two groups ringed on the structure, its RDF, and its *H-bond occupancy*, the share of frames with at least one H-bond
+  between the two groups, read from a finished `gmx hbond` job on the same trajectory. Without one, the cell says how many
+  runs it would take and opens set-up's batch with the two groups and the trajectories of the RDFs compared; nothing
+  runs until you press run there. Distances and contact lifetimes per cell are not offered yet.
 - **Each result**: a card per result with its structure beside its chart. RDF cards plot groups (click a group's atom
   or chip; ⌘/Ctrl-click adds); RMSF is painted on the structure; H-bond pairs, distance and mindist lines are drawn on
   it; `gmx rms` names its fit group. RDFs whose groups match can be morphed into one card (*morph with…*).

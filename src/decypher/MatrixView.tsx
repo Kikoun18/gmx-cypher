@@ -1,22 +1,28 @@
 // The interaction matrix at the top of compare (R6a, T285, T289): the kit's drawing of it, which value a cell shows, the
-// cell under the pointer or the focus in words, and its exports.
+// cell under the pointer or the focus in words, the cell opened below it (R6b), and its exports.
 
 import * as React from 'react'
 import { FigureMenu, KitTree } from '../core/Chart'
 import { charts, type ChartExport } from '../core/chartState'
-import type { Analysis, Palette, Rule } from '../core/kit'
+import type { Analysis, Matrix, Palette, Rule, Sel } from '../core/kit'
 import { kit } from '../core/theme'
+import { pressed } from '../lib/shortcuts'
 import { Status } from '../ui/status'
 import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group'
-import { interactionMatrix, matrixCsv, matrixFigureOf, rowNote } from './matrix'
+import { interactionMatrix, matrixCsv, matrixFigureOf, matrixGroups, rowNote } from './matrix'
 
-export function MatrixCard({ rdfs, rule, onRule, pal, template }: { rdfs: Analysis[]; rule: Rule; onRule: (r: Rule) => void; pal: Palette; template: string }) {
+/** `cell`: what is shown below the matrix for an open one, by its RDF and group. */
+export function MatrixCard({ rdfs, rule, onRule, pal, template, cell: below }: { rdfs: Analysis[]; rule: Rule; onRule: (r: Rule) => void; pal: Palette; template: string; cell: (o: { m: Matrix; at: [number, number]; a: Analysis; g: Sel; onClose: () => void }) => React.ReactNode }) {
   const m = React.useMemo(() => interactionMatrix(rdfs), [rdfs]), note = React.useMemo(() => rowNote(rdfs), [rdfs]), box = React.useRef<HTMLDivElement>(null)
   // Tab stops at one cell, the arrows move from it; the cell pointed at or focused is read out under the matrix.
   const [stop, setStop] = React.useState<[number, number]>([0, 0]), [read, setRead] = React.useState<[number, number] | null>(null)
   const inside = ([i, j]: [number, number]): [number, number] => [Math.min(i, m.rows.length - 1), Math.min(j, m.cols.length - 1)], at = inside(stop), told = read && inside(read)
-  const out = kit.matrixChart({ m, rule, pal, at }), cell = (t: EventTarget) => (t as Element).closest('[data-cell]')?.getAttribute('data-cell')?.split(',').map(Number) as [number, number] | undefined
+  // The open cell by its RDF and its group, so it stays open while other RDFs come and go, and closes with its own.
+  const [asked, setOpen] = React.useState<{ id: string; name: string } | null>(null), groups = React.useMemo(() => matrixGroups(rdfs).rows, [rdfs]), row = rdfs.findIndex(a => a.id === asked?.id), col = row < 0 ? -1 : groups[row].findIndex(g => g?.name === asked!.name), open: [number, number] | null = col < 0 ? null : [row, col]
+  const press = (t: EventTarget) => { const c = cell(t), g = c && groups[c[0]][c[1]]; if (g) setOpen(open?.join() === c.join() ? null : { id: rdfs[c[0]].id, name: g.name }) }
+  const out = kit.matrixChart({ m, rule, pal, at, open }), cell = (t: EventTarget) => (t as Element).closest('[data-cell]')?.getAttribute('data-cell')?.split(',').map(Number) as [number, number] | undefined
   const onKey = (e: React.KeyboardEvent) => {
+    if (pressed(e, 'enter') || pressed(e, 'space')) { e.preventDefault(); press(e.target); return }
     const to = cell(e.target) && kit.matrixStep(m, at, e.key)
     if (!to) return
     e.preventDefault()
@@ -32,10 +38,11 @@ export function MatrixCard({ rdfs, rule, onRule, pal, template }: { rdfs: Analys
         <FigureMenu exp={exp} figure={p => matrixFigureOf(rdfs, rule, template, p)} />
       </div>
       <div className="flex min-w-0 flex-col gap-2 px-4 pb-3 pt-1 text-caption">
-        <div ref={box} className="overflow-x-auto p-1" onKeyDown={onKey} onMouseOver={e => setRead(cell(e.target) ?? null)} onMouseLeave={() => setRead(null)} onFocus={e => { const c = cell(e.target); if (c) { setStop(c); setRead(c) } }} onBlur={() => setRead(null)}><KitTree tree={out.tree} /></div>
-        <p className="m-0 min-h-[2lh] text-muted-foreground">{told ? kit.matrixWords(m, ...told) : kit.matrixHint(rule)}</p>
+        <div ref={box} className="overflow-x-auto p-1" onClick={e => press(e.target)} onKeyDown={onKey} onMouseOver={e => setRead(cell(e.target) ?? null)} onMouseLeave={() => setRead(null)} onFocus={e => { const c = cell(e.target); if (c) { setStop(c); setRead(c) } }} onBlur={() => setRead(null)}><KitTree tree={out.tree} /></div>
+        <p className="m-0 min-h-[2lh] text-muted-foreground">{told ? kit.matrixWords(m, ...told) : kit.matrixHint(rule, ', press it to open it')}</p>
         {note && <Status level="warning">{note}</Status>}
       </div>
+      {open && below({ m, at: open, a: rdfs[row], g: groups[row][col]!, onClose: () => setOpen(null) })}
     </section>
   )
 }

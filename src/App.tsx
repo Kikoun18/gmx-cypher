@@ -10,7 +10,7 @@ import { getJson, type AppState } from './api'
 import { readThemePref, saveThemePref, themeOf, type ThemePref } from './lib/theme'
 import { useJobs, useNaming } from './jobs'
 import { Status } from './ui/status'
-import { useDraft, whamFrom } from './draft'
+import { hbondFrom, useDraft, whamFrom } from './draft'
 import { recipeFromRecord } from './lib/record'
 import { ClusterView } from './views/Cluster'
 import type { BatchPreset } from './views/Batch'
@@ -153,7 +153,7 @@ export function App() {
   const [batchPreset, setBatchPreset] = React.useState<BatchPreset | null>(null)
   // The cluster tab's last read, for home (T215).
   const [clusterRead, setClusterRead] = React.useState<ClusterSummary | null>(null)
-  const offerBatch = (root: string, recipe: string, template?: string, systems?: string[]) => { setBatchPreset({ id: Date.now(), root, recipe, ...(template ? { template } : {}), ...(systems ? { systems } : {}) }); go({ view: 'setup', step: 'inputs', batch: true }) }
+  const offerBatch = (root: string, recipe: string, template?: string, which: Pick<BatchPreset, 'systems' | 'only' | 'what'> = {}) => { setBatchPreset({ id: Date.now(), root, recipe, ...(template ? { template } : {}), ...which }); go({ view: 'setup', step: 'inputs', batch: true }) }
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
@@ -189,7 +189,7 @@ export function App() {
         )}
         <TabsContent value="home">{state && <Home state={state} jobs={jobs.jobs} cluster={clusterRead} />}</TabsContent>
         <TabsContent value="symbuilder">{route.view === 'symbuilder' && <SymBuilder route={route} go={go} gmx={state?.gmx.ok ? state.gmx.name ?? 'gmx' : 'gmx'} gmxOk={!!state?.gmx.ok} base={state?.config.base} vault={state?.config.vault} projectId={state?.config.project} builds={builds}
-          onAnalyse={(root, template, systems) => offerBatch(root, FORM, template, systems)}
+          onAnalyse={(root, template, systems) => offerBatch(root, FORM, template, { systems })}
           onPmf={(edr, tpr, name) => { const why = 'walker 1 of ' + name; setDraft(d => ({ ...withCommand(d, 'awh'), inputs: { edr: { path: edr, why }, runInput: { path: tpr, why } }, outDir: null })); go({ view: 'setup', step: 'command', batch: false }) }}
           onWham={offer => { setDraft(d => whamFrom(d, offer)); go({ view: 'setup', step: 'command', batch: false }) }}
           onGraph={(records, how, temps) => openGraph(sources, records, how, temps)}
@@ -203,7 +203,8 @@ export function App() {
             onRunAgain={r => { setDraft(d => ({ ...withCommand(d, r.analysis ?? 'rdf'), ...recipeFromRecord(r) })); go({ view: 'setup', step: 'command', batch: false }) }}
             compare={<React.Suspense fallback={<p className="m-0 text-control text-muted-foreground" aria-live="polite">opening compare…</p>}>
               <Decypher sources={sources} files={files} onFiles={addFiles} onClearFiles={() => setFiles([])} jobs={jobs.jobs} naming={jobs.naming} jobsLoaded={jobs.loaded} allow={state?.config.allow ?? []} vaultPath={state?.config.vault ?? null} version={state?.version ?? ''}
-                keyName={bindings.compare ? keyLabel(bindings.compare) : null} />
+                keyName={bindings.compare ? keyLabel(bindings.compare) : null} onOpenJob={openJob}
+                onBatch={o => { setDraft(d => hbondFrom(d, o)); offerBatch(o.root, FORM, o.template, { only: o.only, what: 'H-bonds of ' + o.groups[0].name + ' and ' + o.groups[1].name }) }} />
             </React.Suspense>} />
           )}
           </SubTabs>

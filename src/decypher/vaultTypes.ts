@@ -4,6 +4,8 @@ import type { RunRecord } from '../lib/record'
 
 export interface VaultRun {
   job: string; title: string; groups: RunRecord['groups']; frames: RunRecord['frames']; bin: number | null; structure: string | null
+  /** Its trajectory, where this machine still has it, and the frames it was asked to read (R6b). */
+  trajectory: string | null; asked: Record<string, string>
   /** `space`: not one of this runner's jobs, but the record copy kept in the vault's gmx-cypher space when it was sent (R14c). */
   from?: 'space'
 }

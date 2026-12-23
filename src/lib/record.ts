@@ -18,6 +18,10 @@ export interface FileInfo { path: string; size: number; mtime: string; sha256?: 
 export interface Output { kind: 'xvg' | 'cn' | 'ndx' | 'list'; path: string; size: number; sha256: string }
 type Status = 'running' | 'done' | 'failed' | 'cancelled' | 'interrupted';
 
+/** The frames a run was asked to read, where not all of them: its -b, -e and -dt. */
+export const framesAsked = (options: { flag: string; value: unknown; isDefault?: boolean }[] | undefined): Record<string, string> =>
+  Object.fromEntries((options ?? []).filter(o => ['b', 'e', 'dt'].includes(o.flag) && !o.isDefault && o.value != null && o.value !== '').map(o => [o.flag, String(o.value)]));
+
 export interface RunRecord {
   format: 'gmx-cypher run';
   version: 1 | 2 | 3;

@@ -22,7 +22,7 @@ export interface Item { key: string; kind: 'job' | 'record' | 'vault' | 'file'; 
 type Result = { analysis: Analysis; structs: Record<string, Struct>; /** A free energy's record and files (R5a). */ pmf?: PmfFiles | { error: string } }
 
 /** A file's text, or the server's reason in words. */
-async function text(path: string): Promise<string> {
+export async function text(path: string): Promise<string> {
   const r = await fetch(path), t = await r.text()
   if (!r.ok) { let m = t; try { m = JSON.parse(t).error } catch { /* plain text */ } throw new Error(m || r.statusText) }
   return t
@@ -94,7 +94,7 @@ async function loadVault(ref: Extract<SourceRef, { kind: 'vault' }>, list: Vault
   const texts = new Map<string, string>()
   await Promise.all([...new Set(rdf.curves.map(c => c.file))].map(async f => texts.set(f, await text('/api/decypher/vault/file?path=' + enc(f)))))
   const run = rdf.run
-  const record: RecordLike | null = run ? { groups: run.groups, frames: run.frames, options: run.bin != null ? [{ flag: 'bin', value: run.bin }] : [], inputs: run.structure ? { structure: { path: run.structure } } : {} } : null
+  const record: RecordLike | null = run ? { groups: run.groups, frames: run.frames, options: [...(run.bin != null ? [{ flag: 'bin', value: run.bin }] : []), ...Object.entries(run.asked).map(([flag, value]) => ({ flag, value }))], inputs: { ...(run.structure ? { structure: { path: run.structure } } : {}), ...(run.trajectory ? { trajectory: { path: run.trajectory } } : {}) } } : null
   const g = record ? recordGroups(record) : null, need = g ? maxAtom([g.ref, ...g.sels]) : 0
   const out: Record<string, Struct> = {}, tried: string[] = []
   let key: string | null = null, note = ''

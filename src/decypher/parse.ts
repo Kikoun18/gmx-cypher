@@ -5,6 +5,8 @@
 import { parseTable } from '../../../matrix/src/lib/seq'
 import { parseNdx } from '../lib/ndx'
 import { peaks } from '../lib/rdf'
+import type { Step } from '../lib/groups'
+import { framesAsked } from '../lib/record'
 import { fromRanges, readStructure, TONES } from '../core/index'
 import type { Analysis, Group, Peak, Sel, Struct, Tone } from '../core/kit'
 import { curveGroup } from '../core/cards'
@@ -59,14 +61,14 @@ function withCurves(x: Xvg, groups: Group[]): Sel[] {
 }
 
 // ---------- a run record ----------
-export interface RecordGroup { index?: number; role: string; name: string; tone?: string; atoms: string }
+export interface RecordGroup { index?: number; role: string; name: string; tone?: string; atoms: string; steps?: Step[] }
 export interface RecordLike {
   analysis?: string; job?: string; record?: string; status?: string; complete?: boolean
   command?: { args?: string[] }
   frames?: { analysed: number; lastTime: number } | null
   inputs?: Record<string, { path: string } | undefined>
   groups: RecordGroup[]
-  options?: { flag: string; value: unknown }[]
+  options?: { flag: string; value: unknown; isDefault?: boolean }[]
   outputs?: { kind: string; path: string }[]
   /** gmx distance's averages, as it printed them (R7). */
   distances?: { average: number }[]
@@ -84,6 +86,9 @@ export const binOf = (r: RecordLike | null, x: number[]) => {
   return v != null && v !== '' ? Number(v) : x.length > 1 ? +(x[1] - x[0]).toFixed(4) : null
 }
 
+/** What the batch of a matrix's cell takes from it (R6b). */
+const runOf = (r: RecordLike): Analysis['run'] => ({ trajectory: r.inputs?.trajectory?.path ?? null, frames: framesAsked(r.options), groups: r.groups })
+
 /** Its facts in one line: what it is, the frames, the bin, the reference. */
 export function facts(parts: (string | null | false | undefined)[]) { return parts.filter(Boolean).join(' · ') }
 
@@ -95,7 +100,7 @@ export function fromRecord(o: RecordSource): Analysis {
   const { ref, sels } = recordGroups(o.record), bin = binOf(o.record, x.x)
   return {
     id: o.id, kind: o.kind, title: o.title, label: o.label, x: x.x, xlabel: x.xlabel || 'r (nm)', ylabel: x.ylabel || 'g(r)', ref, sels: withCurves(x, sels),
-    struct: o.struct, structNote: o.structNote,
+    struct: o.struct, structNote: o.structNote, run: runOf(o.record),
     sub: facts([o.source, o.record.frames ? o.record.frames.analysed + ' frames' : null, bin ? 'bin ' + bin + ' nm' : null, ref ? 'ref ' + ref.name + ' · ' + ref.atoms.length + ' atoms' : null]),
   }
 }
@@ -115,7 +120,7 @@ function fromResult(o: RecordSource, x: Xvg, command: string): Analysis {
   const fit = command === 'rms' && groups[0] && o.record.options?.find(f => f.flag === 'fit')?.value !== 'none' ? { name: groups[0].name, atoms: groups[0].atoms } : undefined
   return {
     // gmx writes some y labels as a unit alone, "(nm)": the quantity is named in front of it.
-    id: o.id, kind: o.kind, command, title: o.title, label: o.label, x: x.x, xlabel: x.xlabel || 'x', ylabel: /^\(/.test(x.ylabel) ? (QUANTITY[command] ?? 'value') + ' ' + x.ylabel : x.ylabel || 'y', ref, sels, struct: o.struct, structNote: o.structNote,
+    id: o.id, kind: o.kind, command, title: o.title, label: o.label, x: x.x, xlabel: x.xlabel || 'x', ylabel: /^\(/.test(x.ylabel) ? (QUANTITY[command] ?? 'value') + ' ' + x.ylabel : x.ylabel || 'y', ref, sels, struct: o.struct, structNote: o.structNote, run: runOf(o.record),
     plot: { y: command.startsWith('hbond') || command === 'density' ? 'zero' : 'data', rule: null },
     // RMSF is painted on the structure (R10b): per atom, or per residue with -res.
     ...(command === 'rmsf' && sels[0] ? { paint: { by: o.record.options?.some(f => f.flag === 'res' && f.value === true) ? 'residue' as const : 'atom' as const, values: x.x.map((v, i): [number, number] => [v, sels[0].y[i]]), label: 'RMSF', unit: 'nm' } } : {}),
@@ -164,7 +169,7 @@ export function fromVault(o: { id: string; title: string; label: string; source:
   const head = t0.head
   return {
     id: o.id, kind: 'vault', title: o.title, label: o.label, x, xlabel: head.xLabel || 'r (nm)', ylabel: head.yLabel || 'g(r)', ref: groups.ref, sels,
-    struct: o.struct, structNote: o.structNote,
+    struct: o.struct, structNote: o.structNote, ...(o.record ? { run: runOf(o.record) } : {}),
     sub: facts([o.source, o.record?.frames ? o.record.frames.analysed + ' frames' : null, x.length > 1 ? 'bin ' + +(x[1] - x[0]).toFixed(4) + ' nm' : null, groups.ref ? 'ref ' + groups.ref.name : o.record ? null : 'no atom groups (no record of the job that wrote this file)']),
   }
 }
@@ -245,6 +250,7 @@ export function fromFiles(files: LoadedFile[]): { analyses: Analysis[]; structs:
       id: 'file:' + f.path, kind: 'file', title: f.name, label: stem, x: x.x, ...(bare ? { xlabel: 'x', ylabel: 'y', plot: { y: 'data' as const, rule: null } } : { xlabel: x.xlabel || 'r (nm)', ylabel: x.ylabel || 'g(r)' }), ref, sels: all,
       struct: best ? 'file:' + best.path : null,
       structNote: best ? best.name + (best.dir ? ' in ' + best.dir + '/' : '') : gros.length ? 'no structure with the ' + need + ' atoms these groups reach' : 'no .gro or .pdb among the files',
+      ...(rec ? { run: runOf(rec) } : {}),
       sub: facts(['files', rec?.frames ? rec.frames.analysed + ' frames' : null, bin ? 'bin ' + bin + ' nm' : null, ref ? 'ref ' + ref.name : null]),
     }
     return a

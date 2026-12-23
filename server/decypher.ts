@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { RowRecord } from '../../matrix/src/lib/storage/records';
-import { recordComplete, type RunRecord } from '../src/lib/record';
+import { framesAsked, recordComplete, type FileInfo, type RunRecord } from '../src/lib/record';
 import { spacePaths } from '../src/lib/space';
 import { mainXvg } from '../src/core/cards';
 import type { VaultRdfs, VaultRow, VaultRun } from '../src/decypher/vaultTypes';
@@ -36,7 +36,7 @@ export function runsBySha(jobs: Jobs): Map<string, VaultRun> {
     const rec = recordAt(j.meta.record);
     if (!rec) continue;
     const bin = rec.options?.find(o => o.flag === 'bin')?.value;
-    const run: VaultRun = { job: j.id, title: j.title, groups: rec.groups, frames: rec.frames, bin: bin == null || bin === '' ? null : Number(bin), structure: rec.inputs?.structure?.path ?? null };
+    const run: VaultRun = { job: j.id, title: j.title, groups: rec.groups, frames: rec.frames, bin: bin == null || bin === '' ? null : Number(bin), structure: rec.inputs?.structure?.path ?? null, trajectory: rec.inputs?.trajectory?.path ?? null, asked: framesAsked(rec.options) };
     for (const o of rec.outputs || []) if (o.kind === 'xvg' && o.sha256 && !out.has(o.sha256)) out.set(o.sha256, run);
   }
   return out;
@@ -50,12 +50,12 @@ async function spaceRun(v: VaultView, sha: string, roots: string[]): Promise<Vau
   let rec: RunRecord;
   try { rec = JSON.parse(await v.io.backend.readText(spacePaths.record(sha))) as RunRecord; } catch { return null; }
   if (rec?.format !== 'gmx-cypher run' || !Array.isArray(rec.groups)) return null;
-  const bin = rec.options?.find(o => o.flag === 'bin')?.value, s = rec.inputs?.structure, sp = s?.path;
-  // The structure the copy names, found again only if it is the same file: its size, and its SHA-256 when recorded (review).
-  const same = (p: string) => { try { return statSync(p).size === s!.size && (!s!.sha256 || createHash('sha256').update(readFileSync(p)).digest('hex') === s!.sha256); } catch { return false; } };
-  const structure = !sp ? null : (sp.startsWith('/') ? [sp] : roots.map(r => join(r, sp))).find(same) ?? null;
+  const bin = rec.options?.find(o => o.flag === 'bin')?.value;
+  // A file the copy names, found again only if it is the same one: its size, and its SHA-256 when recorded (review).
+  const same = (f: FileInfo) => (p: string) => { try { return statSync(p).size === f.size && (!f.sha256 || createHash('sha256').update(readFileSync(p)).digest('hex') === f.sha256); } catch { return false; } };
+  const found = (f: FileInfo | undefined) => (!f?.path ? null : (f.path.startsWith('/') ? [f.path] : roots.map(r => join(r, f.path))).find(same(f)) ?? null);
   const title = (rec.outputs ?? []).find(o => o.kind === 'xvg' && o.sha256 === sha)?.path.split('/').pop()?.replace(/\.xvg$/, '') ?? 'a gmx-cypher job';
-  return { job: String(rec.job ?? ''), title, groups: rec.groups, frames: rec.frames, bin: bin == null || bin === '' ? null : Number(bin), structure, from: 'space' };
+  return { job: String(rec.job ?? ''), title, groups: rec.groups, frames: rec.frames, bin: bin == null || bin === '' ? null : Number(bin), structure: found(rec.inputs?.structure), trajectory: found(rec.inputs?.trajectory), asked: framesAsked(rec.options), from: 'space' };
 }
 
 /** Whether a project's analysis type is an RDF: the Matrix's own `rdf`, or a type of the project's named so. */

@@ -5,6 +5,7 @@
 // beside it. Ported from the RDF Explorer design (v3): rdf-lib.js's structure builder, its canvas drawing and its chart.
 
 import type { Pmf } from '../lib/freeEnergy'
+import type { Step } from '../lib/groups'
 import type { Interval } from '../lib/wham'
 
 export type Tone = 'coral' | 'sky' | 'mint' | 'butter' | 'lilac' | 'aqua' | 'rose' | 'stone'
@@ -81,6 +82,8 @@ export interface Analysis {
   place?: Place
   /** What its record says of its PMF (R5a), or a dropped file called one (T323): its curve, range, temperature and marks. */
   pmf?: Pmf
+  /** What its record says of its run, for the batch a matrix's cell offers (R6b): the trajectory, the frames asked for (-b, -e, -dt), the groups' steps. Never exported. */
+  run?: { trajectory: string | null; frames: Record<string, string>; groups: { role: string; name: string; steps?: Step[] }[] }
 }
 /**
  * A line on a structure (R10d), for one group: from the centre of `at` (the end drawn), along `v` (nm, across the box
@@ -946,7 +949,7 @@ export function decypherKit(data: KitData) {
   /** A cell's colour at t of the highest value: the ramp from where the number on it, in the ground's colour, reads at 4.5:1. */
   const cellFill = (pal: Palette, t: number) => rampAt(pal, 0.12 + 0.88 * t)
   /** What the matrix shows, while no cell is pointed at. */
-  const matrixHint = (r: Rule) => 'a row for each reference, a column for each selection · the ' + RULES[r] + ' of g(r), as the RDF\'s chart marks it · point at a cell for its r'
+  const matrixHint = (r: Rule, opens = '') => 'a row for each reference, a column for each selection · the ' + RULES[r] + ' of g(r), as the RDF\'s chart marks it · point at a cell for its r' + opens
   /** The highest value a rule gives: the ramp's end. */
   const matrixTop = (m: Matrix, r: Rule) => Math.max(0, ...m.cells.flat().map(c => c?.[r]?.g ?? 0))
   /** A cell in words: its row and column, then both rules' values and where they are, or why there is none. */
@@ -970,7 +973,7 @@ export function decypherKit(data: KitData) {
     m.rows.forEach((_, i) => m.cols.forEach((_, j) => {
       const x = L + P * j, y = T + P * i, v = m.cells[i][j]?.[rule], on = o.open?.[0] === i && o.open[1] === j
       const box: VNode = ['rect', { x, y, width: S, height: S, rx: 4, ...(v ? { fill: cellFill(th, v.g / (top || 1)) } : { fill: th.card, stroke: th.border, strokeWidth: 1, strokeDasharray: '3 3' }) }]
-      k.push(['g', { key: i + ',' + j, 'data-cell': i + ',' + j, role: o.open === undefined ? 'img' : 'button', tabIndex: ai === i && aj === j ? 0 : -1, 'aria-label': matrixWords(m, i, j), ...(o.open === undefined ? {} : { 'aria-pressed': on ? 'true' : 'false', style: { cursor: 'pointer' } }) },
+      k.push(['g', { key: i + ',' + j, 'data-cell': i + ',' + j, role: o.open === undefined || !m.cells[i][j] ? 'img' : 'button', tabIndex: ai === i && aj === j ? 0 : -1, 'aria-label': matrixWords(m, i, j), ...(o.open === undefined || !m.cells[i][j] ? {} : { 'aria-pressed': on ? 'true' : 'false', style: { cursor: 'pointer' } }) },
         box, ['text', { x: x + S / 2, y: y + S / 2 + 3.5, textAnchor: 'middle', style: { fontFamily: F, fontSize: '10px', fill: v ? th.bg : th.muted } }, v ? cellText(v.g) : '–'],
         ...(on ? [['rect', { x: x - 1.5, y: y - 1.5, width: S + 3, height: S + 3, rx: 5.5, fill: 'none', stroke: th.ring, strokeWidth: 2 }] as VNode] : [])])
     }))

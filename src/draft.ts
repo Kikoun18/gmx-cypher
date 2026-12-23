@@ -5,6 +5,7 @@ import * as React from 'react'
 import { withCommand } from './lib/commands'
 import type { Group } from './lib/groups'
 import type { Slot } from './lib/inputs'
+import type { HbondOffer } from './decypher/cell'
 
 export interface Picked { path: string; why: string }
 export interface Draft {
@@ -51,6 +52,15 @@ export const WHAM_RANGE = ['min', 'max', 'e']
 export function whamFrom(d: Draft, offer: { root: string; glob: string; pull: 'pullx' | 'pullf' }): Draft {
   const c = withCommand(d, 'wham')
   return { ...c, options: Object.fromEntries(Object.entries(c.options).filter(([k]) => !WHAM_RANGE.includes(k))), wham: { ...offer, windows: [], find: true }, outDir: null }
+}
+
+/**
+ * Set-up's H-bond form for a cell of the interaction matrix (R6b): its two groups and a file name that tells the cell;
+ * the criteria of the last H-bond job kept, the frames those its RDF read.
+ */
+export function hbondFrom(d: Draft, offer: Pick<HbondOffer, 'groups' | 'options' | 'name'>): Draft {
+  const c = withCommand(d, 'hbond')
+  return { ...c, groups: offer.groups, options: { ...Object.fromEntries(Object.entries(c.options).filter(([k]) => !['b', 'e', 'dt'].includes(k))), ...offer.options }, template: offer.name, outDir: null }
 }
 
 export function useDraft(): [Draft, React.Dispatch<React.SetStateAction<Draft>>] {
