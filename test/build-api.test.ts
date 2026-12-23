@@ -229,3 +229,20 @@ describe('POST /api/build/start', () => {
     await s.close();
   });
 });
+
+describe('the windows of a built system (8b R2, R4)', () => {
+  it('GET /api/build/windows by a system\'s folder; POST /api/build/window/<action>: what it can\'t do in words, 400 for no question, 404 for no such action', async () => {
+    const { s, base, ready } = await server(), dir = 'solutions/hmr+fast+6/o111/hhhhhhhh', at = { run: 'b0', dir, window: 3 };
+    await ready();
+    expect((await s.call('/api/build/windows?system=' + encodeURIComponent('/etc'))).status).toBe(403);
+    const plan = { ...DEFAULT_PLAN, stages: DEFAULT_PLAN.stages.map(x => (x.id === 'us' ? { ...x, on: true } : x)) }, run = (await s.call('/api/build/start', { plan, systems: { ...SYSTEMS, sequences: ['hhhhhhhh'] }, ifExists: 'continue', onFailure: 'next' })).json.id;
+    await until(async () => ((await s.call('/api/build/runs')).json[0].status !== 'running' ? true : undefined));
+    expect((await s.call('/api/build/windows?system=' + encodeURIComponent(join(base, dir)))).json).toMatchObject({ run, read: null, rows: [{ dir, removed: [], sampled: null, windows: expect.arrayContaining([expect.objectContaining({ n: 3, state: 'missing', said: [] })]) }] });
+    for (const action of ['preview', 'rerun']) for (const ask of [undefined, { why: 'because' }]) expect((await s.call('/api/build/window/' + action, { ...at, ask })).status).toBe(400);
+    expect((await s.call('/api/build/window/add', at)).status).toBe(400);
+    expect((await s.call('/api/build/window/take-out', at)).json.error).toMatch(/^this gmx-cypher doesn't know build b0: continue the system first/);
+    expect(await s.call('/api/build/window/take-out', { ...at, run })).toMatchObject({ status: 409, json: { error: 'window 3 has no folder 9.us/3: continue the system to prepare it' } });
+    expect(await s.call('/api/build/window/preview-add', { ...at, run, ask: { at: 0.8, k: 1000 } })).toMatchObject({ status: 409, json: { error: 'window 3 has the centre 0.8 nm already' } });
+    for (const action of ['constructor', 'kill']) expect((await s.call('/api/build/window/' + action, at)).status).toBe(404);
+  }, 60_000);
+});

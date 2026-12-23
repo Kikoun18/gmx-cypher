@@ -2,7 +2,7 @@
 // prepared again, as it was, from another start frame, with another k or centre, or from the mdp template as it is now.
 // Refused in words, with every file as it was, while its job waits or runs as qq says at that very moment. Fake tools;
 // what a run left is constructed, but qq's own file, which is a finished window's real one with invented names.
-import { copyFileSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { umbrellaCheck } from '../server/build-check';
@@ -11,31 +11,16 @@ import { previewRerun, rerun, Unanswered } from '../server/window-actions';
 import type { BuildPlan } from '../src/lib/build/plan';
 import type { RerunAsk } from '../src/lib/build/windows';
 import { RUNNER, tmp } from './helpers';
-import { copied, EIGHT, known, now, ONE, opts, plan, prepared, put, queued, record, RUN, S, stamps } from './umbrella-system';
+import { copied, EIGHT, finished, known, now, ONE, opts, PLAN, prepared, QQINFO, queued, record, refused, S, stamps, US } from './umbrella-system';
 
-const PLAN = plan(EIGHT), US = S + '/9.us', QQINFO = 'hmr+fast+6_us_hhhhhhhh_3.qqinfo', REPLACED = /^9\.us\/replaced\/3_\d{8}_\d{6}$/;
+const REPLACED = /^9\.us\/replaced\/3_\d{8}_\d{6}$/;
 const AS_IT_WAS: RerunAsk = { why: 'same' };
 const text = (base: string, f: string) => readFileSync(join(base, S, f), 'utf8');
-/** The eight windows as the cluster leaves them, all but `not` done; window 3 with qq's own file, and a start frame that is its own. */
-async function finished(more: Parameters<typeof known>[2] = {}, not: number[] = []) {
-  const base = await prepared(PLAN);
-  for (const w of EIGHT) if (!not.includes(w.n)) put(base, '9.us/' + w.n, RUN);
-  writeFileSync(join(base, S, '9.us/4/9.us.gro'), 'constructed: window 4\'s last frame\n');
-  copyFileSync(RUNNER + 'test/fixtures/build/us/finished/job.qqinfo', join(base, US, '3', QQINFO));
-  const { b, run } = await known(base, PLAN, { jobsNow: now(), ...more });
-  return { base, b, at: { run, dir: S, window: 3 } };
-}
 /** What changed: the paths that are new, gone or not the same by SHA-256 and time, build.json aside; and where window 3 went. */
 function changes(base: string, was: Record<string, string>) {
   const is = stamps(base), to = record(base).moved?.at(-1)?.to.slice(S.length + 1) ?? '';
   const of = [...new Set([...Object.keys(was), ...Object.keys(is)])].filter(p => p !== 'build.json' && was[p] !== is[p]).sort();
   return { is, to, elsewhere: of.filter(p => !p.startsWith('9.us/3/') && !p.startsWith(to + '/')) };
-}
-/** Refused: in these words, with every file as it was, by SHA-256 and by time. */
-async function refused(base: string, does: () => Promise<unknown>, words: RegExp) {
-  const was = stamps(base);
-  await expect(does()).rejects.toThrow(words);
-  expect(stamps(base)).toEqual(was);
 }
 const wait = () => new Promise(r => setTimeout(r, 15));
 beforeAll(async () => { await prepared(PLAN); }, 60_000);

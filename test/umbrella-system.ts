@@ -1,13 +1,14 @@
 // A system whose umbrella windows are prepared and wait for the cluster, for the tests of what may be done to them (G1,
 // 8b R2, R4): built with the fake tools once per plan, copied for each test. What a run left there is constructed.
 import { createHash } from 'node:crypto';
-import { cpSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { Builder, jobsExec, type BuildRecord } from '../server/build-run';
 import type { ClusterRead } from '../server/cluster';
 import { Jobs } from '../server/jobs';
 import { stateOf } from '../src/lib/cluster';
 import { DEFAULT_PLAN, type BuildPlan, type Window } from '../src/lib/build/plan';
+import { expect } from 'vitest';
 import { baseFolder, FAKE_GMX, RUNNER, tmp } from './helpers';
 
 export const ONE = { methods: ['hmr+fast+6'], saccharides: ['o111'], sequences: ['hhhhhhhh'], repeats: 0 };
@@ -69,3 +70,20 @@ export const now = (folder?: string, letter = 'R'): (() => Promise<ClusterRead>)
   const r = queued(folder ?? '', letter);
   return { ...r, at: new Date().toISOString(), ...(folder == null && r.qq.ok ? { qq: { ...r.qq, table: { ...r.qq.table, jobs: [] } } } : {}) };
 };
+
+export const PLAN = plan(EIGHT), US = S + '/9.us', QQINFO = 'hmr+fast+6_us_hhhhhhhh_3.qqinfo';
+/** The eight windows as the cluster leaves them, all but `not` done; window 3 with qq's own file, and a start frame that is its own. */
+export async function finished(more: Parameters<typeof known>[2] = {}, not: number[] = []) {
+  const base = await prepared(PLAN);
+  for (const w of EIGHT) if (!not.includes(w.n)) put(base, '9.us/' + w.n, RUN);
+  writeFileSync(join(base, S, '9.us/4/9.us.gro'), 'constructed: window 4\'s last frame\n');
+  copyFileSync(RUNNER + 'test/fixtures/build/us/finished/job.qqinfo', join(base, US, '3', QQINFO));
+  const { b, run } = await known(base, PLAN, { jobsNow: now(), ...more });
+  return { base, b, at: { run, dir: S, window: 3 } };
+}
+/** Refused: in these words, with every file as it was, by SHA-256 and by time. */
+export async function refused(base: string, does: () => Promise<unknown>, words: RegExp) {
+  const was = stamps(base);
+  await expect(does()).rejects.toThrow(words);
+  expect(stamps(base)).toEqual(was);
+}

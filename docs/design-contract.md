@@ -36,6 +36,9 @@ Morpheus is the brief; the Matrix is the neighbour. Where gmx-cypher and the Mat
 | **window** | one umbrella window: a centre (nm) and a force constant k, with a number of its own that never changes, in `9.us/<n>`; listed by centre | a time span (*from … to … ps*); a walker |
 | **rerun** (a window) | its folder moved whole to `9.us/replaced/`, and the window prepared anew, for one of four reasons: *as it was*, *from another start frame*, *with another k or centre*, *after I changed the mdp template* (T365) | *run again*; *retry* and *rebuild* (a failed system or walker); *repeat* |
 | **replaced** | a window's earlier folder, kept in `9.us/replaced/<n>_<stamp>/`, yours to delete (T364) | deleted; *failed* (one that couldn't be prepared) |
+| **take out** · **put back** (a window) | its folder moved to `9.us/removed/`, and the system's own plan without it; and undone (8b R4) | *delete*, *remove* |
+| **left out of WHAM** (a window) | its files stay; set-up's WHAM names it, unticked, until you put it back there | *taken out* |
+| **sampled** (an overlap) | of two windows' histograms in the newest WHAM result; *half sampled*: one's histogram against the other's predicted curve (T371) | *predicted* |
 | **predicted overlap** | the shared area of two neighbouring windows' Gaussians, from k and kT alone, always with *predicted* | the overlap of sampled histograms (WHAM's, *overlap* with its source named) |
 | **go on** | continue a system from what the cluster left, on a press, preparing what its build plan has after the pull | resume (a failed system); rebuild |
 | **a window's state** | *done* (its `9.us.gro`), *running*, *queued*, *failed*, *prepared* (its `9.us.tpr`), *missing*, read as T263 and T268 say | qq's letters, which the cluster tab shows as qq's own words |

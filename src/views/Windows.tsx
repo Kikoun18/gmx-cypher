@@ -26,14 +26,14 @@ const MAX = 64
 
 /**
  * The predicted overlap as a picture (R4b): each window's Gaussian on a flat profile, the low pairs hatched red as on a
- * WHAM result. Small in the plan's windows; a press opens it larger, with a readout and each pair's number.
+ * WHAM result. Small in the plan's windows; a press opens it larger, with a readout and each pair's number. `fresh`: the window not added yet (8b R4), dashed.
  */
-function PredictedOverlap({ windows, temp, limit }: { windows: Window[]; temp: number; limit: number }) {
+export function PredictedOverlap({ windows, temp, limit, fresh }: { windows: Window[]; temp: number; limit: number; fresh?: number }) {
   const pal = PALETTES[usePageTheme()], axes = { xlabel: 'ξ (nm)', ylabel: 'P(ξ) (nm⁻¹)', y: 'zero' as const, rule: null }
   const { series, low } = React.useMemo(() => {
     const curves = predictedCurves(windows, temp), colors = rampColors(curves.length, TOKENS_BY_THEME)
-    return { low: predictedLow(windows, temp, limit), series: curves.map((c, i): Series => ({ label: 'window ' + c.n + ' (' + centreText(c.at) + ' nm)', points: c.x.map((x, j) => [x, c.y[j]]), tone: 'coral', colors: colors[i] })) }
-  }, [windows, temp, limit])
+    return { low: predictedLow(windows, temp, limit), series: curves.map((c, i): Series => ({ label: 'window ' + c.n + ' (' + centreText(c.at) + ' nm)', points: c.x.map((x, j) => [x, c.y[j]]), tone: 'coral', colors: colors[i], ...(c.n === fresh ? { dash: 1 } : {}) })) }
+  }, [windows, temp, limit, fresh])
   return (
     <Dialog>
       <DialogTrigger asChild>

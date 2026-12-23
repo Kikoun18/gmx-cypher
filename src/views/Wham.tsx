@@ -114,7 +114,7 @@ export function Wham({ gmx, draft, setDraft, onStarted }: { gmx: GmxState; draft
                   <tr key={f.tpr} className="border-t border-border">
                     <td className="py-1 pr-3"><Checkbox aria-label={'use ' + f.rel} checked={n >= 0} disabled={!f.pull || !found} onCheckedChange={() => toggle(f)} /></td>
                     <td className="pr-3 text-muted-foreground">{n >= 0 ? n + 1 : '—'}</td>
-                    <td className="pr-3">{f.rel}{f.notInPlan && <Status inline level="info" word="not in the plan" className="ml-2" />}</td>
+                    <td className="pr-3">{f.rel}{f.notInPlan && <Status inline level="info" word="not in the plan" className="ml-2" />}{f.leftOut && <Status inline level="info" word="left out by you" className="ml-2" />}</td>
                     <td>{f.pull ? <Status inline level="ok" word={f.pull.split('/').pop()!} /> : <Status inline level="warning" word="none beside it" />}</td>
                   </tr>
                 )

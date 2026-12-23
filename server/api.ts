@@ -25,8 +25,8 @@ import { baseFolder, checkBuild, checkInputs as checkBuildInputs, checkLanding, 
 import { Builder, jobsExec, readRecord } from './build-run';
 import { reportOf, umbrellaRows } from './build-report';
 import { listOverview } from './overview';
-import { previewRerun, rerun, Unanswered } from './window-actions';
-import type { RerunAsk } from '../src/lib/build/windows';
+import { add, leaveOut, previewAdd, previewRerun, putBack, rerun, takeOut, Unanswered, type At } from './window-actions';
+import type { AddAsk, RerunAsk } from '../src/lib/build/windows';
 import { checkSystems } from './syscheck';
 import { OVERVIEW_TEMPLATE } from '../src/lib/build/overview';
 import { cleanRange } from '../src/lib/correct';
@@ -80,6 +80,8 @@ export function realFolders(paths: string[]): string[] {
   });
 }
 
+/** What POST /api/build/window/<action> takes (8b): a system's window by a build that has it, and what is asked. */
+interface WindowBody { run?: string; dir?: string; window?: number; ask?: RerunAsk | AddAsk; notRunning?: boolean }
 const is = (req: IncomingMessage, method: string, url: URL, path: string) => req.method === method && url.pathname === path;
 
 export function makeApi(ctx: Ctx): Api {
@@ -346,12 +348,16 @@ export function makeApi(ctx: Ctx): Api {
       if (!r || real(join(r.base, rec.system.dir)) !== folder) throw new HttpError(409, 'this gmx-cypher didn\'t build ' + folder + ': continue the system first (systems, if a folder already exists: continue), then its windows can be changed here');
       return { body: { run: r.id, read: read?.at ?? null, rows: umbrellaRows({ ...r, systems: r.systems.filter(s => s.dir === rec.system.dir) }, read, roots()) } };
     }
-    // One window of a system (8b R2): what a rerun would do, and the rerun. Refused in words, with nothing moved; 503 when qq didn't answer.
-    const windowAct = /^\/api\/build\/window\/(preview|rerun)$/.exec(url.pathname);
-    if (windowAct && req.method === 'POST') {
-      const b = await readJson<{ run?: string; dir?: string; window?: number; ask?: RerunAsk; notRunning?: boolean }>(req), at = { run: String(b.run ?? ''), dir: String(b.dir ?? ''), window: Number(b.window) }, ask = b.ask;
-      if (!ask || !['same', 'start', 'values', 'template'].includes(ask.why)) throw new HttpError(400, 'why is same, start, values or template');
-      try { return { body: windowAct[1] === 'preview' ? previewRerun(builder, at, ask) : await rerun(builder, at, ask, b.notRunning === true) }; }
+    // One window of a system (8b): rerun, added, taken out, left out of WHAM or put back, the first two with a preview. Refused in words, with nothing moved; 503 when qq didn't answer.
+    const windowAct = /^\/api\/build\/window\/([a-z-]+)$/.exec(url.pathname)?.[1] ?? '', can: Record<string, (b: WindowBody, at: At) => unknown> = {
+      preview: (b, at) => previewRerun(builder, at, b.ask as RerunAsk), rerun: (b, at) => rerun(builder, at, b.ask as RerunAsk, b.notRunning === true),
+      'preview-add': (b, at) => previewAdd(builder, at, b.ask as AddAsk), add: (b, at) => add(builder, at, b.ask as AddAsk),
+      'take-out': (b, at) => takeOut(builder, at, b.notRunning === true), 'leave-out': (_, at) => leaveOut(builder, at), 'put-back': (_, at) => putBack(builder, at),
+    };
+    if (req.method === 'POST' && Object.hasOwn(can, windowAct)) {
+      const b = await readJson<WindowBody>(req), at = { run: String(b.run ?? ''), dir: String(b.dir ?? ''), window: Number(b.window) }, adds = windowAct.endsWith('add'), asks = adds || windowAct === 'preview' || windowAct === 'rerun';
+      if (asks && (!b.ask || (!adds && !['same', 'start', 'values', 'template'].includes((b.ask as RerunAsk).why)))) throw new HttpError(400, 'ask says why a window is rerun (same, start, values or template), or the centre and k of one added');
+      try { return { body: await can[windowAct](b, at) }; }
       catch (e) { throw new HttpError(e instanceof Unanswered ? 503 : 409, (e as Error).message); }
     }
     const buildRun = /^\/api\/build\/runs\/([\w-]+)\/cancel$/.exec(url.pathname);

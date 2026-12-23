@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { checkInputs } from '../server/build-check';
 import { DEFAULT_PLAN, numberWindows } from '../src/lib/build/plan';
 import { pills } from '../src/lib/build/tiles';
-import { boxLimit, boxProblems, byLevel, centreText, erfc, failedWindowText, lowPairs, overlap, overlapHow, predictedCurves, predictedLow, PRESETS, sigma, templateChecks, windowRows, windowsInOrder, windowState } from '../src/lib/build/windows';
+import { boxLimit, boxProblems, byLevel, centreText, erfc, failedWindowText, lowPairs, offers, overlap, overlapHow, overlapIn, predictedCurves, predictedLow, PRESETS, sigma, templateChecks, windowRows, windowsInOrder, windowState } from '../src/lib/build/windows';
 import { stateOf } from '../src/lib/cluster';
 import { baseFolder } from './helpers';
 
@@ -87,6 +87,28 @@ describe('the windows table', () => {
       'windows 2 and 3, two k: the two Gaussians cross twice, and the shared area is summed between and beyond the crossings = 0.101',
       'an estimate for a flat profile: where the PMF slopes, a window\'s histogram moves off its centre, and WHAM\'s own histograms show the real overlap · pairs below 0.05 are named, and the build goes on',
     ]);
+  });
+});
+
+describe('the window offered between two whose overlap is low (8b R4)', () => {
+  it('one k: halfway between them; two: where both predicted overlaps are equal, with the smaller k', () => {
+    const one = offers(num([{ at: 0.8, k: 1000 }, { at: 0.9, k: 1000 }, { at: 1.35, k: 1000 }]), T, 0.05);
+    expect(one).toEqual([{ a: 2, b: 3, overlap: expect.closeTo(9.4e-6, 6), sampled: null, at: 1.125, k: 1000 }]);
+    const [two] = offers(num([{ at: 1, k: 4000 }, { at: 1.4, k: 1000 }]), T, 0.05), o = (at: number, k: number) => overlap({ at, k }, { at: two.at, k: two.k }, T);
+    expect(two).toMatchObject({ a: 1, b: 2, k: 1000 });
+    expect(two.at).toBeLessThan(1.2);
+    expect(o(1, 4000)).toBeCloseTo(o(1.4, 1000), 2);
+    expect(offers(num([{ at: 0.8, k: 1000 }, { at: 0.9, k: 1000 }]), T, 0.05)).toEqual([]);
+  });
+  it('from what WHAM sampled, where it has them: the pair\'s own overlap, and a centre moved to where the windows were', () => {
+    // Window 1 sampled around 0.60 nm, not its centre 0.50; window 2 where it was held, 0.90 nm.
+    const w = num([{ at: 0.5, k: 1000 }, { at: 0.9, k: 1000 }]), x = Array.from({ length: 200 }, (_, i) => 0.3 + 0.004 * i), bell = (m: number) => { const y = x.map(z => Math.exp(-((z - m) ** 2) / (2 * 0.03 ** 2))), s = y.reduce((a, v) => a + v, 0); return y.map(v => v / s); };
+    const [o] = offers(w, T, 0.05, { job: 'j', x, of: { 1: bell(0.6), 2: bell(0.9) } });
+    expect(o).toMatchObject({ a: 1, b: 2, sampled: 'both', k: 1000 });
+    expect(o.at).toBeCloseTo(0.75, 2);
+    // The new window has no histogram: its predicted curve against theirs.
+    expect(overlapIn(w[0], { n: 3, at: 0.6, k: 1000 }, T, { job: 'j', x, of: { 1: bell(0.6) } })).toEqual({ overlap: expect.closeTo(0.75, 1), sampled: 'one' });
+    expect(overlapIn(w[0], w[1], T, null)).toEqual({ overlap: overlap(w[0], w[1], T), sampled: null });
   });
 });
 

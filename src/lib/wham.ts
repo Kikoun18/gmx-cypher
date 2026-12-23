@@ -24,9 +24,9 @@ export function pullFileOf(tpr: string, kind: 'pullx' | 'pullf', siblings: strin
 }
 
 /** A window found under a folder: its run input, the pull file beside it, and whether its system's build plan lacks it (T356). */
-export interface FoundWindow { rel: string; tpr: string; pull: string | null; notInPlan?: boolean }
+export interface FoundWindow { rel: string; tpr: string; pull: string | null; notInPlan?: boolean; /** A system's window you left out of WHAM (8b R4). */ leftOut?: boolean }
 /** The windows WHAM uses until you change it: each with its pull file, but one the build plan doesn't have. */
-export const ticked = (found: FoundWindow[]) => found.flatMap(w => (w.pull && !w.notInPlan ? [{ tpr: w.tpr, pull: w.pull }] : []));
+export const ticked = (found: FoundWindow[]) => found.flatMap(w => (w.pull && !w.notInPlan && !w.leftOut ? [{ tpr: w.tpr, pull: w.pull }] : []));
 
 /** A window list as gmx wham reads it: one path per line. */
 export const listFile = (paths: string[]) => paths.map(p => p + '\n').join('');

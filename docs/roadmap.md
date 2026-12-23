@@ -436,7 +436,7 @@ From [`batch-8b.md`](batch-8b.md) (session 8 of 11): run one umbrella window aga
 
 ### Phase 2: One window (R2, R4)
 - [x] R2 Rerun one window (T379–T384)
-- [ ] R4 Add, take out, put back — **stop**
+- [x] R4 Add, take out, put back (T385–T390) — **stop**
 
 ### Phase 3: Longer, and WHAM (R3, R5)
 - [ ] R3 Run longer (needs sample 3)
@@ -449,4 +449,5 @@ From [`batch-8b.md`](batch-8b.md) (session 8 of 11): run one umbrella window aga
 - Putting a *replaced* run back from the page.
 - gmx-cypher stopped in the middle of a rerun: the old folder is in `9.us/replaced/`, and *continue* prepares the window from the template, not from what the rerun chose.
 - The other stages' steps have the same fault as the windows' before R1c: a value changed back isn't noticed, and a walker's centre isn't in its step's name (session 9; T260).
+- Compare can lose a press on *one graph* while its results still load: seen once, in one of two full Playwright runs of R4 (`e2e/compare-kinds.spec.ts:93`; 6 of 6 alone). The press had the focus and *each result* stayed chosen.
 - The windows' script name has no saccharide in it, so two saccharides share one file in `scripts/us/`.

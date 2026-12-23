@@ -14,8 +14,8 @@ import { ProgressView } from '../src/views/Progress';
 import { ClusterScriptsView } from '../src/views/ClusterScripts';
 import { PmfReport, SummaryReport, SummaryView, type OnPmf, type PmfRow } from '../src/views/Summary';
 import type { UmbrellaRow } from '../src/views/UmbrellaWindows';
-import { RerunFacts, WindowCard } from '../src/views/WindowCard';
-import type { RerunPreview } from '../src/lib/build/windows';
+import { AddFacts, AddPanel, RerunFacts, WindowCard } from '../src/views/WindowCard';
+import type { AddPreview, RerunPreview } from '../src/lib/build/windows';
 import type { Step } from '../src/lib/build/steps';
 import { PRESETS } from '../src/lib/build/windows';
 import { WindowsTable } from '../src/views/Windows';
@@ -328,8 +328,33 @@ describe('symbuilder · progress (R5c)', () => {
     for (const n of [1, 2, 3, 4, 5, 6, 7]) expect(html).toContain('aria-label="change window ' + n + '"');
     expect(html).not.toContain('aria-label="change window 8"');
     expect(html).toContain('rerun 2026-12-22 14:20, k 1000 → 1500');
-    expect(html).toContain('replaced: 1 folder in 9.us/replaced/, 2.1 GB, yours to delete');
+    expect(html).toContain('replaced or taken out: 1 folder in 9.us/, 2.1 GB, yours to delete');
     expect(html).toContain('predicted at 300 K');
+    // One taken out can be put back, and one can be added (8b R4); an overlap WHAM sampled is said to be.
+    expect(html).toContain('window 9, 1.75 nm, k 1000: taken out 2026-12-22 15:00');
+    expect(html).toContain('aria-label="put back window 9"');
+    expect(html).toContain('add a window…');
+    expect(html).not.toContain('sampled');
+    const sampled = renderToStaticMarkup(createElement(WindowCard, { run: 'b1', row: { ...UMBRELLA_ROW, windows: UMBRELLA_ROW.windows.map(w => (w.n === 4 ? { ...w, leftOut: true } : w)), sampled: { job: 'j', x: [0.4, 0.5, 0.6], of: { 1: [0.5, 0.5, 0], 2: [0, 0.3, 0.7] } } }, read: null, onChanged: noop }));
+    expect(sampled).toContain('0.300<span class="text-muted-foreground"> sampled</span>');
+    expect(sampled).toContain('left out of WHAM');
+  });
+  it('a window added (8b R4): offered where two neighbours\' overlap is low, and why; the overlaps of the one typed; what differs from its neighbours before the press', () => {
+    const html = renderToStaticMarkup(createElement(AddPanel, { run: 'b1', row: UMBRELLA_ROW, onDone: noop, onClose: noop }));
+    expect(html).toContain('offered where two neighbours overlap below 0.05: the centre whose overlaps with both are equal, with the smaller k of the two');
+    expect(html).toMatch(/0\.50 nm, k 1000<\/b>between 1 and 2: 0\.0\d\d predicted/);
+    expect(html).toContain('value="0.5"');
+    expect(html).toMatch(/with window 1, 0\.40 nm, predicted[\s\S]*with window 2, 0\.60 nm, predicted/);
+    const p: AddPreview = { window: { n: 10, at: 0.5, k: 1000 }, start: 'the pull\'s frame nearest 0.5 nm: 1040 ps, 0.500 nm in 8.pull/pullx.xvg', prepared: ['start.gro', '9.us.tpr'], submit: 'qq submit -q gpu x/9.us/10/w.sh', submits: false, temp: 300,
+      mdp: { from: 'inputs/10.us.1.mdp as it is now', differs: [{ n: 1, changes: [{ key: 'nsteps', now: '125000000', then: '1000' }] }] } };
+    const facts = renderToStaticMarkup(createElement(AddFacts, { p, onTake: noop }));
+    expect(facts).toContain('window 1 has other settings than this one would');
+    expect(facts).toMatch(/<td[^>]*>nsteps<\/td><td[^>]*>125000000<\/td><td[^>]*>1000<\/td>/);
+    expect(facts).toContain('take window 1&#x27;s settings instead');
+    expect(facts).not.toContain('take the template');
+    expect(facts).toContain('9.us/10/: start.gro, 9.us.tpr');
+    expect(facts).toContain('qq submit -q gpu x/9.us/10/w.sh');
+    expect(renderToStaticMarkup(createElement(AddFacts, { p: { ...p, mdp: { from: 'window 1\'s, with this centre and k', differs: [] } }, onTake: noop }))).toContain('take the template&#x27;s settings instead');
   });
   it('a window\'s rerun before the press (8b R2): what is moved and prepared, its mdp\'s differences, the overlaps now and then, the submit line', () => {
     const p: RerunPreview = { was: { n: 3, at: 0.8, k: 1000 }, window: { n: 3, at: 0.8, k: 2000 }, moved: { from: '9.us/3', to: '9.us/replaced/3_<date>_<time>', files: 14, size: 2048 }, prepared: ['start.gro', '9.us.tpr'],
@@ -374,7 +399,7 @@ const UMBRELLA_ROW: UmbrellaRow = { name: 'hmr+fast+6/o111/hhhhhhhh', dir: 'solu
   { n: 7, at: 1.45, state: 'prepared', job: null }, { n: 8, at: 1.6, state: 'missing', job: null }] as const).map(w => ({ ...w, k: 1000, said: w.n === 5 ? ['rerun 2026-12-22 14:20, k 1000 → 1500'] : [], tpr: w.state !== 'missing', pullf: false,
   // As the build recorded each (R5b): window 3 rebuilt from window 2's start; window 8 never prepared.
   built: w.n === 8 ? null : { k: 1000, time: Math.round(w.at * 10000), pullx: w.n === 3 ? 0.6 : w.at + 0.001, start: w.n === 3 ? 0.6 : w.at + 0.001, donor: w.n === 3 ? 2 : null } })),
-  wham: { root: '/base/solutions/hmr+fast+6/o111/hhhhhhhh/9.us', glob: '*/9.us.tpr', pull: 'pullf' }, refused: null, pmf: null, temp: 300, aside: { folders: 1, size: 2.1 * 1024 ** 3 } };
+  wham: { root: '/base/solutions/hmr+fast+6/o111/hhhhhhhh/9.us', glob: '*/9.us.tpr', pull: 'pullf' }, refused: null, pmf: null, temp: 300, aside: { folders: 1, size: 2.1 * 1024 ** 3 }, removed: [{ n: 9, at: 1.75, k: 1000, said: 'taken out 2026-12-22 15:00' }], sampled: null };
 
 describe('symbuilder · summary (R9)', () => {
   const report = {

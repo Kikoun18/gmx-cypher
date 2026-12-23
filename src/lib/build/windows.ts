@@ -47,6 +47,33 @@ export function overlap(a: Pick<Window, 'at' | 'k'>, b: Pick<Window, 'at' | 'k'>
   return Math.min(1, below(x1, n.m, n.s) + 1 - below(x2, n.m, n.s) + below(x2, w.m, w.s) - below(x1, w.m, w.s))
 }
 
+/** What a WHAM job sampled (T371): its histograms' x, nm, and each window's own by number, a share of 1. */
+export interface Sampled { job: string; x: number[]; of: Record<number, number[]> }
+/**
+ * Two windows' overlap where WHAM may have sampled them (8b R4): their histograms', as `neighbourOverlaps` measures them;
+ * one's histogram against the other's predicted curve when only one has one; else the predicted overlap.
+ */
+export function overlapIn(a: Window, b: Window, temp: number, s: Sampled | null): { overlap: number; sampled: 'both' | 'one' | null } {
+  if (!s || s.x.length < 2 || !(s.of[a.n] || s.of[b.n])) return { overlap: overlap(a, b, temp), sampled: null }
+  const dx = s.x[1] - s.x[0], of = (w: Window) => s.of[w.n] ?? s.x.map(z => { const g = sigma(w.k, temp); return (dx * Math.exp(-((z - w.at) ** 2) / (2 * g ** 2))) / (g * Math.sqrt(2 * Math.PI)) }), p = of(a), q = of(b)
+  return { overlap: Math.min(1, p.reduce((n, v, i) => n + Math.min(v, q[i]), 0)), sampled: s.of[a.n] && s.of[b.n] ? 'both' : 'one' }
+}
+/** For each two neighbours whose overlap is low, the window that would sit between them: where its overlaps with both are equal, with the smaller k, whose curve is the wider. */
+export function offers(windows: Window[], temp: number, limit = LIMITS.overlap, s: Sampled | null = null): { a: number; b: number; overlap: number; sampled: 'both' | 'one' | null; at: number; k: number }[] {
+  const w = windowsInOrder(windows)
+  return w.slice(1).flatMap((b, i) => {
+    const a = w[i], o = overlapIn(a, b, temp, s), k = Math.min(a.k, b.k)
+    if (!isLow(o.overlap, limit)) return []
+    let lo = a.at, hi = b.at
+    for (let j = 0; j < 40; j++) {
+      const at = (lo + hi) / 2, c = { n: 0, at, k }, d = overlapIn(a, c, temp, s).overlap - overlapIn(c, b, temp, s).overlap
+      if (Math.abs(d) < 1e-9) { lo = hi = at; break }
+      if (d > 0) lo = at; else hi = at
+    }
+    return [{ a: a.n, b: b.n, ...o, at: +((lo + hi) / 2).toFixed(3), k }]
+  })
+}
+
 /** The windows in order of centre, as the page lists them; each keeps its number (T356). */
 export const windowsInOrder = (windows: Window[]) => [...windows].sort((a, b) => a.at - b.at)
 /** One window more, as far beyond the last as that one is from its neighbour, with the next number never given (T356). */
@@ -212,11 +239,15 @@ export interface UmbrellaRow {
    * start, the window its start came from when it was rebuilt, or whose last frame it is (`last`); null when it was not
    * prepared. `said`: what was changed on the page (8b R2), the newest last.
    */
-  windows: { n: number; at: number; k: number; said: string[]; state: WindowState; job: { key: string; word: string } | null; tpr: boolean; pullf: boolean; built: { k: number; time: number; pullx: number; start: number | null; donor: number | null; last?: boolean } | null }[]
+  windows: { n: number; at: number; k: number; said: string[]; leftOut?: boolean; state: WindowState; job: { key: string; word: string } | null; tpr: boolean; pullf: boolean; built: { k: number; time: number | null; pullx: number | null; start: number | null; donor: number | null; last?: boolean } | null }[]
   /** The temperature its overlaps are predicted at: ref_t of its first window's mdp, or yours. */
   temp: number
-  /** The folders in 9.us/replaced/, yours to delete, and their size in bytes (T364). */
+  /** The folders in 9.us/replaced/ and 9.us/removed/, yours to delete, and their size in bytes (T364). */
   aside: { folders: number; size: number }
+  /** The windows taken out whose folder is still in 9.us/removed/ (8b R4): each can be put back. */
+  removed: { n: number; at: number; k: number; said: string }[]
+  /** What the newest WHAM job sampled; a window's only while its folder is the one WHAM read. */
+  sampled: Sampled | null
   /** Set-up's WHAM over these windows (R5a), and why it is not offered when the folder is outside the allowed ones. */
   wham: { root: string; glob: string; pull: 'pullf' }; refused: string | null
   /** The newest finished WHAM job in 9.us/wham/ (R5b): its profile's numbers by the Matrix's code, or why not. */
@@ -240,6 +271,14 @@ export interface RerunPreview {
   submit: string; submits: boolean
   /** Its job as qq last said, when it waited or ran: qq is read again on the press. */
   job: string | null
+}
+/** A window added to a built system (8b R4): its centre and k, and the window whose settings it takes in place of the template's (T369). */
+export interface AddAsk { at: number; k: number; mdp?: number }
+/** What adding it would do, before the press. */
+export interface AddPreview {
+  window: Window; start: string; prepared: string[]; submit: string; submits: boolean; temp: number
+  /** `differs`: each neighbour's settings that are not this mdp's, its own centre and k aside. */
+  mdp: { from: string; differs: { n: number; changes: { key: string; now: string | null; then: string | null }[] }[] }
 }
 /** The windows next to one, by centre. */
 export function neighbours(windows: Window[], n: number): Window[] {

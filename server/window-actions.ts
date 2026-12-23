@@ -1,62 +1,111 @@
-// One umbrella window of a built system, changed on a press (8b): rerun (R2). The window's folder moves whole inside
-// the system's, never deleted, so a run and the run input it ran with stay together; then the build's own steps prepare
-// it again, for that window and no other. Nothing is moved while a job of it waits or runs, as qq says at that moment
+// One umbrella window of a built system, changed on a press (8b): rerun (R2), added, taken out, left out of WHAM, put
+// back (R4). A window's folder moves whole inside the system's, never deleted, so a run and the run input it ran with
+// stay together; one rerun or added is prepared by the build's own steps, for that window and no other. Nothing is moved while a job of it waits or runs, as qq says at that moment
 // and as qq's own file in its folder says. When a step fails, the old folder comes back. gmx-cypher doesn't kill jobs.
 
 import { existsSync, readdirSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { jobSystem } from '../src/lib/build/jobs';
 import { mdpSettings } from '../src/lib/build/mdp';
-import { BASE, NAMES, type BuildPlan, type Window } from '../src/lib/build/plan';
+import { BASE, NAMES, type BuildPlan, type Umbrella, type Window } from '../src/lib/build/plan';
 import { refT } from '../src/lib/build/pmf';
 import { DEFAULT_QUEUE, PROFILES, qqScript } from '../src/lib/build/qq';
 import { quarantineName } from '../src/lib/build/retry';
 import { planSystem, type Step } from '../src/lib/build/steps';
 import { windowMdp } from '../src/lib/build/text';
-import { boxLimit, boxProblems, neighbours, overlap, templateChecks, UMBRELLA_TEMP, windowState, type RerunAsk, type RerunPreview } from '../src/lib/build/windows';
+import { boxLimit, boxProblems, neighbours, overlap, templateChecks, UMBRELLA_TEMP, windowState, type AddAsk, type AddPreview, type RerunAsk, type RerunPreview } from '../src/lib/build/windows';
 import type { JobState } from '../src/lib/cluster';
 import { readMdp, tail } from './build-check';
 import { local } from './build-report';
-import { isStartFrame, linkIn, moveAside, pullOf, windowStarts, writeJson, type Builder, type BuilderOptions, type SystemWindows, type WindowRecord } from './build-run';
+import { isStartFrame, linkIn, moveAside, pullOf, removedTo, windowStarts, writeJson, type Builder, type BuilderOptions, type SystemWindows, type WindowRecord } from './build-run';
 
 /** qq gave no answer: nothing is moved, unless you say for this window that it isn't running. */
 export class Unanswered extends Error {}
-/** A window of a system, by any build that has it. */
-export interface At { run: string; dir: string; window: number }
+/** A system, by any build that has it; and a window of it. */
+export interface In { run: string; dir: string }
+export interface At extends In { window: number }
 
-const MDP = NAMES.us + '.mdp', GRO = NAMES.us + '.gro', START = 'start.gro';
+const MDP = NAMES.us + '.mdp', GRO = NAMES.us + '.gro', START = 'start.gro', TWO = ' · the two windows then no longer start independently';
 /** A window's folder, below its system's. */
 const folderOf = (n: number) => NAMES.us + '/' + n;
+const linked = (base: string, ...paths: string[]) => { for (const p of paths) { const l = linkIn(base, p); if (l) throw new Error(l + ' is a link: nothing is moved through it'); } };
+
+/** The window at `n` in the system's own plan, its folder there and made by gmx-cypher; `into`: where in 9.us/ it may move. */
+function windowOf(w: SystemWindows, n: number, into: string): Window {
+  const now = w.rec.plan.science.umbrella.windows.find(x => x.n === n), dir = folderOf(n);
+  if (!now) throw new Error('this system has no window ' + n);
+  linked(w.base, join(w.root, dir), join(w.root, NAMES.us, into));
+  if (!existsSync(join(w.root, dir))) throw new Error('window ' + n + ' has no folder ' + dir + ': continue the system to prepare it');
+  if (!w.rec.folders.includes(w.sys.dir + '/' + dir)) throw new Error(dir + ' was not made by gmx-cypher: it is left as it is');
+  return now;
+}
+/** Another window at that centre is refused, in words. */
+function free(us: Umbrella, x: Window) {
+  const same = us.windows.find(y => y.n !== x.n && y.at === x.at);
+  if (same) throw new Error('window ' + same.n + ' has the centre ' + same.at + ' nm already');
+}
+/** A window's centre and k as typed: refused in words when they can't be. */
+function usable(w: SystemWindows, x: Window) {
+  if (!(x.at > 0 && Number.isFinite(x.at))) throw new Error('a centre is a distance above 0 nm');
+  if (!(x.k > 0 && Number.isFinite(x.k))) throw new Error('a force constant is a number above 0');
+  free(w.rec.plan.science.umbrella, x);
+  const gro = tail(join(w.root, NAMES.npt, NAMES.npt + '.gro')), limit = gro == null ? null : boxLimit(gro), past = limit == null ? [] : boxProblems([x], limit, w.sys.sequence);
+  if (past.length) throw new Error(past[0]);
+}
+const withWindows = (plan: BuildPlan, umbrella: Umbrella): BuildPlan => ({ ...plan, science: { ...plan.science, umbrella } });
+/** The pull's frame nearest a window's centre: the windows' records with it, and in words. */
+function pullStart(w: SystemWindows, read: Exclude<ReturnType<typeof pullOf>, string>, plan: BuildPlan, x: Window, notes: string[]) {
+  const windows = windowStarts(w.root, read, plan, w.rec.windows ?? [], [x.n], notes), f = windows.find(y => y.window === x.n)!;
+  return { windows, frame: f, said: 'the pull\'s frame nearest ' + x.at + ' nm: ' + f.time + ' ps, ' + f.pullx!.toFixed(3) + ' nm in ' + NAMES.pull + '/pullx.xvg' };
+}
+const gone = (read: string) => read + (read.includes(' ') ? '' : ' isn\'t there');
+/** The template as it is now, with a window's centre and k; one that can't work is refused with the check's own words. */
+function fromTemplate(w: SystemWindows, x: Window): { file: string; text: string } {
+  const file = BASE.inputs + '/' + w.rec.plan.science.mdp.us, { text, why } = readMdp(w.base, file), wrong = text == null ? [why ?? file + ' is not in the base folder'] : templateChecks(text, file, 1).filter(c => c.level === 'error').map(c => c.text);
+  if (wrong.length) throw new Error(wrong.join('\n'));
+  return { file, text: windowMdp(text!, x, file) };
+}
+/** Two mdps' settings that differ, and how many are the same. */
+function differences(now: string, then: string) {
+  const set = (t: string) => new Map(mdpSettings(t).map(x => [x.key, x.value])), a = set(now), b = set(then), keys = [...new Set([...a.keys(), ...b.keys()])];
+  const changes = keys.filter(k => a.get(k) !== b.get(k)).map(key => ({ key, now: a.get(key) ?? null, then: b.get(key) ?? null }));
+  return { changes, same: keys.length - changes.length };
+}
+/**
+ * The build's own steps for one window, by their places in the plan's. `from`, files below the base folder: its start
+ * frame copied from `start` in place of the pull's; its mdp copied from `copy`, or made from `mdp`, in place of the template's.
+ */
+function stepsOf(o: BuilderOptions, w: SystemWindows, plan: BuildPlan, n: number, from: { start?: string; mdp?: string; copy?: string }): [Step, number][] {
+  return planSystem(plan, w.sys, { base: w.base, profiles: o.profiles?.() ?? {} }).flatMap((x, i): [Step, number][] => {
+    if (x.stage !== 'us' || x.cwd !== w.sys.dir + '/' + folderOf(n)) return [];
+    const copy = (file: string, to: string): [Step, number][] => [[{ ...x, program: 'copy', argv: [file, to], resolves: undefined, make: undefined }, i]];
+    if (isStartFrame(x) && from.start) return copy(from.start, START);
+    if (x.make === 'us-mdp' && from.copy) return copy(from.copy, MDP);
+    return [[x.make === 'us-mdp' && from.mdp ? { ...x, reads: [from.mdp] } : x, i]];
+  });
+}
+/** What the steps write in the window's folder, and its submit line. */
+function outcome(o: BuilderOptions, w: SystemWindows, n: number, steps: [Step, number][]) {
+  const sub = o.submit?.() ?? null;
+  return { prepared: steps.flatMap(([x]) => x.writes.filter(p => p.startsWith(w.sys.dir + '/')).map(p => basename(p))), submit: qqScript('us', w.sys, PROFILES[0], 1, sub?.queue ?? o.queue?.() ?? DEFAULT_QUEUE, n)!.submit, submits: !!sub };
+}
 
 interface Rerun {
   now: Window; next: Window; plan: BuildPlan
   /** Why, as the record and the page say it; its start frame and its mdp, in words. */
   why: string; start: string; mdp: RerunPreview['mdp']; temp: number
   windows: WindowRecord[]; notes: string[]
-  /** The build's steps for it, by their places in the plan's, reading what is kept from the folder it was moved to. */
+  /** The build's steps for it, reading what is kept from the folder it was moved to. */
   steps: (was: string) => [Step, number][]
 }
 
 /** A window rerun, worked out from the files as they are now; what can't be done is refused in words, with nothing written. */
 function rerunOf(o: BuilderOptions, w: SystemWindows, n: number, ask: RerunAsk): Rerun {
-  const { base, root, sys, rec } = w, us = rec.plan.science.umbrella, now = us.windows.find(x => x.n === n), dir = folderOf(n), folder = sys.dir + '/' + dir;
-  if (!now) throw new Error('this system has no window ' + n);
-  const link = linkIn(base, join(base, folder)) ?? linkIn(base, join(root, NAMES.us, 'replaced')), has = (f: string) => existsSync(join(root, dir, f));
-  if (link) throw new Error(link + ' is a link: nothing is moved through it');
-  if (!has('')) throw new Error('window ' + n + ' has no folder ' + dir + ': continue the system to prepare it');
-  if (!rec.folders.includes(folder)) throw new Error(dir + ' was not made by gmx-cypher: it is left as it is');
-
+  const { root, sys, rec } = w, us = rec.plan.science.umbrella, now = windowOf(w, n, 'replaced'), dir = folderOf(n), has = (f: string) => existsSync(join(root, dir, f));
   const values = ask.why === 'values', next = values ? { n, at: ask.at ?? now.at, k: ask.k ?? now.k } : now;
-  if (values) {
-    if (!(next.at > 0 && Number.isFinite(next.at))) throw new Error('a centre is a distance above 0 nm');
-    if (!(next.k > 0 && Number.isFinite(next.k))) throw new Error('a force constant is a number above 0');
-    const same = us.windows.find(x => x.n !== n && x.at === next.at), gro = tail(join(root, NAMES.npt, NAMES.npt + '.gro')), limit = gro == null ? null : boxLimit(gro);
-    if (same) throw new Error('window ' + same.n + ' has the centre ' + same.at + ' nm already');
-    if (next.at === now.at && next.k === now.k) throw new Error(now.at + ' nm and k ' + now.k + ' are what window ' + n + ' has: change one, or rerun it as it was');
-    const past = limit == null ? [] : boxProblems([next], limit, sys.sequence);
-    if (past.length) throw new Error(past[0]);
-  }
-  const plan = { ...rec.plan, science: { ...rec.plan.science, umbrella: { ...us, windows: us.windows.map(x => (x.n === n ? next : x)) } } };
+  if (values) usable(w, next);
+  if (values && next.at === now.at && next.k === now.k) throw new Error(now.at + ' nm and k ' + now.k + ' are what window ' + n + ' has: change one, or rerun it as it was');
+  const plan = withWindows(rec.plan, { ...us, windows: us.windows.map(x => (x.n === n ? next : x)) });
 
   // Its start frame: the one it had, the pull's nearest its centre (always when the centre moves), or a neighbour's last.
   const pull = next.at !== now.at || (ask.why === 'start' && ask.from === 'pull'), donor = ask.why === 'start' && !pull ? Number(ask.from) : null;
@@ -69,38 +118,22 @@ function rerunOf(o: BuilderOptions, w: SystemWindows, n: number, ask: RerunAsk):
   if (!pull && donor == null && !has(START)) throw new Error(dir + ' has no ' + START + ': choose another start frame');
   const notes: string[] = [], had = rec.windows?.find(x => x.window === n);
   let windows = (rec.windows ?? []).map(x => (x.window === n ? { ...x, k: next.k, start: undefined, reference: undefined, ...(donor != null ? { donor, last: true } : {}) } : x)), start = 'the start frame it had';
-  if (donor != null) start = 'window ' + donor + '\'s last frame, ' + folderOf(donor) + '/' + GRO + ' · the two windows then no longer start independently';
+  if (donor != null) start = 'window ' + donor + '\'s last frame, ' + folderOf(donor) + '/' + GRO + TWO;
   if (pull) {
     const read = pullOf(root);
-    if (typeof read === 'string') throw new Error('the pull\'s frames can\'t be read: ' + read + (read.includes(' ') ? '' : ' isn\'t there'));
-    windows = windowStarts(root, read, plan, rec.windows ?? [], [n], notes);
-    const f = windows.find(x => x.window === n)!, same = next.at === now.at && had?.donor == null && had?.time === f.time;
-    start = 'the pull\'s frame nearest ' + next.at + ' nm: ' + f.time + ' ps, ' + f.pullx.toFixed(3) + ' nm in ' + NAMES.pull + '/pullx.xvg' + (same ? ' · it is the frame it had: only the random seed is new' : '');
+    if (typeof read === 'string') throw new Error('the pull\'s frames can\'t be read: ' + gone(read));
+    const f = pullStart(w, read, plan, next, notes);
+    windows = f.windows.map(x => (x.window === n && had?.added ? { ...x, added: had.added } : x));
+    start = f.said + (next.at === now.at && had?.donor == null && had?.time === f.frame.time ? ' · it is the frame it had: only the random seed is new' : '');
   }
 
   // Its mdp: the one it had, with its new k and centre when they change, or the template as it is now.
-  const template = BASE.inputs + '/' + rec.plan.science.mdp.us, was = has(MDP) ? readFileSync(join(root, dir, MDP), 'utf8') : '';
-  let then = values ? windowMdp(was, next, dir + '/' + MDP) : was;
-  if (ask.why === 'template') {
-    const { text, why } = readMdp(base, template), wrong = text == null ? [why ?? template + ' is not in the base folder'] : templateChecks(text, template, 1).filter(c => c.level === 'error').map(c => c.text);
-    if (wrong.length) throw new Error(wrong.join('\n'));
-    then = windowMdp(text!, next, template);
-  }
-  const set = (t: string) => new Map(mdpSettings(t).map(x => [x.key, x.value])), a = set(was), b = set(then), keys = [...new Set([...a.keys(), ...b.keys()])];
-  const changes = keys.filter(k => a.get(k) !== b.get(k)).map(key => ({ key, now: a.get(key) ?? null, then: b.get(key) ?? null }));
+  const was = has(MDP) ? readFileSync(join(root, dir, MDP), 'utf8') : '', tpl = ask.why === 'template' ? fromTemplate(w, next) : null, then = tpl ? tpl.text : values ? windowMdp(was, next, dir + '/' + MDP) : was, { changes, same } = differences(was, then);
   const why = values ? [next.at !== now.at ? 'centre ' + now.at + ' → ' + next.at + ' nm' : '', next.k !== now.k ? 'k ' + now.k + ' → ' + next.k : ''].filter(Boolean).join(', ')
-    : ask.why === 'template' ? (changes.length ? 'after the mdp template changed: ' + changes.map(c => c.key).join(', ') : 'from the mdp template, which is as it was')
+    : tpl ? (changes.length ? 'after the mdp template changed: ' + changes.map(c => c.key).join(', ') : 'from the mdp template, which is as it was')
     : donor != null ? 'from window ' + donor + '\'s last frame' : pull ? 'from the pull\'s frame nearest its centre' : 'as it was';
-
-  const all = planSystem(plan, sys, { base, profiles: o.profiles?.() ?? {} });
-  const steps = (from: string) => all.flatMap((x, i): [Step, number][] => {
-    if (x.stage !== 'us' || x.cwd !== folder) return [];
-    const copy = (file: string, to: string): [Step, number][] => [[{ ...x, program: 'copy', argv: [file, to], resolves: undefined, make: undefined }, i]];
-    if (isStartFrame(x) && !pull) return copy(donor != null ? sys.dir + '/' + folderOf(donor) + '/' + GRO : from + '/' + START, START);
-    if (x.make === 'us-mdp' && ask.why !== 'template') return values ? [[{ ...x, reads: [from + '/' + MDP] }, i]] : copy(from + '/' + MDP, MDP);
-    return [[x, i]];
-  });
-  return { now, next, plan, why, start, windows, notes, steps, temp: refT(then) ?? UMBRELLA_TEMP, mdp: { from: values ? 'its own, with these values' : ask.why === 'template' ? template + ' as it is now' : 'its own', changes, same: keys.length - changes.length } };
+  const steps = (from: string) => stepsOf(o, w, plan, n, { start: donor != null ? sys.dir + '/' + folderOf(donor) + '/' + GRO : pull ? undefined : from + '/' + START, ...(tpl ? {} : { [values ? 'mdp' : 'copy']: from + '/' + MDP }) });
+  return { now, next, plan, why, start, windows, notes, steps, temp: refT(then) ?? UMBRELLA_TEMP, mdp: { from: values ? 'its own, with these values' : tpl ? tpl.file + ' as it is now' : 'its own', changes, same } };
 }
 
 const over = (s: JobState) => s.letter === 'F' || !!s.failed;
@@ -112,14 +145,12 @@ const jobIn = (w: SystemWindows, n: number, jobs: { key: string; state: JobState
 
 /** What a rerun would do, before the press: nothing is written, and no program is run. */
 export function previewRerun(b: Builder, at: At, ask: RerunAsk): RerunPreview {
-  const n = at.window, w = b.windowsOf(at.run, at.dir), r = rerunOf(b.o, w, n, ask), folder = folderOf(n), sub = b.o.submit?.() ?? null, read = b.o.jobs?.(), seen = read?.qq.ok ? jobIn(w, n, read.qq.table.jobs) : null;
+  const n = at.window, w = b.windowsOf(at.run, at.dir), r = rerunOf(b.o, w, n, ask), folder = folderOf(n), read = b.o.jobs?.(), seen = read?.qq.ok ? jobIn(w, n, read.qq.table.jobs) : null;
   const files = readdirSync(join(w.root, folder), { recursive: true, withFileTypes: true }).filter(e => e.isFile());
   return {
-    was: r.now, window: r.next, start: r.start, mdp: r.mdp, temp: r.temp,
+    was: r.now, window: r.next, start: r.start, mdp: r.mdp, temp: r.temp, ...outcome(b.o, w, n, r.steps('')),
     moved: { from: folder, to: NAMES.us + '/replaced/' + n + '_<date>_<time>', files: files.length, size: files.reduce((k, e) => k + statSync(join(e.parentPath, e.name)).size, 0) },
-    prepared: r.steps('').flatMap(([x]) => x.writes.filter(p => p.startsWith(w.sys.dir + '/')).map(p => basename(p))),
     overlaps: neighbours(r.plan.science.umbrella.windows, n).map(x => ({ n: x.n, at: x.at, now: overlap(r.now, x, r.temp), then: overlap(r.next, x, r.temp) })),
-    submit: qqScript('us', w.sys, PROFILES[0], 1, sub?.queue ?? b.o.queue?.() ?? DEFAULT_QUEUE, n)!.submit, submits: !!sub,
     job: seen ? 'qq job ' + seen.key + ' was ' + seen.word + ' at ' + local(read!.at).day + ' ' + local(read!.at).hm + ', in ' + seen.dir : null,
   };
 }
@@ -140,38 +171,141 @@ async function noJob(o: BuilderOptions, w: SystemWindows, n: number, notRunning:
   }
 }
 
+/** The record as a change leaves it, from `was`: the plan, the windows' records, and window n's frame for its steps. */
+function changed(w: SystemWindows, was: SystemWindows['rec'], c: { plan: BuildPlan; windows?: WindowRecord[]; notes?: string[] }, n: number, when: Date | null) {
+  const time = c.windows?.find(x => x.window === n)?.time;
+  Object.assign(w.rec, { plan: c.plan, ...(c.windows ? { windows: c.windows } : {}), notes: [...was.notes, ...(c.notes ?? [])], values: { ...was.values, ...(time != null ? { ['u' + n]: String(time) } : {}) }, ...(when ? { windowsChanged: when.toISOString() } : {}) });
+}
+/** The record written first, then what it says is moved; when that fails the record is as it was. */
+function moving(w: SystemWindows, was: SystemWindows['rec'], from: string, to: string, n: number, when: Date, why: string) {
+  try { moveAside(w.base, w.rec, { from: w.sys.dir + '/' + from, to: w.sys.dir + '/' + to, window: n, when: when.toISOString(), why }); }
+  catch (e) { w.rec = was; writeJson(join(w.root, 'build.json'), was); throw e; }
+}
+/** What a prepared window needs from you: its submit line, or what qq said when it was submitted for you. */
+const toSubmit = (w: SystemWindows, was: SystemWindows['rec'], n: number) => ({ submit: w.rec.submit.find(l => l.includes('/' + folderOf(n) + '/'))!, submitted: w.rec.notes.slice(was.notes.length).find(x => x.startsWith('window ' + n + ': qq ')) ?? null });
+
 /** Reruns a window: its folder moved to 9.us/replaced/<n>_<stamp>/, then the window prepared by the build's own steps. */
 export function rerun(b: Builder, at: At, ask: RerunAsk, notRunning = false): Promise<{ moved: string; submit: string; submitted: string | null }> {
   return b.change(at.run, at.dir, async (w, step) => {
-    const n = at.window, S = w.sys.dir + '/';
+    const n = at.window;
     // What can't be done is said before qq is asked, and looked at again after: its answer may take a while.
     rerunOf(b.o, w, n, ask);
     await noJob(b.o, w, n, notRunning);
-    const r = rerunOf(b.o, w, n, ask), was = structuredClone(w.rec), when = new Date(), to = NAMES.us + '/replaced/' + quarantineName(String(n), when), frame = r.windows.find(x => x.window === n);
-    const changed = r.next.at !== r.now.at || r.next.k !== r.now.k;
-    Object.assign(w.rec, { plan: r.plan, windows: r.windows, notes: [...was.notes, ...r.notes], values: { ...was.values, ...(frame ? { ['u' + n]: String(frame.time) } : {}) }, ...(changed ? { windowsChanged: when.toISOString() } : {}) });
-    try { moveAside(w.base, w.rec, { from: S + folderOf(n), to: S + to, window: n, when: when.toISOString(), why: r.why }); }
-    catch (e) { w.rec = was; writeJson(join(w.root, 'build.json'), was); throw e; }
-    try { for (const [x, i] of r.steps(S + to)) await step(x, i); }
-    catch (e) { throw putBack(w, was, n, to, r.why, e as Error); }
-    return { moved: to, submit: w.rec.submit.find(l => l.includes('/' + folderOf(n) + '/'))!, submitted: w.rec.notes.slice(was.notes.length).find(x => x.startsWith('window ' + n + ': qq ')) ?? null };
+    const r = rerunOf(b.o, w, n, ask), was = structuredClone(w.rec), when = new Date(), to = NAMES.us + '/replaced/' + quarantineName(String(n), when);
+    changed(w, was, r, n, r.next.at !== r.now.at || r.next.k !== r.now.k ? when : null);
+    moving(w, was, folderOf(n), to, n, when, r.why);
+    try { for (const [x, i] of r.steps(w.sys.dir + '/' + to)) await step(x, i); }
+    catch (e) { throw undone(w, was, n, to, r.why, e as Error); }
+    return { moved: to, ...toSubmit(w, was, n) };
   });
 }
 
-/** A step failed: what was half prepared goes to 9.us/failed/, the window's own folder comes back, and the record is as it was but for that; or, when it can't, where it is. */
-function putBack(w: SystemWindows, was: SystemWindows['rec'], n: number, to: string, why: string, e: Error): Error {
+/**
+ * A step failed: what was half prepared goes to 9.us/failed/, a rerun window's own folder comes back from `to`, and the
+ * record is as it was but for that; or, when it can't, where it is.
+ */
+function undone(w: SystemWindows, was: SystemWindows['rec'], n: number, to: string | null, why: string, e: Error): Error {
   const S = w.sys.dir + '/', dir = folderOf(n), when = new Date(), half = NAMES.us + '/failed/' + quarantineName(String(n), when);
   try {
-    if (existsSync(join(w.root, dir))) moveAside(w.base, w.rec, { from: S + dir, to: S + half, window: n, when: when.toISOString(), why: 'rerun, ' + why + ': not prepared' });
-    renameSync(join(w.root, to), join(w.root, dir));
+    if (existsSync(join(w.root, dir))) moveAside(w.base, w.rec, { from: S + dir, to: S + half, window: n, when: when.toISOString(), why: (to ? 'rerun, ' : '') + why + ': not prepared' });
+    if (to) renameSync(join(w.root, to), join(w.root, dir));
   } catch (back) {
-    return new Error('window ' + n + ' was not prepared: ' + e.message + '\nand its folder could not be put back (' + (back as Error).message + '): it is whole in ' + to + ' · move what is in ' + dir + ' away, and that folder back there');
+    return new Error('window ' + n + ' was not prepared: ' + e.message + '\n' + (to ? 'and its folder could not be put back (' + (back as Error).message + '): it is whole in ' + to + ' · move what is in ' + dir + ' away, and that folder back there' : 'and what was half prepared could not be moved (' + (back as Error).message + '): it is in ' + dir));
   }
   const left = (p: string) => p.startsWith(S + half + '/'), rec = w.rec;
   w.rec = {
     ...was, folders: [...new Set([...was.folders, ...rec.folders])], backups: [...was.backups, ...rec.backups.filter(left)], files: { ...was.files, ...Object.fromEntries(Object.entries(rec.files).filter(([p]) => left(p))) },
-    moved: [...(was.moved ?? []), ...rec.moved!.filter(m => m.to === S + half)], notes: [...was.notes, 'window ' + n + ' was not rerun (' + why + '): a step failed, and its folder is back as it was'],
+    moved: [...(was.moved ?? []), ...(rec.moved ?? []).filter(m => m.to === S + half)], notes: [...was.notes, 'window ' + n + (to ? ' was not rerun (' + why + '): a step failed, and its folder is back as it was' : ' was not added: a step failed')],
   };
   writeJson(join(w.root, 'build.json'), w.rec);
-  return new Error('window ' + n + ' was not prepared, and its folder is back as it was · ' + e.message + ' · what was half prepared is in ' + half);
+  return new Error('window ' + n + (to ? ' was not prepared, and its folder is back as it was' : ' was not added') + ' · ' + e.message + ' · what was half prepared is in ' + half);
+}
+
+/** The number a new window takes: one above the highest the plan, its record or a folder of 9.us/ has, so none is ever given twice (T356). */
+function nextNumber(w: SystemWindows): number {
+  const u = w.rec.plan.science.umbrella, names = ['', 'failed', 'replaced', 'removed'].map(d => join(w.root, NAMES.us, d)).filter(d => existsSync(d)).flatMap(d => readdirSync(d));
+  return Math.max(u.last, ...u.windows.map(x => x.n), ...(w.rec.windows ?? []).map(x => x.window), ...names.flatMap(x => { const m = /^(\d+)(_\d{8}_\d{6}.*)?$/.exec(x); return m ? [Number(m[1])] : []; })) + 1;
+}
+
+/** A window added (R4), worked out from the files as they are now, as a rerun is. */
+function addOf(o: BuilderOptions, w: SystemWindows, ask: AddAsk) {
+  const { root, sys, rec } = w, us = rec.plan.science.umbrella, next = { n: nextNumber(w), at: Number(ask.at), k: Number(ask.k) }, dir = folderOf(next.n);
+  linked(w.base, join(root, dir));
+  usable(w, next);
+  if (us.windows.length >= 64) throw new Error('a system has at most 64 windows');
+  const plan = withWindows(rec.plan, { windows: [...us.windows, next], last: next.n }), by = neighbours(plan.science.umbrella.windows, next.n), has = (x: Window, f: string) => existsSync(join(root, folderOf(x.n), f)), notes: string[] = [];
+  let windows: WindowRecord[], start: string, donor: number | null = null;
+  const read = pullOf(root);
+  if (typeof read === 'string') {
+    // The pull's trajectory is gone: the nearest finished neighbour's last frame (T361).
+    const near = by.filter(x => has(x, GRO)).sort((a, b) => Math.abs(a.at - next.at) - Math.abs(b.at - next.at))[0];
+    if (!near) throw new Error('the pull\'s frames can\'t be read (' + gone(read) + '), and no neighbour is finished: window' + (by.length > 1 ? 's ' : ' ') + by.map(x => x.n).join(' and '));
+    donor = near.n; start = 'window ' + donor + '\'s last frame, ' + folderOf(donor) + '/' + GRO + ': ' + gone(read) + TWO;
+    windows = [...(rec.windows ?? []), { window: next.n, centre: next.at, k: next.k, donor, last: true }].sort((a, b) => a.centre - b.centre);
+  } else { const f = pullStart(w, read, plan, next, notes); windows = f.windows; start = f.said; }
+
+  const own = (x: Window) => windowMdp(readFileSync(join(root, folderOf(x.n), MDP), 'utf8'), next, folderOf(x.n) + '/' + MDP), as = ask.mdp == null ? null : by.find(x => x.n === ask.mdp && has(x, MDP));
+  if (as === undefined) throw new Error('window ' + ask.mdp + ' is not a neighbour with an ' + MDP + ' of its own');
+  const tpl = as ? null : fromTemplate(w, next), text = as ? own(as) : tpl!.text;
+  const differs = by.filter(x => x !== as && has(x, MDP)).map(x => ({ n: x.n, changes: differences(own(x), text).changes })).filter(d => d.changes.length);
+  const steps = stepsOf(o, w, plan, next.n, { start: donor != null ? sys.dir + '/' + folderOf(donor) + '/' + GRO : undefined, mdp: as ? sys.dir + '/' + folderOf(as.n) + '/' + MDP : undefined });
+  return { next, plan, windows, notes, start, steps, temp: refT(text) ?? UMBRELLA_TEMP, mdp: { from: as ? 'window ' + as.n + '\'s, with this centre and k' : tpl!.file + ' as it is now', differs } };
+}
+
+/** What adding a window would do, before the press: nothing is written, and no program is run. */
+export function previewAdd(b: Builder, at: In, ask: AddAsk): AddPreview {
+  const w = b.windowsOf(at.run, at.dir), r = addOf(b.o, w, ask);
+  return { window: r.next, start: r.start, mdp: r.mdp, temp: r.temp, ...outcome(b.o, w, r.next.n, r.steps) };
+}
+/** Adds a window, prepared by the build's own steps in a new folder: nothing of the others is touched, so no job is asked for. */
+export function add(b: Builder, at: In, ask: AddAsk): Promise<{ window: number; submit: string; submitted: string | null }> {
+  return b.change(at.run, at.dir, async (w, step) => {
+    const r = addOf(b.o, w, ask), n = r.next.n, was = structuredClone(w.rec), when = new Date();
+    changed(w, was, { ...r, windows: r.windows.map(x => (x.window === n ? { ...x, added: when.toISOString() } : x)) }, n, when);
+    try { for (const [x, i] of r.steps) await step(x, i); }
+    catch (e) { throw undone(w, was, n, null, 'added', e as Error); }
+    return { window: n, ...toSubmit(w, was, n) };
+  });
+}
+
+/** Takes a window out: its folder moved to 9.us/removed/<n>_<stamp>/, and out of the system's own plan. */
+export function takeOut(b: Builder, at: At, notRunning = false): Promise<{ moved: string }> {
+  return b.change(at.run, at.dir, async w => {
+    const n = at.window, look = () => { windowOf(w, n, 'removed'); if (w.rec.plan.science.umbrella.windows.length < 2) throw new Error('window ' + n + ' is the only one left: turn the umbrella stage off in the build plan instead'); };
+    look();
+    await noJob(b.o, w, n, notRunning);
+    look();
+    const us = w.rec.plan.science.umbrella, was = structuredClone(w.rec), when = new Date(), to = NAMES.us + '/removed/' + quarantineName(String(n), when);
+    changed(w, was, { plan: withWindows(w.rec.plan, { ...us, windows: us.windows.filter(x => x.n !== n) }) }, n, when);
+    moving(w, was, folderOf(n), to, n, when, 'taken out');
+    return { moved: to };
+  });
+}
+/** Leaves a window out of WHAM only: nothing moves, and set-up's WHAM names it, unticked. */
+export function leaveOut(b: Builder, at: At): Promise<{ moved: null }> {
+  return b.change(at.run, at.dir, async w => {
+    windowOf(w, at.window, 'removed');
+    w.rec.whamWithout = [...new Set([...(w.rec.whamWithout ?? []), at.window])].sort((x, y) => x - y);
+    writeJson(join(w.root, 'build.json'), w.rec);
+    return { moved: null };
+  });
+}
+/** Puts a window back: its folder from 9.us/removed/ with its place in the plan, or its place in WHAM. */
+export function putBack(b: Builder, at: At): Promise<{ moved: string | null }> {
+  return b.change(at.run, at.dir, async w => {
+    const n = at.window, S = w.sys.dir + '/', us = w.rec.plan.science.umbrella, from = removedTo(w.rec, n), rec = w.rec.windows?.find(x => x.window === n), was = structuredClone(w.rec);
+    if (!from || !rec) {
+      if (!w.rec.whamWithout?.includes(n)) throw new Error('window ' + n + ' is not taken out');
+      w.rec.whamWithout = w.rec.whamWithout.filter(x => x !== n);
+      writeJson(join(w.root, 'build.json'), w.rec);
+      return { moved: null };
+    }
+    linked(w.base, join(w.base, from), join(w.root, folderOf(n)));
+    if (!existsSync(join(w.base, from))) throw new Error('window ' + n + ' is not in ' + NAMES.us + '/removed/ any more');
+    const back = { n, at: rec.centre, k: rec.k }, when = new Date();
+    free(us, back);
+    changed(w, was, { plan: withWindows(w.rec.plan, { ...us, windows: [...us.windows, back].sort((a, b) => a.n - b.n) }) }, n, when);
+    moving(w, was, from.slice(S.length), folderOf(n), n, when, 'put back');
+    return { moved: folderOf(n) };
+  });
 }

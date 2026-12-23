@@ -90,6 +90,8 @@ export interface BuildRecord {
   moved?: Moved[];
   /** When its windows were last changed on the page (8b R2): it keeps its own when another plan continues it (T366). */
   windowsChanged?: string;
+  /** The windows left out of WHAM on the page (8b R4): their folders stay where they are. */
+  whamWithout?: number[];
   /** GROMACS's WARNING and NOTE lines per stage (R9), as the notebook's summary counts them: { SB: 7, MIN: 4, … }. */
   warnings?: Record<string, number>;
   /**
@@ -98,10 +100,10 @@ export interface BuildRecord {
    */
   windows?: WindowRecord[];
 }
-/** `when` and `why`: of a window replaced from the page (8b R2). */
+/** `when` and `why`: of a window replaced, taken out or put back from the page (8b). */
 export interface Moved { from: string; to: string; walker?: number; window?: number; donor?: number; when?: string; why?: string }
-/** `donor`: the window whose start it was rebuilt from (T248), or, with `last`, whose last frame it starts from (T361); its time and pullx stay its own frame's. */
-export interface WindowRecord { window: number; centre: number; k: number; time: number; pullx: number; start?: number; reference?: number; donor?: number; last?: boolean }
+/** `donor`: the window whose start it was rebuilt from (T248), or, with `last`, whose last frame it starts from (T361); its time and pullx stay its own frame's, none for one added without the pull's. `added`: when, on the page (8b R4). */
+export interface WindowRecord { window: number; centre: number; k: number; time?: number; pullx?: number; start?: number; reference?: number; donor?: number; last?: boolean; added?: string }
 /** A system whose windows are read or changed (8b R2): the build that made it last, its record and its folder. */
 export interface SystemWindows { run: BuildRun; s: SystemRun; base: string; root: string; sys: System; rec: BuildRecord }
 
@@ -760,6 +762,11 @@ export class Builder extends EventEmitter {
   }
 }
 
+/** The folder a window taken out on the page went to (8b R4), while its plan is without it. */
+export const removedTo = (rec: BuildRecord, n: number): string | null => {
+  const m = rec.plan.science.umbrella.windows.some(w => w.n === n) ? undefined : rec.moved?.findLast(x => x.window === n);
+  return m?.to.startsWith(rec.system.dir + '/' + NAMES.us + '/removed/') ? m.to : null;
+};
 /** The pull as the cluster left it, which the walkers and the windows start from; or, in words, what isn't there yet. */
 export function pullOf(root: string): ReturnType<typeof pullx> | string {
   const px = join(root, NAMES.pull, 'pullx.xvg');
@@ -804,8 +811,8 @@ function windowGrompp(log: string, record: BuildRecord, n: number, stop: (status
     throw stop('failed', 'grompp\'s reference at t=0 is ' + p.reference.toFixed(3) + ' nm, not the window\'s centre ' + w.centre + ' nm: with pull-coord1-start = yes grompp adds the distance at start to it; the template must set no');
   // Its frame's distance in pullx.xvg was said already when far; grompp's is said when it alone is far (the two
   // disagree). A rebuilt window starts from another's frame, which its rebuild says.
-  const said = 'window ' + n + ': grompp\'s distance at start is ' + p.start.toFixed(3) + ' nm, ' + Math.abs(p.start - w.centre).toFixed(3) + ' nm from its centre ' + w.centre + ' nm, though its frame in pullx.xvg is at ' + w.pullx.toFixed(3) + ' nm';
-  if (w.donor == null && Math.abs(p.start - w.centre) > 0.10 && Math.abs(w.pullx - w.centre) <= 0.10 && !record.notes.includes(said)) record.notes.push(said);
+  const said = 'window ' + n + ': grompp\'s distance at start is ' + p.start.toFixed(3) + ' nm, ' + Math.abs(p.start - w.centre).toFixed(3) + ' nm from its centre ' + w.centre + ' nm, though its frame in pullx.xvg is at ' + w.pullx?.toFixed(3) + ' nm';
+  if (w.donor == null && w.pullx != null && Math.abs(p.start - w.centre) > 0.10 && Math.abs(w.pullx - w.centre) <= 0.10 && !record.notes.includes(said)) record.notes.push(said);
 }
 
 /** The groups prepared one per folder from the pull's frames: the walkers (9.multiwalker/<n>) and the windows (9.us/<n>). */

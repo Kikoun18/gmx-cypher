@@ -349,7 +349,7 @@ describe('the umbrella windows', () => {
     expect(s.notes.find(n => n.startsWith('continued'))).toBe('continued at step ' + (was.steps.find(x => x.label === 'window 5: its start frame, nearest 1.5 nm')!.i + 1) + ' of ' + s.steps + ': window 5: its start frame, nearest 1.4 nm · only window 5: the others stay as they are');
     const rec: BuildRecord = JSON.parse(readFileSync(join(base, S, 'build.json'), 'utf8')), w5 = rec.windows![4];
     expect(w5).toMatchObject({ window: 5, centre: 1.4, reference: 1.4 });
-    expect(Math.abs(w5.pullx - 1.4)).toBeLessThan(0.01);
+    expect(Math.abs(w5.pullx! - 1.4)).toBeLessThan(0.01);
     expect(w5.time).not.toBe(was.windows![4].time);
     const dump = rec.steps.findLast(x => x.label === 'window 5: its start frame, nearest 1.4 nm')!;
     expect(dump.argv[dump.argv.indexOf('-dump') + 1]).toBe(String(w5.time));

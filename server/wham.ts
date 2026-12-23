@@ -9,18 +9,19 @@ import { inside } from './files';
 import { HttpError } from './http';
 
 /**
- * Whether a run input is a built system's (9.us/<n>/ beside a build.json of gmx-cypher's inside the allowed folders)
- * whose build plan has no window n (T356). `plans` holds the numbers of the systems read already.
+ * What a built system says of a run input of its own (9.us/<n>/ beside a build.json of gmx-cypher's inside the allowed
+ * folders): its build plan has no window n (T356), or you left it out of WHAM (8b R4). `plans` holds the systems read already.
  */
-function notInPlan(tpr: string, roots: string[], plans: Map<string, number[] | null>): boolean {
+function saidOf(tpr: string, roots: string[], plans: Map<string, { has: number[] | null; out: number[] } | null>): { notInPlan?: true; leftOut?: true } {
   const m = /^(.*)\/([^/]+)\/([1-9]\d*)\/[^/]+$/.exec(tpr);
-  if (!m || m[2] !== NAMES.us) return false;
+  if (!m || m[2] !== NAMES.us) return {};
   if (!plans.has(m[1])) {
     let rec = null;
     try { rec = readRecord(dirname(inside(join(m[1], 'build.json'), roots))); } catch { /* none, or outside the allowed folders */ }
-    plans.set(m[1], rec && plannedWindows(rec.plan));
+    plans.set(m[1], rec && { has: plannedWindows(rec.plan), out: rec.whamWithout ?? [] });
   }
-  return plans.get(m[1])?.includes(Number(m[3])) === false;
+  const p = plans.get(m[1]), n = Number(m[3]);
+  return { ...(p?.has?.includes(n) === false ? { notInPlan: true } : {}), ...(p?.out.includes(n) ? { leftOut: true } : {}) };
 }
 
 /** The windows under `root` whose run inputs match `glob` (a `*` matches within one name), in natural order. */
@@ -29,7 +30,7 @@ export function findWindows(root: string, glob: string, pull: 'pullx' | 'pullf',
   if (!statSync(base).isDirectory()) throw new HttpError(400, root + ' is not a folder');
   const segments = glob.split('/').filter(Boolean);
   if (!segments.length || !/\.tpr$/i.test(segments[segments.length - 1])) throw new HttpError(400, 'the template must end in a .tpr name, e.g. */umbrella.tpr');
-  const found: FoundWindow[] = [], plans = new Map<string, number[] | null>();
+  const found: FoundWindow[] = [], plans: Parameters<typeof saidOf>[2] = new Map();
   const walk = (dir: string, rel: string, depth: number) => {
     let names: string[];
     try { names = readdirSync(dir); } catch { unread.push(rel || '.'); return; }
@@ -45,7 +46,7 @@ export function findWindows(root: string, glob: string, pull: 'pullx' | 'pullf',
       if (!st.isFile()) continue;
       const siblings = (() => { try { return readdirSync(dir); } catch { return []; } })();
       const p = pullFileOf(name, pull, siblings);
-      found.push({ rel: r, tpr: path, pull: p ? join(dir, p) : null, ...(notInPlan(path, roots, plans) ? { notInPlan: true } : {}) });
+      found.push({ rel: r, tpr: path, pull: p ? join(dir, p) : null, ...saidOf(path, roots, plans) });
     }
   };
   walk(base, '', 0);
