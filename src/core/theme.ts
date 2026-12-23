@@ -13,7 +13,8 @@ const TOKENS = themeTokens(tokensText, rolesText)
 export const PALETTES: Record<'light' | 'dark', Palette> = { light: kit.palette(false, TOKENS.light), dark: kit.palette(true, TOKENS.dark) }
 export const TOKENS_BY_THEME = TOKENS
 
-const current = () => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
+/** Rendered without a page (tests), light. */
+const current = () => (typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
 
 /** The page's theme, as the header's light/dark/auto switch sets it on <html>. */
 export function usePageTheme(): 'light' | 'dark' {

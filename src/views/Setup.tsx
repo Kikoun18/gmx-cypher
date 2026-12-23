@@ -13,7 +13,7 @@ import { Groups } from './Groups'
 import { Inputs } from './Inputs'
 import { useInputsCheck } from '../inputsCheck'
 
-const plural = (n: number, one: string) => n + ' ' + one + (n === 1 ? '' : 's')
+const plural = (n: number, one: string, many = one + 's') => n + ' ' + (n === 1 ? one : many)
 
 /**
  * Set-up (R9a): inputs → groups → command as steps, each saying where it stands. Batch is the same steps over many
@@ -32,7 +32,7 @@ export function Setup({ route, go, state, draft, setDraft, jobs, uploads, onUplo
   const to = (s: Step, batch = route.batch) => go({ view: 'setup', step: s, batch })
   const made = draft.groups.filter(g => g.steps.length).length, set = Object.values(draft.options).filter(v => v !== '').length
   const states: Record<Step, React.ReactNode> = {
-    inputs: route.batch ? (matches == null ? 'none found yet' : plural(matches, 'match'))
+    inputs: route.batch ? (matches == null ? 'none found yet' : plural(matches, 'match', 'matches'))
       : check.busy ? 'checking…' : check.ready ? <Status inline level="ok" word="checked" /> : check.failed ? <Status inline level="error" word="not ready" /> : 'nothing picked',
     groups: made ? plural(made, 'group') : 'none made',
     command: 'gmx ' + command.tool + (set ? ' · ' + plural(set, 'option') + ' set' : ''),

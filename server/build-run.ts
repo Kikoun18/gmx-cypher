@@ -13,14 +13,17 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fatalText } from '../src/lib/build/fatal';
-import { writeSummary } from './build-report';
+import { local, writeSummary } from './build-report';
 import { afterPull, BASE, NAMES, nameProblem, planProblems, systemsOf, upgradePlan, type BuildPlan, type Systems, type System } from '../src/lib/build/plan';
-import { freeRepeat, hint, quarantineName, resumeAt } from '../src/lib/build/retry';
+import { jobSystem } from '../src/lib/build/jobs';
+import { mdpSettings } from '../src/lib/build/mdp';
+import { freeRepeat, hint, quarantineName, resumeAt, stepsDone } from '../src/lib/build/retry';
 import { DEFAULT_QUEUE, PROFILES, qqScript, qqSubmit, type Profile } from '../src/lib/build/qq';
 import type { StageId } from '../src/lib/build/plan';
 import { planSystem, type Step } from '../src/lib/build/steps';
 import { carbGroup, gromppPull, hmrTopology, ionCounts, mergeGro, moleculetype, nearestWalker, netCharge, ownIncludes, pullx, renameWater, topologyText, walkerFrames, waters, windowFrames, windowMdp, xtcFrames } from '../src/lib/build/text';
-import { windowsInOrder } from '../src/lib/build/windows';
+import { windowsInOrder, windowState } from '../src/lib/build/windows';
+import type { ClusterRead } from './cluster';
 import type { Job, JobStatus, Jobs } from './jobs';
 
 export const BUILD_FORMAT = 'gmx-cypher build', BUILD_VERSION = 1;
@@ -115,6 +118,8 @@ export interface BuilderOptions {
   submit?: () => { qq: string; queue: string } | null;
   /** The queue the submit lines name when gmx-cypher doesn't submit (T240); without it, DEFAULT_QUEUE. */
   queue?: () => string;
+  /** The cluster tab's last answered qq jobs -e, for the jobs queued or running in a step's folder (G1); nothing runs. */
+  jobs?: () => ClusterRead | null;
 }
 
 /** The shipped python scripts (R5b), by the name the planner gives them. */
@@ -246,6 +251,7 @@ export class Builder extends EventEmitter {
     if (!old || !s) throw new Error('no system ' + dir + ' in build ' + runId);
     if (s.status !== 'failed' && s.status !== 'cancelled') throw new Error('only a failed or cancelled system is retried: ' + dir + ' is ' + s.status);
     if (s.retried || s.wentOn) throw new Error(dir + ' was taken again by build ' + (s.retried ?? s.wentOn) + ': retry that one');
+    if (s.status === 'failed' && !s.steps) throw new Error(dir + ' stopped before its first step, its folder as it was: nothing to resume or rebuild');
     if (this.current) throw new Error('a build is running: one at a time');
     const root = join(old.base, dir), rec = readRecord(root);
     if (!rec) throw new Error(dir + ' has no build.json of gmx-cypher\'s: nothing to retry from');
@@ -263,9 +269,7 @@ export class Builder extends EventEmitter {
     const started = this.start(rec.plan, systems, { base: old.base, ifExists: 'continue', onFailure: 'next' });
     started.run.systems[0].attempt = (s.attempt ?? 1) + 1;
     if (how === 'rebuild') started.run.systems[0].notes.push('the failed folder was moved to ' + relative(old.base, join(dirname(root), 'failed')) + '/');
-    s.retried = started.run.id;
-    this.save(old);
-    return started;
+    return this.taken(old, s, 'retried', started);
   }
 
   /**
@@ -284,9 +288,50 @@ export class Builder extends EventEmitter {
     if (rec.build !== runId) throw new Error(dir + ' was taken on already by build ' + rec.build + ': go on from that one');
     if (!afterPull(rec.plan).length) throw new Error(dir + ': its build plan has neither the walkers nor the umbrella windows on, so there is no stage after the pull to prepare');
     const started = this.start(rec.plan, { methods: [rec.system.method], saccharides: [rec.system.saccharide], sequences: [rec.system.sequence], repeats: 0 }, { base: old.base, ifExists: 'continue', onFailure: 'next' });
-    s.wentOn = started.run.id;
+    return this.taken(old, s, 'wentOn', started);
+  }
+
+  /** A system taken from a build by a later one; not so when that one stopped before its first step (G1): the folder is still the old build's. */
+  private taken(old: BuildRun, s: SystemRun, how: 'retried' | 'wentOn', started: { run: BuildRun; done: Promise<BuildRun> }) {
+    s[how] = started.run.id;
     this.save(old);
+    started.done.then(r => { if (r.systems[0].status === 'failed' && !r.systems[0].steps) { delete s[how]; this.save(old); } }).catch(() => { /* the build says it itself */ });
     return started;
+  }
+
+  /**
+   * What a cluster step's run left in its folder, or the job that waits or runs there (G1), in words; null for nothing.
+   * Left by a run: every file no build of this system wrote (qq's files too), but for GROMACS's backups, hidden files
+   * (the system's own, such as .DS_Store) and what the steps themselves write (`own`, or the .part of one), which the
+   * writing rule keeps. The walkers run as one job: their folders are one.
+   */
+  private holds(base: string, sys: System, step: Step, own: string[], files: BuildRecord['files']): string | null {
+    const at = runFolder(step), list = (d: string) => { try { return readdirSync(join(base, at, d), { withFileTypes: true }); } catch { return []; } };
+    const walkers = step.stage === 'walkers' ? list('').filter(e => e.isDirectory() && /^\d+$/.test(e.name)).map(e => e.name + '/') : [];
+    const left = ['', ...walkers].flatMap(d => list(d).filter(e => !e.isDirectory()).map(e => d + e.name))
+      .filter(f => !files[at + '/' + f] && !own.includes(at + '/' + f.replace(/\.part$/, '')) && !/^(#.*#$|\.)/.test(basename(f))).sort();
+    if (left.length) return left.slice(0, 4).join(', ') + (left.length > 4 ? ' and ' + (left.length - 4) + ' more' : '');
+    const read = this.o.jobs?.(), here = (dir: string | null) => { const j = jobSystem(dir, [sys]); return j?.stage === step.stage && (j.window ?? null) === (step.stage === 'us' ? Number(basename(at)) : null); };
+    const jobs = read?.qq.ok ? read.qq.table.jobs.filter(j => here(j.inputDir)) : [], { state, job } = windowState({ gro: false, tpr: true, failed: [], jobs });
+    if (!job || !(state === 'queued' || state === 'running')) return null;
+    const when = local(read!.at);
+    // Only the end of its folder is compared (jobSystem), so it is named: a system of the same name in another base folder looks the same.
+    return 'qq job ' + job.key + ', ' + state + ' as qq said at ' + when.day + ' ' + when.hm + ' · in ' + jobs.find(j => j.key === job.key)!.inputDir;
+  }
+
+  /**
+   * Why a continued system stops before its first step (G1), or null: a step from `from` on writes a run input, a start
+   * frame or an mdp file where a run or its job already is. gmx wham and gmx awh read the run input beside a run's
+   * output, so a new one there would give that run a centre or a k it did not have.
+   */
+  private inTheWay(base: string, sys: System, steps: Step[], from: number, plan: BuildPlan, prev: BuildRecord): string | null {
+    const own = steps.flatMap(x => x.writes), again = new Map(steps.slice(from).filter(preparesRun).map(x => [runFolder(x), x]));
+    const held = [...again].flatMap(([at, x]) => { const h = this.holds(base, sys, x, own, prev.files); return h ? [{ x, line: relative(sys.dir, at) + ' holds ' + h + ' · ' + askedOf(base, x, plan, prev.plan) }] : []; });
+    if (!held.length) return null;
+    const lost = resumeAt(steps, stepsDone(steps, prev), () => false) > from && steps[from].writes.concat(steps[from + 1]?.writes ?? []).find(p => p in prev.files && !existsSync(join(base, p)));
+    return ['stopped before its first step, and nothing was changed: the plan writes a new run input where a cluster job already ran, runs or waits', ...held.map(h => h.line),
+      lost ? relative(sys.dir, lost) + ', which a build wrote, is gone, so its step and every later one would be done again: put it back'
+        : 'the plan these were prepared with still continues' + (held.some(h => h.x.stage === 'us') ? ', and so does it with a window added whose centre is above all the others: that renumbers nothing' : '')].join('\n');
   }
 
   private async system(run: BuildRun, plan: BuildPlan, asked: System, s: SystemRun) {
@@ -310,6 +355,11 @@ export class Builder extends EventEmitter {
         if (!prev) return leave(sys.dir + ' exists, and no gmx-cypher build made it (no build.json of its own): it is left as it is · choose repeat to build beside it');
       }
     }
+    const steps = planSystem(plan, sys, { base, profiles: this.o.profiles?.() ?? {} });
+    // Continue: from the first step the record does not have as done, or whose output is gone.
+    const from = prev ? resumeAt(steps, stepsDone(steps, prev), p => p in prev.files && !existsSync(resolve(base, p))) : 0;
+    const held = prev && this.inTheWay(base, sys, steps, from, plan, prev);
+    if (held) { s.status = 'failed'; s.error = held; s.ended = now(); this.save(run); return; }
     // A continued system keeps what its earlier builds noted and the submit lines they printed (the review's finding 9).
     if (prev) { s.notes.unshift(...prev.notes.filter(n => !n.startsWith('continued at ') && !n.startsWith('waits for '))); for (const l of prev.submit) if (!s.submit.includes(l)) s.submit.push(l); }
     const record: BuildRecord = prev
@@ -329,12 +379,9 @@ export class Builder extends EventEmitter {
       catch (e) { s.status = 'failed'; s.error = 'could not create ' + sys.dir + ': ' + (e as Error).message; s.ended = now(); this.save(run); return; }
       writeFileSync(recordFile, JSON.stringify(record, null, 2) + '\n', { flag: 'wx' });
     }
-    const steps = planSystem(plan, sys, { base, profiles: this.o.profiles?.() ?? {} });
     s.steps = steps.length;
     const values: Record<string, string> = { ...(prev?.values ?? {}) };
     record.values = values;
-    // Continue: from the first step the record does not have as done, or whose output is gone.
-    const from = prev ? resumeAt(steps, prev.steps, p => p in prev.files && !existsSync(resolve(base, p))) : 0;
     if (prev) { record.steps = [...prev.steps]; s.notes.push(from >= steps.length ? 'every step was done before' : 'continued at step ' + (from + 1) + ' of ' + steps.length + ': ' + steps[from].label); }
     // T233: a build before the fix wrote the peptide's .itp (and gromologist's split of it) with its position
     // restraints included from ff/, where pdb2gmx ran: from the system's folder that leads nowhere. Files a build of
@@ -582,7 +629,9 @@ export class Builder extends EventEmitter {
       case 'copy': {
         const from = abs(argv[0]), to = join(cwd, argv[1]);
         // T206: with the setting on, qq submit runs here, in the step's folder; the line printed names the same queue (T240).
-        const script = scriptOf(step), sub = script && CLUSTER.includes(step.stage) ? this.o.submit?.() : null;
+        const script = scriptOf(step), sub = script && CLUSTER.includes(step.stage) ? this.o.submit?.() : null, who = script?.window ? 'window ' + script.window : step.stage;
+        // Not where a run or its job already is (G1): a continued build writes every window's script again when one is added.
+        const ran = sub ? this.holds(base, sys, step, step.writes, record.files) : null;
         if (script) {
           // R7a: the script in scripts/, created exclusively; one that exists is kept and used, as the notebook does.
           const s = qqScript(step.stage, sys, this.o.profiles?.()[step.stage] ?? PROFILES[0], plan.science.walkers.length, sub?.queue ?? this.o.queue?.() ?? DEFAULT_QUEUE, script.window)!;
@@ -599,10 +648,10 @@ export class Builder extends EventEmitter {
         // A copy this build made before is written over (a resume); any other file there was refused above.
         if (existsSync(to)) { copyFileSync(from, to + '.part'); renameSync(to + '.part', to); }
         else copyFileSync(from, to, constants.COPYFILE_EXCL);
-        if (sub) {
+        if (ran) record.notes.push(who + ': not submitted again: ' + relative(sys.dir, runFolder(step)) + ' holds ' + ran);
+        else if (sub) {
           const job = this.o.exec({ title: sys.dir + ' · qq submit', file: sub.qq, args: qqSubmit(sub.queue, argv[1]), cwd, env: {}, meta: { build: run.id, system: sys.dir, step: i } });
           const r = await job.done, said = /Job '([^']+)' submitted successfully/.exec(r.log);
-          const who = script?.window ? 'window ' + script.window : step.stage;
           record.notes.push(said ? who + ': qq job ' + said[1] + ' submitted' : who + ': qq submit did not submit it (' + (r.log.trim().split('\n').pop() ?? 'exit ' + r.code) + '): submit it yourself');
         }
         break;
@@ -697,6 +746,19 @@ function scriptOf(step: Step): { window?: number } | null {
   const m = /^qq script(?: for window (\d+))?$/.exec(step.label);
   return m ? (m[1] ? { window: Number(m[1]) } : {}) : null;
 }
+/** A step that writes a run input, a start frame or an mdp file of a stage that runs on the cluster. */
+const preparesRun = (step: Step) => CLUSTER.includes(step.stage) && step.writes.some(p => /(\.tpr|\.mdp|\/start\.gro)$/.test(p));
+/** The folder a cluster step's job runs in, relative to the base folder: its own, or 9.multiwalker/ for every walker. */
+const runFolder = (step: Step) => (step.stage === 'walkers' ? step.cwd.replace(/\/\d+$/, '') : step.cwd);
+/** What a cluster step's folder was prepared for, and what a plan now asks for there (G1): a window by its 9.us.mdp, the walkers by the record's plan. */
+function askedOf(base: string, step: Step, plan: BuildPlan, was: BuildPlan): string {
+  const said = (a: string, b: string) => 'prepared for ' + a + ' · the plan now asks for ' + (a === b ? 'the same' : b);
+  if (step.stage === 'walkers') return said(...[was, plan].map(p => 'walkers at ' + p.science.walkers.join(', ') + ' nm') as [string, string]);
+  if (step.stage !== 'us') return 'the plan prepares it again';
+  const w = windowsInOrder(plan.science.umbrella.windows)[Number(basename(step.cwd)) - 1], mdp = join(base, step.cwd, NAMES.us + '.mdp');
+  const set = existsSync(mdp) ? mdpSettings(readFileSync(mdp, 'utf8')) : [], get = (k: string) => set.findLast(x => x.key === k)?.value ?? '?';
+  return said(get('pull_coord1_init') + ' nm, k ' + get('pull_coord1_k'), w.at + ' nm, k ' + w.k);
+}
 /** A walker's or a window's step that takes its start frame from the pull's .xtc. */
 const isStartFrame = (step: Step) => member(step) != null && /: its start frame(, |$)/.test(step.label);
 
@@ -742,8 +804,12 @@ export function jobsExec(jobs: Jobs): { exec: Exec; cancel: (id: string) => void
  * plan a build plan, its names names, its folder this one (the review's findings 5 and 7: a retry moves folders by it).
  */
 export function readRecord(root: string): BuildRecord | null {
+  try { return recordOf(readFileSync(join(root, 'build.json'), 'utf8'), root); } catch { return null; }
+}
+/** A build.json's text as a gmx-cypher build record of the system folder root, or null (the overview reads the text itself). */
+export function recordOf(text: string, root: string): BuildRecord | null {
   try {
-    const r = JSON.parse(readFileSync(join(root, 'build.json'), 'utf8')) as BuildRecord;
+    const r = JSON.parse(text) as BuildRecord;
     if (r.format !== BUILD_FORMAT || !(r.version >= 1 && r.version <= BUILD_VERSION)) return null;
     if (![r.steps, r.folders, r.backups, r.notes, r.submit].every(Array.isArray) || !r.files || typeof r.files !== 'object' || Array.isArray(r.files)) return null;
     // A build.json written before format 2 holds a version 1 plan: read as version 2 (R2a); the file is left as it is.

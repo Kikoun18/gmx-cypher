@@ -71,6 +71,11 @@ describe('one status component (R9c)', () => {
   it('no status is a ✓, ✗ or ⚠ caption in the page any more', () => {
     expect(uiStrings().filter(s => s.file.startsWith('src/') && /[✓✗⚠]/.test(s.text)).map(s => s.file + ':' + s.line + '  ' + s.text.trim())).toEqual([]);
   });
+  it('on charts, `destructive` only for insufficient sampling (T278): the hatch and the words of the stretches the kit draws', () => {
+    const hits = walk(RUNNER + 'src').filter(f => /\.tsx?$/.test(f)).flatMap(f => readFileSync(RUNNER + f, 'utf8').split('\n').flatMap(l => (/\b(th|pal|p)\.destructive\b/.test(l) ? [f] : [])));
+    expect([...new Set(hits)]).toEqual(['src/core/kit.ts']);
+    expect(readFileSync(RUNNER + 'src/core/kit.ts', 'utf8').split('\n').filter(l => /\bth\.destructive\b/.test(l)).every(l => /hatch|quiet/.test(l))).toBe(true);
+  });
   it('red text and grounds only in the status component and destructive buttons', () => {
     const hits = walk(RUNNER + 'src').filter(f => /\.tsx?$/.test(f) && !DESTRUCTIVE_FILES.includes(f))
       .flatMap(f => readFileSync(RUNNER + f, 'utf8').split('\n').flatMap((l, i) => (/\b(text|bg)-destructive\b/.test(l) ? [f + ':' + (i + 1)] : [])));

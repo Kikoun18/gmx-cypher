@@ -3,7 +3,8 @@
 import * as React from 'react'
 import { getJson } from './api'
 import type { Progress } from './lib/progress'
-import { displayNames, nameFields, type Naming } from './lib/displayName'
+import { displayNames, nameFields, placeOf, type Naming } from './lib/displayName'
+import type { Place } from './core/kit'
 import type { Level } from './core/contract'
 
 export interface Job {
@@ -20,6 +21,8 @@ export interface Job {
   name?: string
   /** Its place in the connected project, for export file names (R6b). */
   fields?: { project: string; sequence: string; column: string; run: string }
+  /** The same as its folders write it, for its charts' titles and legends (R3b). */
+  place?: Place
 }
 
 /** A job's state as a status level and its word (R9c, contract §4). */
@@ -82,8 +85,8 @@ export function useJobs(naming: Naming | null = null) {
     es.addEventListener('open', () => { if (opened) for (const [id, g] of Object.entries(held.current)) loadLog(id, g.from === 0); opened = true })
     return () => es.close()
   }, [loadLog])
-  const named = React.useMemo(() => { const n = displayNames(jobs, naming); return jobs.map(j => ({ ...j, name: n.get(j.id), fields: nameFields(j, naming) })) }, [jobs, naming])
-  return { jobs: named, logs, loadLog, loaded }
+  const named = React.useMemo(() => { const n = displayNames(jobs, naming); return jobs.map(j => ({ ...j, name: n.get(j.id), fields: nameFields(j, naming), place: placeOf(j, naming) })) }, [jobs, naming])
+  return { jobs: named, naming, logs, loadLog, loaded }
 }
 
 /** The connected project's naming (R3c), read again when the vault or the project changes. */

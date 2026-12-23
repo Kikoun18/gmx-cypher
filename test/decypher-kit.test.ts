@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { KIT_DATA, kit, parseStructure } from '../src/core/index'
-import { decypherKit, type Analysis, type VNode } from '../src/core/kit'
+import { decypherKit, type Analysis, type SceneState, type VNode } from '../src/core/kit'
 import { fromFiles, fromRecord, fromVault, parseXvg, peakOf, shortLabels, type RecordLike } from '../src/decypher/parse'
+import { cellRing } from '../src/decypher/cell'
 import { themeTokens } from '../src/core/tokens'
 import { RUNNER } from './helpers'
 
@@ -179,8 +180,8 @@ describe('the neutrals moved into the role layer unchanged (R4b)', () => {
 
 describe('both peak rules in compare (R3d)', () => {
   it('each group has its maximum and its first shell; the chart marks the maximum filled and the first shell hollow', () => {
-    const a = files().analyses.find(x => x.label.endsWith('_H'))!, g = a.sels.find(s => s.name === 'NH_N...S')!
-    expect([g.peak!.r, g.shell!.r]).toEqual([0.6, 0.45])
+    const a = files().analyses.find(x => x.label.endsWith('_S'))!, g = a.sels.find(s => s.name === 'NH_N...S')!
+    expect([g.peak!.r, g.shell!.r]).toEqual([0.66, 0.45])
     const pal = kit.palette(false, TOKENS.light)
     const curves = kit.buildCurves({ focus: a, plotted: [a], selected: ['NH_N...S'], colorBy: 'group', pal, tones: {} })
     const svg = (marks: 'both' | 'maximum' | 'first shell' | 'none') => JSON.stringify(kit.chart({ W: 600, H: 300, curves, grid: a.x, xlabel: 'r (nm)', ylabel: 'g(r)', hover: null, marks, pal }).tree)
@@ -192,3 +193,29 @@ describe('both peak rules in compare (R3d)', () => {
   })
 })
 
+// A canvas without a browser that keeps what each outline was drawn with.
+describe('a cell of the interaction matrix on the structure (R6b)', () => {
+  const g = globalThis as unknown as Record<string, unknown>, saved = { window: g.window, raf: g.requestAnimationFrame, caf: g.cancelAnimationFrame }
+  afterEach(() => { g.window = saved.window; g.requestAnimationFrame = saved.raf; g.cancelAnimationFrame = saved.caf })
+  it('a cell selected rings both groups', () => {
+    g.window = { devicePixelRatio: 1, addEventListener() {}, removeEventListener() {} }; g.requestAnimationFrame = () => 0; g.cancelAnimationFrame = () => {}
+    const drawn: { width: number }[] = [], now: Record<string, unknown> = {}
+    const ctx = new Proxy({}, { get: (_t, p) => (p === 'measureText' ? () => ({ width: 40 }) : p === 'createRadialGradient' ? () => ({ addColorStop() {} }) : p === 'stroke' ? () => { drawn.push({ width: now.lineWidth as number }) } : () => undefined), set: (_t, p, v) => { now[String(p)] = v; return true } })
+    const canvas = { width: 0, height: 0, style: {}, getContext: () => ctx, addEventListener() {}, removeEventListener() {}, getBoundingClientRect: () => ({ left: 0, top: 0 }) }
+    const { analyses: [h], structs } = files(), o5 = h.sels.find(s => s.name === 'O5...S')!
+    const mol = kit.buildMol(structs[h.struct!], new Set(h.sels.flatMap(s => s.atoms)), new Set(h.ref!.atoms), 'side by side')
+    const view = kit.structureView(canvas as unknown as HTMLCanvasElement, { clientWidth: 700, clientHeight: 560 } as HTMLElement, { hover() {}, pick() {} })
+    const rings = (ring?: number[]) => {
+      drawn.length = 0
+      view.set({ mol, pal, rep: 'ball & stick', rest: 'grey', labels: false, hydrogens: true, sels: [o5], selected: [0], refs: [{ label: 'H_Met', atoms: h.ref!.atoms }], hoverSel: -1, hoverRef: -1, ring } as SceneState)
+      view.redraw()
+      return drawn.filter(d => Math.abs(d.width - 2.6) < 1e-3).length
+    }
+    expect(rings()).toBe(0)
+    const one = rings([o5.atoms[0]])
+    expect(one).toBeGreaterThan(0)
+    // Every atom of both groups, and no other: as many times as one atom's.
+    expect(cellRing(h, o5)).toEqual([...h.ref!.atoms, ...o5.atoms])
+    expect(rings(cellRing(h, o5))).toBe(one * (h.ref!.atoms.length + o5.atoms.length))
+  })
+})

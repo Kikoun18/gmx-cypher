@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { parseDump, parseHelp, pullCoord } from '../src/lib/gmxText';
 import {
   bhistCaveat, binNotes, commonFolder, listFile, matchesGlob, naturalCompare, neighbourOverlaps, overlapNotes, parseBootstrap, parseHistograms, parseRefT, pullFileOf,
-  whamArgv, whamOptionProblems, whamOutputNames, whamWarnings, windowRows, centresUsed,
+  LIMITS, poorIntervals, poorNote, whamArgv, whamOptionProblems, whamOutputNames, whamWarnings, windowRows, centresUsed,
 } from '../src/lib/wham';
+import { whamUnit } from '../src/lib/awh';
 
 const FIX = new URL('./fixtures/', import.meta.url);
 const text = (p: string) => readFileSync(new URL(p, FIX), 'utf8');
@@ -65,8 +66,11 @@ describe('the overlap check (R6): neighbouring windows, sorted by where each his
     expect(yours.pairs[19]).toMatchObject({ a: 11, b: 13 });
   });
 
-  it('numbers without a verdict (question 29): the lowest pair is named, no threshold is applied', () => {
-    expect(overlapNotes(yours.pairs)).toEqual(['lowest overlap: windows 18 and 19, 0.036']);
+  it('pairs below the threshold (T278) are named, more than two in one line; without any, the lowest is', () => {
+    const said = (limit: number) => overlapNotes(yours.pairs, limit).map(n => [n.low, n.text]);
+    expect(said(0.03)).toEqual([[false, 'lowest overlap: windows 18 and 19, 0.036']]);
+    expect(said(0.037)).toEqual([[true, 'windows 18 and 19 overlap 0.036, below 0.037: a window between them, or a smaller k, widens it']]);
+    expect(said(0.1)).toEqual([[true, expect.stringMatching(/^19 of 20 pairs overlap less than 0\.1, marked in the table: windows 1–12, 12–14, .*: a window between them, or a smaller k, widens it$/)]]);
   });
 
   it('a gap is named by its windows: WHAM across it is not reliable', () => {
@@ -74,7 +78,7 @@ describe('the overlap check (R6): neighbouring windows, sorted by where each his
     const r = neighbourOverlaps(h);
     expect(r.order).toEqual([1, 3, 2]);
     expect(r.pairs.map(p => [p.a, p.b, +p.overlap.toFixed(3)])).toEqual([[1, 3, 0.208], [3, 2, 0]]);
-    expect(overlapNotes(r.pairs)).toEqual(['windows 3 and 2 do not overlap at all: WHAM across a gap is not reliable', 'lowest overlap: windows 3 and 2, 0.000']);
+    expect(overlapNotes(r.pairs, 0.05)).toEqual([{ low: true, text: 'windows 3 and 2 do not overlap at all: WHAM across a gap is not reliable' }]);
   });
 
   it('the umbrella set made here: 9 windows in list order, each overlapping its neighbour', () => {
@@ -173,7 +177,9 @@ describe('the wham argument list, outputs and refusals (R6)', () => {
 describe('the windows\' centres and gmx wham\'s own warnings (R5b)', () => {
   it('a window\'s pull coordinate from gmx dump -s: the umbrella fixture\'s window 0, its centre 0.3 nm and k 2000', () => {
     const d = text('wham/dump-head.txt');
-    expect(pullCoord(d)).toEqual({ type: 'umbrella', geometry: 'distance', start: false, init: 0.3, rate: 0, k: 2000 });
+    expect(pullCoord(d)).toEqual({ type: 'umbrella', geometry: 'distance', start: false, init: 0.3, rate: 0, k: 2000, dim: [1, 1, 1] });
+    // A distance in a plane: its dim is what decides the correction (R5, T324).
+    expect(pullCoord(d.replace('dim[2]=1', 'dim[2]=0'))!.dim).toEqual([1, 1, 0]);
     expect(parseDump(d).pull).toEqual(pullCoord(d));
     // An AWH run's coordinate has no umbrella of its own; a run without pulling has none.
     expect(pullCoord(text('awh/dumps/dump-topol-2025.txt'))).toMatchObject({ type: 'external-potential', k: 0 });
@@ -202,9 +208,12 @@ describe('the windows\' centres and gmx wham\'s own warnings (R5b)', () => {
       { level: 'info', text: '4 bins beyond the windows\' centres (0.300–0.785 nm), at the ends of the profile: 4 with no data (1 below, 3 above)' },
     ]);
     expect(binNotes({ empty: [], poor: [{ bin: 40, z: 0.4 }, { bin: 41, z: 0.403 }] }, [0.3, 0.7], 'histogram peaks')).toEqual([
-      { level: 'warning', text: 'poorly sampled, gmx wham says, between the histogram peaks: bins 40–41 (0.400–0.403 nm)' },
+      { level: 'warning', text: 'poorly sampled between the histogram peaks: bins 40–41 (0.400–0.403 nm)' },
     ]);
     expect(binNotes({ empty: [], poor: [] }, [0.3, 0.7], 'centres')).toEqual([]);
+    // Over an angle, in degrees (review).
+    expect(binNotes({ empty: [{ bin: 4, z: 90 }], poor: [{ bin: 9, z: 170 }] }, [60, 120], 'centres', 'deg').map(n => n.text)).toEqual(['no data between the windows\' centres: bin 4 (90.000 deg) · the profile across them is not reliable', '1 bins beyond the windows\' centres (60.000–120.000 deg), at the ends of the profile: 1 poorly sampled (0 below, 1 above)']);
+    expect([whamUnit([{ geometry: 'dihedral' }]), whamUnit([null, { geometry: 'distance' }]), whamUnit([]), whamUnit([{ geometry: 'transformation' }], 'nm')]).toEqual(['deg', 'nm', 'nm', 'nm']);
   });
 
   it('b-hist with fewer than 10 histograms over a point (T245): said, with how many cover each point', () => {
@@ -248,6 +257,67 @@ describe('the windows\' centres and gmx wham\'s own warnings (R5b)', () => {
     expect(centresUsed(windowRows(h, [null, null, ...coords.slice(2)]), [null, null, ...coords.slice(2)]).caption).toContain("windows 1, 2' centres were not read from their run inputs");
     expect(centresUsed(windowRows(h, coords.map(() => null)), coords.map(() => null))).toMatchObject({ by: 'histogram peaks', caption: "no window's centre could be read from its run input (gmx dump -s failed, or printed no pull-coord 0): the histograms' peaks stand in for them" });
     // A record from before R5b: no coord at all.
-    expect(centresUsed(windowRows(h, []), [])).toMatchObject({ by: 'histogram peaks', caption: 'no centres in this record: it is from before gmx-cypher read them from the run inputs' });
+    expect(centresUsed(windowRows(h, []), [])).toMatchObject({ by: 'histogram peaks', caption: 'no centres in this record: it is from before gmx-cypher kept them in it' });
+  });
+});
+
+describe('where the sampling is poor (R4a, T278, T300, T301): the stretches the charts mark', () => {
+  const h = parseHistograms(text('wham/out/histo.xvg')), centres = [0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7], w = h.x[1] - h.x[0];
+  const without = { x: h.x, windows: h.windows.filter((_, i) => i !== 1 && i !== 2) }, left = centres.filter((_, i) => i !== 1 && i !== 2);
+  const span = (l: { from: number; to: number }[]) => l.map(s => [+s.from.toFixed(4), +s.to.toFixed(4)]);
+
+  it('the fixture as it is: nothing red between its centres, quiet grey beyond them; its 10 empty bins found from the histograms', () => {
+    const p = poorIntervals(h, centres, [], LIMITS);
+    expect(p.intervals.map(i => [i.word, i.quiet])).toEqual([['beyond the windows', true], ['beyond the windows', true]]);
+    expect(p.intervals.map(i => [i.from <= h.x[0], i.to, i.from, i.to >= h.x[199]])).toEqual([[true, 0.3, expect.any(Number), false], [false, expect.any(Number), 0.7, true]]);
+    expect(p.low).toEqual([]);
+    expect(p.empty.map(b => +b.z.toFixed(4))).toEqual([0.2601, 0.7352, 0.7649, 0.773, 0.7757, 0.7784, 0.7811, 0.7865, 0.7919, 0.7946]);
+    // As gmx wham numbers and says them.
+    expect(p.empty.map(b => b.bin)).toEqual(whamWarnings(text('wham/out/wham-run.stderr')).empty.map(b => b.bin));
+    expect(p.poor).toEqual([]);
+  });
+
+  it('windows 2 and 3 left out: the pair across the hole and the nine empty bins between the centres, each with its word', () => {
+    const p = poorIntervals(without, left, [], LIMITS), red = p.intervals.filter(i => !i.quiet);
+    expect(p.low.map(o => [o.a, o.b, +o.overlap.toFixed(3)])).toEqual([[1, 2, 0.006]]);
+    // The middle half of the stretch between 0.30 and 0.45 nm (T303).
+    expect(red[0]).toMatchObject({ word: 'low overlap 0.006', more: 'windows 1 and 2' });
+    expect(span(red.slice(0, 1))).toEqual([[0.3375, 0.4125]]);
+    expect(red.slice(1).map(i => [i.word, i.bins])).toEqual([1, 1, 1, 3, 1, 2].map(n => ['no samples', n]));
+    expect(h.x.filter(x => red.slice(1).some(i => x > i.from && x < i.to)).map(x => +x.toFixed(4))).toEqual([0.3384, 0.3465, 0.3519, 0.36, 0.3627, 0.3654, 0.3762, 0.3843, 0.387]);
+    expect(red.slice(1).map(i => +((i.to - i.from) / w).toFixed(3))).toEqual([1, 1, 1, 3, 1, 2]);
+  });
+
+  it("GROMACS's own rule on every bin: under 0.5 % of the mean count, summed over the windows; neighbours of a kind are one stretch", () => {
+    const x = [0, 1, 2, 3, 4, 5, 6, 7], one = { x, windows: [[900, 900, 2, 1, 0, 0, 0, 0], [0, 0, 0, 0, 0, 900, 900, 1]] }, at = [0, 6];
+    const red = (share: number) => poorIntervals(one, at, [], { overlap: 0, share }).intervals.filter(i => i.bins).map(i => [i.word, i.from, i.to, i.bins]);
+    expect(red(0.005)).toEqual([['under 0.5 % of the mean', 1.5, 3.5, 2], ['no samples', 3.5, 4.5, 1]]);
+    expect(red(0)).toEqual([['no samples', 3.5, 4.5, 1]]);
+    expect(red(0.003)).toEqual([['under 0.3 % of the mean', 2.5, 3.5, 1], ['no samples', 3.5, 4.5, 1]]);
+  });
+
+  it("the thresholds are the ones given; an empty bin only gmx names counts; without centres the peaks stand in", () => {
+    expect(poorIntervals(h, centres, [], { ...LIMITS, overlap: 0.37 }).low).toHaveLength(1);
+    expect(poorIntervals(h, centres, [], { ...LIMITS, overlap: 0.35 }).low).toEqual([]);
+    expect(poorIntervals(h, centres, [{ bin: 74, z: h.x[74] }], LIMITS).intervals.filter(i => !i.quiet).map(i => i.word)).toEqual(['no samples']);
+    const peaks = centresUsed(windowRows(h, []), []).at, p = poorIntervals(h, peaks, [], LIMITS);
+    expect(p.intervals.map(i => [i.word, i.quiet])).toEqual([['beyond the windows', true], ['beyond the windows', true]]);
+    expect(p.intervals[0].to).toBeCloseTo(0.2763, 4);
+    // Two windows at one centre have no stretch between them: their band is a bin wide, not nothing.
+    expect(poorIntervals(without, left.map(() => 0.5), [], LIMITS).intervals.find(i => i.more)!).toMatchObject({ from: expect.closeTo(0.5 - w / 2, 6), to: expect.closeTo(0.5 + w / 2, 6) });
+  });
+
+  it("in words, for the files that can't draw it (T291): pairs, bins, and the ends", () => {
+    const at = (p: ReturnType<typeof poorIntervals>) => poorNote(p.intervals);
+    expect(at(poorIntervals(without, left, [], LIMITS))).toBe('marked on the page: low overlap between windows 1 and 2; no samples in 9 bins; beyond the windows, below 0.300 nm and above 0.700 nm');
+    expect(at(poorIntervals(h, centres, [], LIMITS))).toBe('marked on the page: beyond the windows, below 0.300 nm and above 0.700 nm');
+    expect(at(poorIntervals(h, centres, [], { ...LIMITS, overlap: 0.9 }))).toContain('low overlap between 8 pairs of windows');
+    expect(poorNote([])).toBeUndefined();
+  });
+
+  it('no number changed: overlaps, peaks and the profile are as they were before R4a', () => {
+    const o = neighbourOverlaps(h);
+    expect(o.pairs.map(p => +p.overlap.toFixed(6))).toEqual([0.359761, 0.375691, 0.486188, 0.425414, 0.530387, 0.375691, 0.453039, 0.426427]);
+    expect(o.peaks.map(p => +p.toFixed(6))).toEqual([0.2763, 0.373488, 0.384286, 0.43558, 0.505771, 0.532767, 0.627255, 0.643453, 0.689347]);
   });
 });

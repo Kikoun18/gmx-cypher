@@ -59,7 +59,7 @@ export function forceFieldMenus(base: string, forcefield: string): ForceFieldMen
 /** The most systems a landing check, and the windows' box check, read (the preview lists 200). */
 export const LANDING_MAX = 200;
 /** A file's last bytes (a .gro's box line is its last), or null when it can't be read: a solvated system's .gro is megabytes. */
-function tail(path: string, bytes = 512): string | null {
+export function tail(path: string, bytes = 512): string | null {
   let fd: number | null = null;
   try {
     fd = openSync(path, 'r');

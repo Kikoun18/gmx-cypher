@@ -3,22 +3,26 @@
 // the groups reach, else the structure of the run that wrote it. Files from disk through fromFiles.
 
 import * as React from 'react'
-import { getJson } from '../api'
+import { getJson, postJson } from '../api'
 import type { Job } from '../jobs'
-import type { Analysis, Struct } from '../core/kit'
+import type { Analysis, Place, Struct } from '../core/kit'
 import { readStructure } from '../core/index'
 import { mainXvg } from '../core/cards'
+import { useChartPrefs } from '../core/chartPrefs'
+import type { PmfFiles } from '../lib/freeEnergy'
 import { hbondTriplets, nearestPairs } from '../lib/hbond'
+import { placeOf, type Naming } from '../lib/displayName'
 import { measureLines } from './lines'
-import { basename, fromFiles, fromRecord, fromVault, maxAtom, recordGroups, shortLabels, type FileRow, type LoadedFile, type RecordLike } from './parse'
+import { basename, fromFiles, fromRecord, fromVault, maxAtom, recordGroups, shortLabels, type FileRow, type LoadedFile, type RecordLike, seekShell } from './parse'
+import { asPmf, calledPmf } from './pmfGraph'
 import { refKey, type SourceRef } from './state'
 import type { VaultRdfs } from './vaultTypes'
 
 export interface Item { key: string; kind: 'job' | 'record' | 'vault' | 'file'; name: string; status: 'loading' | 'waiting' | 'ready' | 'error'; analysis?: Analysis; error?: string }
-type Result = { analysis: Analysis; structs: Record<string, Struct> }
+type Result = { analysis: Analysis; structs: Record<string, Struct>; /** A free energy's record and files (R5a). */ pmf?: PmfFiles | { error: string } }
 
 /** A file's text, or the server's reason in words. */
-async function text(path: string): Promise<string> {
+export async function text(path: string): Promise<string> {
   const r = await fetch(path), t = await r.text()
   if (!r.ok) { let m = t; try { m = JSON.parse(t).error } catch { /* plain text */ } throw new Error(m || r.statusText) }
   return t
@@ -65,20 +69,24 @@ function onStructure(r: Result, rec: RecordLike, ndx?: string | null): Result {
   return { ...r, analysis: { ...a, ...(ndx != null ? { pairs: nearestPairs(hbondTriplets(ndx), s) } : {}), ...(lines.length ? { lines } : {}) } }
 }
 
+/** A free energy as the overview's card reads it (R5a): one rule for its range, temperature and marks; or why it could not be. */
+const pmfFiles = (rec: RecordLike, path: string) => (rec.analysis === 'awh' || rec.analysis === 'wham' ? postJson<PmfFiles>('/api/pmf', { record: path }).catch(e => ({ error: (e as Error).message })) : undefined)
+
 async function loadJob(job: Job): Promise<Result> {
   // Any command's result (R10a): its main file by the record's outputs; a command without atom groups has no structure.
   const rec = await getJson<RecordLike>('/api/jobs/' + job.id + '/record'), main = mainXvg(rec.outputs ?? [], basename(String(job.meta?.record ?? '')).replace(/\.run\.json$/, ''))
   const xvg = await text('/api/jobs/' + job.id + '/output?' + (main ? 'name=' + enc(basename(main)) : 'kind=xvg'))
   const s = rec.groups.length ? await runStructure(rec) : { key: null, note: 'gmx ' + rec.analysis + ' has no atom groups, so no structure', structs: {} }, stem = String(job.meta?.stem ?? job.title)
   const pf = pairsFile(rec), ndx = pf ? await text('/api/jobs/' + job.id + '/output?name=' + enc(basename(pf))).catch(() => null) : null
-  return onStructure({ analysis: fromRecord({ id: 'job:' + job.id, kind: 'job', title: job.name ?? job.title, label: stem, source: 'job', record: rec, xvg, struct: s.key, structNote: s.note }), structs: s.structs }, rec, ndx)
+  const cn = rec.outputs?.some(o => o.kind === 'cn') ? await text('/api/jobs/' + job.id + '/output?kind=cn').catch(() => null) : null
+  return onStructure({ analysis: fromRecord({ id: 'job:' + job.id, kind: 'job', title: job.name ?? job.title, label: stem, source: 'job', record: rec, xvg, cn, struct: s.key, structNote: s.note }), structs: s.structs, pmf: await pmfFiles(rec, String(job.meta?.record ?? '')) }, rec, ndx)
 }
 
 async function loadRecord(path: string): Promise<Result> {
-  const { record, xvg, pairs } = await getJson<{ record: RecordLike; xvg: string; pairs?: string }>('/api/decypher/run?path=' + enc(path))
+  const { record, xvg, pairs, cn } = await getJson<{ record: RecordLike; xvg: string; pairs?: string; cn?: string }>('/api/decypher/run?path=' + enc(path))
   const s = await runStructure(record), stem = basename(path).replace(/\.run\.json$/, ''), g = recordGroups(record)
   const title = stem + (g.ref ? ' · ' + g.ref.name + ' → ' + (g.sels.length === 1 ? g.sels[0].name : g.sels.length + ' groups') : '')
-  return onStructure({ analysis: fromRecord({ id: 'record:' + path, kind: 'record', title, label: stem, source: 'run on disk', record, xvg, struct: s.key, structNote: s.note }), structs: s.structs }, record, pairs)
+  return onStructure({ analysis: fromRecord({ id: 'record:' + path, kind: 'record', title, label: stem, source: 'run on disk', record, xvg, cn, struct: s.key, structNote: s.note }), structs: s.structs, pmf: await pmfFiles(record, path) }, record, pairs)
 }
 
 async function loadVault(ref: Extract<SourceRef, { kind: 'vault' }>, list: VaultRdfs): Promise<Result> {
@@ -87,7 +95,7 @@ async function loadVault(ref: Extract<SourceRef, { kind: 'vault' }>, list: Vault
   const texts = new Map<string, string>()
   await Promise.all([...new Set(rdf.curves.map(c => c.file))].map(async f => texts.set(f, await text('/api/decypher/vault/file?path=' + enc(f)))))
   const run = rdf.run
-  const record: RecordLike | null = run ? { groups: run.groups, frames: run.frames, options: run.bin != null ? [{ flag: 'bin', value: run.bin }] : [], inputs: run.structure ? { structure: { path: run.structure } } : {} } : null
+  const record: RecordLike | null = run ? { groups: run.groups, frames: run.frames, options: [...(run.bin != null ? [{ flag: 'bin', value: run.bin }] : []), ...Object.entries(run.asked).map(([flag, value]) => ({ flag, value }))], inputs: { ...(run.structure ? { structure: { path: run.structure } } : {}), ...(run.trajectory ? { trajectory: { path: run.trajectory } } : {}) } } : null
   const g = record ? recordGroups(record) : null, need = g ? maxAtom([g.ref, ...g.sels]) : 0
   const out: Record<string, Struct> = {}, tried: string[] = []
   let key: string | null = null, note = ''
@@ -117,9 +125,10 @@ async function loadVault(ref: Extract<SourceRef, { kind: 'vault' }>, list: Vault
 
 /**
  * The analyses of the picked jobs and vault RDFs, then those of the files, each loaded once; a running job
- * waits and opens when it ends. Labels are shortened together, as the design does.
+ * waits and opens when it ends. Labels are shortened together, as the design does. `called`: the files called a PMF (T323).
  */
-export function useAnalyses(refs: SourceRef[], allJobs: Job[], jobsLoaded: boolean, vault: VaultRdfs | null, files: LoadedFile[]) {
+export function useAnalyses(refs: SourceRef[], allJobs: Job[], jobsLoaded: boolean, vault: VaultRdfs | null, files: LoadedFile[], naming: Naming | null, called: Record<string, string>) {
+  const [{ limits, shell }] = useChartPrefs()
   const [done, setDone] = React.useState<Record<string, Result | { error: string }>>({})
   // Only the picked jobs, and only what decides their loading: a running job's progress (an event per frame) changes nothing here.
   const picked = new Set(refs.flatMap(r => (r.kind === 'job' ? [r.id] : [])))
@@ -163,9 +172,20 @@ export function useAnalyses(refs: SourceRef[], allJobs: Job[], jobsLoaded: boole
     })
     for (const a of fileSet.analyses) items.push({ key: a.id, kind: 'file', name: a.title, status: 'ready', analysis: a })
     const ready = items.filter(i => i.analysis), labels = shortLabels(ready.map(i => i.analysis!.label))
-    ready.forEach((i, k) => { i.analysis = { ...i.analysis!, label: labels[k] } })
+    // Each with its place in the connected project (R3b): a job's or a record's from its folder, a vault RDF's from its row; a dropped file has none.
+    const place = (i: Item): Place | undefined => {
+      const r = refs.find(x => refKey(x) === i.key), kind = i.analysis!.command ?? 'rdf'
+      if (r?.kind === 'job') return jobs.find(j => j.id === r.id)?.place
+      if (r?.kind === 'record') return placeOf({ kind, cwd: r.path.slice(0, r.path.lastIndexOf('/')) }, naming)
+      const p = r?.kind === 'vault' ? vault?.projects.find(x => x.id === r.project) : undefined, row = p?.rows.find(x => x.id === (r as { row?: string }).row), rdf = row?.rdfs.find(x => x.id === (r as { rdf?: string }).rdf)
+      return rdf ? { analysis: 'RDF', by: '', project: p!.name, method: '', column: rdf.column, sequence: row!.name, run: rdf.slot } : undefined
+    }
+    ready.forEach((i, k) => {
+      const a = { ...seekShell(i.analysis!, shell), label: labels[k], place: place(i) }, d = done[i.key]
+      i.analysis = i.key in called ? calledPmf(a, called[i.key]) : asPmf(a, d && 'pmf' in d ? d.pmf : undefined, limits)
+    })
     const all: Record<string, Struct> = { ...fileSet.structs }
     for (const d of Object.values(done)) if ('structs' in d) Object.assign(all, d.structs)
     return { items, structs: all, fileRows: fileSet.files }
-  }, [refs, done, jobs, jobsLoaded, vault, fileSet])
+  }, [refs, done, jobs, jobsLoaded, vault, fileSet, naming, called, limits, shell])
 }

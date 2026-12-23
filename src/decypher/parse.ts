@@ -4,23 +4,35 @@
 
 import { parseTable } from '../../../matrix/src/lib/seq'
 import { parseNdx } from '../lib/ndx'
-import { peaks } from '../lib/rdf'
+import { outputNames } from '../lib/names'
+import { peaks, SHELL_RANGE, shellIn, type ShellRange } from '../lib/rdf'
+import type { Step } from '../lib/groups'
+import { framesAsked } from '../lib/record'
 import { fromRanges, readStructure, TONES } from '../core/index'
 import type { Analysis, Group, Peak, Sel, Struct, Tone } from '../core/kit'
 import { curveGroup } from '../core/cards'
 
 const toneOf = (t: unknown, i: number): Tone => (TONES.includes(t as Tone) ? (t as Tone) : TONES[i % TONES.length])
 export const basename = (s: string) => String(s || '').replace(/['"]/g, '').split(/[\\/]/).pop() || ''
-export const stemOf = (n: string) => n.replace(/\.run\.json$/i, '').replace(/\.(xvg|ndx|gro|pdb|json)$/i, '')
+export const stemOf = (n: string) => n.replace(/\.run\.json$/i, '').replace(/\.(xvg|ndx|gro|pdb|json|dat|txt)$/i, '')
 
 // ---------- g(r) ----------
-export interface Xvg { x: number[]; ys: number[][]; legends: string[]; xlabel: string; ylabel: string; ndxName: string | null; refIdx: number | null; selIdx: number[] | null }
+export interface Xvg { x: number[]; ys: number[][]; /** By column, the rows where the file has no number (nan, inf), 0 in `ys`. */ gaps: number[][]; legends: string[]; xlabel: string; ylabel: string; ndxName: string | null; refIdx: number | null; selIdx: number[] | null; /** The trajectory it was made from, by the folder gmx ran in and its -f; and gmx rdf's reference, as its subtitle names it (R6c). */ traj?: string; refName?: string }
+
+/** A path without its . and .. */
+const plainPath = (p: string) => '/' + p.split('/').reduce<string[]>((out, x) => (x === '..' ? out.slice(0, -1) : !x || x === '.' ? out : [...out, x]), []).join('/')
+/** What an .xvg's header says of its run (R6c): the trajectory, its -f quoted when it has a space, and gmx rdf's reference by name. */
+function headerOf(text: string): Pick<Xvg, 'traj' | 'refName'> {
+  const cmd = /#\s*Command line:\s*\n#\s*(.*)/.exec(text)?.[1] ?? '', dir = /^#[ \t]*Working dir:(.*)$/m.exec(text)?.[1].trim(), q = /\s-f\s+(?:'([^']+)'|"([^"]+)"|(\S+))/.exec(cmd), f = q?.[1] ?? q?.[2] ?? q?.[3], refName = /^@\s*subtitle\s+"reference (.+)"/m.exec(text)?.[1]
+  return { ...(f && (f.startsWith('/') || dir) ? { traj: plainPath(f.startsWith('/') ? f : dir + '/' + f) } : {}), ...(refName ? { refName } : {}) }
+}
 
 /** An .xvg's columns and labels, and from its command line the index file and the groups gmx rdf read. */
 export function parseXvg(text: string): Xvg {
   const t = parseTable(text), x = t.cols[0] || []
   if (t.cols.length < 2 || x.length < 2) throw new Error('no data rows')
   const ys = t.cols.slice(1).map(c => c.map(v => (Number.isFinite(v) ? v : 0)))
+  const gaps = t.cols.slice(1).map(c => c.flatMap((v, i) => (Number.isFinite(v) ? [] : [i])))
   const cmd = /#\s*Command line:\s*\n#\s*(.*)/.exec(text)?.[1] ?? ''
   let ndxName: string | null = null, refIdx: number | null = null, selIdx: number[] | null = null
   if (cmd) {
@@ -31,12 +43,12 @@ export function parseXvg(text: string): Xvg {
     m = /-sel\s+(.*)$/.exec(cmd)
     if (m) selIdx = [...m[1].split(/\s-[a-z]/)[0].matchAll(/group\s+(\d+)/g)].map(q => +q[1])
   }
-  return { x, ys, legends: ys.map((_, i) => t.head.legends[i] || ''), xlabel: t.head.xLabel, ylabel: t.head.yLabel, ndxName, refIdx, selIdx }
+  return { x, ys, gaps, legends: ys.map((_, i) => t.head.legends[i] || ''), xlabel: t.head.xLabel, ylabel: t.head.yLabel, ndxName, refIdx, selIdx, ...headerOf(text) }
 }
 
-/** The curve's first shell (T27's rule, R3d): none when g(r) never rises above 1. */
-export function shellOf(x: number[], y: number[]): Peak | null {
-  const s = peaks(x.flatMap((v, i) => (Number.isFinite(v) && Number.isFinite(y[i]) ? [[v, y[i]] as [number, number]] : []))).firstShell
+/** The curve's first shell (T27's rule, R3d), sought in a range of r (T343): none when g(r) never rises above 1 there. */
+export function shellOf(x: number[], y: number[], range = SHELL_RANGE): Peak | null {
+  const s = peaks(x.flatMap((v, i) => (Number.isFinite(v) && Number.isFinite(y[i]) ? [[v, y[i]] as [number, number]] : [])), range).firstShell
   return s && { r: s.r, g: s.g }
 }
 
@@ -47,25 +59,33 @@ export function peakOf(x: number[], y: number[]): Peak | null {
   return best >= 0 && y[best] > 0 ? { r: x[best], g: y[best] } : null
 }
 
-/** Groups with their curves: by legend when the legends are the groups' names, else in order. */
-function withCurves(x: Xvg, groups: Group[]): Sel[] {
+/** An RDF with its first shells sought in the range set (T343); a curve without one keeps none, and an axis that isn't in nm has no such range. */
+export const seekShell = (a: Analysis, range: ShellRange): Analysis => (!shellIn(range) || !/\(nm\)/.test(a.xlabel) || !a.sels.some(g => g.shell) ? a : { ...a, shellIn: shellIn(range), sels: a.sels.map(g => (g.shell ? { ...g, shell: shellOf(a.x, g.y, range) } : g)) })
+
+/** The `-cn` file's columns (T344); none where there is none, or it can't be read. */
+const cnOf = (text: string | null | undefined): Xvg | null => { try { return text ? parseXvg(text) : null } catch { return null } }
+
+/** Groups with their curves, and their n(r) where `-cn` was written: by legend when the legends are the groups' names, one named twice in their order, else in order. */
+function withCurves(x: Xvg, groups: Group[], cn: Xvg | null = null): Sel[] {
+  const used = new Set<number>()
   return groups.map((g, i) => {
-    let col = x.legends.indexOf(g.name)
+    let col = x.legends.findIndex((l, j) => l === g.name && !used.has(j))
     if (col < 0) col = i
-    const y = x.ys[col] || []
-    return { ...g, y, peak: y.length ? peakOf(x.x, y) : null, shell: y.length ? shellOf(x.x, y) : null }
+    used.add(col)
+    const y = x.ys[col] || [], gaps = x.gaps[col]
+    return { ...g, y, ...(gaps?.length ? { gaps } : {}), peak: y.length ? peakOf(x.x, y) : null, shell: y.length ? shellOf(x.x, y) : null, ...(cn?.ys[col] ? { count: { x: cn.x, y: cn.ys[col] } } : {}) }
   }).filter(g => g.y.length)
 }
 
 // ---------- a run record ----------
-export interface RecordGroup { index?: number; role: string; name: string; tone?: string; atoms: string }
+export interface RecordGroup { index?: number; role: string; name: string; tone?: string; atoms: string; steps?: Step[] }
 export interface RecordLike {
   analysis?: string; job?: string; record?: string; status?: string; complete?: boolean
   command?: { args?: string[] }
   frames?: { analysed: number; lastTime: number } | null
   inputs?: Record<string, { path: string } | undefined>
   groups: RecordGroup[]
-  options?: { flag: string; value: unknown }[]
+  options?: { flag: string; value: unknown; isDefault?: boolean }[]
   outputs?: { kind: string; path: string }[]
   /** gmx distance's averages, as it printed them (R7). */
   distances?: { average: number }[]
@@ -83,18 +103,21 @@ export const binOf = (r: RecordLike | null, x: number[]) => {
   return v != null && v !== '' ? Number(v) : x.length > 1 ? +(x[1] - x[0]).toFixed(4) : null
 }
 
+/** What the batch of a matrix's cell takes from it (R6b). */
+const runOf = (r: RecordLike): Analysis['run'] => ({ trajectory: r.inputs?.trajectory?.path ?? null, frames: framesAsked(r.options), groups: r.groups })
+
 /** Its facts in one line: what it is, the frames, the bin, the reference. */
 export function facts(parts: (string | null | false | undefined)[]) { return parts.filter(Boolean).join(' · ') }
 
-type RecordSource = { id: string; kind: Analysis['kind']; title: string; label: string; source: string; record: RecordLike; xvg: string; struct: string | null; structNote: string }
+type RecordSource = { id: string; kind: Analysis['kind']; title: string; label: string; source: string; record: RecordLike; xvg: string; /** gmx rdf's `-cn` file. */ cn?: string | null; struct: string | null; structNote: string }
 
 export function fromRecord(o: RecordSource): Analysis {
   const x = parseXvg(o.xvg), command = o.record.analysis ?? 'rdf'
   if (command !== 'rdf') return fromResult(o, x, command)
   const { ref, sels } = recordGroups(o.record), bin = binOf(o.record, x.x)
   return {
-    id: o.id, kind: o.kind, title: o.title, label: o.label, x: x.x, xlabel: x.xlabel || 'r (nm)', ylabel: x.ylabel || 'g(r)', ref, sels: withCurves(x, sels),
-    struct: o.struct, structNote: o.structNote,
+    id: o.id, kind: o.kind, title: o.title, label: o.label, x: x.x, xlabel: x.xlabel || 'r (nm)', ylabel: x.ylabel || 'g(r)', ref, sels: withCurves(x, sels, cnOf(o.cn)),
+    struct: o.struct, structNote: o.structNote, run: runOf(o.record),
     sub: facts([o.source, o.record.frames ? o.record.frames.analysed + ' frames' : null, bin ? 'bin ' + bin + ' nm' : null, ref ? 'ref ' + ref.name + ' · ' + ref.atoms.length + ' atoms' : null]),
   }
 }
@@ -107,14 +130,14 @@ const QUANTITY: Record<string, string> = { rmsf: 'RMSF', energy: 'energy', dista
 function fromResult(o: RecordSource, x: Xvg, command: string): Analysis {
   const groups = o.record.groups.map((g, i) => ({ role: g.role, name: g.name, atoms: fromRanges(g.atoms), tone: toneOf(g.tone, i) }))
   const of = x.ys.map((_, i) => curveGroup(command, groups, i))
-  const sels: Sel[] = x.ys.map((y, i) => ({ name: of[i]?.name ?? (command.startsWith('gyrate') && i ? 'about ' + 'xyz'[i - 1] : command === 'order' && !i ? 'S_CD' : x.legends[i] || 'series ' + (i + 1)), atoms: of[i]?.atoms ?? [], tone: of[i]?.tone ?? TONES[i % TONES.length], y, peak: null, shell: null }))
+  const sels: Sel[] = x.ys.map((y, i) => ({ name: of[i]?.name ?? (command.startsWith('gyrate') && i ? 'about ' + 'xyz'[i - 1] : command === 'order' && !i ? 'S_CD' : x.legends[i] || 'series ' + (i + 1)), atoms: of[i]?.atoms ?? [], tone: of[i]?.tone ?? TONES[i % TONES.length], y, ...(x.gaps[i].length ? { gaps: x.gaps[i] } : {}), peak: null, shell: null }))
   // gmx order's first group is its first carbon, not a reference (R16b).
   const r = command === 'order' ? undefined : groups.find(g => g.role === 'reference' && !of.includes(g)), ref = r ? { name: r.name, atoms: r.atoms, tone: r.tone } : null
   // gmx rms fits on its first group (R10d), unless -fit none.
   const fit = command === 'rms' && groups[0] && o.record.options?.find(f => f.flag === 'fit')?.value !== 'none' ? { name: groups[0].name, atoms: groups[0].atoms } : undefined
   return {
     // gmx writes some y labels as a unit alone, "(nm)": the quantity is named in front of it.
-    id: o.id, kind: o.kind, command, title: o.title, label: o.label, x: x.x, xlabel: x.xlabel || 'x', ylabel: /^\(/.test(x.ylabel) ? (QUANTITY[command] ?? 'value') + ' ' + x.ylabel : x.ylabel || 'y', ref, sels, struct: o.struct, structNote: o.structNote,
+    id: o.id, kind: o.kind, command, title: o.title, label: o.label, x: x.x, xlabel: x.xlabel || 'x', ylabel: /^\(/.test(x.ylabel) ? (QUANTITY[command] ?? 'value') + ' ' + x.ylabel : x.ylabel || 'y', ref, sels, struct: o.struct, structNote: o.structNote, run: runOf(o.record),
     plot: { y: command.startsWith('hbond') || command === 'density' ? 'zero' : 'data', rule: null },
     // RMSF is painted on the structure (R10b): per atom, or per residue with -res.
     ...(command === 'rmsf' && sels[0] ? { paint: { by: o.record.options?.some(f => f.flag === 'res' && f.value === true) ? 'residue' as const : 'atom' as const, values: x.x.map((v, i): [number, number] => [v, sels[0].y[i]]), label: 'RMSF', unit: 'nm' } } : {}),
@@ -163,7 +186,7 @@ export function fromVault(o: { id: string; title: string; label: string; source:
   const head = t0.head
   return {
     id: o.id, kind: 'vault', title: o.title, label: o.label, x, xlabel: head.xLabel || 'r (nm)', ylabel: head.yLabel || 'g(r)', ref: groups.ref, sels,
-    struct: o.struct, structNote: o.structNote,
+    struct: o.struct, structNote: o.structNote, ...headerOf(first.text), ...(o.record ? { run: runOf(o.record) } : {}),
     sub: facts([o.source, o.record?.frames ? o.record.frames.analysed + ' frames' : null, x.length > 1 ? 'bin ' + +(x[1] - x[0]).toFixed(4) + ' nm' : null, groups.ref ? 'ref ' + groups.ref.name : o.record ? null : 'no atom groups (no record of the job that wrote this file)']),
   }
 }
@@ -181,7 +204,7 @@ export function fromFiles(files: LoadedFile[]): { analyses: Analysis[]; structs:
   type P = { path: string; name: string; dir: string; kind: FileRow['kind']; data: unknown; error: string | null; status: string }
   const parsed: P[] = files.map(f => {
     const name = basename(f.path), dir = f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : ''
-    const kind: FileRow['kind'] = /\.json$/i.test(name) ? 'run' : /\.(gro|pdb)$/i.test(name) ? 'gro' : /\.ndx$/i.test(name) ? 'ndx' : /\.xvg$/i.test(name) ? 'xvg' : 'file'
+    const kind: FileRow['kind'] = /\.json$/i.test(name) ? 'run' : /\.(gro|pdb)$/i.test(name) ? 'gro' : /\.ndx$/i.test(name) ? 'ndx' : /\.(xvg|dat|txt)$/i.test(name) ? 'xvg' : 'file'
     const p: P = { path: f.path, name, dir, kind, data: null, error: null, status: '' }
     try {
       if (kind === 'gro') { const s = readStructure(name, f.text); p.data = s; p.status = s.n + ' atoms' }
@@ -237,12 +260,15 @@ export function fromFiles(files: LoadedFile[]): { analyses: Analysis[]; structs:
     if (run) used.add(run.path)
     if (ndx) used.add(ndx.path)
     if (best) { used.add(best.path); structs['file:' + best.path] = best.data as Struct }
-    const all = withCurves(x, sels), bin = binOf(rec, x.x)
+    // A .dat or .txt says nothing of what it holds (T323): no r, no bin and no peaks.
+    const beside = xvgs.find(c => c.dir === f.dir && c.name === outputNames(stem).cn)
+    const bare = !/\.xvg$/i.test(f.name), all = withCurves(x, sels, beside ? (beside.data as Xvg) : null).map(s => (bare ? { ...s, peak: null, shell: null } : s)), bin = bare ? null : binOf(rec, x.x)
     linked[f.path] = ' → ' + [run && run.name, ndx && ndx.name, best && best.name].filter(Boolean).join(', ')
     const a: Analysis = {
-      id: 'file:' + f.path, kind: 'file', title: f.name, label: stem, x: x.x, xlabel: x.xlabel || 'r (nm)', ylabel: x.ylabel || 'g(r)', ref, sels: all,
+      id: 'file:' + f.path, kind: 'file', title: f.name, label: stem, x: x.x, ...(bare ? { xlabel: 'x', ylabel: 'y', plot: { y: 'data' as const, rule: null } } : { xlabel: x.xlabel || 'r (nm)', ylabel: x.ylabel || 'g(r)' }), ref, sels: all,
       struct: best ? 'file:' + best.path : null,
       structNote: best ? best.name + (best.dir ? ' in ' + best.dir + '/' : '') : gros.length ? 'no structure with the ' + need + ' atoms these groups reach' : 'no .gro or .pdb among the files',
+      ...(rec ? { run: runOf(rec) } : {}), ...(x.traj ? { traj: x.traj } : {}), ...(x.refName ? { refName: x.refName } : {}),
       sub: facts(['files', rec?.frames ? rec.frames.analysed + ' frames' : null, bin ? 'bin ' + bin + ' nm' : null, ref ? 'ref ' + ref.name : null]),
     }
     return a

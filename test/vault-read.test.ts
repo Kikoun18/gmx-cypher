@@ -2,6 +2,7 @@ import { cpSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { NodeBackend } from '../../matrix/scripts/node-backend';
+import { SCHEMA_VERSION } from '../../matrix/src/lib/storage/records';
 import { fixture, newVault, rdfFixture, withAnalysis, withPmf } from '../../matrix/test/helpers';
 import { listProjects, openVault, projectSummary, readProject, ReadOnlyBackend } from '../server/vault';
 import { APP, tmp } from './helpers';
@@ -14,7 +15,7 @@ function listing(root: string): string[] {
   return out;
 }
 
-/** A vault made by the Matrix itself (schema 4, batch 3): WRWYCR with a PMF run and an RDF on HA. */
+/** A vault made by the Matrix itself, at its own schema: WRWYCR with a PMF run and an RDF on HA. */
 async function madeVault() {
   const dir = tmp('vault');
   const { svc, vault } = await newVault(new NodeBackend(dir));
@@ -29,10 +30,10 @@ async function madeVault() {
 }
 
 describe('the vault, read-only with the Matrix\'s own code (T32)', () => {
-  it('a schema-4 vault: projects, columns, rows with runs and analyses, the patterns; nothing written', async () => {
+  it('a vault of the Matrix\'s own schema: projects, columns, rows with runs and analyses, the patterns; nothing written', async () => {
     const dir = await madeVault(), before = listing(dir);
     const v = await openVault(dir);
-    expect(v).toMatchObject({ schema: 4, compat: 'ok' });
+    expect(v).toMatchObject({ schema: SCHEMA_VERSION, compat: 'ok' });
     const projects = await listProjects(v);
     expect(projects.map(p => p.name)).toEqual(['Sugar PMFs']);
     const s = projectSummary(await readProject(v, projects[0].id));
@@ -59,8 +60,8 @@ describe('the vault, read-only with the Matrix\'s own code (T32)', () => {
 
   it('refuses a newer, a foreign, and a missing vault, in words', async () => {
     const dir = await madeVault(), m = join(dir, '.matrix/manifest.json'), manifest = JSON.parse(readFileSync(m, 'utf8'));
-    writeFileSync(m, JSON.stringify({ ...manifest, schemaVersion: 5 }));
-    await expect(openVault(dir)).rejects.toThrow('made by a newer version of the Matrix (schema 5); gmx-cypher reads schemas 1–4');
+    writeFileSync(m, JSON.stringify({ ...manifest, schemaVersion: SCHEMA_VERSION + 1 }));
+    await expect(openVault(dir)).rejects.toThrow('made by a newer version of the Matrix (schema ' + (SCHEMA_VERSION + 1) + '); gmx-cypher reads schemas 1–' + SCHEMA_VERSION);
     writeFileSync(m, JSON.stringify({ ...manifest, format: 'other' }));
     await expect(openVault(dir)).rejects.toThrow('not a Matrix vault');
     await expect(openVault(tmp('empty'))).rejects.toThrow('not a Matrix vault (no .matrix/manifest.json)');
@@ -81,7 +82,7 @@ describe('the vault over HTTP', () => {
     expect((await s.call('/api/config', { vault: tmp('not-a-vault') })).json.error).toContain('is not a Matrix vault');
     expect((await s.call('/api/config', { vault: dir })).json.config.vault).toBe(dir);
     const v = await s.call('/api/vault');
-    expect(v.json).toMatchObject({ path: dir, schema: 4, compat: 'ok', projects: [{ name: 'Sugar PMFs' }] });
+    expect(v.json).toMatchObject({ path: dir, schema: SCHEMA_VERSION, compat: 'ok', projects: [{ name: 'Sugar PMFs' }] });
     const p = await s.call('/api/vault/project?id=' + v.json.projects[0].id);
     expect(p.json.rows[0]).toMatchObject({ name: 'WRWYCR', runs: { ha: ['a'] } });
     expect((await s.call('/api/vault/project?id=nope')).status).toBe(404);

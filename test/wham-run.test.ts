@@ -1,4 +1,4 @@
-import { cpSync, existsSync, readdirSync, readFileSync } from 'node:fs';
+import { cpSync, existsSync, readdirSync, readFileSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { recordProblems } from '../src/lib/record';
@@ -68,6 +68,20 @@ describe('planning gmx wham (R6)', () => {
     await s.close();
   });
 
+  it('a run input written after its pull file is noted, never refused (G1)', async () => {
+    const { s, req, roots } = await setup(), t = Date.now() / 1000 - 3600, w = req.windows!;
+    // Each pull file an hour old, its run input written before its run; two of them an hour later, one 10 s later (a copy's order).
+    w.forEach((x, i) => { utimesSync(x.pull, t, t); const at = i === 3 || i === 5 ? t + 3600 : i === 6 ? t + 10 : t - 3600; utimesSync(x.tpr, at, at); });
+    const plan = await planRun(s.ctx, req, roots);
+    expect(plan.problems).toEqual([]);
+    expect(plan.notes.slice(1)).toEqual(['win03/umbrella.tpr, win05/umbrella.tpr: their run inputs are newer than their pull positions: check that they belong together']);
+    utimesSync(w[5].tpr, t - 3600, t - 3600);
+    expect((await planRun(s.ctx, { ...req, windows: w.map(x => ({ ...x, pull: x.pull.replace('pullx', 'pullf') })), pull: 'pullf' }, roots)).notes.slice(1)).toEqual([]);
+    const f = w[3].pull.replace('pullx', 'pullf'); utimesSync(f, t, t);
+    expect((await planRun(s.ctx, { ...req, windows: w.map(x => ({ ...x, pull: x.pull.replace('pullx', 'pullf') })), pull: 'pullf' }, roots)).notes.slice(1)).toEqual(['win03/umbrella.tpr: its run input is newer than its pull forces: check that they belong together']);
+    await s.close();
+  });
+
   it('bootstrap adds its two files', async () => {
     const { s, req, roots } = await setup({ options: { b: '2', nBootstrap: '10' } });
     expect((await planRun(s.ctx, req, roots)).names.more).toEqual(['wham_us_profile.xvg', 'wham_us_tpr-files.dat', 'wham_us_pull-files.dat', 'wham_us_bsres.xvg', 'wham_us_bsprof.xvg']);
@@ -93,7 +107,7 @@ describe('a run of gmx wham (R6)', () => {
     expect(r.windows![0].tpr).toMatchObject({ path: req.windows![0].tpr, sha256: expect.stringMatching(/^[0-9a-f]{64}$/) });
     // Each window's pull coordinate as its run input holds it (R5b), for the result to set beside its histogram.
     expect(r.windows!.map(w => w.coord?.init)).toEqual([0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7]);
-    expect(r.windows![8].coord).toEqual({ type: 'umbrella', geometry: 'distance', start: false, init: 0.7, rate: 0, k: 2000 });
+    expect(r.windows![8].coord).toEqual({ type: 'umbrella', geometry: 'distance', start: false, init: 0.7, rate: 0, k: 2000, dim: [1, 1, 1] });
     expect(r.options.find(o => o.flag === 'temp')).toMatchObject({ value: '300', isDefault: false });
     expect(r.outputs.map(o => [o.path.split('/').pop(), o.kind])).toEqual([
       ['wham_us_profile.xvg', 'xvg'], ['wham_us_tpr-files.dat', 'list'], ['wham_us_pull-files.dat', 'list'], ['wham_us_bsres.xvg', 'xvg'], ['wham_us_bsprof.xvg', 'xvg'], ['wham_us_histo.xvg', 'xvg'],

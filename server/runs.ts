@@ -5,7 +5,7 @@
 // with groups claims its stem with its index; one without claims it with its record.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { atomTable, type Atom } from '../src/lib/atoms';
 import { allNames, COMMANDS, commandOf, roleProblems, rolesOf, type CommandDef, type InputSlot, type OutputNames, type RunIo } from '../src/lib/commands';
 import { awhFrames, awhNames, awhUnits, framesWritten, type AwhFrame } from '../src/lib/awh';
@@ -18,7 +18,7 @@ import type { Slot } from '../src/lib/inputs';
 import { DEFAULT_TEMPLATE, freeStem, renderStem } from '../src/lib/names';
 import { writeNdx } from '../src/lib/ndx';
 import { structureMismatch } from '../src/lib/checks';
-import { frameEstimate, type Dump, type PullCoord } from '../src/lib/gmxText';
+import { frameEstimate, parseRefT, type Dump, type PullCoord } from '../src/lib/gmxText';
 import { runEstimate, type Options } from '../src/lib/rdf';
 import { buildRecord, type FileInfo, type Output, type RunRecord } from '../src/lib/record';
 import { structFormat } from '../../matrix/src/lib/structFile';
@@ -133,6 +133,10 @@ export async function planRun(ctx: Ctx, req: RunRequest, roots: string[]): Promi
     if (temps.length === 1) { options = { ...options, temp: String(temps[0]) }; notes.push('temperature ' + temps[0] + ' K, from the run inputs (gmx wham would assume 298 K)'); }
     else tempProblems.push(temps.length ? 'the run inputs have different temperatures (' + temps.join(', ') + ' K): set the temperature' : 'no temperature in the run inputs: set the temperature');
   }
+  // A run input written after its window ran (G1): gmx wham would take a centre and k the run did not have. A note only,
+  // and for more than a minute: copying a window's files can write its run input last.
+  const newer = (windows ?? []).filter(w => statSync(w.tpr).mtimeMs > statSync(w.pull).mtimeMs + 60_000).map(w => relative(folder, w.tpr)), of = req.pull === 'pullf' ? 'forces' : 'positions';
+  if (newer.length) notes.push(newer.join(', ') + (newer.length === 1 ? ': its run input is newer than its pull ' : ': their run inputs are newer than their pull ') + of + ': check that they belong together');
   let argv: string[];
   try { argv = cmd.argv({ options, selections: (req.groups?.length || 1) - 1, pull: req.pull ?? 'pullx' }, io, help); }
   catch (e) { throw new HttpError(400, (e as Error).message); }
@@ -257,8 +261,8 @@ export async function startRun(ctx: Ctx, req: RunRequest, roots: string[]): Prom
   const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith('GMX'))) as Record<string, string>, ...plan.env };
   const help = await toolHelp(ctx.gmx, plan.gmxTool);
   const windows = plan.windows ? await Promise.all(plan.windows.map(async (w, i) => ({ tpr: await fileInfo(w.tpr, true), pull: await fileInfo(w.pull, true), coord: plan.coords?.[i] ?? null }))) : null;
-  // What gmx awh's ξ is (R7c): read once from the run input, kept in the record so it never needs the run input again.
-  const awhUnitsRead = plan.tool === 'awh' ? awhUnits(await dumpText(ctx.gmx, inside(req.inputs.runInput!, roots), plan.cwd)) : null;
+  // What gmx awh's ξ is (R7c) and its temperature (R5): read once from the run input, kept in the record so it never needs the run input again.
+  const awhDump = plan.tool === 'awh' ? await dumpText(ctx.gmx, inside(req.inputs.runInput!, roots), plan.cwd) : null;
   // The record holds the job's log, read from its file (R12a): at the start nothing yet, at the end all of it.
   const recordOf = (j0: Job, outputs: Output[], problems: string[]): RunRecord => { const j = { ...j0, log: ctx.jobs.logText(j0.id) }; return buildRecord({
     analysis: plan.tool, record: plan.names.record, runner: ctx.version, gmx: { path: ctx.gmx.path!, version: ctx.gmx.version! }, env, command: { cwd: plan.cwd, file: plan.file, args: plan.argv },
@@ -269,7 +273,7 @@ export async function startRun(ctx: Ctx, req: RunRequest, roots: string[]): Prom
     ...(plan.tool === 'distance' ? { distances: parseDistanceStats(j.log) } : {}),
     // What gmx hbond found (R8): the donors and acceptors of each group, and the legacy tool's average.
     ...(cmd.summary ? { summary: summaryLines(j.log, cmd.summary) } : {}),
-    ...(awhUnitsRead ? { awhUnits: awhUnitsRead } : {}),
+    ...(awhDump != null ? { awhUnits: awhUnits(awhDump), refT: parseRefT(awhDump) } : {}),
     // gmx awh's frames are its files: how many it wrote, and the time of the last (the one for the vault).
     ...(plan.tool === 'awh' ? { frames: j.ended ? awhRecordFrames(plan.stem, outputs.map(o => o.path.split('/').pop()!)) : null } : {}),
   }); };

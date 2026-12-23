@@ -18,12 +18,15 @@ test.beforeAll(async () => {
   const out = join(sim, 'rdf')
   mkdirSync(out)
   mkdirSync(join(home, 'jobs'))
-  copyFileSync(F + '9.multiwalker.gro', join(sim, '9.multiwalker.gro'))
+  // The run input holds the structure's text: the fake gmx reads its number of atoms there.
+  for (const ext of ['gro', 'tpr']) copyFileSync(F + '9.multiwalker.gro', join(sim, '9.multiwalker.' + ext))
+  writeFileSync(join(sim, '9.multiwalker.xtc'), 'frames')
   for (const [k, id] of [['H', 'jaaaaaaaaaaa1'], ['S', 'jaaaaaaaaaaa2']]) {
     const stem = 'rdf_o111_Methionine_' + k, rec = JSON.parse(readFileSync(F + stem + '.run.json', 'utf8'))
     for (const ext of ['.xvg', '.ndx']) copyFileSync(F + stem + ext, join(out, stem + ext))
     rec.job = id
     rec.inputs.structure.path = join(sim, '9.multiwalker.gro')
+    rec.inputs.trajectory.path = join(sim, '9.multiwalker.xtc')
     rec.outputs = [{ kind: 'xvg', path: join(out, stem + '.xvg'), size: 1, sha256: 'x' }]
     writeFileSync(join(out, stem + '.run.json'), JSON.stringify(rec))
     const at = k === 'H' ? '2026-10-12T17:16:09.289Z' : '2026-10-12T17:20:00.000Z'
@@ -85,6 +88,29 @@ test('tick two jobs, see them side by side and on one graph, export them as one 
   await expect(h.getByText('Groups 13 · plotted 02')).toBeVisible()
   await expect(h.getByRole('button', { name: 'take O5...S off the plot' })).toBeVisible()
 
+  // The interaction matrix over both cards (R6a): a row for each reference, the two of one name told apart; its value and r as the card's table has them.
+  const matrix = dialog.getByRole('region', { name: 'interaction matrix' })
+  await expect(matrix.locator('[data-cell]')).toHaveCount(26)
+  const cell = matrix.getByRole('button', { name: /^H_Met · Methionine_H × O5\.\.\.S/ })
+  await expect(cell).toHaveText('18.4')
+  await cell.hover()
+  await expect(matrix.getByText('H_Met · Methionine_H × O5...S: maximum g(r) 18.42 at r = 0.540 nm · first shell 18.42 at 0.540 nm', { exact: true })).toBeVisible()
+  await expect(h.getByText('0.540 · 18.42', { exact: true })).toHaveCount(2)
+  await expect(matrix.getByText(/two references are named H_Met with different atoms/)).toBeVisible()
+  // The first shell sought to a distance typed here (T343): the cell and its RDF's card read the same.
+  await matrix.getByRole('radio', { name: 'first shell' }).click()
+  await expect(cell).toHaveText('18.4')
+  await matrix.getByLabel('first shell to').fill('0.24')
+  await matrix.getByLabel('first shell to').press('Enter')
+  await expect(cell).toHaveText('2.5')
+  await expect(h.getByText('0.240 · 2.52', { exact: true })).toBeVisible()
+  await expect(h.getByText('first shell (0–0.24 nm): the highest point there of the first stretch above 1')).toBeVisible()
+  await matrix.getByRole('combobox', { name: 'export Interaction matrix' }).click()
+  const [csv] = await Promise.all([page.waitForEvent('download'), page.getByRole('option', { name: /^csv · every value and its r/ }).click()])
+  const csvFile = join(tmp('e2e-export'), csv.suggestedFilename())
+  await csv.saveAs(csvFile)
+  expect(readFileSync(csvFile, 'utf8').split('\n').filter(l => l && !l.startsWith('#'))).toHaveLength(27)
+
   // One graph: the H run's groups, found in the S run by their atoms, its curves dashed.
   await dialog.getByRole('radio', { name: 'one graph' }).click()
   const graph = dialog.getByRole('region', { name: 'one graph' })
@@ -97,12 +123,12 @@ test('tick two jobs, see them side by side and on one graph, export them as one 
   await expect(page.getByText(/^decypher_2-RDFs_/)).toBeVisible()
   const file = join(tmp('e2e-export'), download.suggestedFilename())
   await download.saveAs(file)
-  // The same RDFs as figures (R6b): by default one PDF, a page for each card and one for the one graph.
+  // The same RDFs as figures (R6b): by default one PDF, a page for the matrix, for each card and for the one graph.
   const [figures] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '+ Export figures' }).click()])
   const pdfFile = join(tmp('e2e-export'), figures.suggestedFilename())
   await figures.saveAs(pdfFile)
   const pdf = readFileSync(pdfFile, 'latin1')
-  expect([pdf.slice(0, 8), /\/Type \/Pages [^>]*\/Count (\d+)/.exec(pdf)?.[1], pdfFile.endsWith('.pdf')]).toEqual(['%PDF-1.4', '3', true])
+  expect([pdf.slice(0, 8), /\/Type \/Pages [^>]*\/Count (\d+)/.exec(pdf)?.[1], pdfFile.endsWith('.pdf')]).toEqual(['%PDF-1.4', '4', true])
   const html = readFileSync(file, 'utf8')
   expect(html).not.toContain(sim)
   const exported = await context.newPage(), exportErrors = watch(exported), requests: string[] = []
@@ -111,6 +137,11 @@ test('tick two jobs, see them side by side and on one graph, export them as one 
   await expect(exported.getByRole('heading', { name: '(de)Cypher' })).toBeVisible()
   await expect(exported.locator('canvas')).toHaveCount(2)
   await expect(exported.getByText('ONE GRAPH')).toBeVisible()
+  // The matrix as it was, and still both rules of it.
+  await expect(exported.locator('[data-cell="0,2"]')).toHaveText('2.5')
+  await exported.getByRole('button', { name: 'maximum' }).click()
+  await exported.locator('[data-cell="0,2"]').hover()
+  await expect(exported.getByText('H_Met · Methionine_H × O5...S: maximum g(r) 18.42 at r = 0.540 nm · first shell (0–0.24 nm) 2.52 at 0.240 nm', { exact: true })).toBeVisible()
   const card = exported.locator('section').filter({ has: exported.getByRole('heading', { name: /rdf_o111_Methionine_S/ }) })
   await card.getByRole('button', { name: /^CH\.\.\.S/ }).click({ modifiers: ['ControlOrMeta'] })
   await expect(card.locator('.dc-trow b', { hasText: 'CH...S' })).toBeVisible()
@@ -119,6 +150,66 @@ test('tick two jobs, see them side by side and on one graph, export them as one 
   expect(requests).toEqual([])
   expect(exportErrors).toEqual([])
   expect(errors).toEqual([])
+})
+
+// Files in the form gmx rdf writes, their numbers made up: the header names the trajectory and the reference (R6c).
+const dropped = (sys: string, ref: string, sels: Record<string, number>) => ({ name: 'rdf_' + sys.replace('/', '_') + '_' + ref + '.xvg', mimeType: 'text/plain', buffer: Buffer.from([
+  '# Working dir:  /data/walkers/' + sys + '/3', '# Command line:', "#   gmx rdf -f md.xtc -s md.tpr -n a.ndx -o a.xvg -ref 'group 0' -sel 'group 1' 'group 2'",
+  '@    xaxis  label "r (nm)"', '@    yaxis  label "g(r)"', '@TYPE xy', '@ subtitle "reference ' + ref + '"', ...Object.keys(sels).map((s, i) => '@ s' + i + ' legend "' + s + '"'),
+  ...[0, 1, 0.5, 0].map((f, i) => [0, 0.3, 0.6, 1.2][i] + ' ' + Object.values(sels).map(v => v * f).join(' ')), ''].join('\n')) })
+
+test('two trajectories\' fingerprints: side by side, one less the other, and in the exported page', async ({ page, context }) => {
+  const errors = watch(page)
+  await page.goto(url)
+  await page.goto(new URL('/', url).href + '#compare')
+  await page.getByRole('radio', { name: 'files', exact: true }).click()
+  await page.locator('input[type=file][multiple]').first().setInputFiles([dropped('sa/m', 'H_Met', { N: 10, O5: 4 }), dropped('sa/m', 'S_Met', { N: 6, O5: 2 }), dropped('sb/m', 'H_Met', { N: 16, O5: 3, P: 8 })])
+  const matrix = page.getByRole('region', { name: 'interaction matrix' })
+  await expect(matrix.locator('[data-cell]')).toHaveCount(9)
+  await matrix.getByRole('radio', { name: 'side by side' }).click()
+  await expect(matrix.getByRole('heading')).toHaveText(['sa', 'sb'])
+  // A cell opens the same RDF there as in the one matrix.
+  await matrix.getByRole('button', { name: /^S_Met × O5/ }).click()
+  await expect(matrix.getByText('S_Met × O5: maximum g(r) 2.00 at r = 0.300 nm · first shell 2.00 at 0.300 nm').first()).toBeVisible()
+  await matrix.getByRole('radio', { name: 'difference' }).click()
+  await expect(matrix.locator('[data-cell]')).toHaveText(['−6.0', '+1.0', '–', '–', '–', '–'])
+  await expect(matrix.getByText('only sa has the reference S_Met')).toBeVisible()
+  await matrix.getByRole('combobox', { name: 'less this fingerprint' }).click()
+  await page.getByRole('option', { name: 'sa', exact: true }).click()
+  await expect(matrix.locator('[data-cell="0,0"]')).toHaveText('+6.0')
+  // The arrows move from cell to cell, each read out.
+  await matrix.locator('[data-cell="0,0"]').focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(matrix.getByText('H_Met × O5: maximum g(r) 3.00 at r = 0.300 nm in sb, 4.00 at r = 0.300 nm in sa · difference −1.00')).toBeVisible()
+  // With Alt it is the browser's own key (review).
+  await page.keyboard.press('Alt+ArrowLeft')
+  await expect(matrix.locator('[data-cell="0,0"]')).not.toBeFocused()
+  await page.getByRole('button', { name: 'export', exact: true }).first().click()
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '+ Export html' }).click()])
+  const file = join(tmp('e2e-export'), download.suggestedFilename())
+  await download.saveAs(file)
+  expect(readFileSync(file, 'utf8')).not.toContain('/data/walkers')
+  const exported = await context.newPage(), exportErrors = watch(exported)
+  await exported.goto('file://' + file)
+  await expect(exported.locator('[data-cell="0,0"]')).toHaveText('+6.0')
+  await exported.getByRole('button', { name: 'side by side' }).click()
+  await expect(exported.locator('[data-cell]')).toHaveCount(9)
+  await expect(exported.getByRole('button', { name: 'side by side' })).toBeFocused()
+  await exported.getByRole('button', { name: 'first shell', exact: true }).click()
+  await expect(exported.getByRole('button', { name: 'first shell', exact: true })).toBeFocused()
+  await exported.getByRole('button', { name: 'dark', exact: true }).click()
+  await expect(exported.getByRole('button', { name: 'dark', exact: true })).toBeFocused()
+  // An export without the chosen pair says which it will be.
+  await page.bringToFront()
+  await page.keyboard.press('Escape')
+  await page.locator('input[type=file][multiple]').first().setInputFiles([dropped('sc/m', 'H_Met', { N: 2 })])
+  await expect(matrix.getByRole('combobox', { name: 'this fingerprint', exact: true })).toHaveText('sb')
+  await page.getByRole('button', { name: 'export', exact: true }).first().click()
+  const dialog = page.getByRole('dialog', { name: 'Export' })
+  await expect(dialog.getByText(/the difference will be/)).toBeHidden()
+  await dialog.getByRole('checkbox', { name: /rdf_sb_m_H_Met/ }).click()
+  await expect(dialog.getByText('the difference will be sa − sc: no RDF of one of the two you chose is ticked here')).toBeVisible()
+  expect([...errors, ...exportErrors]).toEqual([])
 })
 
 test('the key opens compare and goes back; settings rebind it; records on disk are found', async ({ page }) => {
@@ -161,6 +252,50 @@ test('the key opens compare and goes back; settings rebind it; records on disk a
   expect(errors).toEqual([])
 })
 
+test('the matrix tops an RDF comparison; a cell opens: its RDF, and the batch that gives its H-bond occupancy', async ({ page }) => {
+  const errors = watch(page)
+  await page.goto(url + '#compare?jobs=jaaaaaaaaaaa1,jaaaaaaaaaaa2')
+  const matrix = page.getByRole('region', { name: 'interaction matrix' }), cell = matrix.getByRole('region', { name: 'cell H_Met · Methionine_S × OH_O...S' })
+  await matrix.getByRole('button', { name: /^H_Met · Methionine_S × OH_O\.\.\.S/ }).click()
+  await expect(cell.getByText(/maximum g\(r\) 18\.10 at r = 0\.570 nm/)).toBeVisible()
+  await expect(cell.locator('canvas')).toBeVisible()
+  await expect(cell.locator('[data-slot=chart] svg')).toBeVisible()
+  await expect(cell.getByText(/^H_Met has no N or O atom/)).toBeVisible()
+  // The number of runs is said before anything is pressed; set-up opens with the two groups and the one trajectory, and runs nothing.
+  await expect(cell.getByText('1 run of gmx hbond for this cell, one for each trajectory of the RDFs compared. The whole matrix, 26 cells, would be 26 runs.')).toBeVisible()
+  await cell.getByRole('button', { name: 'set up 1 run as a batch' }).click()
+  await expect(page).toHaveURL(/#setup/)
+  await page.getByRole('button', { name: 'preview', exact: true }).click()
+  await expect(page.getByText(/1 trajectory matches · nothing runs until you press run · H-bonds of H_Met and OH_O\.\.\.S · only the trajectory of the RDFs compared is ticked/)).toBeVisible()
+  await expect(page.getByRole('row', { name: /9\.multiwalker\.xtc/ })).toContainText('8 · 10')
+  // A trajectory without a problem says none: it will run.
+  await expect(page.getByRole('row', { name: /9\.multiwalker\.xtc/ })).not.toContainText('not run')
+  await page.getByRole('button', { name: 'run 1 of 1' }).click()
+  await expect(page.getByText('1 of 1 done')).toBeVisible()
+  // Back in compare, the same cell reads its occupancy from that job.
+  const pressed = matrix.getByRole('button', { name: /^H_Met · Methionine_S × OH_O\.\.\.S/ })
+  // Its output unreadable: why, not a wait without end (review).
+  await page.route('**/output?kind=xvg', r => r.fulfill({ contentType: 'text/plain', body: '# cut short\n' }))
+  await page.goto(url + '#compare?jobs=jaaaaaaaaaaa1,jaaaaaaaaaaa2')
+  await pressed.focus()
+  await page.keyboard.press('Enter')
+  await expect(cell.getByText('no data rows')).toBeVisible()
+  await page.unroute('**/output?kind=xvg')
+  await page.reload()
+  await pressed.focus()
+  await page.keyboard.press('Enter')
+  await expect(cell.getByText('100.0 %')).toBeVisible()
+  // Its × gives the focus back to the cell it was opened from.
+  await cell.getByRole('button', { name: 'close the cell' }).click()
+  await expect(cell).toBeHidden()
+  await expect(pressed).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(cell.getByText(/frames have at least one H-bond between them/)).toBeVisible()
+  await cell.getByRole('button', { name: 'open its result' }).click()
+  await expect(page).toHaveURL(/#results\//)
+  expect(errors).toEqual([])
+})
+
 test('morph the two runs into one card, pick their references, sorted values, headings of my own in the export', async ({ page, context }) => {
   const errors = watch(page)
   await page.goto(url + '#setup/inputs')
@@ -184,7 +319,8 @@ test('morph the two runs into one card, pick their references, sorted values, he
   await expect(refs).toHaveCount(2)
   await expect(refs.nth(0)).toHaveAttribute('aria-pressed', 'true')
   await expect(refs.nth(1)).toHaveAttribute('aria-pressed', 'true')
-  await expect(card.locator('.grid .truncate.font-bold', { hasText: 'NH_N...S' })).toHaveCount(2)
+  // One group, two references: the references name the curves (T274), the group is among the chips.
+  await expect(card.locator('.grid .truncate.font-bold')).toHaveText([/^ref H_Met · .*_H$/, /^ref H_Met · .*_S$/])
   await refs.nth(1).click()
   await expect(refs.nth(0)).toHaveAttribute('aria-pressed', 'false')
   await expect(refs.nth(1)).toHaveAttribute('aria-pressed', 'true')
@@ -220,7 +356,8 @@ test('morph the two runs into one card, pick their references, sorted values, he
   await expect(exported.getByRole('heading', { name: 'Methionine, two references', level: 1 })).toBeVisible()
   await expect(exported).toHaveTitle('Methionine, two references')
   await expect(exported.getByRole('heading', { name: 'Hydrogens against sulfurs', level: 2 })).toBeVisible()
-  await expect(exported.locator('section.dc-card')).toHaveCount(2)
+  // The matrix's card, the one graph's and the morphed RDFs'.
+  await expect(exported.locator('section.dc-card')).toHaveCount(3)
   await expect(exported.locator('canvas')).toHaveCount(1)
   const one = exported.locator('section.dc-card').filter({ has: exported.getByRole('heading', { name: 'Hydrogens against sulfurs' }) })
   const chips = one.locator('button.dc-ref')

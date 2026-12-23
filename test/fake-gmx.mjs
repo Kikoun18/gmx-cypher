@@ -310,13 +310,14 @@ else if (tool === 'rdf') await rdf();
 // 9.us.tpr is answered so only when it is one of the fixture's run inputs, copied there (the build's own is a placeholder;
 // umbrellaDump is below).
 else if (tool === 'dump' && /(umbrella|9\.us)\.tpr$/.test(one('-s') || '') && umbrellaDump(one('-s'))) { process.stderr.write(banner('dump')); process.stdout.write(umbrellaDump(one('-s'))); }
-// The AWH test run's topol.tpr (R7c): its real 2025.4 dump, with its pull coordinate and AWH bias.
-else if (tool === 'dump' && /topol\.tpr$/.test(one('-s') || '')) { process.stderr.write(banner('dump')); process.stdout.write(readFileSync(new URL('./fixtures/awh/dumps/dump-topol-2025.txt', import.meta.url), 'utf8')); }
+// The AWH test run's topol.tpr (R7c), whatever it is called here (a walker's 9.multiwalker.tpr): its real 2025.4 dump, with its pull coordinate and AWH bias.
+else if (tool === 'dump' && isAwhTpr(one('-s') || '')) { process.stderr.write(banner('dump')); process.stdout.write(readFileSync(new URL('./fixtures/awh/dumps/dump-topol-2025.txt', import.meta.url), 'utf8')); }
 else if (tool === 'dump') { process.stderr.write(banner('dump')); process.stdout.write(read('dump-head.txt').replace(/natoms = 3242/g, 'natoms = ' + natomsOf(one('-s')))); }
 else if (tool === 'select') select();
 else if (tool === 'check') { process.stdout.write('Checking file ' + one('-f') + '\n'); process.stderr.write(read('check.stderr').replace('# Atoms  3242', '# Atoms  ' + natomsOf(one('-f')))); }
 else { process.stderr.write('fake gmx: unsupported: ' + argv.join(' ') + '\n'); process.exit(1); }
 
+function isAwhTpr(p) { try { return readFileSync(p).equals(readFileSync(new URL('./fixtures/awh/topol.tpr', import.meta.url))); } catch { return false; } }
 /** An umbrella window's dump head with its own centre, or null for a built window's placeholder run input (R5b). */
 function umbrellaDump(path) {
   let init = null;

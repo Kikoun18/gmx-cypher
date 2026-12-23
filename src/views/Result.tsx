@@ -3,29 +3,34 @@ import { TriangleAlert } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '../ui/alert'
 import { Button } from '../ui/button'
 import { Stat } from '../ui/card'
-import { TONES, type Series } from '../core/index'
-import { ExportAll, SeriesChart } from '../core/Chart'
+import { kit, TONES, type Series } from '../core/index'
+import { ExportAll, SeriesChart, Twins } from '../core/Chart'
+import { useChartPrefs } from '../core/chartPrefs'
 import { FiguresContext, LabelsContext, type ChartExport, type PageFigure } from '../core/chartState'
 import { labelsOf, setLabel, useLabels } from '../lib/labels'
 import { LabelInput } from '../ui/label-input'
 import { rampColors } from '../core/ramp'
 import { TOKENS_BY_THEME } from '../core/theme'
 import { Section } from '../ui/separator'
-import { getJson } from '../api'
+import { getJson, postJson } from '../api'
 import { estimateOf, type Job } from '../jobs'
-import { awhAxis, awhTargetError, type AwhConvergence } from '../lib/awh'
-import { bhistCaveat, binNotes, centresUsed, neighbourOverlaps, overlapNotes, parseBootstrap, parseHistograms, whamWarnings, windowRows, windowsInOrder } from '../lib/wham'
+import { awhAxis, awhTargetError, whamUnit, type AwhConvergence } from '../lib/awh'
+import { PMF_VIEW, type PmfView } from '../decypher/pmfGraph'
+import { resultPmfs, type ResultPmfs } from '../decypher/pmfResult'
+import type { PmfFiles } from '../lib/freeEnergy'
+import { bhistCaveat, binNotes, centresUsed, neighbourOverlaps, overlapNotes, parseBootstrap, parseHistograms, poorIntervals, whamWarnings, windowRows, windowsInOrder } from '../lib/wham'
 import { COMMANDS } from '../lib/commands'
 import { driftLarger, type EnergyRow } from '../lib/energy'
 import { curveStats } from '../lib/curves'
-import { peaks, resultSeries } from '../lib/rdf'
+import { peaks, resultSeries, shellIn } from '../lib/rdf'
 import { parseTable } from '../../../matrix/src/lib/seq'
 import { csvMeta, curvesCsv, xvgCsv } from '../lib/csv'
 import { scdByCarbon } from '../lib/order'
 import type { RunRecord } from '../lib/record'
-import { groupText, toneText, type Tone } from '../lib/tones'
+import { groupText, type Tone } from '../lib/tones'
 import { cn } from '../lib/utils'
 import { modName } from '../lib/platform'
+import { ResultCorrection } from './FreeEnergy'
 import { SendDialog } from './SendDialog'
 import { Status } from '../ui/status'
 import { PathText, ResultPage } from '../ui/result-page'
@@ -69,11 +74,14 @@ function useOutput(id: string, kind: 'xvg' | 'cn' | null) {
 const outName = (job: Job, r: RunRecord, which: 'xvg' | 'cn' | string = 'xvg') => (which === 'xvg' || which === 'cn'
   ? String((job.meta?.names as Record<string, string> | undefined)?.[which] ?? '').split('/').pop()!
   : r.outputs.map(o => o.path.split('/').pop()!).find(n => n.endsWith(which)) ?? '')
+/** For a chart's title (R3b): the page's heading, and the job's place with, of its further charts, what each shows. */
+const placeIn = (job: Job, what = '') => ({ heading: job.name ?? job.title, ...(job.place ? { place: { ...job.place, by: [job.place.by, what].filter(Boolean).join(' – ') } } : {}) })
 /** A result chart's export (R6a): named after the run's file (and the chart, when a run draws several); its CSV the columns `parts`, with where they came from. */
 type Part = { text: string; col: number; name: string }
 /** A chart's export: its CSV from `parts`, or from every file `parts` reads when the CSV is made (an AWH run's frames, review). */
-function chartExport(job: Job, record: RunRecord, source: string, parts: Part[] | (() => Promise<Part[]>), xlabel: string, ylabel: string, part = ''): ChartExport {
+function chartExport(job: Job, record: RunRecord, source: string, parts: Part[] | (() => Promise<Part[]>), xlabel: string, ylabel: string, part = '', what = part): ChartExport {
   return {
+    ...placeIn(job, what),
     file: source.replace(/\.xvg$/i, '') + (part ? '_' + part : ''), title: (job.name ?? job.title) + (part ? ' · ' + part : ''),
     fields: { ...job.fields, command: job.kind, group: record.groups[0]?.name ?? '' },
     // A renamed group's column and its line take its label (R11d), the line keeping gmx's name; read when the CSV is made.
@@ -85,11 +93,12 @@ const columns = (text: string, names: string[]) => names.map((name, i) => ({ tex
 
 /** Curves in their groups' hues, drawn by the core with both peak rules marked (g(r): the maximum filled, the first shell hollow), with the one legend. */
 function Curves({ text, tones, yLabel, height, marked = true, exp }: { text: string; tones: Tone[]; yLabel: string; height: number; marked?: boolean; exp: ChartExport }) {
+  const [{ shell }] = useChartPrefs(), within = marked && shellIn(shell)
   const series = React.useMemo(() => resultSeries(text).map((c, i): Series => {
-    const p = marked ? peaks(c.points) : null
-    return { label: c.label, points: c.points, tone: tones[i] ?? TONES[i % TONES.length], peak: p?.maximum ?? null, shell: p?.firstShell ?? null }
-  }), [text, tones, marked])
-  return <SeriesChart series={series} xlabel="r (nm)" ylabel={yLabel} height={height} marks={marked ? 'both' : 'none'} rule={marked ? 1 : null} xDigits={3} legend exp={exp} />
+    const p = marked ? peaks(c.points, shell) : null
+    return { label: c.label, points: c.points, tone: tones[i] ?? TONES[i % TONES.length], peak: p?.maximum ?? null, shell: p?.firstShell ?? null, ...(within ? { shellIn: within } : {}) }
+  }), [text, tones, marked, shell, within])
+  return <SeriesChart series={series} xlabel="r (nm)" ylabel={yLabel} height={height} marks={marked ? 'both' : 'none'} rule={marked ? 1 : null} xDigits={3} exp={exp} />
 }
 
 /** Under the chart: the options that change g(r), each in words (section 10.5). */
@@ -107,18 +116,18 @@ function optionsLine(r: RunRecord): string {
 function RdfChart({ job, record }: { job: Job; record: RunRecord }) {
   const xvg = useOutput(job.id, 'xvg'), cn = useOutput(job.id, record.outputs.some(o => o.kind === 'cn') ? 'cn' : null)
   const tones = React.useMemo(() => record.groups.slice(1).map(g => g.tone), [record])
-  const curves = React.useMemo(() => (xvg ? resultSeries(xvg) : []), [xvg]), named = React.useContext(LabelsContext)
+  const curves = React.useMemo(() => (xvg ? resultSeries(xvg) : []), [xvg]), named = React.useContext(LabelsContext), [{ shell }] = useChartPrefs(), within = shellIn(shell)
   if (!xvg) return <p className="m-0 text-caption text-muted-foreground" aria-live="polite">reading {String((job.meta?.names as { xvg: string })?.xvg)}…</p>
   const dt = Number(record.options.find(o => o.flag === 'dt')?.value) || 0, start = estimateOf(job)?.start ?? 0
   return (
     <div className="flex flex-col gap-3">
       <Curves text={xvg} tones={tones} yLabel="g(r)" height={300} exp={chartExport(job, record, outName(job, record), columns(xvg, curves.map(c => c.label)), 'r (nm)', 'g(r)')} />
-      <p className="m-0 text-caption text-muted-foreground">a curve's name: click shows it alone (again: all), {modName()}-click shows or hides it · ● maximum · ○ first shell</p>
+      <p className="m-0 text-caption text-muted-foreground">a curve's name: click shows it alone (again: all), {modName()}-click shows or hides it · ● maximum · ○ {kit.ruleName('shell', within)}</p>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-3">
         {curves.flatMap((c, i) => {
-          const { firstShell, maximum } = peaks(c.points)
+          const { firstShell, maximum } = peaks(c.points, shell)
           return [
-            <Stat key={'s' + i} label={'first shell · ' + (named[c.label] ?? c.label)} value={firstShell ? firstShell.r.toFixed(3) + ' nm' : '—'} hint={firstShell ? 'g = ' + firstShell.g.toPrecision(3) : maximum ? 'never above 1: see the maximum' : 'g(r) is zero everywhere'} />,
+            <Stat key={'s' + i} label={'first shell · ' + (named[c.label] ?? c.label)} value={firstShell ? firstShell.r.toFixed(3) + ' nm' : '—'} hint={firstShell ? 'g = ' + firstShell.g.toPrecision(3) + (within ? ' · in ' + within : '') : maximum ? 'never above 1' + (within ? ' in ' + within : '') + ': see the maximum' : 'g(r) is zero everywhere'} />,
             <Stat key={'m' + i} label={'maximum · ' + (named[c.label] ?? c.label)} value={maximum ? maximum.r.toFixed(3) + ' nm' : '—'} hint={maximum ? 'g = ' + maximum.g.toPrecision(3) : 'g(r) is zero everywhere'} />,
           ]
         })}
@@ -126,7 +135,7 @@ function RdfChart({ job, record }: { job: Job; record: RunRecord }) {
       </div>
       {cn && <>
         <Section label="Cumulative number" />
-        <Curves text={cn} tones={tones} yLabel="n(r)" height={180} marked={false} exp={chartExport(job, record, outName(job, record, 'cn'), columns(cn, resultSeries(cn).map(c => c.label)), 'r (nm)', 'n(r)')} />
+        <Curves text={cn} tones={tones} yLabel="n(r)" height={180} marked={false} exp={chartExport(job, record, outName(job, record, 'cn'), columns(cn, resultSeries(cn).map(c => c.label)), 'r (nm)', 'n(r)', '', 'cumulative number')} />
       </>}
     </div>
   )
@@ -149,8 +158,7 @@ function EnergyChart({ job, record }: { job: Job; record: RunRecord }) {
     <div className="flex flex-col gap-3">
       <div className="grid grid-cols-[repeat(auto-fill,minmax(420px,1fr))] gap-4">
         {curves.map((c, i) => (
-          <div key={c.label} className="flex min-w-0 flex-col gap-1">
-            <span className={cn('text-label uppercase', toneText[TONES[i % TONES.length]])}>{c.label}</span>
+          <div key={c.label} className="min-w-0">
             <SeriesChart series={[{ label: c.label, points: c.points, tone: TONES[i % TONES.length] }]} xlabel="time (ps)" ylabel={rows.find(r => r.name === c.label)?.unit ?? ''} height={180} y="data" rule={0}
               exp={chartExport(job, record, outName(job, record), [{ text: xvg, col: i + 1, name: c.label }], 'time (ps)', rows.find(r => r.name === c.label)?.unit ?? '', c.label)} />
           </div>
@@ -166,6 +174,29 @@ function EnergyChart({ job, record }: { job: Job; record: RunRecord }) {
     </div>
   )
 }
+
+/**
+ * The correction of a page's PMFs (R5b, T279): none until you ask. Then `/api/pmf` says what a record from before batch
+ * 7c lacks, from its own run input (T324). `of` gives any of the run's files as drawn, for the chart and its CSV.
+ */
+function usePmfs(job: Job, record: RunRecord, histo: string | null) {
+  const [{ limits, pmf: range }] = useChartPrefs(), [v, setV] = React.useState<PmfView>(PMF_VIEW), [typed, setTyped] = React.useState<number | null>(null), [got, setGot] = React.useState<{ read?: PmfFiles['read'] } | null>(null)
+  const asked = v.how !== 'none', known = got ? got.read : { why: asked ? 'reading its run input…' : 'its run input is read once a correction is chosen' }, path = String(job.meta?.record ?? '')
+  React.useEffect(() => {
+    if (!asked) return
+    let alive = true
+    postJson<PmfFiles>('/api/pmf', { record: path }).then(f => alive && setGot({ read: f.read }), e => alive && setGot({ read: { why: (e as Error).message } }))
+    return () => { alive = false }
+  }, [asked, path])
+  const of = (files: { name: string; text: string }[]) => resultPmfs(record, files, { histo, ...(known ? { read: known } : {}) }, v, typed, range, limits)
+  /** The chart's export with the correction named, its CSV the points drawn: `points` reads every curve when it is made. */
+  const exported = (exp: ChartExport, d: ResultPmfs['drawn'], source: string, xlabel: string, points: () => Promise<{ curves: { name: string; x: number[]; y: number[] }[]; left: string[] }>): ChartExport => (d ? {
+    ...exp, said: d.brief, points: 'the points as drawn', csv: async () => { const l = labelsOf('job:' + job.id), { curves, left } = await points(); return curvesCsv(curves.map(c => ({ ...c, name: l[c.name] ?? c.name })), xlabel, d.ylabel, { ...csvMeta(record, path, source, g => l[g.name] ?? g.name), notes: [d.brief, ...d.said, ...left.map(w => 'not drawn: ' + w)] }) },
+  } : exp)
+  return { v, of, exported, controls: { v, onChange: (p: Partial<PmfView>) => setV(x => ({ ...x, ...p })), typed, onTemp: setTyped } }
+}
+/** Points as a CSV's columns. */
+const xy = (p: [number, number][]) => ({ x: p.map(q => q[0]), y: p.map(q => q[1]) })
 
 /** The time of an AWH frame's file, from its name (`…_t12.5.xvg`). */
 const frameTime = (n: string) => Number(/_t(-?\d+(?:\.\d+)?)\.xvg$/.exec(n)?.[1] ?? NaN)
@@ -186,6 +217,7 @@ function AwhChart({ job, record }: { job: Job; record: RunRecord }) {
   const shown = React.useMemo(() => spread(names, 12), [names])
   const [texts, setTexts] = React.useState<Record<string, string>>({})
   const read = React.useCallback((n: string) => fetch('/api/jobs/' + job.id + '/output?name=' + encodeURIComponent(n)).then(r => (r.ok ? r.text() : Promise.reject(new Error(n + ' could not be read')))), [job.id])
+  const pmfs = usePmfs(job, record, null)
   React.useEffect(() => {
     let alive = true
     for (const n of shown) read(n).catch(() => '').then(t => alive && setTexts(x => ({ ...x, [n]: t })))
@@ -193,15 +225,21 @@ function AwhChart({ job, record }: { job: Job; record: RunRecord }) {
   }, [read, shown])
   if (shown.some(n => texts[n] == null)) return <p className="m-0 text-caption text-muted-foreground" aria-live="polite">reading {shown.length} PMF file{shown.length > 1 ? 's' : ''}…</p>
   const time = (n: string) => /_t(-?\d+(?:\.\d+)?)\.xvg$/.exec(n)?.[1] ?? '?', colors = rampColors(shown.length, TOKENS_BY_THEME)
+  const now = pmfs.of(shown.map(name => ({ name, text: texts[name] }))), ylabel = now.drawn?.ylabel ?? 'PMF (kJ/mol)'
   // The frames along the ramp, oldest to newest (R7a).
-  const series: Series[] = shown.map((n, i) => ({ label: 't = ' + time(n) + ' ps', points: resultSeries(texts[n])[0]?.points ?? [], tone: 'coral', colors: colors[i] }))
+  const series: Series[] = shown.map((n, i) => ({ label: 't = ' + time(n) + ' ps', points: now.drawn?.curves[i] ?? resultSeries(texts[n])[0]?.points ?? [], tone: 'coral', colors: colors[i] }))
   // What ξ is (R7c): the unit the record read from the run input, else gmx awh's own "(nm, deg or lambda state)" and why.
   const last = texts[shown[shown.length - 1]], target = awhTargetError(last), bias = Number(/(\d+)_t-?[\d.]+\.xvg$/.exec(shown[shown.length - 1])?.[1] ?? 1)
   const axis = awhAxis(record.awhUnits, bias, parseTable(last).head.xLabel || 'coordinate'), xLabel = axis.label
   return (
     <div className="flex flex-col gap-3">
-      <SeriesChart series={series} xlabel={xLabel} ylabel="PMF (kJ/mol)" height={300} ramp={{ first: series[0].label, last: series[series.length - 1].label }} y="data" rule={0}
-        exp={chartExport(job, record, shown[shown.length - 1], () => Promise.all(names.map(async n => ({ text: texts[n] ?? await read(n), col: 1, name: 't = ' + time(n) + ' ps' }))), xLabel, 'PMF (kJ/mol)')} />
+      <ResultCorrection {...pmfs.controls} r={now} />
+      <SeriesChart key={now.drawn?.cut ?? 'whole'} series={series} xlabel={xLabel} ylabel={ylabel} height={300} ramp={{ first: series[0].label, last: series[series.length - 1].label }} y="data" rule={0}
+        exp={pmfs.exported(chartExport(job, record, shown[shown.length - 1], () => Promise.all(names.map(async n => ({ text: texts[n] ?? await read(n), col: 1, name: 't = ' + time(n) + ' ps' }))), xLabel, 'PMF (kJ/mol)'), now.drawn, shown[shown.length - 1], xLabel, async () => {
+          const all = await Promise.all(names.map(async name => ({ name, text: texts[name] ?? await read(name) }))), d = pmfs.of(all)
+          if (!d.drawn) throw new Error(d.why ?? '')
+          return { curves: d.drawn.curves.flatMap((c, i) => (c.length ? [{ name: 't = ' + time(names[i]) + ' ps', ...xy(c) }] : [])), left: d.left }
+        })} />
       {names.length > shown.length && <p className="m-0 text-caption text-muted-foreground">{shown.length} of {names.length} frames drawn, evenly spaced; every file is in the folder</p>}
       {axis.why ? <Status level="info" className="text-control">the axis keeps gmx awh's own label: {axis.why}</Status> : <p className="m-0 text-caption text-muted-foreground">ξ read from the run input when the job started · the files keep gmx's own label</p>}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
@@ -235,12 +273,12 @@ function AwhConvergenceChart({ job, record }: { job: Job; record: RunRecord }) {
   ]
   const last = v.steps[v.steps.length - 1], before = v.steps[v.steps.length - 2]
   const note = v.align + ' · every frame the job wrote (' + v.frames + ') · ΔPMF in kJ/mol · no threshold' + (v.biases > 1 ? ' · bias ' + v.bias + ' of ' + v.biases : '')
-  const exp: ChartExport = { file: String(job.meta?.stem ?? 'awh') + '_convergence', fields: { ...job.fields, command: job.kind }, title: (job.name ?? job.title) + ' · convergence',
+  const exp: ChartExport = { file: String(job.meta?.stem ?? 'awh') + '_convergence', fields: { ...job.fields, command: job.kind }, ...placeIn(job, 'convergence'), title: (job.name ?? job.title) + ' · convergence',
     csv: () => curvesCsv(series.map(s => ({ name: s.label, x: s.points.map(p => p[0]), y: s.points.map(p => p[1]) })), 'time (ps)', 'ΔPMF (kJ/mol)', { ...csvMeta(record, String(job.meta?.record ?? ''), '', g => g.name), notes: ['frames ' + v.align, 'every frame the job wrote: ' + v.frames] }) }
   return (
     <>
       <Section label="Convergence" />
-      <SeriesChart series={series} xlabel="time (ps)" ylabel="ΔPMF (kJ/mol)" height={220} legend y="zero" rule={null} exp={exp} />
+      <SeriesChart series={series} xlabel="time (ps)" ylabel="ΔPMF (kJ/mol)" height={220} y="zero" rule={null} exp={exp} />
       <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
         <Stat label={'last step · t = ' + before.time + ' → ' + last.time + ' ps'} value={last.prev!.max.toPrecision(3) + ' kJ/mol'} hint={'largest |ΔPMF| · RMS ' + last.prev!.rms.toPrecision(3) + ' kJ/mol'} />
         <Stat label={'first frame · from the final one'} value={v.steps[0].final!.max.toPrecision(3) + ' kJ/mol'} hint={'largest |ΔPMF| · RMS ' + v.steps[0].final!.rms.toPrecision(3) + ' kJ/mol'} />
@@ -265,12 +303,14 @@ function useNamed(id: string, name: string | null) {
 
 /**
  * gmx wham's result (R6): the profile with its bootstrap band, the histograms of the windows, and the overlap of each
- * pair of neighbours (sorted by where each histogram peaks), as numbers: gaps are named, no other verdict (question 29).
- * R5b: gmx wham's own warnings about its bins, b-hist's limit, and each window's centre and k beside its peak.
+ * pair of neighbours (sorted by where each histogram peaks). R4a: both charts on one x range under one pointer, with
+ * where the sampling is poor marked on both, by the thresholds in settings → charts, and what lies beyond the windows.
+ * R5b: b-hist's limit, and each window's centre and k beside its peak.
  */
 function WhamChart({ job, record }: { job: Job; record: RunRecord }) {
+  const [{ limits }] = useChartPrefs()
   const file = (end: string) => record.outputs.map(o => o.path.split('/').pop()!).find(n => n.endsWith(end)) ?? null
-  const histo = useOutput(job.id, 'xvg'), profile = useNamed(job.id, file('_profile.xvg')), bsres = useNamed(job.id, file('_bsres.xvg'))
+  const histo = useOutput(job.id, 'xvg'), profile = useNamed(job.id, file('_profile.xvg')), bsres = useNamed(job.id, file('_bsres.xvg')), pmfs = usePmfs(job, record, histo)
   const labels = (record.windows ?? []).map(w => w.tpr.path.split('/').slice(-2, -1)[0] || w.tpr.path.split('/').pop()!)
   // A window's folder beside its number, unless the folder is the number (a built system's 9.us/<n>).
   const label = (n: number) => n + (labels[n - 1] && labels[n - 1] !== String(n) ? ' (' + labels[n - 1] + ')' : '')
@@ -278,29 +318,33 @@ function WhamChart({ job, record }: { job: Job; record: RunRecord }) {
   const h = React.useMemo(() => (histo ? parseHistograms(histo) : null), [histo])
   const ov = React.useMemo(() => (h ? neighbourOverlaps(h) : null), [h])
   if (histo == null || profile == null || bsres == null) return <p className="m-0 text-caption text-muted-foreground" aria-live="polite">reading the profile and the histograms…</p>
-  const prof = resultSeries(profile)[0]?.points ?? [], bs = parseBootstrap(bsres)
-  // The band is the bootstrap's standard deviation at each point of the profile (the same bins).
-  const errors = bs.length === prof.length ? bs.map(b => b[2]) : undefined
+  const written = resultSeries(profile)[0]?.points ?? [], bs = parseBootstrap(bsres)
+  const now = pmfs.of([{ name: outName(job, record, '_profile.xvg'), text: profile }]), prof = now.drawn?.curves[0] ?? written
+  // The band is the bootstrap's standard deviation at each point of the profile (the same bins); a formula's PMF has another.
+  const sigma = bs.length === written.length ? bs.map(b => b[2]) : undefined, errors = now.drawn && pmfs.v.how === 'formula' ? undefined : sigma
   // The windows along the ramp in their order along ξ (R7a), as the overlap table sorts them, not in column order.
   const ordered = windowsInOrder(h!), colors = rampColors(ordered.length, TOKENS_BY_THEME)
   const hist: Series[] = ordered.map((w, k) => ({ label: 'window ' + label(w.window), points: w.x.map((x, i) => [x, w.y[i]] as [number, number]), tone: 'coral', colors: colors[k] }))
   // Where the windows are: their centres from the run inputs (R5b), else, in a record from before, the histograms' peaks.
   const coords = (record.windows ?? []).map(w => w.coord), rows = windowRows(h!, coords), where = centresUsed(rows, coords)
-  const bins = binNotes(whamWarnings(record.log ?? ''), [Math.min(...where.at), Math.max(...where.at)], where.by)
+  const unit = whamUnit(coords), xlabel = 'ξ (' + unit + ')', poor = poorIntervals(h!, where.at, whamWarnings(record.log ?? '').empty, limits, unit), bins = binNotes(poor, [Math.min(...where.at), Math.max(...where.at)], where.by, unit)
   const caveat = bhistCaveat(h!, Number(option('nBootstrap') ?? 0), String(option('bs-method') ?? 'b-hist'))
+  // Both charts on one x range: the profile's bins and the histograms' together.
+  const x = [...prof.map(p => p[0]), ...h!.x], shared = { bands: poor.intervals, share: { x: [Math.min(...x), Math.max(...x)] as [number, number] } }
   return (
-    <div className="flex flex-col gap-3">
-      <SeriesChart series={[{ label: 'profile', points: prof, tone: 'coral', ...(errors ? { err: errors } : {}) }]} xlabel="ξ (nm)" ylabel="E (kJ/mol)" height={260} y="data" rule={0}
-        exp={chartExport(job, record, outName(job, record, '_profile.xvg'), [{ text: profile, col: 1, name: 'profile' }, ...(errors ? [{ text: bsres, col: 2, name: 'σ (bootstrap)' }] : [])], 'ξ (nm)', 'E (kJ/mol)')} />
-      <p className="m-0 text-caption text-muted-foreground">{errors ? 'the band: ± one standard deviation over ' + (option('nBootstrap') ?? '') + ' bootstraps' : 'no error estimate: run with bootstraps for one'} · the profile is not sent to the vault: the Matrix would read it as a histogram</p>
+    <Twins><div className="flex flex-col gap-3">
+      <ResultCorrection {...pmfs.controls} r={now} />
+      <SeriesChart key={now.drawn?.cut ?? 'whole'} {...shared} series={[{ label: 'profile', points: prof, tone: 'coral', ...(errors ? { err: errors, errFrom: (option('nBootstrap') ?? '') + ' bootstraps' } : {}) }]} xlabel={xlabel} ylabel={now.drawn?.ylabel ?? 'E (kJ/mol)'} height={260} y="data" rule={0}
+        exp={pmfs.exported(chartExport(job, record, outName(job, record, '_profile.xvg'), [{ text: profile, col: 1, name: 'profile' }, ...(errors ? [{ text: bsres, col: 2, name: 'σ (bootstrap)' }] : [])], xlabel, 'E (kJ/mol)'), now.drawn, outName(job, record, '_profile.xvg'), xlabel, async () => ({ curves: [{ name: 'profile', ...xy(prof) }, ...(errors ? [{ name: 'σ (bootstrap)', x: prof.map(p => p[0]), y: errors }] : [])], left: [] }))} />
+      <p className="m-0 text-caption text-muted-foreground">{errors ? 'the band: ± one standard deviation over ' + (option('nBootstrap') ?? '') + ' bootstraps' : sigma ? 'the bootstrap band is of the PMF as written, so your formula has none' : 'no error estimate: run with bootstraps for one'} · the profile is not sent to the vault: the Matrix would read it as a histogram</p>
       {caveat && <Status level="warning" word="check" className="text-control">{caveat}</Status>}
       {bins.map(n => (n.level === 'info' ? <p key={n.text} className="m-0 text-control text-muted-foreground">{n.text}</p> : <Status key={n.text} level={n.level} className="text-control">{n.text}</Status>))}
       <Section label={'Histograms · ' + h!.windows.length + ' windows'} />
-      <SeriesChart series={hist} xlabel="ξ (nm)" ylabel="count" height={220} y="zero" rule={null} ramp={{ first: hist[0].label, last: hist[hist.length - 1].label }}
-        exp={chartExport(job, record, outName(job, record), ordered.map((w, k) => ({ text: histo, col: w.window, name: hist[k].label })), 'ξ (nm)', 'count')} />
+      <SeriesChart {...shared} series={hist} xlabel={xlabel} ylabel="count" height={220} y="zero" rule={null} ramp={{ first: hist[0].label, last: hist[hist.length - 1].label }}
+        exp={chartExport(job, record, outName(job, record), ordered.map((w, k) => ({ text: histo, col: w.window, name: hist[k].label })), xlabel, 'count', '', 'histograms')} />
       <Section label="Each window: its centre and its histogram's peak" />
       <table className="text-control" aria-label="each window's centre and its histogram's peak">
-        <thead><tr className="text-left text-label uppercase text-muted-foreground">{['window', 'centre nm', 'k kJ mol⁻¹ nm⁻²', 'peak nm', 'peak − centre nm'].map(c => <th key={c} className="py-1 pr-4 font-normal">{c}</th>)}</tr></thead>
+        <thead><tr className="text-left text-label uppercase text-muted-foreground">{['window', 'centre ' + unit, 'k kJ mol⁻¹ ' + (unit === 'deg' ? 'rad' : unit) + '⁻²', 'peak ' + unit, 'peak − centre ' + unit].map(c => <th key={c} className="py-1 pr-4 font-normal">{c}</th>)}</tr></thead>
         <tbody>
           {rows.map(r => (
             <tr key={r.window} className="border-t border-border tabular-nums">
@@ -321,15 +365,15 @@ function WhamChart({ job, record }: { job: Job; record: RunRecord }) {
           {ov!.pairs.map(p => (
             <tr key={p.a + '-' + p.b} className="border-t border-border">
               <td className="py-0.5 pr-4">{label(p.a)} – {label(p.b)}</td>
-              <td className="pr-4 text-muted-foreground">{ov!.peaks[p.a - 1].toFixed(3)} – {ov!.peaks[p.b - 1].toFixed(3)} nm</td>
-              <td className="font-bold">{p.overlap === 0 ? <Status inline level="error" word={p.overlap.toFixed(3)} /> : p.overlap.toFixed(3)}</td>
+              <td className="pr-4 text-muted-foreground">{ov!.peaks[p.a - 1].toFixed(3)} – {ov!.peaks[p.b - 1].toFixed(3)} {unit}</td>
+              <td className="font-bold">{poor.low.some(l => l.a === p.a && l.b === p.b) ? <Status inline level="error" word={p.overlap.toFixed(3)}>low</Status> : p.overlap.toFixed(3)}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      {overlapNotes(ov!.pairs).map(n => (n.includes('do not overlap') ? <Status key={n} level="error" className="text-control">{n}</Status> : <p key={n} className="m-0 text-control text-muted-foreground">{n}</p>))}
-      <p className="m-0 text-caption text-muted-foreground">overlap: the share two neighbours' normalised histograms have in common, 0 to 1 · no threshold is applied</p>
-    </div>
+      {overlapNotes(ov!.pairs, limits.overlap).map(n => (n.low ? <Status key={n.text} level="error" word="low" className="text-control">{n.text}</Status> : <p key={n.text} className="m-0 text-control text-muted-foreground">{n.text}</p>))}
+      <p className="m-0 text-caption text-muted-foreground">overlap: the share two neighbours' normalised histograms have in common, 0 to 1 · low below {limits.overlap} (settings → charts)</p>
+    </div></Twins>
   )
 }
 
@@ -342,9 +386,9 @@ function DistanceChart({ job, record }: { job: Job; record: RunRecord }) {
   if (xvg == null || hist == null) return <p className="m-0 text-caption text-muted-foreground" aria-live="polite">reading the distances…</p>
   const sels = record.groups.slice(1), ref = record.groups[0]
   const measure = String(record.options.find(o => o.flag === 'measure')?.value ?? 'com')
-  const named = (text: string, source: string, xLabel: string, yLabel: string, y: 'zero' | 'data') => {
+  const named = (text: string, source: string, xLabel: string, yLabel: string, y: 'zero' | 'data', what = '') => {
     const series: Series[] = resultSeries(text).map((c, i) => ({ label: sels[i]?.name ?? c.label, points: c.points, tone: sels[i]?.tone ?? TONES[i % TONES.length] }))
-    return <SeriesChart series={series} xlabel={xLabel} ylabel={yLabel} height={240} legend y={y} rule={null} exp={chartExport(job, record, source, columns(text, series.map(x => x.label)), xLabel, yLabel)} />
+    return <SeriesChart series={series} xlabel={xLabel} ylabel={yLabel} height={240} y={y} rule={null} exp={chartExport(job, record, source, columns(text, series.map(x => x.label)), xLabel, yLabel, '', what)} />
   }
   return (
     <div className="flex flex-col gap-3">
@@ -360,7 +404,7 @@ function DistanceChart({ job, record }: { job: Job; record: RunRecord }) {
       </p>
       {hist && <>
         <Section label="Histogram" />
-        {named(hist, outName(job, record, '_hist.xvg'), 'distance (nm)', 'probability', 'zero')}
+        {named(hist, outName(job, record, '_hist.xvg'), 'distance (nm)', 'probability', 'zero', 'histogram')}
         <p className="m-0 text-caption text-muted-foreground">not sent to the vault: the Matrix would read it as an umbrella histogram</p>
       </>}
     </div>
@@ -380,12 +424,12 @@ function HbondChart({ job, record }: { job: Job; record: RunRecord }) {
   const legacy = record.analysis === 'hbond-legacy'
   const distribution = (text: string, suffix: string, label: string, xLabel: string, yLabel: string) => <>
     <Section label={label} />
-    <SeriesChart series={resultSeries(text).map((c, i): Series => ({ label: c.label, points: c.points, tone: i ? 'sky' : target?.tone ?? 'coral', ...(i ? { dash: 1 } : {}) }))} xlabel={xLabel} ylabel={yLabel} height={200} legend={resultSeries(text).length > 1} y="zero" rule={null}
-      exp={chartExport(job, record, named(suffix) ?? '', columns(text, resultSeries(text).map(c => c.label)), xLabel, yLabel)} />
+    <SeriesChart series={resultSeries(text).map((c, i): Series => ({ label: c.label, points: c.points, tone: i ? 'sky' : target?.tone ?? 'coral', ...(i ? { dash: 1 } : {}) }))} xlabel={xLabel} ylabel={yLabel} height={200} y="zero" rule={null}
+      exp={chartExport(job, record, named(suffix) ?? '', columns(text, resultSeries(text).map(c => c.label)), xLabel, yLabel, '', label.toLowerCase())} />
   </>
   return (
     <div className="flex flex-col gap-3">
-      <SeriesChart series={series} xlabel="time (ps)" ylabel="H-bonds" height={240} legend={series.length > 1} y="zero" rule={null} exp={chartExport(job, record, outName(job, record), columns(xvg, series.map(x => x.label)), 'time (ps)', 'H-bonds')} />
+      <SeriesChart series={series} xlabel="time (ps)" ylabel="H-bonds" height={240} y="zero" rule={null} exp={chartExport(job, record, outName(job, record), columns(xvg, series.map(x => x.label)), 'time (ps)', 'H-bonds')} />
       <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
         {stats && <Stat label="H-bonds · mean per frame" value={stats.mean.toFixed(1)} hint={'from ' + stats.min + ' to ' + stats.max + ' · ' + stats.frames + ' frames'} />}
         {(record.summary ?? []).map(l => <Stat key={l} label="gmx printed" value={<span className="text-control">{l}</span>} />)}
@@ -412,7 +456,7 @@ function GroupSeries({ job, record, groups, yLabel, unit, note }: { job: Job; re
   const curves = resultSeries(xvg), at = (i: number) => groups[i] ?? { name: curves[i].label, tone: TONES[i % 8] }
   return (
     <div className="flex flex-col gap-3">
-      <SeriesChart series={curves.map((c, i) => ({ label: at(i).name, points: c.points, tone: at(i).tone }))} xlabel="time (ps)" ylabel={yLabel} height={240} legend={curves.length > 1} y="data" rule={null}
+      <SeriesChart series={curves.map((c, i) => ({ label: at(i).name, points: c.points, tone: at(i).tone }))} xlabel="time (ps)" ylabel={yLabel} height={240} y="data" rule={null}
         exp={chartExport(job, record, outName(job, record), columns(xvg, curves.map((_, i) => at(i).name)), 'time (ps)', yLabel)} />
       <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
         {curves.map((c, i) => {
@@ -464,7 +508,7 @@ function GyrateChart({ job, record }: { job: Job; record: RunRecord }) {
   const stats = curves.map(c => curveStats(c.points))
   return (
     <div className="flex flex-col gap-3">
-      <SeriesChart series={curves.map((c, i): Series => ({ label: label(i), points: c.points, tone: i ? TONES[i] : g?.tone ?? 'coral', ...(i ? { dash: 1, dim: true } : {}) }))} xlabel="time (ps)" ylabel="radius (nm)" height={240} legend y="data" rule={null}
+      <SeriesChart series={curves.map((c, i): Series => ({ label: label(i), points: c.points, tone: i ? TONES[i] : g?.tone ?? 'coral', ...(i ? { dash: 1, dim: true } : {}) }))} xlabel="time (ps)" ylabel="radius (nm)" height={240} y="data" rule={null}
         exp={chartExport(job, record, outName(job, record), columns(xvg, curves.map((_, i) => label(i))), 'time (ps)', 'radius (nm)')} />
       <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
         {stats[0] && <Stat label={'Rg · ' + g?.name + ' · mean'} value={stats[0].mean.toFixed(3) + ' nm'} hint={'± ' + stats[0].sd.toFixed(3) + ' (standard deviation) · last ' + stats[0].last.toFixed(3) + ' · ' + stats[0].frames + ' frames'} />}
@@ -486,7 +530,7 @@ function MindistChart({ job, record }: { job: Job; record: RunRecord }) {
   const curves = named(xvg)
   return (
     <div className="flex flex-col gap-3">
-      <SeriesChart series={curves} xlabel="time (ps)" ylabel={'minimum distance to ' + ref?.name + ' (nm)'} height={240} legend={curves.length > 1} y="data" rule={null}
+      <SeriesChart series={curves} xlabel="time (ps)" ylabel={'minimum distance to ' + ref?.name + ' (nm)'} height={240} y="data" rule={null}
         exp={chartExport(job, record, outName(job, record), columns(xvg, curves.map(c => c.label)), 'time (ps)', 'minimum distance to ' + ref?.name + ' (nm)')} />
       <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
         {curves.map((c, i) => {
@@ -497,8 +541,8 @@ function MindistChart({ job, record }: { job: Job; record: RunRecord }) {
       <p className="m-0 text-caption text-muted-foreground">between any atom of {ref?.name} and any atom of each group{curves.length > 1 ? ' · the Matrix takes the first curve, ' + curves[0].label : ''}</p>
       {contacts && <>
         <Section label={'Contacts within ' + d + ' nm'} />
-        <SeriesChart series={named(contacts)} xlabel="time (ps)" ylabel="atom pairs" height={200} legend={curves.length > 1} y="zero" rule={null}
-          exp={chartExport(job, record, outName(job, record, '_contacts.xvg'), columns(contacts, named(contacts).map(c => c.label)), 'time (ps)', 'atom pairs')} />
+        <SeriesChart series={named(contacts)} xlabel="time (ps)" ylabel="atom pairs" height={200} y="zero" rule={null}
+          exp={chartExport(job, record, outName(job, record, '_contacts.xvg'), columns(contacts, named(contacts).map(c => c.label)), 'time (ps)', 'atom pairs', '', 'contacts')} />
         <p className="m-0 text-caption text-muted-foreground">not sent to the vault: the Matrix gives this file no type</p>
       </>}
     </div>
@@ -521,7 +565,7 @@ function DensityChart({ job, record }: { job: Job; record: RunRecord }) {
   const v = (f: string) => record.options.find(o => o.flag === f)?.value, centred = v('center') === true || v('symm') === true
   return (
     <div className="flex flex-col gap-3">
-      <SeriesChart series={curves.map((c, i) => ({ label: at(i).name, points: c.points, tone: at(i).tone }))} xlabel={xLabel} ylabel={yLabel} height={260} legend={curves.length > 1} y="zero" rule={null}
+      <SeriesChart series={curves.map((c, i) => ({ label: at(i).name, points: c.points, tone: at(i).tone }))} xlabel={xLabel} ylabel={yLabel} height={260} y="zero" rule={null}
         exp={chartExport(job, record, outName(job, record), columns(xvg, curves.map((_, i) => at(i).name)), xLabel, yLabel)} />
       <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
         {curves.map((c, i) => {
@@ -567,7 +611,7 @@ const flagsLine = (r: RunRecord) => r.options.filter(o => !o.isDefault).map(o =>
 /** The result of one kind of job: its charts and their stats. */
 function Charts({ job, record }: { job: Job; record: RunRecord }) {
   const k = job.kind
-  return k === 'energy' ? <EnergyChart job={job} record={record} /> : k === 'awh' ? <AwhChart job={job} record={record} /> : k === 'wham' ? <WhamChart job={job} record={record} />
+  return k === 'energy' ? <EnergyChart job={job} record={record} /> : k === 'awh' ? <AwhChart key={job.id} job={job} record={record} /> : k === 'wham' ? <WhamChart key={job.id} job={job} record={record} />
     : k === 'distance' ? <DistanceChart job={job} record={record} /> : k === 'hbond' || k === 'hbond-legacy' ? <HbondChart job={job} record={record} /> : k === 'rms' ? <RmsChart job={job} record={record} />
     : k === 'rmsf' ? <RmsfChart job={job} record={record} /> : k === 'gyrate' || k === 'gyrate-legacy' ? <GyrateChart job={job} record={record} /> : k === 'mindist' ? <MindistChart job={job} record={record} />
     : k === 'density' ? <DensityChart job={job} record={record} /> : k === 'order' ? <OrderChart job={job} record={record} /> : <RdfChart job={job} record={record} />

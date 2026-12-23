@@ -55,7 +55,7 @@ describe('one copy of each: tones, dashes, ticks, atom ranges (R5a) and the stru
   })
 
   it('ticks and atom ranges as before', () => {
-    expect(niceTicks(0, 2.4, 5)).toEqual({ ticks: [0, 0.5, 1, 1.5, 2], decimals: 1 })
+    expect(niceTicks(0, 2.4, 5)).toEqual({ ticks: [0, 0.5, 1, 1.5, 2], minor: [0.25, 0.75, 1.25, 1.75, 2.25], step: 0.5, decimals: 1 })
     expect(toRanges([5, 43, 47, 51, 55])).toBe('5, 43-55:4')
     expect(fromRanges('43-55:4, 5')).toEqual([5, 43, 47, 51, 55])
     expect(() => fromRanges('1-x')).toThrow('not an atom number or range: 1-x')

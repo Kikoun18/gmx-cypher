@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { kit } from '../src/core/index'
 import { graphData } from '../src/core/export'
+import { CHART_PREFS, cleanChartPrefs } from '../src/core/chartPrefs'
 import { themeTokens } from '../src/core/tokens'
 import { exportData } from '../src/decypher/export'
 import { fromFiles } from '../src/decypher/parse'
@@ -35,6 +36,22 @@ describe('the same scale (R11a)', () => {
   it('leaves a chart reset to its own scale out, on both sides', () => {
     const s = kit.sharedScales(charts, 'both', ['dist'])
     expect([s.dist, s.rms]).toEqual([undefined, { x: [0, 20], y: [0.1, 0.5] }])
+  })
+  it('the HTML export carries the page\'s tick steps (R3a); none set, none written', () => {
+    const o = { analyses: [], structs: {}, selected: () => [], tones: {}, compare: null, view: { rep: 'ball & stick' as const, rest: 'grey' as const, labels: true, hydrogens: true, arrange: 'side by side' as const }, theme: 'light' as const, tokens: TOKENS, structures: false, by: 'x' }
+    expect(exportData({ ...o, steps: { nm: 0.25 } }).steps).toEqual({ nm: 0.25 })
+    expect('steps' in exportData({ ...o, steps: {} })).toBe(false)
+    expect([cleanChartPrefs({ steps: { nm: 0.25, ps: 'x' }, title: ' ' }), cleanChartPrefs({ title: '{sequence}' }), cleanChartPrefs('junk')]).toEqual([{ ...CHART_PREFS, steps: { nm: 0.25 } }, { ...CHART_PREFS, title: '{sequence}' }, CHART_PREFS])
+  })
+  it('the sampling thresholds (T278, T300): 0.05 and 0.5 % unless set to a share from 0 to 1', () => {
+    const at = (limits: unknown) => cleanChartPrefs({ limits }).limits
+    expect(CHART_PREFS.limits).toEqual({ overlap: 0.05, share: 0.005 })
+    expect([at({ overlap: 0.1, share: 0 }), at({ overlap: 2, share: 'x' }), at({ overlap: -1 }), at(null)]).toEqual([{ overlap: 0.1, share: 0 }, CHART_PREFS.limits, CHART_PREFS.limits, CHART_PREFS.limits])
+  })
+  it('the umbrella PMF\'s range (T320): from 0.25 nm to the last centre unless set', () => {
+    expect([cleanChartPrefs({ shell: { from: 0.2, to: 0.5 } }).shell, cleanChartPrefs({ shell: 'x' }).shell]).toEqual([{ from: 0.2, to: 0.5 }, { from: 0, to: null }])
+    const at = (pmf: unknown) => cleanChartPrefs({ pmf }).pmf
+    expect([CHART_PREFS.pmf, at({ from: 0.3, to: 0.6 }), at({ from: 'x' })]).toEqual([{ from: 0.25, to: null }, { from: 0.3, to: 0.6 }, { from: 0.25, to: null }])
   })
   it('draws a chart on the shared range', () => {
     const curve = { key: 'k', name: 'g', source: '', analysis: 'a', x: [0, 5, 10], y: [0.1, 0.3, 0.5], color: '#000', dash: 'none', peak: null, atoms: 1 }

@@ -31,6 +31,7 @@ describe('addresses', () => {
     ['#symbuilder/files', { view: 'symbuilder', sub: 'files' }, false],
     ['#symbuilder/progress', { view: 'symbuilder', sub: 'progress' }, false],
     ['#symbuilder/summary', { view: 'symbuilder', sub: 'summary' }, false],
+    ['#symbuilder/overview', { view: 'symbuilder', sub: 'overview' }, false],
     ['#symbuilder', { view: 'symbuilder', sub: 'build' }, true],
     ['#symbuilder/nope', { view: 'symbuilder', sub: 'build' }, true],
     ['#symbuilder/../etc', { view: 'symbuilder', sub: 'build' }, true],
@@ -88,7 +89,7 @@ describe('addresses', () => {
   });
 
   it('each view sits in one of the four tabs: set-up, results and compare in analysis', () => {
-    expect(SYM_VIEWS).toEqual(['build', 'systems', 'files', 'progress', 'summary']);
+    expect(SYM_VIEWS).toEqual(['build', 'systems', 'files', 'progress', 'summary', 'overview']);
     expect(tabOf({ view: 'home' })).toBe('home');
     expect(tabOf({ view: 'symbuilder', sub: 'files' })).toBe('symbuilder');
     expect(tabOf({ view: 'setup', step: 'groups', batch: false })).toBe('analysis');
@@ -128,6 +129,9 @@ describe('routeDrop', () => {
   it('says where each file went', () => {
     expect(dropSummary(routeDrop(['md.xtc', 'md.tpr', 'rdf.xvg', 'notes.txt']))).toBe('2 files to inputs: md.xtc, md.tpr · 1 file to compare: rdf.xvg · not read: notes.txt (not a file gmx-cypher reads)');
     expect(dropSummary(routeDrop(['rdf.xvg']))).toBe('1 file to compare: rdf.xvg');
+    // A table in a .dat or .txt goes to compare when it is dropped there (R5a, T323), not from anywhere, and not out of a folder.
+    expect(routeDrop(['fes.dat', 'pmf.txt', 'sim/x.dat'], true)).toEqual({ inputs: [], compare: ['fes.dat', 'pmf.txt'], left: [{ name: 'sim/x.dat', why: 'not a file gmx-cypher reads' }] });
+    expect(routeDrop(['fes.dat']).compare).toEqual([]);
     expect(dropSummary(routeDrop(['sim/md.xtc', 'notes.txt']))).toBe('not read: md.xtc, notes.txt (in a dropped folder: pick it by its path in inputs; not a file gmx-cypher reads)');
     expect(dropSummary(routeDrop([]))).toBe('nothing to read in this drop');
     // A long list names three and counts the rest.

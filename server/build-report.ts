@@ -10,8 +10,11 @@ import { DEFAULT_TEMP } from '../../matrix/src/lib/seq';
 import { whamOffer } from '../src/lib/build/analyse';
 import { jobSystem } from '../src/lib/build/jobs';
 import { afterPull, NAMES } from '../src/lib/build/plan';
-import { lastFrame, pmfNumbers, PMF_FROM, refT, type PmfNumbers } from '../src/lib/build/pmf';
+import { lastFrame, pmfNumbers, PMF_FROM, refT } from '../src/lib/build/pmf';
+import { GEOMETRY, type AwhUnit } from '../src/lib/awh';
+import { PMF_RANGE, umbrellaRange, type PmfNumbers, type PmfRange } from '../src/lib/correct';
 import { molSections, pullReport, summaryText, TERMINI_HEAD, terminiFooter, terminiRow, termini, walkerMark, walkerReport, type SummaryRow, type WalkerMark } from '../src/lib/build/report';
+import { awhCorrection, startsWith, suggested } from '../src/lib/freeEnergy';
 import { pullx } from '../src/lib/build/text';
 import { windowsInOrder, windowState, type UmbrellaPmf, type UmbrellaRow } from '../src/lib/build/windows';
 import { linkIn, readRecord, type BuildRun, type SystemRun } from './build-run';
@@ -19,7 +22,7 @@ import type { ClusterRead } from './cluster';
 import { inside } from './files';
 
 const two = (n: number) => String(n).padStart(2, '0');
-const local = (iso: string) => { const d = new Date(iso); return { d, day: d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()), hm: two(d.getHours()) + ':' + two(d.getMinutes()) }; };
+export const local = (iso: string) => { const d = new Date(iso); return { d, day: d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()), hm: two(d.getHours()) + ':' + two(d.getMinutes()) }; };
 
 /** A system's line of the summary: OK for built or waiting for the cluster, RETRIED once a later build took it again. */
 function summaryRow(run: BuildRun, i: number): SummaryRow {
@@ -45,7 +48,7 @@ export interface PmfRow {
   /** Why set-up is not offered on them, in words. */
   refused: string | null
   /** The last frame of the newest AWH job of set-up's in 9.multiwalker/1/awh/, with the Matrix's numbers. */
-  pmf: { file: string; time: number; job: string; temp: number; tempFrom: string; numbers: PmfNumbers | null; problem: string | null } | null
+  pmf: { file: string; time: number; job: string; temp: number; tempFrom: string; /** The correction its numbers have, and why (T330). */ correction: string; /** Its coordinate's. */ unit: string; numbers: PmfNumbers | null; problem: string | null } | null
 }
 
 function newestPmf(base: string, w1: string): PmfRow['pmf'] {
@@ -57,21 +60,24 @@ function newestPmf(base: string, w1: string): PmfRow['pmf'] {
   if (!jobs.length) return null;
   const { r, f } = jobs[0], file = join(out, f.name);
   let temp = DEFAULT_TEMP, tempFrom = 'the Matrix\'s default (no ' + PMF_FROM.mdout + ')';
-  try { const t = refT(readFileSync(join(w1, PMF_FROM.mdout), 'utf8')); if (t) { temp = t; tempFrom = 'ref_t of ' + PMF_FROM.mdout; } } catch { /* the default */ }
-  const at = { file: relative(base, file), time: f.frame.time, job: String(r.job), temp, tempFrom };
+  if (r.refT?.[0] > 0) { temp = r.refT[0]; tempFrom = 'the run input'; }
+  else try { const t = refT(readFileSync(join(w1, PMF_FROM.mdout), 'utf8')); if (t) { temp = t; tempFrom = 'ref_t of ' + PMF_FROM.mdout; } } catch { /* the default */ }
+  const u = (Array.isArray(r.awhUnits) ? r.awhUnits as AwhUnit[] : []).find(u => u.bias === (f.frame.bias ?? 1)), how = startsWith(awhCorrection(u, 'its record has none')), unit = u?.unit ?? 'nm';
+  const at = { file: relative(base, file), time: f.frame.time, job: String(r.job), temp, tempFrom, correction: how.said, unit };
   if (!existsSync(file) || linkIn(base, file)) return { ...at, numbers: null, problem: f.name + ' is gone from ' + relative(base, out) };
   const bytes = readFileSync(file);
   if (createHash('sha256').update(bytes).digest('hex') !== f.sha256) return { ...at, numbers: null, problem: f.name + ' changed since its job wrote it' };
-  const n = pmfNumbers(bytes.toString('utf8'), temp);
+  const n = pmfNumbers(bytes.toString('utf8'), temp, undefined, how.how, unit);
   return 'error' in n ? { ...at, numbers: null, problem: f.name + ': ' + n.error } : { ...at, numbers: n, problem: null };
 }
 
 /**
  * A system's umbrella PMF (R5b): the newest finished WHAM job of set-up's in `<system>/9.us/wham/`, its profile checked
  * against the hash its record holds and read by the Matrix's code (pmfNumbers, T244) at the job's -temp, which
- * gmx-cypher takes from the windows' run inputs unless you set it.
+ * gmx-cypher takes from the windows' run inputs unless you set it; over the points that count (T320), by the centres
+ * its record holds.
  */
-function newestWham(base: string, dir: string): UmbrellaPmf | null {
+function newestWham(base: string, dir: string, set: PmfRange): UmbrellaPmf | null {
   const out = join(base, dir, NAMES.us, 'wham');
   if (!existsSync(out) || linkIn(base, out)) return null;
   const jobs = readdirSync(out).filter(n => n.endsWith('.run.json')).flatMap(n => {
@@ -83,12 +89,15 @@ function newestWham(base: string, dir: string): UmbrellaPmf | null {
   if (!jobs.length) return null;
   const { r, o } = jobs[0], name = String(o.path).split('/').pop()!, file = join(out, name);
   const t = Number(Array.isArray(r.options) ? r.options.find((x: { flag?: string }) => x.flag === 'temp')?.value : NaN);
-  const at = { file: relative(base, file), job: String(r.job), temp: t > 0 ? t : DEFAULT_TEMP, tempFrom: t > 0 ? 'the WHAM job\'s -temp' : 'the Matrix\'s default (no -temp in its record)' };
+  const coords = (Array.isArray(r.windows) ? r.windows : []).flatMap((w: { coord?: { init?: unknown; geometry?: string } | null }) => (Number.isFinite(w?.coord?.init) ? [w.coord!] : [])) as { init: number; geometry: string; dim?: number[] }[];
+  const unit = coords.length ? GEOMETRY[coords[0].geometry] ?? 'nm' : 'nm', range = umbrellaRange(coords.map(c => c.init), unit, set), first = Math.min(...coords.map(c => c.init));
+  const how = startsWith(suggested(coords[0]?.geometry ?? '', coords[0]?.dim, 'its record has none'));
+  const at = { file: relative(base, file), job: String(r.job), correction: how.said, range: range.said, below: null, unit, temp: t > 0 ? t : DEFAULT_TEMP, tempFrom: t > 0 ? 'the WHAM job\'s -temp' : 'the Matrix\'s default (no -temp in its record)' };
   if (!existsSync(file) || linkIn(base, file)) return { ...at, numbers: null, problem: name + ' is gone from ' + relative(base, out) };
   const bytes = readFileSync(file);
   if (createHash('sha256').update(bytes).digest('hex') !== o.sha256) return { ...at, numbers: null, problem: name + ' changed since its job wrote it' };
-  const n = pmfNumbers(bytes.toString('utf8'), at.temp);
-  return 'error' in n ? { ...at, numbers: null, problem: name + ': ' + n.error } : { ...at, numbers: n, problem: null };
+  const n = pmfNumbers(bytes.toString('utf8'), at.temp, range, how.how, unit);
+  return 'error' in n ? { ...at, numbers: null, problem: name + ': ' + n.error } : { ...at, below: n.at < first && Number.isFinite(first) ? first : null, numbers: n, problem: null };
 }
 
 function pmfRow(run: BuildRun, s: SystemRun, roots: string[] | null): PmfRow {
@@ -106,7 +115,7 @@ function pmfRow(run: BuildRun, s: SystemRun, roots: string[] | null): PmfRow {
  * by its 9.us.tpr. A job is a window's by the input folder qq printed for it, 9.us/<n> (jobSystem). With each, set-up's
  * WHAM over its 9.us folder (R5a), not offered when that folder is outside `roots`, the allowed folders.
  */
-export function umbrellaRows(run: BuildRun, read: ClusterRead | null, roots: string[] | null = null): UmbrellaRow[] {
+export function umbrellaRows(run: BuildRun, read: ClusterRead | null, roots: string[] | null = null, set: PmfRange = PMF_RANGE): UmbrellaRow[] {
   const jobs = read?.qq.ok ? read.qq.table.jobs : [], ended = read?.ended ?? [];
   return run.systems.flatMap(s => {
     const rec = readRecord(join(run.base, s.dir));
@@ -114,7 +123,7 @@ export function umbrellaRows(run: BuildRun, read: ClusterRead | null, roots: str
     const of = (dir: string | null) => jobSystem(dir, [s])?.window, wham = whamOffer(run.base, s.dir);
     let refused: string | null = null;
     if (roots && existsSync(wham.root)) try { inside(wham.root, roots); } catch (e) { refused = 'not offered: ' + (e as Error).message + ' · add the base folder\'s folder in settings'; }
-    return [{ name: s.method + '/' + s.saccharide + '/' + s.sequence, dir: s.dir, wham, refused, pmf: newestWham(run.base, s.dir), windows: windowsInOrder(rec.plan.science.umbrella.windows).map((w, i) => {
+    return [{ name: s.method + '/' + s.saccharide + '/' + s.sequence, dir: s.dir, wham, refused, pmf: newestWham(run.base, s.dir, set), windows: windowsInOrder(rec.plan.science.umbrella.windows).map((w, i) => {
       const n = i + 1, d = join(run.base, s.dir, NAMES.us, String(n)), tpr = existsSync(join(d, NAMES.us + '.tpr')), b = rec.windows?.find(x => x.window === n);
       return { n, at: w.at, tpr, pullf: existsSync(join(d, NAMES.us + '_pullf.xvg')), built: b ? { k: b.k, time: b.time, pullx: b.pullx, start: b.start ?? null, donor: b.donor ?? null } : null, ...windowState({ gro: existsSync(join(d, NAMES.us + '.gro')), tpr, jobs: jobs.filter(j => of(j.inputDir) === n), failed: ended.filter(e => e.word === 'failed' && of(e.inputDir) === n).map(e => e.key) }) };
     }) }];
@@ -124,9 +133,9 @@ export function umbrellaRows(run: BuildRun, read: ClusterRead | null, roots: str
 /**
  * Every report of one build: the summary (text and rows), the pull report, the walker report, the termini check, each
  * system's PMF, and its umbrella windows by `read`, the cluster's last read. `roots` are the allowed folders set-up
- * reads from: the PMF is offered only inside them.
+ * reads from: the PMF is offered only inside them. `set`: which points of an umbrella PMF count (settings → charts).
  */
-export function reportOf(run: BuildRun, gmxVersion: string, roots: string[] | null = null, read: ClusterRead | null = null) {
+export function reportOf(run: BuildRun, gmxVersion: string, roots: string[] | null = null, read: ClusterRead | null = null, set: PmfRange = PMF_RANGE) {
   const at = local(run.created), rows = run.systems.map((_, i) => summaryRow(run, i)), walkers = run.systems.length ? (readRecord(join(run.base, run.systems[0].dir))?.plan.science.walkers.length ?? 8) : 8;
   const pull = run.systems.map(s => {
     const root = join(run.base, s.dir), rec = readRecord(root), r = pullRange(root);
@@ -156,7 +165,7 @@ export function reportOf(run: BuildRun, gmxVersion: string, roots: string[] | nu
     pull: pullReport(pull), pullRows: pull, walkers: walkerReport(marks, walkers), walkerRows: marks,
     termini: [TERMINI_HEAD, ...terminiLines.map(l => l.line), '', terminiFooter(odd)].join('\n') + '\n', terminiRows: terminiLines,
     pmfRows: run.systems.map(s => pmfRow(run, s, roots)),
-    umbrellaRows: umbrellaRows(run, read, roots), clusterRead: read?.at ?? null,
+    umbrellaRows: umbrellaRows(run, read, roots, set), clusterRead: read?.at ?? null,
   };
 }
 

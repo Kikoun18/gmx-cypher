@@ -1,11 +1,11 @@
 // A built system's PMF (R8c, R8d, question 12): the multiwalker one. Its walkers share one bias, so `gmx awh` on walker
 // 1's energy file gives it; set-up runs it in walker 1's folder and writes its frames to `9.multiwalker/1/awh/`. Its
-// numbers are the Matrix's own: the file read by parseTable, the PMF transform (+2kT ln r, the tail at zero) by
-// transformXY at the run's own temperature, then runStats and wellArea, as a cell of the Matrix computes them.
+// numbers are the Matrix's own: the file read by parseTable, the PMF transform (+2kT ln r, the tail at zero) at
+// the run's own temperature, then runStats and wellArea, as a cell of the Matrix computes them (correct.ts).
 
-import { runStats, wellArea } from '../../../../matrix/src/lib/pmf'
-import { DEFAULT_TEMP, ENTROPY, parseTable, transformXY } from '../../../../matrix/src/lib/seq'
+import { DEFAULT_TEMP, parseTable } from '../../../../matrix/src/lib/seq'
 import { awhFrames, type AwhFrame } from '../awh'
+import { corrected, numbersOf, shifted, within, zeroOf, type Correction, type PmfNumbers } from '../correct'
 import type { RunRecord } from '../record'
 import { mdpValue } from './mdp'
 import { NAMES } from './plan'
@@ -19,20 +19,11 @@ export function refT(mdp: string): number | null {
   return Number.isFinite(t) && t > 0 ? t : null
 }
 
-export interface PmfNumbers {
-  /** The well's depth after the transform, kJ/mol, and where it is, nm. */
-  min: number; at: number
-  /** The area below zero, kJ/mol·nm. */
-  area: number
-  points: number
-}
-
-/** A gmx awh PMF's numbers, as the Matrix computes them for a run at `temp` K; a reason when the file has no curve. */
-export function pmfNumbers(xvg: string, temp: number): PmfNumbers | { error: string } {
-  const t = parseTable(xvg), x = t.cols[0] ?? [], y = t.cols[1] ?? []
-  if (x.length < 4) return { error: 'fewer than four points' }
-  const c = transformXY(ENTROPY, x, y, temp || DEFAULT_TEMP).y as number[], s = runStats(c)
-  return { min: s.min, at: x[s.at], area: wellArea(x, c), points: x.length }
+/** A PMF file's numbers, as the Matrix computes them for a run at `temp` K, over `range` (an umbrella PMF's, T320) or the whole file; a reason when it has no curve there. `how`: the correction it starts with (T330); the tail is at zero either way. */
+export function pmfNumbers(xvg: string, temp: number, range: { from: number; to: number } = { from: -Infinity, to: Infinity }, how: Correction = '2kT', unit = 'nm'): PmfNumbers | { error: string } {
+  const t = parseTable(xvg), lost = (t.cols[1] ?? []).filter(v => !Number.isFinite(v)).length, c = within({ x: t.cols[0] ?? [], y: t.cols[1] ?? [] }, range), off = how === 'none' && c.x.length ? zeroOf(c, 'tail', range, null) : 0
+  const n = numbersOf(typeof off === 'number' ? shifted(corrected(c, how, temp || DEFAULT_TEMP), off) : c, unit)
+  return 'error' in n || !lost ? n : { ...n, lost }
 }
 
 /**

@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { batchSummary, matchTrajectory, sentSummary, vaultFields } from '../src/lib/batch';
+import { batchSummary, matchTrajectory, presetTicks, sentSummary, vaultFields } from '../src/lib/batch';
 import { recipeFromDraft } from '../src/lib/recipe';
+import { tokenProblem } from '../src/lib/build/overview';
 import { findTrajectories } from '../server/batch';
 import { apiServer, clusterCopy, tmp } from './helpers';
 
@@ -52,6 +53,21 @@ describe('the preview of a batch: every match, its inputs, its groups\' atoms, a
   it('only inside the allowed folders', () => {
     expect(() => findTrajectories(clusterCopy(), TEMPLATE, recipe, [tmp('elsewhere')])).toThrow('outside the allowed folders');
   });
+
+  // A name a template's tokens can split in many ways takes the Matrix's parsePath minutes (the review of 7a, finding 2).
+  it('refuses tokens that touch and more than three in one name, in the overview\'s words, before a folder is read (L2)', () => {
+    const none = join(tmp('l2'), 'not-there');
+    for (const [template, why] of [['{method}{column}/{seq}/x.xtc', 'two tokens touch in {method}{column}: put a character between them'], ['**/{method}_{column}_{seq}_{run}.xtc', 'a folder name in the template has 4 tokens: at most 3'],
+      // A token holds anything but }, a / too; and ** beside one in a name reads across folders (review).
+      ['{a/b}{c/d}/x.xtc', 'two tokens touch in {a/b}{c/d}: put a character between them'], ['{a/b}_{c}_{d}_{e/f}.xtc', 'a folder name in the template has 4 tokens: at most 3'],
+      ['{seq}**{run}/x.xtc', '** in {seq}**{run} is not a folder name of its own: write it between two /'], ['a**{seq}/x.xtc', '** in a**{seq} is not a folder name of its own: write it between two /']] as const) {
+      expect(() => findTrajectories(none, template, recipe, [none])).toThrow(why);
+      if (!template.replace('**/', '').includes('**')) expect(tokenProblem(template.replace('**/', ''))).toBe(why);
+    }
+    // What batch takes and the overview doesn't stays: ** and a template without some of the tokens.
+    const root = clusterCopy();
+    expect(findTrajectories(root, '**/{seq}/{*}/{run}/07_md.xtc', recipe, [root]).length).toBeGreaterThan(0);
+  });
 });
 
 describe('the walk under the root (review finding 11)', () => {
@@ -71,6 +87,9 @@ describe('the walk under the root (review finding 11)', () => {
     expect(items.map(i => i.rel)).toEqual([
       'hmr+fast+6/ha/WRWYCR/9.multiwalker/1/07_md.xtc', 'hmr+fast+6/ha/WRWYCR/9.multiwalker/2/07_md.xtc', 'hmr+fast+6/pg/WRWYCR/9.multiwalker/1/07_md.xtc',
     ]);
+    // One whose listed path goes through a link says its own place too, by which a cell of the matrix names it (review).
+    expect(items.map(i => i.at)).toEqual([undefined, undefined, 'store/pg/WRWYCR/9.multiwalker/1/07_md.xtc']);
+    expect([...presetTicks(items, null, TEMPLATE, ['store/pg/WRWYCR/9.multiwalker/1/07_md.xtc'])]).toEqual(['hmr+fast+6/pg/WRWYCR/9.multiwalker/1/07_md.xtc']);
     expect(unread.sort()).toEqual(['a-copy/ha/loop: a link back to a folder above it', 'broken: a link to nothing', 'hmr+fast+6/ha/loop: a link back to a folder above it', 'out: a link out of the allowed folders']);
   });
 });

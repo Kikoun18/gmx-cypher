@@ -174,13 +174,14 @@ describe("the AWH axis unit (R7c): from the run input's dump, where gmx awh's ow
       ['dump-lambda-' + v + '.txt', { unit: 'lambda state', what: 'the free-energy lambda state' }],
     ]),
   ] as [string, { unit: string; what: string }][])('%s', (file, want) => {
-    expect(awhUnits(dump(file))).toEqual([{ bias: 1, ...want }]);
+    // Each pull coordinate with its dim, which decides a distance's correction (R5, T324); a lambda state has none.
+    expect(awhUnits(dump(file))).toEqual([{ bias: 1, ...want, ...(want.unit === 'lambda state' ? {} : { dim: [1, 1, 1] }) }]);
   });
 
   it('the label shown: ξ with its unit and what it is; gmx\'s own when the unit is unknown, with the reason', () => {
     expect(awhAxis([{ bias: 1, unit: 'nm', what: 'pull coordinate 1, distance' }], 1, '(nm, deg or lambda state)')).toEqual({ label: 'ξ (nm) · pull coordinate 1, distance' });
     const unknown = awhUnits(dump('dump-distance-2025.txt').replace(/(geometry\s*=\s*)distance/, '$1transformation'));
-    expect(unknown).toEqual([{ bias: 1, unit: null, what: 'pull coordinate 1, transformation', why: "pull coordinate 1's geometry is transformation, whose unit gmx-cypher doesn't know" }]);
+    expect(unknown).toEqual([{ bias: 1, unit: null, what: 'pull coordinate 1, transformation', why: "pull coordinate 1's geometry is transformation, whose unit gmx-cypher doesn't know", dim: [1, 1, 1] }]);
     expect(awhAxis(unknown, 1, '(nm, deg or lambda state)')).toEqual({ label: '(nm, deg or lambda state)', why: "pull coordinate 1's geometry is transformation, whose unit gmx-cypher doesn't know" });
     expect(awhAxis(undefined, 1, '(nm, deg or lambda state)')).toEqual({ label: '(nm, deg or lambda state)', why: "this job's record has no unit: it was run before gmx-cypher read it from the run input" });
   });

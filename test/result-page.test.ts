@@ -4,6 +4,8 @@ import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { RESULT_ORDER } from '../src/core/contract';
+import type { Curve } from '../src/core/kit';
+import { CurveTable } from '../src/decypher/panels';
 import { COMMANDS } from '../src/lib/commands';
 import { ResultView } from '../src/views/Result';
 import type { Job } from '../src/jobs';
@@ -69,5 +71,12 @@ describe('one set of style names (question 17)', () => {
     const { CANNOT } = await import('../src/core/contract');
     for (const s of kit.REPS) expect(STYLES).toContain(s);
     expect(STYLES.filter(s => !(kit.REPS as string[]).includes(s))).toEqual(Object.keys(CANNOT));
+  });
+});
+
+describe('compare\'s table under a chart', () => {
+  it('a file of 200 000 points has its lowest and highest value there (the review of 7c: the page went blank)', () => {
+    const y = Array.from({ length: 200_000 }, (_, i) => (i === 7 ? -3 : i === 9 ? 5 : 0));
+    expect(renderToStaticMarkup(React.createElement(CurveTable, { curves: [{ key: 'a|b|c', name: 'big', x: y, y, color: '#000', peak: null } as unknown as Curve], stats: 'series', onRemove: () => {}, onHover: () => {} }))).toMatch(/-3(\.0+)? – 5(\.0+)?</);
   });
 });

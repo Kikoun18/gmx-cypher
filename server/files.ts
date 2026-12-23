@@ -1,7 +1,7 @@
 // Files by path, only inside the allowed folders (T10), and uploads written once (T11).
 
 import { createHash, randomBytes } from 'node:crypto';
-import { createReadStream, createWriteStream, mkdirSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, createWriteStream, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
 import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -18,6 +18,20 @@ export function inside(path: string, roots: string[]): string {
   if (!r) throw new HttpError(404, 'no such file or folder: ' + path);
   if (!roots.map(real).some(root => root && within(r, root))) throw new HttpError(403, path + ' is outside the allowed folders');
   return r;
+}
+
+/** A file inside the allowed folders with its size, for a path a record names: a folder, or a named pipe, whose reading would never end, is refused (review). */
+export function fileIn(path: string, roots: string[]): { path: string; size: number } {
+  const p = inside(path, roots), st = statSync(p);
+  if (!st.isFile()) throw new HttpError(400, path + ' is not a file');
+  return { path: p, size: st.size };
+}
+const WHOLE_MAX = 256 << 20;
+/** That file's bytes, one of at most 256 MB: no text gmx writes for a page is near it. */
+export function bytesIn(path: string, roots: string[]): Buffer {
+  const f = fileIn(path, roots);
+  if (f.size > WHOLE_MAX) throw new HttpError(413, path + ' is over 256 MB');
+  return readFileSync(f.path);
 }
 
 export interface Entry { name: string; kind: 'dir' | 'file'; size: number; mtime: number; role: ReturnType<typeof inputRole> }

@@ -2,15 +2,14 @@
 // each RDF file the gmx-cypher run that wrote it, found by its SHA-256 among the runs' records: the record holds
 // the atoms of each group, so the structure view can show them. Only those files are ever sent to the page.
 
-import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { RowRecord } from '../../matrix/src/lib/storage/records';
-import { recordComplete, type RunRecord } from '../src/lib/record';
+import { framesAsked, recordComplete, type FileInfo, type RunRecord } from '../src/lib/record';
 import { spacePaths } from '../src/lib/space';
 import { mainXvg } from '../src/core/cards';
 import type { VaultRdfs, VaultRow, VaultRun } from '../src/decypher/vaultTypes';
-import { inside, real, within } from './files';
+import { bytesIn, fileIn, inside, real, sha256File, within } from './files';
 import { HttpError } from './http';
 import type { Jobs } from './jobs';
 import { listProjects, projectSummary, readProject, type VaultView } from './vault';
@@ -18,8 +17,8 @@ import { listProjects, projectSummary, readProject, type VaultView } from './vau
 const cache = new Map<string, { mtime: number; rec: RunRecord | null }>();
 /** A run's record; a job's is kept and read again only when its file changed. null when it can't be read. */
 function recordAt(path: string, keep = true): RunRecord | null {
-  const mtime = statSync(path, { throwIfNoEntry: false })?.mtimeMs;
-  if (mtime == null) return null;
+  const st = statSync(path, { throwIfNoEntry: false }), mtime = st?.mtimeMs;
+  if (mtime == null || !st!.isFile()) return null;
   const hit = cache.get(path);
   if (hit && hit.mtime === mtime) return hit.rec;
   let rec: RunRecord | null = null;
@@ -36,7 +35,7 @@ export function runsBySha(jobs: Jobs): Map<string, VaultRun> {
     const rec = recordAt(j.meta.record);
     if (!rec) continue;
     const bin = rec.options?.find(o => o.flag === 'bin')?.value;
-    const run: VaultRun = { job: j.id, title: j.title, groups: rec.groups, frames: rec.frames, bin: bin == null || bin === '' ? null : Number(bin), structure: rec.inputs?.structure?.path ?? null };
+    const run: VaultRun = { job: j.id, title: j.title, groups: rec.groups, frames: rec.frames, bin: bin == null || bin === '' ? null : Number(bin), structure: rec.inputs?.structure?.path ?? null, trajectory: rec.inputs?.trajectory?.path ?? null, asked: framesAsked(rec.options) };
     for (const o of rec.outputs || []) if (o.kind === 'xvg' && o.sha256 && !out.has(o.sha256)) out.set(o.sha256, run);
   }
   return out;
@@ -50,12 +49,16 @@ async function spaceRun(v: VaultView, sha: string, roots: string[]): Promise<Vau
   let rec: RunRecord;
   try { rec = JSON.parse(await v.io.backend.readText(spacePaths.record(sha))) as RunRecord; } catch { return null; }
   if (rec?.format !== 'gmx-cypher run' || !Array.isArray(rec.groups)) return null;
-  const bin = rec.options?.find(o => o.flag === 'bin')?.value, s = rec.inputs?.structure, sp = s?.path;
-  // The structure the copy names, found again only if it is the same file: its size, and its SHA-256 when recorded (review).
-  const same = (p: string) => { try { return statSync(p).size === s!.size && (!s!.sha256 || createHash('sha256').update(readFileSync(p)).digest('hex') === s!.sha256); } catch { return false; } };
-  const structure = !sp ? null : (sp.startsWith('/') ? [sp] : roots.map(r => join(r, sp))).find(same) ?? null;
+  const bin = rec.options?.find(o => o.flag === 'bin')?.value;
+  // A file the copy names, found again only in the allowed folders and if it is the same one: its size, and a structure's SHA-256 when recorded; a trajectory's would read many GB (review).
+  const found = async (f: FileInfo | undefined, hash = true) => {
+    for (const p of typeof f?.path !== 'string' ? [] : f.path.startsWith('/') ? [f.path] : roots.map(r => join(r, f.path))) {
+      try { const at = fileIn(p, roots); if (at.size === f!.size && (!hash || !f!.sha256 || await sha256File(at.path) === f!.sha256)) return p; } catch { /* not this one */ }
+    }
+    return null;
+  };
   const title = (rec.outputs ?? []).find(o => o.kind === 'xvg' && o.sha256 === sha)?.path.split('/').pop()?.replace(/\.xvg$/, '') ?? 'a gmx-cypher job';
-  return { job: String(rec.job ?? ''), title, groups: rec.groups, frames: rec.frames, bin: bin == null || bin === '' ? null : Number(bin), structure, from: 'space' };
+  return { job: String(rec.job ?? ''), title, groups: rec.groups, frames: rec.frames, bin: bin == null || bin === '' ? null : Number(bin), structure: await found(rec.inputs?.structure), trajectory: await found(rec.inputs?.trajectory, false), asked: framesAsked(rec.options), from: 'space' };
 }
 
 /** Whether a project's analysis type is an RDF: the Matrix's own `rdf`, or a type of the project's named so. */
@@ -153,11 +156,11 @@ export function findRuns(root: string, roots: string[], limit = 400, budget = 50
 }
 
 /** A found record and its main file (R10a): the record in the allowed folders, its main .xvg too. */
-export function readRun(path: string, roots: string[]): { record: RunRecord; xvg: string; pairs?: string };
+export function readRun(path: string, roots: string[]): { record: RunRecord; xvg: string; pairs?: string; cn?: string };
 /** `recordOnly`: the record alone (a run diff, R13), read even when its files have moved. */
 export function readRun(path: string, roots: string[], recordOnly: true): { record: RunRecord };
-export function readRun(path: string, roots: string[], recordOnly = false): { record: RunRecord; xvg?: string; pairs?: string } {
-  const p = inside(path, roots);
+export function readRun(path: string, roots: string[], recordOnly = false): { record: RunRecord; xvg?: string; pairs?: string; cn?: string } {
+  const { path: p } = fileIn(path, roots);
   if (!p.endsWith('.run.json')) throw new HttpError(400, path + ' is not a gmx-cypher run record (.run.json)');
   const rec = recordAt(p, false);
   if (!isRecord(rec)) throw new HttpError(400, path + ' is not a gmx-cypher run record');
@@ -165,9 +168,8 @@ export function readRun(path: string, roots: string[], recordOnly = false): { re
   if (recordOnly) return { record: rec };
   const main = mainXvg(rec.outputs, stemOf(p));
   if (!main) throw new HttpError(404, path + ' names no .xvg of its own');
-  // The selection tool's H-bond pairs (R10c), when the record lists them and they are still there.
-  const ndx = rec.analysis === 'hbond' ? rec.outputs.find(o => /_hbonds\.ndx$/.test(o.path))?.path : undefined;
-  let pairs: string | undefined;
-  try { if (ndx) pairs = readFileSync(inside(ndx, roots), 'utf8'); } catch { /* gone: drawn without pairs, and said so */ }
-  return { record: rec, xvg: readFileSync(inside(main, roots), 'utf8'), ...(pairs != null ? { pairs } : {}) };
+  // What else the record lists and is still there: the selection tool's H-bond pairs (R10c), gmx rdf's -cn (T344); one that is gone is left out.
+  const also = (o: RunRecord['outputs'][number] | undefined) => { try { return o && bytesIn(o.path, roots).toString('utf8'); } catch { return undefined; } };
+  const pairs = also(rec.analysis === 'hbond' ? rec.outputs.find(o => /_hbonds\.ndx$/.test(o.path)) : undefined), cn = also(rec.outputs.find(o => o.kind === 'cn'));
+  return { record: rec, xvg: bytesIn(main, roots).toString('utf8'), ...(pairs != null ? { pairs } : {}), ...(cn != null ? { cn } : {}) };
 }

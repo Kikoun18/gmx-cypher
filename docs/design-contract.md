@@ -1,6 +1,6 @@
 # gmx-cypher — design contract
 
-**Approved 2026-10-19** (batch 3, decisions T157–T169); **amended 2026-11-05** (batch 4: the words, T201 and T202; the mock-up's look, T218); **amended 2026-12-09** (batch 6: the umbrella windows' words, qq's failed jobs, a status's own word, T241, T246, T255); **amended 2026-12-10** (batch 6, R4–R6: a window's state, its centre and its histogram's peak, T263, T265, T268). This is the one page later decisions point to. The machine-checkable parts live in `src/core/contract.ts`; where a table here and the module disagree, the module is right and this page is out of date.
+**Approved 2026-10-19** (batch 3, decisions T157–T169); **amended 2026-11-05** (batch 4: the words, T201 and T202; the mock-up's look, T218); **amended 2026-12-09** (batch 6: the umbrella windows' words, qq's failed jobs, a status's own word, T241, T246, T255); **amended 2026-12-10** (batch 6, R4–R6: a window's state, its centre and its histogram's peak, T263, T265, T268); **amended 2026-12-11** (batch 7a: the overview, the check, built here and found, T289, T296, T297). This is the one page later decisions point to. The machine-checkable parts live in `src/core/contract.ts`; where a table here and the module disagree, the module is right and this page is out of date.
 
 Morpheus is the brief; the Matrix is the neighbour. Where gmx-cypher and the Matrix show the same thing (a chart, an export, a key, a word), gmx-cypher matches the Matrix unless this page says otherwise.
 
@@ -15,7 +15,11 @@ Morpheus is the brief; the Matrix is the neighbour. Where gmx-cypher and the Mat
 | **result** | what a job produced (an RDF, a profile, …), and its page | a job (*each job* → *each result*) |
 | **analysis** | the Matrix's type of a curve set (RDF, PMF, …); and the tab that holds set-up and results (T201) | a step (*analysis* step → *command* step) |
 | **command** | a gmx tool gmx-cypher runs (`gmx rdf`, `gmx solvate`), with its options | a result; a python script (*what it runs*); a qq line (*submit line*) |
-| **first shell** / **maximum** | the two peak rules, always named | — ("peak" never stands alone) |
+| **first shell** / **maximum** | the two peak rules, always named; a first shell sought between two distances names them: *first shell (0–0.5 nm)* | "peak" alone; a first shell without its rule | — ("peak" never stands alone) |
+| **coordination number** | gmx rdf's n(r) (`-cn`) at the r set on the interaction matrix, always with that r | a number of H-bonds; the whole curve n(r), which is the *cumulative number* | — |
+| **interaction matrix** | the RDFs compared as references (rows) by selections (columns), at the top of compare; a cell shows g(r)'s *maximum* or *first shell*, or the *coordination number*; an open cell is outlined in coral, as a selection | the overview's table of systems; an RDF's index groups; the Matrix |
+| **fingerprint** | the interaction matrix's rows of one trajectory; several stand *all in one* matrix, *side by side*, or as the *difference* of two | one RDF; a structure's H-bond pairs | — |
+| **H-bond occupancy** | the share of frames with at least one H-bond between a cell's two groups | the number of H-bonds; an occupancy per donor–acceptor pair |
 | **compare** | the view of several results side by side, `#compare` | — ((de)Cypher stays the name of the HTML export,) |
 | **send** → **sent** | copy a result into the vault's inbox | — |
 | **archive** → **archived** | move a finished job's log aside; never delete | delete, hide |
@@ -35,17 +39,27 @@ Morpheus is the brief; the Matrix is the neighbour. Where gmx-cypher and the Mat
 | **a window's state** | *done* (its `9.us.gro`), *running*, *queued*, *failed*, *prepared* (its `9.us.tpr`), *missing*, read as T263 and T268 say | qq's letters, which the cluster tab shows as qq's own words |
 | **centre** | a window's pull reference in nm: the plan's, or its run input's (pull-coord 0's `init`) where WHAM read it | where its histogram is highest |
 | **histogram's peak** | in WHAM's result, where a window's histogram is highest, always with *histogram's* in prose | a peak rule (*first shell*, *maximum*); a centre |
+| **overview** | SymBuilder's table of systems at `#symbuilder/overview`: every system under the base folder's `solutions/`, or under another root by a path template, with its stages, cluster jobs, PMFs and what is missing | a build's *summary*; *compare*; the *preview* of systems to build |
+| **AWH** · **multiwalker AWH** · **umbrella** | the three ways a free energy is computed, by one name each on every page, in titles, legends and exports (T284, T327) | *awh*, *wham* or *walkers* for a PMF; *WHAM* is the command and its result |
+| **range** (of a PMF) | the points its minimum, area and zero are taken from, always written beside them | the axis; a trajectory's time span |
+| **correction** (of a PMF) | *none*, *+2kT ln r*, *+kT ln r* or *your formula*: what is done to its y for display and export, always named with its temperature, *none* too; the files stay as gmx wrote them (T279, T280, T330, T335) | *entropy*, *normalised*; the zero |
+| **zero** (of a PMF) | what its y is counted from, always named: *as written*, *minimum at 0*, *tail at 0* (the last tenth of its points in the range) or *equal at a line* (T321); with a formula, *the zero it gives* (T330) | *offset*, *baseline*; the correction |
+| **∫ from a to b** (of a PMF) | the trapezoids between two vertical lines on compare's one graph, above and below zero alike, named with a and b; *integral from a to b* in SVG, PDF and PNG (T282, T333) | *area*; a binding constant |
+| **area** (of a PMF) | the area below zero over its range, as the Matrix's `wellArea` | an integral between two lines |
+| **built here** / **found** | a system whose `build.json` is gmx-cypher's / one built elsewhere, shown in the overview and never claimed | *imported*, *foreign* |
+| **check** (overview) | *check N systems*: each stage's run input read by `gmx dump -s` (its temperature, pull coordinate and planned length) and how far its trajectory got, from the end of its `.log`; its report written once to `<base>/logs/check_<YYYYMMDD_HHMM>.log`. Its own findings carry the word *check*, and a system with none says *checked: nothing found* | a stage in a build plan (T272) |
 
 ## 2. Colour roles
 
 | Role | Token | Light | Dark | Used for | Never used for |
 |---|---|---|---|---|---|
 | UI state | `state` (role layer) = coral; `ring` = coral-strong (T218) | `#ff5429` · ring `#b12b01` | `#ff5429` · ring `#ff7453` | the selected toggle, the primary action and the selected item's bar (coral fill); the focus ring and the active tab's underline (coral-strong) | the reference |
-| Error | `destructive` (role layer) | `#7a1030` | `#fd2a6d` | errors, *failed* (a step, a system, a qq job: qq's `X`, an umbrella window), armed destructive actions | anything else |
+| Error | `destructive` (role layer) | `#7a1030` | `#fd2a6d` | errors, *failed* (a step, a system, a qq job: qq's `X`, an umbrella window), armed destructive actions; on charts, **insufficient sampling only** (T278) | anything else |
 | Group | the eight tones, `<tone>-strong` for lines and text | coral `#b12b01` … stone `#5c5550` | coral `#ff7453` … stone `#b0a79f` | a group, from the picker → record → result → compare → export; in SymBuilder, a tile's category (T218) | — |
 | Reference | ink, as an **outline** (chip border, card border, 3D ring) | `#201e1d` | `#f0eeec` | the reference everywhere | — |
 | Source | a numbered badge and a dash; hue only with *colour by result* | ink badge | ink badge | the sources in compare | — |
-| Ordered series | `ramp-0…3` (role layer), interpolated in OKLCH | `#a5700d #a83903 #891151 #3f1a69` | `#a57710 #e97c48 #fd9cba #e3d6fe` | AWH frames (time), WHAM windows (ξ), RMSF on atoms | categories |
+| Ordered series | `ramp-0…3` (role layer), interpolated in OKLCH | `#a5700d #a83903 #891151 #3f1a69` | `#a57710 #e97c48 #fd9cba #e3d6fe` | AWH frames (time), WHAM windows (ξ), RMSF on atoms, the interaction matrix's cells (from 0; its lightest eighth left out, so a number on it reads at 4.5:1) | categories |
+| Difference | `sky-strong` below 0, `coral-strong` above, each mixed with the card by its size, up to 55 %, so a number on it reads at 4.5:1; the sign is written in the cell too; a cell only one side has is `secondary` | `#1a5fb4` · `#b12b01` | `#6aa9ff` · `#ff7453` | one fingerprint less another (R6c, T346) | a value from 0 up, which is the ordered series |
 | Neutral | `atom-*`, `bond`, `edge` (from the kit's `NEUTRAL`) | kit values | kit values | atoms and bonds outside every group | — |
 | Status | a dot and its word in the level's tone: mint ok, sky note, butter check, `destructive` error (T218) | — | — | the four status levels | — |
 
@@ -60,6 +74,20 @@ Morpheus is the brief; the Matrix is the neighbour. Where gmx-cypher and the Mat
 - **mononoki** for all text, numbers and controls (400 and 700).
 - **Archivo 800** for the app's name, page titles and card titles, as the Matrix (T160). Nowhere else: not for labels, numbers, buttons or chart text.
 - Labels may be upper-case letter-spaced; **data names and units keep their case** ("r (nm)", "water_O", "kJ/mol", "σ", "k").
+
+## 2b. Charts
+
+Every chart is drawn by `kit.chart` (`src/core/kit.ts`), on the page and in the HTML export.
+
+- **Ticks:** about one per 45 px along x and per 28 px along y, in steps of 1, 2, 2.5 or 5 × 10ⁿ (`niceTicks`), or in the step settings → charts gives the axis's unit (T275, T308). Labels never meet. Whole numbers take whole steps.
+- **Grid:** a line in `border` at each tick, and a light one (40 % of it) halfway between.
+- **Names:** the title over the plot at its left edge, the x name centred under its axis, the y name centred beside its axis and turned to read upwards: mononoki, body size (13 px), foreground (T276). A peak label never sits on the title.
+- **Title:** from settings → export's template, `{analysis} – {column}/{sequence}` by default, a free energy with its method: "PMF – AWH – o111/MMMMMMMM" (T273, T302, T309). Several results: what they share (T303).
+- **Poor sampling:** a stretch hatched in `destructive`, its word at the top of the plot: a low overlap over the middle half between its two windows, a run of bins with "no samples", or one "under 0.5 % of the mean". What lies beyond the first and last window is a quiet grey, "beyond the windows". The readout says them too, so colour is never alone. The thresholds are in settings → charts (T278, T300, T301, T303, T315). The predicted overlap of a plan's windows is drawn and marked the same way, always with *predicted* (T316).
+- **A PMF's numbers** (minimum, area, zero) never stand without their range, temperature and correction. An umbrella PMF counts from 0.25 nm to the last window's centre, or as settings → charts says; one setting for every place (T320, T326). The card and the summary start with one rule: +2kT ln r for a distance in space, none for any other pull, and why (T325, T331). Compare and the result pages start with none and suggest one (T279, T332). On one graph of several, one line says the correction, the zero and the points, under the graph, in SVG, PDF and PNG, in the CSV's `#` lines and on the HTML page; the sentence is never cut: where it doesn't fit under a figure's title, it stands below the figure over its whole width, never in the legend, and a figure lists each PMF's range there (T332, T335); a point without a number is left out and counted, never drawn at 0 (T336); a difference also names its reference, its points and its range (T321, T328).
+- **Charts one above the other** of one x (WHAM's profile and histograms) share the x range, the left edge and the pointer (T278).
+- **Legend:** for more than one curve only; each named by the fewest fields that tell them apart, the system and how it was computed always where they differ (`legendNames`: T274, T310, T317). An error band is never in it.
+- **Exports:** the HTML export draws the same chart. SVG, PDF and PNG are the Matrix's figures: they get the title, the page's ticks, and a note in words for what they can't show: an error band, the marked stretches (T277, T291–T293, T313); shorter where the figure is narrow (T318). No export draws together what the page refuses to.
 
 ## 3. Gestures and keys
 
@@ -105,7 +133,7 @@ The registry is `KEYS` (and `FIXED_KEYS`) in `contract.ts`; `lib/shortcuts.ts` r
 | warning | butter | check | `butter-strong` | a result may mislead; look before trusting it | "no atom groups: no record of the job that wrote this file"; "interrupted" |
 | error | red | error / failed | `destructive` | nothing ran or nothing can be read; says how to fix it | "no working gmx: set its path in settings → gmx" |
 
-A status may name its finding in a word of its own in place of the level's (*missing*, *not run*, *failed*; *low* for a predicted overlap below 0.05 in the build tool's narrow table, where the systems table says *check*); its dot and tone stay the level's.
+A status may name its finding in a word of its own in place of the level's (*missing*, *not run*, *failed*; *low*, red, for an overlap below the threshold in settings → charts, measured or predicted: T303); its dot and tone stay the level's.
 
 Dot, word, then the text, all in the level's tone (each `-strong` tone is at least 4.5:1 on every ground, tested); an optional *why?* opens the long explanation (HoverCard on hover and focus, or a Dialog). Announced with `aria-live="polite"`. Colour is never the only signal.
 
@@ -134,8 +162,14 @@ A compare card follows the same order (`RESULT_ORDER` in `contract.ts`). The act
 | Phrases never shown ("each job", "peak" alone, "run again") | the same scanner, reading the list from `contract.ts` (R3b) |
 | Every role has a token; no UI-state token is a data tone; `destructive` apart from every tone, `ring` and `primary` | `tokens.test.ts`, `contrast.test.ts` (R4a) |
 | No hex outside `tokens.json` and the role layer | source scan (R4b) |
-| `destructive` classes only in the status component and destructive buttons | source scan (R4a) |
+| `destructive` classes only in the status component and destructive buttons; on charts, only in the kit's marks for poor sampling | source scan (R4a) |
+| Poor stretches: where, their words, never overlapping, ≥ 3:1 in both themes; the same in the HTML export, in words in SVG, PDF and PNG (§2b) | `wham.test.ts`, `core-chart.test.ts`, `export.test.ts`, `e2e/export-html.spec.ts` (7b R4a) |
+| The predicted curves share the area the table says; the card small and open, with its low pairs | `build-windows.test.ts`, `symbuilder-views.test.ts`, `e2e/symbuilder.spec.ts` (7b R4b) |
+| WHAM's two charts share x, left edge and pointer (§2b) | `e2e/umbrella.spec.ts` (7b R4a) |
 | The reference drawn in ink | Playwright, computed style (R4a) |
+| Ticks: their steps, whole numbers, labels that never meet, a refused step (§2b) | `core-chart.test.ts` (R3a) |
+| Titles, axis names and legend names (§2b), and the same in the HTML export opened from disk | `display-name.test.ts`, `core-chart.test.ts`, `e2e/export-html.spec.ts` (R3b) |
+| A figure's ticks are the page's; an error band is a note there and a band in the HTML export (§2b) | `export.test.ts`, `e2e/export-html.spec.ts` (R3c) |
 | One copy of tones, dashes, ticks, ranges, structure parsing | `core.test.ts`, TypeScript scanner (R5a, R5b) |
 | No two curves identical, 1 to 14 curves | `core.test.ts` (R5) |
 | Ramps monotonic and ≥ 3:1, n = 2…50, both themes | `core.test.ts` (R7a) |

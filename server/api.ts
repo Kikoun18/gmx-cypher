@@ -18,14 +18,20 @@ import { HttpError, readJson, sendFile, type Api } from './http';
 import { Jobs, type Job } from './jobs';
 import { Batches, checkRunInputs, findTrajectories, sendAll } from './batch';
 import { Cluster } from './cluster';
+import { readPmf } from './pmf';
 import { listRecipes, readRecipe, saveRecipe } from './recipes';
 import { listPlans, readPlan, savePlan } from './builds';
 import { baseFolder, checkBuild, checkInputs as checkBuildInputs, checkLanding, readText } from './build-check';
 import { Builder, jobsExec } from './build-run';
 import { reportOf, umbrellaRows } from './build-report';
+import { listOverview } from './overview';
+import { checkSystems } from './syscheck';
+import { OVERVIEW_TEMPLATE } from '../src/lib/build/overview';
+import { cleanRange } from '../src/lib/correct';
+import { stateOf } from '../src/lib/cluster';
 import { mdrunHead } from '../src/lib/build/mdrun';
 import { DEFAULT_PROFILES, DEFAULT_QUEUE, profileOf, profileProblem, SCRIPTED_STAGES } from '../src/lib/build/qq';
-import type { Systems } from '../src/lib/build/plan';
+import { BASE, type Systems } from '../src/lib/build/plan';
 import { recipeFileProblems, type Recipe } from '../src/lib/recipe';
 import { cpus } from 'node:os';
 import { planRun, recordWritten, startRun } from './runs';
@@ -37,7 +43,7 @@ import type { Fields } from '../src/lib/landing';
 import type { RunRecord } from '../src/lib/record';
 import { saveConfig, type Config } from './state';
 
-export interface Ctx { home: string; version: string; config: Config; gmx: GmxState; jobs: Jobs; /** SymBuilder's builds and their own job list (R5, T217). */ builder?: Builder; buildJobs?: Jobs }
+export interface Ctx { home: string; version: string; config: Config; gmx: GmxState; jobs: Jobs; /** SymBuilder's builds and their own job list (R5, T217). */ builder?: Builder; buildJobs?: Jobs; /** The cluster tab's reads, which a build looks at (G1). */ cluster?: Cluster }
 
 /** A job as lists and events send it: its log stays on disk, read with GET /api/jobs/:id/log (R12a). */
 const summary = (j: Job) => j;
@@ -79,7 +85,9 @@ export function makeApi(ctx: Ctx): Api {
   // Uploaded inputs are used like picked ones, so the uploads folder counts as allowed.
   const roots = () => [...ctx.config.allow, join(ctx.home, 'uploads')];
   const batches = new Batches(ctx, roots);
-  const cluster = new Cluster(() => ({ qq: ctx.config.qq ?? null, gmxEta: ctx.config.gmxEta ?? null }));
+  const cluster = ctx.cluster ??= new Cluster(() => ({ qq: ctx.config.qq ?? null, gmxEta: ctx.config.gmxEta ?? null }));
+  // The overview's check (R2b) runs one at a time (the review of 7a).
+  let checking = false;
   // SymBuilder (R5): on this very context, so the builder reads the settings /api/config changes (the review's finding 1).
   const { builder, buildJobs } = withBuilds(ctx) as Required<Pick<Ctx, 'builder' | 'buildJobs'>>;
   const checked = (r: unknown) => { const p = recipeFileProblems(r); if (p.length) throw new HttpError(400, p.join('; ')); return r as Recipe; };
@@ -285,12 +293,40 @@ export function makeApi(ctx: Ctx): Api {
       try { const st = builder.goOn(String(b.run ?? ''), String(b.dir ?? '')); st.done.catch(() => {}); return { body: st.run }; } catch (e) { throw new HttpError(409, (e as Error).message); }
     }
     if (is(req, 'GET', url, '/api/build/runs')) return { body: builder.list() };
+    // The overview (R2a): the systems a template takes under a root, the base folder's solutions/ by default; names only,
+    // nothing written. Their cluster jobs are the last answered qq jobs -e's, and the jobs seen to fail since; nothing runs.
+    const overviewOf = (b: { root?: string; template?: string }) => {
+      const root = b.root ? String(b.root) : join(baseFolder(ctx.config.base, ctx.config.allow), BASE.solutions);
+      if (!b.root && !existsSync(root)) throw new HttpError(404, 'no ' + BASE.solutions + '/ in the base folder yet: build a system first');
+      return listOverview(root, b.template ? String(b.template) : OVERVIEW_TEMPLATE, roots());
+    };
+    if (is(req, 'POST', url, '/api/build/overview')) {
+      const listing = overviewOf(await readJson<{ root?: string; template?: string }>(req)), read = cluster.jobsRead;
+      const table = read?.qq.ok ? read.qq.table.jobs : [], listed = table.map(j => ({ id: j.id, state: j.state, inputDir: j.inputDir }));
+      const failed = (read?.ended ?? []).filter(e => e.word === 'failed' && !table.some(j => j.key === e.key)).map(e => ({ id: e.key, state: stateOf('X'), inputDir: e.inputDir }));
+      return { body: { ...listing, read: read?.at ?? null, jobs: [...listed, ...failed] } };
+    }
+    // The check (R2b, T272): the chosen systems' run inputs by gmx dump -s, its report written once to <base>/logs/.
+    if (is(req, 'POST', url, '/api/build/overview/check')) {
+      const b = await readJson<{ root?: string; template?: string; rels?: unknown }>(req);
+      const rels = Array.isArray(b.rels) ? b.rels.map(String) : [];
+      if (!rels.length) throw new HttpError(400, 'choose at least one system to check');
+      const base = baseFolder(ctx.config.base, ctx.config.allow), listing = overviewOf(b);
+      if (!ctx.gmx.ok) throw new HttpError(409, 'no working gmx: set it in settings → gmx');
+      // One check at a time: a second tab's check waits for the first one's report.
+      if (checking) throw new HttpError(409, 'a check is running: its report comes first');
+      checking = true;
+      try { return { body: await checkSystems(ctx.gmx, base, listing, rels, roots()) }; } finally { checking = false; }
+    }
+    // A free energy's record and files (R5a), for the overview's card and compare; gmx dump -s only for what an older record lacks.
+    if (is(req, 'POST', url, '/api/pmf')) return { body: await readPmf(ctx.gmx, String((await readJson<{ record?: string }>(req)).record ?? ''), roots()) };
     // A build's reports (R9): the summary, the pull and walker reports, the termini check, read from what it left.
     const buildReport = /^\/api\/build\/runs\/([\w-]+)\/report$/.exec(url.pathname);
     if (buildReport && req.method === 'GET') {
       const r = builder.get(buildReport[1]);
       if (!r) throw new HttpError(404, 'no build ' + buildReport[1]);
-      return { body: reportOf(r, ctx.gmx.version ?? 'unknown', roots(), cluster.jobsRead) };
+      const at = (k: string) => { const v = url.searchParams.get(k); return v ? Number(v) : null; };
+      return { body: reportOf(r, ctx.gmx.version ?? 'unknown', roots(), cluster.jobsRead, cleanRange({ from: at('from'), to: at('to') })) };
     }
     // Its umbrella windows' states (R4b), for progress: the files and qq jobs as the last answered qq jobs -e listed them; nothing runs on the cluster.
     const buildWindows = /^\/api\/build\/runs\/([\w-]+)\/windows$/.exec(url.pathname);
@@ -466,6 +502,7 @@ export function newBuilder(ctx: Ctx, buildJobs: Jobs): Builder {
     profiles: () => Object.fromEntries(SCRIPTED_STAGES.map(st => [st, profileOf(ctx.config.qqBuild?.profiles?.[st] ?? DEFAULT_PROFILES[st])!])),
     submit: () => (ctx.config.qqBuild?.submit ? { qq: ctx.config.qq ?? 'qq', queue: ctx.config.qqBuild.queue } : null),
     queue: () => ctx.config.qqBuild?.queue ?? DEFAULT_QUEUE,
+    jobs: () => ctx.cluster?.jobsRead ?? null,
     wait: () => ({ every: (ctx.config.buildWait?.every ?? 10) * 1000, max: (ctx.config.buildWait?.max ?? 600) * 1000 }),
   });
 }

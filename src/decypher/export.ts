@@ -4,8 +4,12 @@
 // machine stay out: structures and jobs are named s1, a1….
 
 import { KIT_DATA, kit, toRanges } from '../core/index'
-import { decypherKit, type Analysis, type ColorBy, type ExportAnalysis, type ExportData, type Pins, type Struct, type Tone } from '../core/kit'
+import { decypherKit, type Analysis, type ColorBy, type ExportAnalysis, type ExportData, type Peak, type Pins, type Prints, type Rule, type Struct, type Tone } from '../core/kit'
 import type { ThemeTokens } from '../core/tokens'
+import { PMF_RANGE, type PmfRange } from '../lib/correct'
+import { interactionMatrix, isRdf, rowNotes, rulesOf } from './matrix'
+import { linesOf, oneGraph, PMF_VIEW, pinsOn, type PmfView } from './pmfGraph'
+import { chartTitle, TITLE } from '../lib/displayName'
 
 
 /** A structure's atoms without water and ions, at the 3 decimals of a .gro; over 4000, the groups' atoms first. */
@@ -35,12 +39,21 @@ export interface ExportInput {
   structs: Record<string, Struct>
   selected: (a: Analysis) => string[]
   tones: Record<string, Tone>
-  compare: { ids: string[]; focus: string; selected: string[]; colorBy: ColorBy } | null
+  compare: { ids: string[]; focus: string; selected: string[]; colorBy: ColorBy; /** How it shows PMFs, and the range of an umbrella one (R5a). */ pmf?: PmfView; set?: PmfRange } | null
+  /** The interaction matrix of the RDFs among them, with the rule it shows (R6a); left out without one. */
+  matrix?: Rule
+  /** The r of its coordination numbers (T344). */
+  matrixR?: number | null
+  /** Which of its fingerprints, and how (R6c). */
+  prints?: { show: Prints; pair: [number, number] }
   view: ExportData['view']
   theme: 'light' | 'dark'
   /** Both themes' tokens: the page's own. */
   tokens: ThemeTokens
   structures: boolean
+  /** The page's tick steps per unit (R3a), and its title template (R3b). */
+  steps?: Record<string, number>
+  template?: string
   by: string
   made?: string
   /** The page's heading; '(de)Cypher' if left empty. */
@@ -74,8 +87,13 @@ export function cardsOf(analyses: Analysis[], morphs: { ids: string[]; on: strin
 export const cardTitle = (members: Analysis[]) => (members.length > 1 ? members.map(m => m.label).join(' + ') : members[0].title)
 
 const round = (v: number, d: number) => +v.toFixed(d)
-/** A note without this machine's folders: an absolute path keeps only its last name. */
-const scrub = (s: string) => s.replace(/(^|[\s(])(\/[^\s/]+)+\/?/g, (m, pre: string) => pre + (m.slice(pre.length).replace(/\/$/, '').split('/').pop() || ''))
+/** A note without this machine's folders: an absolute path keeps only its last name, whatever spaces its folders have. */
+export const scrub = (s: string) => s.replace(/(^|[\s(])(?=\/[^\s/])\/(?:[^/·]*[^/·\s]\/)*[^\s/·]*/g, (m, pre: string) => pre + (m.slice(pre.length).replace(/\/$/, '').split('/').pop() || ''))
+/** An analysis whose words name no folder: also why a PMF's file or run input was not read, which a refusal and its facts repeat. */
+function placeless(a: Analysis): Analysis {
+  const p = a.pmf, off = <T extends string | null | undefined>(s: T) => (s ? scrub(s) : s) as T
+  return { ...a, sub: scrub(a.sub), structNote: scrub(a.structNote), ...(p ? { pmf: { ...p, tempFrom: scrub(p.tempFrom), problem: off(p.problem), unmarked: off(p.unmarked), unsure: off(p.unsure), correction: { ...p.correction, why: scrub(p.correction.why) } } } : {}) }
+}
 
 /** Curve styles (R11b) keyed by the export's analysis ids: a curve's key starts with its analysis's id. Others' are dropped. */
 function renameKeys<T>(styles: Record<string, T>, id: Map<string, string>): Record<string, T> {
@@ -94,7 +112,8 @@ function renamePins(pins: Record<string, Pins>, id: Map<string, string>): Record
   return out
 }
 
-export function exportData(o: ExportInput): ExportData {
+export function exportData(given: ExportInput): ExportData {
+  const o = { ...given, analyses: given.analyses.map(placeless) }
   const id = new Map(o.analyses.map((a, i) => [a.id, 'a' + (i + 1)])), sid = new Map<string, string>(), structs: Record<string, Struct> = {}
   if (o.structures) for (const a of o.analyses) {
     if (!a.struct || !o.structs[a.struct] || sid.has(a.struct)) continue
@@ -104,22 +123,31 @@ export function exportData(o: ExportInput): ExportData {
     structs[key] = compactStruct(o.structs[a.struct], keep, 4000, new Set(on.flatMap(b => b.pairs?.drawn.flat() ?? [])))
   }
   const chosen = (a: Analysis | undefined) => ((a && o.titles?.[a.id]) ?? '').trim()
-  const analyses: ExportAnalysis[] = o.analyses.map(a => ({
+  // Each chart's title (R3b), by the analysis that leads its card: the heading typed for it, as in SVG, PDF and PNG.
+  const cards = cardsOf(o.analyses, o.morphs ?? []), titled = (l: Analysis[], today: string) => chartTitle(o.template ?? TITLE, l.map(a => a.place), today)
+  const charts = new Map(cards.map(c => [c.lead, chosen(c.lead) || titled(c.members, cardTitle(c.members))]))
+  const analyses: ExportAnalysis[] = o.analyses.map((a, i) => ({
     id: id.get(a.id)!, title: chosen(a) || a.title, label: a.label, sub: a.sub, x: a.x.map(v => round(v, 5)), xlabel: a.xlabel, ylabel: a.ylabel,
     ref: a.ref ? { name: a.ref.name, atoms: toRanges(a.ref.atoms), tone: a.ref.tone, ...(a.ref.label ? { label: a.ref.label } : {}) } : null,
-    sels: a.sels.map(g => ({ name: g.name, atoms: toRanges(g.atoms), tone: g.tone, y: g.y.map(v => round(v, 4)), peak: g.peak && { r: round(g.peak.r, 5), g: round(g.peak.g, 4) }, shell: g.shell ? { r: round(g.shell.r, 5), g: round(g.shell.g, 4) } : null, ...(g.colors ? { colors: g.colors } : {}), ...(g.label ? { label: g.label } : {}) })),
-    struct: a.struct ? sid.get(a.struct) ?? null : null, structNote: scrub(a.structNote), selected: o.selected(a), tone: o.tones[a.id] ?? 'coral', ...(a.plot ? { plot: a.plot } : {}), ...(a.paint ? { paint: a.paint } : {}),
+    sels: a.sels.map(g => ({ name: g.name, atoms: toRanges(g.atoms), tone: g.tone, y: g.y.map(v => round(v, 4)), ...(g.err ? { err: g.err.map(v => round(v, 4)) } : {}), peak: g.peak && { r: round(g.peak.r, 5), g: round(g.peak.g, 4) }, shell: g.shell ? { r: round(g.shell.r, 5), g: round(g.shell.g, 4) } : null, ...(g.colors ? { colors: g.colors } : {}), ...(g.label ? { label: g.label } : {}) })),
+    struct: a.struct ? sid.get(a.struct) ?? null : null, structNote: a.structNote, selected: o.selected(given.analyses[i]), tone: o.tones[a.id] ?? 'coral', ...(a.plot ? { plot: a.plot } : {}), ...(a.paint ? { paint: a.paint } : {}),
     ...(a.pairs ? { pairs: a.pairs } : {}), ...(a.command ? { command: a.command } : {}),
     ...(a.lines ? { lines: a.lines.map(l => ({ ...l, segs: l.segs.map(g => ({ at: toRanges(g.at), v: g.v.map(v => round(v, 4)) as [number, number, number] })) })) } : {}),
-    ...(a.fit ? { fit: { name: a.fit.name, atoms: toRanges(a.fit.atoms) } } : {}),
+    ...(a.fit ? { fit: { name: a.fit.name, atoms: toRanges(a.fit.atoms) } } : {}), ...(a.place ? { place: a.place } : {}), ...(charts.has(a) ? { chart: charts.get(a) } : {}), ...(a.shellIn ? { shellIn: a.shellIn } : {}),
   }))
-  const compare = o.compare && o.compare.ids.filter(x => id.has(x)).length > 1
-    ? { ids: o.compare.ids.filter(x => id.has(x)).map(x => id.get(x)!), focus: id.get(o.compare.focus) ?? id.get(o.compare.ids[0])!, selected: o.compare.selected, colorBy: o.compare.colorBy }
+  // The one graph: like quantities only, as on the page, the others named with why. Its title is what its results share; its heading says the rest.
+  const asked = o.compare?.ids.flatMap(x => o.analyses.find(a => a.id === x) ?? []) ?? [], focus = asked.find(a => a.id === o.compare!.focus) ?? asked[0]
+  const g = focus && oneGraph(focus, asked, o.compare!.selected, o.compare!.pmf ?? PMF_VIEW, o.compare!.set ?? PMF_RANGE, linesOf(o.view.pins?.one)), { plotted, refused } = g ?? { plotted: [], refused: [] }, shared = titled(plotted, '')
+  const drawn = g?.pmf && plotted.map(a => ({ x: a.x.map(v => round(v, 5)), ylabel: a.ylabel, sel: { name: a.sels[0].name, label: a.sels[0].label, y: a.sels[0].y.map(v => round(v, 4)) }, ...(a.place ? { place: a.place } : {}), plot: a.plot! }))
+  const compare = g && g.count > 1 && plotted.length
+    ? { ids: (g.pmf ? plotted : asked.filter(a => plotted.includes(a))).map(a => id.get(a.id)!), focus: id.get(g.focus.id)!, selected: g.selected, ...(g.pmf ? { drawn, said: [g.pmf.brief, ...g.pmf.said] } : {}), colorBy: o.compare!.colorBy, ...(shared ? { chart: shared } : {}), ...(refused.length ? { refused: refused.map(r => r.why) } : {}) }
     : null
+  const rdfs = o.matrix ? o.analyses.filter(isRdf) : [], m = interactionMatrix(rdfs, o.matrixR), near = (p: Peak | null) => p && { r: round(p.r, 5), g: round(p.g, 4) }, notes = rowNotes(rdfs, m, o.prints?.pair)
+  const matrix = rdfs.length ? { rule: o.matrix === 'number' && !rulesOf(rdfs).includes('number') ? 'peak' as const : o.matrix!, m: { ...m, rows: m.rows.map(r => ({ ...r, id: id.get(r.id)! })), cells: m.cells.map(l => l.map(c => c && { peak: near(c.peak), shell: near(c.shell), number: near(c.number) })) }, ...(Object.keys(notes).length ? { notes } : {}), ...(m.prints ? o.prints && { show: o.prints.show, pair: o.prints.pair } : {}) } : null
   // A morph keeps the RDFs that are in the export, the first of them leading; fewer than two is no morph.
-  const morphs = cardsOf(o.analyses, o.morphs ?? []).filter(c => c.members.length > 1)
+  const morphs = cards.filter(c => c.members.length > 1)
     .map(c => ({ ids: c.members.map(a => id.get(a.id)!), on: c.on.map(x => id.get(x)!), title: chosen(c.lead) || cardTitle(c.members) }))
-  return { header: (o.header ?? '').trim() || DEFAULT_HEADER, made: o.made ?? new Date().toISOString(), by: o.by, theme: o.theme, tokens: o.tokens, structs, analyses, compare, ...(morphs.length ? { morphs } : {}), view: { ...o.view, ...(o.view.ownScale ? { ownScale: o.view.ownScale.filter(x => id.has(x)).map(x => id.get(x)!) } : {}), ...(o.view.styles ? { styles: renameKeys(o.view.styles, id) } : {}), ...(o.view.pins ? { pins: renamePins(o.view.pins, id) } : {}) } }
+  return { header: (o.header ?? '').trim() || DEFAULT_HEADER, made: o.made ?? new Date().toISOString(), by: o.by, theme: o.theme, tokens: o.tokens, structs, analyses, compare, ...(matrix ? { matrix } : {}), ...(morphs.length ? { morphs } : {}), ...(o.steps && Object.keys(o.steps).length ? { steps: o.steps } : {}), view: { ...o.view, ...(o.view.ownScale ? { ownScale: o.view.ownScale.filter(x => id.has(x)).map(x => id.get(x)!) } : {}), ...(o.view.styles ? { styles: renameKeys(o.view.styles, id) } : {}), ...(o.view.pins ? { pins: renamePins(g?.pmf && o.view.pins.one ? { ...o.view.pins, one: pinsOn(o.view.pins.one, g.pmf.cuts) } : o.view.pins, id) } : {}) } }
 }
 
 const CSS = `*{box-sizing:border-box}
@@ -181,6 +209,8 @@ button:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
 .dc-thead{font-size:10px;letter-spacing:.12em;color:var(--muted-foreground)}
 .dc-r{text-align:right}
 .dc-nostruct{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:24px;min-height:220px;border-right:1px solid var(--border);text-align:center}
+.dc-matrix{overflow-x:auto;padding:4px}
+.dc-words{min-height:32px}
 .dc-foot{padding:8px 0;font-size:11px;color:var(--muted-foreground)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}`
 

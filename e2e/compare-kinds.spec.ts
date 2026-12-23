@@ -90,6 +90,30 @@ test('an RMSF and an H-bond result in compare, exported, then opened offline', a
   expect(errors).toEqual([])
 })
 
+test('one graph of unlike results: the page draws the first alone and names the other; no export draws them together', async ({ page, context }) => {
+  const errors = watch(page)
+  await page.goto(url + '#setup/inputs')
+  await page.goto(url + '#compare?jobs=' + jobs.rdf + ',' + jobs.rmsf)
+  const view = page.getByRole('region', { name: 'compare', exact: true })
+  await view.getByRole('radio', { name: 'one graph' }).click()
+  await expect(view.getByText(/one graph draws only like quantities$/)).toBeVisible()
+  await view.getByRole('button', { name: 'export', exact: true }).last().click()
+  await expect(page.getByRole('dialog').getByText(/one graph draws only like quantities$/)).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: /^one graph/ })).toBeDisabled()
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '+ Export html' }).click()])
+  const file = join(tmp('e2e-export'), 'unlike.html')
+  await download.saveAs(file)
+  const exported = await context.newPage()
+  await exported.goto('file://' + file)
+  await expect(exported.locator('.dc-chart > svg')).toHaveCount(2)
+  await expect(exported.locator('.dc-compare')).toHaveCount(0)
+  // As figures: one PDF, a page for the RDF's matrix and for each card, none for the graph the page refuses.
+  const [figures] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '+ Export figures' }).click()])
+  await figures.saveAs(file + '.pdf')
+  expect(/\/Type \/Pages [^>]*\/Count (\d+)/.exec(readFileSync(file + '.pdf', 'latin1'))?.[1]).toBe('3')
+  expect(errors).toEqual([])
+})
+
 // WCAG 2 AA (colour contrast included) on the result pages and in compare, in both themes: no serious or critical
 // violation (Phase 9 QA, kept as a test; `region` is left out, the page's landmarks are named by their parts).
 for (const theme of ['light', 'dark'] as const) {

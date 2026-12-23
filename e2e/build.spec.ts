@@ -62,8 +62,9 @@ test('build a system from systems, follow it on progress until it waits for the 
   await page.getByRole('tab', { name: /^symbuilder/ }).click()
   await page.getByRole('tab', { name: 'summary' }).click()
   const pmf = page.getByRole('region', { name: 'PMF' })
-  await expect(pmf.getByText('awh_9.multiwalker_t20.xvg · 310.15 K, the Matrix\'s default (no 9.multiwalker_mdout.mdp)')).toBeVisible()
-  await expect(pmf.getByText('-5.81')).toBeVisible()
+  // The run input's own 300 K, kept in the job's record (T324): no longer the Matrix's default when the mdout is missing.
+  await expect(pmf.getByText('awh_9.multiwalker_t20.xvg · 300 K, the run input')).toBeVisible()
+  await expect(pmf.getByText('-5.65')).toBeVisible()
   // From the built system to analysis (R10): set-up's batch mode, filled in; nothing runs before its own run.
   await page.getByRole('button', { name: 'analyse the walkers in set-up' }).click()
   await expect(page).toHaveURL(/#setup\/inputs\?mode=batch$/)

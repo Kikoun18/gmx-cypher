@@ -4,6 +4,10 @@
 // import (the tones' order, the Matrix's dashes) it is given as data (KitData), and the export writes that data
 // beside it. Ported from the RDF Explorer design (v3): rdf-lib.js's structure builder, its canvas drawing and its chart.
 
+import type { Pmf } from '../lib/freeEnergy'
+import type { Step } from '../lib/groups'
+import type { Interval } from '../lib/wham'
+
 export type Tone = 'coral' | 'sky' | 'mint' | 'butter' | 'lilac' | 'aqua' | 'rose' | 'stone'
 /** The styles this renderer draws, by the one set of names (question 17); lines and cartoon it does not. */
 export type Rep = 'ball & stick' | 'sticks' | 'spheres'
@@ -33,14 +37,27 @@ export type ElementOf = (name: string, resn: string, column?: string) => string 
 export interface Peak { r: number; g: number }
 /** An atom group: `name` is gmx's, what everything is keyed by; `label` the name shown in its place (R11d), when renamed. */
 export interface Group { name: string; atoms: number[]; tone: Tone; label?: string }
-/** A group's curve, with both peak rules (R3d): `peak` is the maximum, `shell` the first shell (none if g(r) never rises above 1). */
 /** Ramp colours of an ordered curve (R7a), per theme, in place of its tone's. */
 export interface Colors { light: string; dark: string; print?: string }
-export interface Sel extends Group { y: number[]; peak: Peak | null; shell?: Peak | null; colors?: Colors }
+/** A group's curve, with both peak rules (R3d): `peak` is the maximum, `shell` the first shell (none if g(r) never rises above 1). */
+export interface Sel extends Group { y: number[]; /** Where its file has no number, and `y` has 0. */ gaps?: number[]; err?: number[]; peak: Peak | null; shell?: Peak | null; /** gmx rdf's own n(r), where `-cn` was written (T344). Never exported. */ count?: { x: number[]; y: number[] }; colors?: Colors }
+/** What a cell of the interaction matrix shows (T285): its RDF's maximum, its first shell's g(r), or the coordination number at one r (T344). */
+export type Rule = 'peak' | 'shell' | 'number'
+/** The interaction matrix (R6a): a row for each RDF, by its reference (`own`: its name within its fingerprint; `ref`: gmx's name of it, and the RDF's, by which a difference pairs it); a column for each selection; a cell with each rule's value and its r, null where the RDF has no such group. `prints`: the fingerprints it is made of, when more than one trajectory is compared (R6c). */
+export interface Matrix { rows: { id: string; name: string; own?: string; ref?: { name: string; of: string } }[]; cols: { name: string }[]; cells: (Record<Rule, Peak | null> | null)[][]; /** Where the first shell was sought, when not the whole curve (T343). */ shellIn?: string; /** The r of the coordination numbers, once set (T344). */ numberAt?: number; prints?: { name: string; rows: number[] }[] }
+/** How several fingerprints show (R6c): in one matrix, each by itself, or the first of a pair less the second. */
+export type Prints = 'all in one' | 'side by side' | 'difference'
+/** One fingerprint less another: rows and columns by name, each side's value, and the difference where both have one. `has`: which side has the cell; `unpaired`: a reference both have, more than once on a side. */
+export interface MatrixDiff { a: string; b: string; rule: string; rows: { name: string; only?: string; unpaired?: string }[]; cols: { name: string; only?: string }[]; cells: { a: Peak | null; b: Peak | null; has: '' | 'a' | 'b' | 'ab'; d: number | null }[][]; top: number; alone?: string; twice?: string[] }
+/** A matrix or a difference as it is drawn: each cell's number, colours and words, and its scale. */
+export interface Grid { rows: string[]; cols: string[]; quiet: { rows: boolean[]; cols: boolean[] }; faces: { text: string; fill: string; ink: string; words: string; dash?: boolean; opens: boolean }[][]; scale: { lo: string; hi: string; at: (t: number) => string } | null }
+type GridInput = { m: Matrix; rule: Rule; pal: Palette; /** Only these rows, a fingerprint's. */ rows?: number[]; /** The first of these fingerprints less the second. */ pair?: [number, number] }
 /** Which peak marks a chart draws (R3d): the maximum filled, the first shell hollow. */
 export type Marks = 'both' | 'maximum' | 'first shell' | 'none'
 
 /** One result (an RDF, or any command's since R10a): a gmx-cypher job, a record found on disk, an RDF of the Matrix vault, or files from disk. */
+/** A result's place, plain words for its charts' titles and legends (R3b): what it shows and how that was computed, and its folder's fields, '' where unknown. */
+export interface Place { analysis: string; by: string; project: string; method: string; column: string; sequence: string; run: string }
 export interface Analysis {
   id: string
   kind: 'job' | 'record' | 'vault' | 'file'
@@ -53,7 +70,11 @@ export interface Analysis {
   xlabel: string
   ylabel: string
   ref: Group | null
+  /** By its file's own header (R6c), never exported: its reference's name when `ref` isn't known, and its trajectory. */
+  refName?: string; traj?: string
   sels: Sel[]
+  /** Where its first shells were sought, when not the whole curve (T343), as it is written beside "first shell". */
+  shellIn?: string
   /** Key of its structure, and why that one (or why none). */
   struct: string | null
   structNote: string
@@ -69,6 +90,11 @@ export interface Analysis {
   lines?: Line[]
   /** gmx rms's fit group (R10d), shown on its structure. */
   fit?: { name: string; atoms: number[] }
+  place?: Place
+  /** What its record says of its PMF (R5a), or a dropped file called one (T323): its curve, range, temperature and marks. */
+  pmf?: Pmf
+  /** What its record says of its run, for the batch a matrix's cell offers (R6b): the trajectory, the frames asked for (-b, -e, -dt), the groups' steps. Never exported. */
+  run?: { trajectory: string | null; frames: Record<string, string>; groups: { role: string; name: string; steps?: Step[] }[] }
 }
 /**
  * A line on a structure (R10d), for one group: from the centre of `at` (the end drawn), along `v` (nm, across the box
@@ -78,11 +104,11 @@ export interface Line { group: string; kind: 'com' | 'cog' | 'pairs' | 'closest'
 /** A structure's painted atoms (R10b): each atom's value by its GROMACS number, the range, and what the values are. */
 export interface Paint { values: Map<number, number>; min: number; max: number; label: string; unit: string }
 /** A chart's y range (from 0, or the data's own), its dashed rule (g = 1, 0, none) and its x digits. */
-export interface Plot { y: 'zero' | 'data'; rule: number | null; xDigits?: number }
+export interface Plot { y: 'zero' | 'data'; rule: number | null; xDigits?: number; /** Stretches marked on it (R4a). */ bands?: Interval[] }
 
 export interface Hue { base: string; fg: string; soft: string; strong: string }
 export interface Palette {
-  dark: boolean; bg: string; fg: string; card: string; secondary: string; muted: string; border: string; input: string; ring: string
+  dark: boolean; bg: string; fg: string; card: string; secondary: string; muted: string; border: string; input: string; ring: string; destructive: string
   bond: string; edge: string; hl: number; neutral: Record<string, string>; hues: Record<Tone, Hue>
   /** The sequential ramp's stops, lowest first (R7a), for values painted on a structure (R10b). */
   ramp: string[]
@@ -127,33 +153,47 @@ export interface AtomHover { atom: string; sel: number; ref: number; left: numbe
 
 export interface Curve {
   key: string; name: string; source: string; analysis: string
-  x: number[]; y: number[]; color: string; dash: string; peak: Peak | null; shell?: Peak | null; atoms: number
+  x: number[]; y: number[]; color: string; dash: string; peak: Peak | null; shell?: Peak | null; /** Its result's own (T343). */ shellIn?: string; atoms: number
   hot?: boolean; dim?: boolean
   /** Its line's width in px (R11b: 1.5 or 2; 2 when not set); the tone that coloured it; whether a style of its own was set. */
   width?: number; tone?: Tone; styled?: boolean
   /** Its group's label, shown in place of its name (R11d). */
   label?: string
-  /** ± per point, drawn as a band in the curve's colour (WHAM's bootstrap error). */
-  err?: number[]
+  /** Its result's place; and, among several curves, its name in their legend: the fewest fields that tell them apart (R3b). */
+  place?: Place; legend?: string
+  /** ± per point, drawn as a band in the curve's colour (WHAM's bootstrap error); and what it is from ("200 bootstraps"). */
+  err?: number[]; errFrom?: string
   /** Its grey in print (an ordered curve's even grey, R7a); else the Matrix greys its colour. */
   print?: string
 }
 
 /** A chart as data: [tag, attributes, ...children]. The page renders it with React, the export with the DOM. */
 export type VNode = [string, Record<string, unknown>, ...(VNode | string)[]]
-/** Where a chart drew: margins, plot size, the x and y domains, the grid the pointer snaps to, and the digits its x values and readings need. */
-export interface ChartGeom { m: { l: number; r: number; t: number; b: number }; iw: number; ih: number; x0: number; x1: number; y0: number; y1: number; grid: number[]; xDigits: number; yDigits: number }
+/** Where a chart drew: margins, plot size, the x and y domains, the x values the pointer stops at (each curve's), and the digits its x values and readings need. */
+export interface ChartGeom { m: { l: number; r: number; t: number; b: number }; iw: number; ih: number; x0: number; x1: number; y0: number; y1: number; grids: number[][]; xDigits: number; yDigits: number
+  /** The steps between its ticks, for its SVG, PDF and PNG (T293). */
+  steps: { x: number; y: number }
+  /** Why a tick step from settings is not used here (R3a), in words; null when each is. */
+  refused: string | null }
 
 /** One job as an export carries it: atoms as ranges, y values rounded, its selection when exported. */
-export interface ExportAnalysis { id: string; title: string; label: string; sub: string; x: number[]; xlabel: string; ylabel: string; ref: { name: string; atoms: string; tone: Tone; label?: string } | null; sels: { name: string; atoms: string; tone: Tone; y: number[]; peak: Peak | null; shell?: Peak | null; colors?: Colors; label?: string }[]; struct: string | null; structNote: string; selected: string[]; tone: Tone; plot?: Plot; paint?: Analysis['paint']; pairs?: Analysis['pairs']; command?: string
-  lines?: (Omit<Line, 'segs'> & { segs: { at: string; v: [number, number, number] }[] })[]; fit?: { name: string; atoms: string } }
+export interface ExportAnalysis { id: string; title: string; label: string; sub: string; x: number[]; xlabel: string; ylabel: string; ref: { name: string; atoms: string; tone: Tone; label?: string } | null; sels: { name: string; atoms: string; tone: Tone; y: number[]; err?: number[]; peak: Peak | null; shell?: Peak | null; colors?: Colors; label?: string }[]; struct: string | null; structNote: string; selected: string[]; tone: Tone; plot?: Plot; paint?: Analysis['paint']; pairs?: Analysis['pairs']; command?: string
+  lines?: (Omit<Line, 'segs'> & { segs: { at: string; v: [number, number, number] }[] })[]; fit?: { name: string; atoms: string }
+  /** Its place, for the legends; and the title of the chart of the card it leads (R3b). */
+  place?: Place; chart?: string; shellIn?: string }
 /** Everything an exported page needs: its tokens, structures without solvent (but for H-bond pairs' molecules), the analyses, the comparison and the style. */
 export interface ExportData {
   /** The page's heading, as chosen ('(de)Cypher' unless changed). */
   header: string
   made: string; by: string; theme: 'light' | 'dark'; tokens: { light: Record<string, string>; dark: Record<string, string> }
   structs: Record<string, Struct>; analyses: ExportAnalysis[]
-  compare: { ids: string[]; focus: string; selected: string[]; colorBy: ColorBy } | null
+  /** The page's tick steps per unit (R3a). */
+  steps?: Record<string, number>
+  /** The interaction matrix of its RDFs (R6a), the rule it shows, and what is to know of its rows. */
+  matrix?: { m: Matrix; rule: Rule; notes?: Partial<Record<Prints, string>>; show?: Prints; pair?: [number, number] }
+  compare: { ids: string[]; focus: string; selected: string[]; colorBy: ColorBy; chart?: string; /** The results left out of it, each in words: one graph draws only like quantities. */ refused?: string[]
+    /** PMFs (R5a): each of `ids` as the page's graph drew it, corrected and with its zero moved, and the sentences that say so. */
+    drawn?: { x: number[]; ylabel: string; sel: { name: string; label?: string; y: number[] }; place?: Place; plot?: Plot }[]; said?: string[] } | null
   /** RDFs shown as one card (they differ only in their reference): the first leads; `on` are those whose reference is plotted. */
   morphs?: { ids: string[]; on: string[]; title: string }[]
   view: { rep: Rep; rest: Rest; labels: boolean; hydrogens: boolean; arrange: Arrange; scale?: Scale; ownScale?: string[]; styles?: Record<string, LineStyle>
@@ -186,7 +226,7 @@ export function decypherKit(data: KitData) {
     const hues = {} as Record<Tone, Hue>
     for (const k of TONES) hues[k] = { base: t[k], fg: t[k + '-foreground'], soft: t[k + '-soft'], strong: t[k + '-strong'] }
     const neutral = { C: t['atom-c'], H: t['atom-h'], O: t['atom-o'], N: t['atom-n'], S: t['atom-s'], P: t['atom-p'], X: t['atom-x'] }
-    return { dark, bg: t.background, fg: t.foreground, card: t.card, secondary: t.secondary, muted: t['muted-foreground'], border: t.border, input: t.input, ring: t.ring, bond: t.bond, edge: t.edge, hl: dark ? HL.dark : HL.light, neutral, hues, ramp: [0, 1, 2, 3].map(i => t['ramp-' + i]) }
+    return { dark, bg: t.background, fg: t.foreground, card: t.card, secondary: t.secondary, muted: t['muted-foreground'], border: t.border, input: t.input, ring: t.ring, destructive: t.destructive, bond: t.bond, edge: t.edge, hl: dark ? HL.dark : HL.light, neutral, hues, ramp: [0, 1, 2, 3].map(i => t['ramp-' + i]) }
   }
   /** The ramp's colour at t from 0 (the lowest value) to 1 (the highest), between its stops. */
   function rampAt(pal: Palette, t: number): string {
@@ -913,6 +953,101 @@ export function decypherKit(data: KitData) {
     return lost.length === a.sels.length ? 'none of its groups match: "' + a.sels[0].name + '" is not among its ' + b.sels.length + ' (' + b.sels.slice(0, 2).map(g => '"' + g.name + '"').join(', ') + (b.sels.length > 2 ? ', …' : '') + ')'
       : lost.length + ' of the ' + a.sels.length + ' groups here have no match there, e.g. "' + lost[0].name + '"'
   }
+  // ---------- the interaction matrix (R6a) ----------
+  const RULES: Record<Rule, string> = { peak: 'maximum', shell: 'first shell', number: 'coordination number' }
+  /** A rule's name with the distance its value was sought in, where one is set (T343). */
+  const ruleName = (r: Rule, within?: string) => RULES[r] + (r === 'shell' && within ? ' (' + within + ')' : '')
+  /** What a matrix's numbers are, beside its ramp and under a figure's title. */
+  const matrixRule = (m: Matrix, r: Rule) => (r === 'number' ? RULES.number + (m.numberAt != null ? ' at r = ' + m.numberAt + ' nm' : '') : ruleName(r, m.shellIn) + ' g(r)')
+  /** A value as its cell writes it; in full in its words. */
+  const cellText = (v: number, r: Rule) => v.toFixed(v >= 100 ? 0 : r === 'number' && v < 10 ? 2 : 1)
+  /** A cell's colour at t of the highest value: the ramp from where the number on it, in the ground's colour, reads at 4.5:1. */
+  const cellFill = (pal: Palette, t: number) => rampAt(pal, 0.12 + 0.88 * t)
+  /** What the matrix shows, while no cell is pointed at; `opens`: what pressing one does, on the page alone, which has the field for r too. */
+  const matrixHint = (m: Matrix, r: Rule, opens = '') => (r === 'number' && m.numberAt == null ? (opens ? 'type the r, in nm, at which every cell reads the coordination number: gmx rdf\'s n(r), where -cn was written' : 'no r was set for the coordination number, so its cells are empty')
+    : 'a row for each reference, a column for each selection · the ' + (r === 'number' ? matrixRule(m, r) + ', from gmx rdf\'s -cn · point at a cell for all its values' : ruleName(r, m.shellIn) + ' of g(r), as the RDF\'s chart marks it · point at a cell for its r') + opens)
+  /** The highest value a rule gives: the ramp's end. */
+  const matrixTop = (m: Matrix, r: Rule) => Math.max(0, ...m.cells.flat().map(c => c?.[r]?.g ?? 0))
+  /** A cell in words: its row and column, then both rules' values and where they are, or why there is none. */
+  function matrixWords(m: Matrix, i: number, j: number): string {
+    const c = m.cells[i][j], who = m.rows[i].name + ' × ' + m.cols[j].name + ': '
+    if (!c) return who + 'this RDF has no such group'
+    if (!c.peak) return who + 'g(r) is 0 at every r'
+    return who + ['maximum g(r) ' + c.peak.g.toFixed(2) + ' at r = ' + c.peak.r.toFixed(3) + ' nm', c.shell ? ruleName('shell', m.shellIn) + ' ' + c.shell.g.toFixed(2) + ' at ' + c.shell.r.toFixed(3) + ' nm' : 'no first shell: g(r) never rises above 1' + (m.shellIn ? ' (' + m.shellIn + ')' : ''), ...(c.number ? ['coordination number ' + +c.number.g.toPrecision(4) + ' at r = ' + c.number.r + ' nm'] : [])].join(' · ')
+  }
+  /** The rows of a difference (T350, review): references paired by gmx's name where each side has it once, else by the name of their RDF too; the others one-sided. */
+  function pairRows(m: Matrix, A: number[], B: number[]): [number | null, number | null][] {
+    const ref = (i: number) => m.rows[i].ref ?? { name: '', of: m.rows[i].name }, name = (i: number) => (j: number) => ref(j).name === ref(i).name, both = (i: number) => (j: number) => name(i)(j) && ref(j).of === ref(i).of
+    const pairs = A.map((i): [number | null, number | null] => { const on = [name(i), both(i)].find((x, k) => (k || ref(i).name) && A.filter(x).length === 1 && B.filter(x).length === 1); return [i, on ? B.find(on)! : null] })
+    return [...pairs, ...B.filter(j => !pairs.some(p => p[1] === j)).map((j): [number | null, number | null] => [null, j])]
+  }
+  /** One fingerprint less another by a rule (R6c, T288): rows by their reference's name, columns by the matrix's own; a cell only one side has carries no number. */
+  function matrixDiff(m: Matrix, rule: Rule, [ia, ib]: [number, number]): MatrixDiff {
+    const A = m.prints![ia], B = m.prints![ib], own = (i: number) => m.rows[i].own ?? m.rows[i].name, has = (l: number[], j: number) => l.some(i => m.cells[i][j])
+    const rows = pairRows(m, A.rows, B.rows), named = (i: number) => m.rows[i].ref?.name, unpaired = (i: number) => (named(i) && [A, B].every(p => p.rows.some(j => named(j) === named(i))) ? { unpaired: named(i) } : {}) as { unpaired?: string }
+    const cols = m.cols.flatMap((c, j) => { const x = has(A.rows, j), y = has(B.rows, j); return x || y ? [{ j, name: c.name, ...(x && y ? {} : { only: x ? A.name : B.name }) }] : [] })
+    const cells = rows.map(r => cols.map(({ j }) => {
+      const [x, y] = r.map(i => (i == null ? null : m.cells[i][j])), a = x?.[rule] ?? null, b = y?.[rule] ?? null
+      return { a, b, has: ((x ? 'a' : '') + (y ? 'b' : '')) as '' | 'a' | 'b' | 'ab', d: a && b ? a.g - b.g : null }
+    }))
+    const names = (l: number[]) => l.map(own).join(', '), alone = rows.some(r => r[0] != null && r[1] != null) || rows.some(r => unpaired((r[0] ?? r[1])!).unpaired) ? {} : { alone: 'no reference matches by name: ' + names(A.rows) + ' in ' + A.name + ', ' + names(B.rows) + ' in ' + B.name }
+    const twice = [...new Set(rows.flatMap(([x, y]) => (x == null || y == null ? unpaired((x ?? y)!).unpaired ?? [] : [])))].map(n => { const on = [A, B].filter(p => p.rows.filter(i => named(i) === n).length > 1); return n + ' is in both, more than once in ' + (on.length > 1 ? 'each' : on[0].name) + ': which of them go together is not known, so no difference is made' })
+    return { a: A.name, b: B.name, rule: matrixRule(m, rule), rows: rows.map(([x, y]) => ({ name: own((x ?? y)!), ...(x != null && y != null ? {} : { only: x != null ? A.name : B.name, ...unpaired((x ?? y)!) }) })), cols: cols.map(({ name, only }) => ({ name, ...(only ? { only } : {}) })), cells, top: Math.max(0, ...cells.flat().map(c => Math.abs(c.d ?? 0))), ...alone, ...(twice.length ? { twice } : {}) }
+  }
+  /** What only one side of a difference has, in words. */
+  function diffNotes(d: MatrixDiff): string[] {
+    const only = (l: { name: string; only?: string }[], what: string) => [d.a, d.b].flatMap(p => { const n = l.filter(x => x.only === p).map(x => x.name); return n.length ? ['only ' + p + ' has the ' + what + (n.length > 1 ? 's' : '') + ' ' + n.join(', ')] : [] })
+    return [...(d.alone ? [d.alone] : only(d.rows.filter(r => !r.unpaired), 'reference')), ...(d.twice ?? []), ...only(d.cols, 'selection')]
+  }
+  const diffHint = (d: MatrixDiff) => d.rule + ' in ' + d.a + ' less that in ' + d.b + ', a reference and a selection matched by name · point at a cell for both values'
+  const signed = (v: number, text: string) => (+text === 0 ? '' : v < 0 ? '−' : '+') + text
+  /** A difference's cell in words: both values and their r, or which side has it. */
+  function diffWords(d: MatrixDiff, i: number, j: number): string {
+    const c = d.cells[i][j], who = d.rows[i].name + ' × ' + d.cols[j].name + ': ', say = (p: Peak) => p.g.toFixed(2) + ' at r = ' + p.r.toFixed(3) + ' nm'
+    if (!c.has) return who + 'neither has it'
+    if (c.has !== 'ab') { const p = c.a ?? c.b; if (d.rows[i].unpaired) return who + (p ? d.rule + ' ' + say(p) : 'no ' + d.rule) + ' in ' + (c.has === 'a' ? d.a : d.b) + ', not paired with one of ' + (c.has === 'a' ? d.b : d.a); return who + 'only ' + (c.has === 'a' ? d.a : d.b) + ' has it' + (p ? ', ' + d.rule + ' ' + say(p) : '') }
+    return who + d.rule + ' ' + (c.a ? say(c.a) : 'none') + ' in ' + d.a + ', ' + (c.b ? say(c.b) : 'none') + ' in ' + d.b + (c.d == null ? '' : ' · difference ' + signed(c.d, Math.abs(c.d).toFixed(2)))
+  }
+  /** A difference's colour, from −1 to 1: none at 0, towards sky below it and coral above, as far as the number on it reads at 4.5:1. */
+  const diffFill = (pal: Palette, t: number) => mix(pal.card, pal.hues[t < 0 ? 'sky' : 'coral'].strong, 0.55 * Math.min(1, Math.abs(t)))
+  /** The matrix, one fingerprint of it, or one less another, ready to draw: here, in the HTML page and in the figures. */
+  function matrixGrid({ m, rule, pal: th, rows, pair }: GridInput): Grid {
+    if (pair) {
+      const d = matrixDiff(m, rule, pair)
+      return {
+        rows: d.rows.map(r => r.name), cols: d.cols.map(c => c.name), quiet: { rows: d.rows.map(r => !!r.only), cols: d.cols.map(c => !!c.only) },
+        faces: d.cells.map((l, i) => l.map((c, j) => ({ text: c.d == null ? '–' : signed(c.d, cellText(Math.abs(c.d), rule)), fill: c.d == null ? th.secondary : diffFill(th, c.d / (d.top || 1)), ink: th.fg, words: diffWords(d, i, j), opens: false }))),
+        scale: d.top ? { lo: '−' + cellText(d.top, rule), hi: '+' + cellText(d.top, rule) + ' · ' + d.a + ' − ' + d.b, at: t => diffFill(th, 2 * t - 1) } : null,
+      }
+    }
+    const list = rows ?? m.rows.map((_, i) => i), top = matrixTop(m, rule)
+    return {
+      rows: list.map(i => (rows ? m.rows[i].own : null) ?? m.rows[i].name), cols: m.cols.map(c => c.name), quiet: { rows: list.map(() => false), cols: m.cols.map(() => false) },
+      faces: list.map(i => m.cols.map((_, j) => { const v = m.cells[i][j]?.[rule]; return { text: v ? cellText(v.g, rule) : '–', fill: v ? cellFill(th, v.g / (top || 1)) : th.card, ink: v ? th.bg : th.muted, words: matrixWords(m, i, j), dash: !v, opens: !!m.cells[i][j] } })),
+      scale: top ? { lo: '0', hi: cellText(top, rule) + ' · ' + matrixRule(m, rule), at: t => cellFill(th, t) } : null,
+    }
+  }
+  /** The cell a key goes to from another: the arrows, Home and End; null for any other key, and for these with Alt, Ctrl or Meta, which are the browser's. */
+  function matrixStep(m: { rows: unknown[]; cols: unknown[] }, [i, j]: [number, number], e: { key: string; altKey?: boolean; ctrlKey?: boolean; metaKey?: boolean }): [number, number] | null {
+    const to: Record<string, [number, number]> = { ArrowRight: [i, j + 1], ArrowLeft: [i, j - 1], ArrowDown: [i + 1, j], ArrowUp: [i - 1, j], Home: [i, 0], End: [i, Infinity] }, t = e.altKey || e.ctrlKey || e.metaKey ? null : to[e.key]
+    return t ? [Math.max(0, Math.min(m.rows.length - 1, t[0])), Math.max(0, Math.min(m.cols.length - 1, t[1]))] : null
+  }
+  /** A grid as a tree of its own size: the column names turned to read upwards, a cell for each value with its colour and number, the scale under it. `at`: the cell Tab stops at; `open`: the one shown below, outlined (without it, no cell opens); `left`: the longest row name, in letters, to leave room for. */
+  function matrixChart(o: GridInput & { at?: [number, number]; open?: [number, number] | null; left?: number }): { tree: VNode; w: number; h: number; grid: Grid } {
+    const g = matrixGrid(o), { scale } = g, S = 30, P = 34, F = 'mononoki, ui-monospace, monospace', th = o.pal, [ai, aj] = o.at ?? [0, 0]
+    const cap = { fontFamily: F, fontSize: '11px', fill: th.muted }, lab = { fontFamily: F, fontSize: '11px', fill: th.fg }
+    const L = 14 + 6.1 * Math.max(o.left ?? 0, ...g.rows.map(r => r.length), ...(scale ? [scale.lo.length] : [])), T = 12 + 6.1 * Math.max(...g.cols.map(c => c.length)), w = L + P * g.cols.length + 4, under = T + P * g.rows.length + 8
+    const k: VNode[] = [...g.cols.map((c, j): VNode => ['text', { key: 'c' + j, x: 0, y: 0, transform: 'translate(' + (L + P * j + S / 2 + 4) + ' ' + (T - 6) + ') rotate(-90)', style: g.quiet.cols[j] ? cap : lab }, c]), ...g.rows.map((r, i): VNode => ['text', { key: 'r' + i, x: L - 8, y: T + P * i + S / 2 + 4, textAnchor: 'end', style: g.quiet.rows[i] ? cap : lab }, r])]
+    g.faces.forEach((l, i) => l.forEach((c, j) => {
+      const x = L + P * j, y = T + P * i, on = o.open?.[0] === i && o.open[1] === j, opens = o.open !== undefined && c.opens
+      k.push(['g', { key: i + ',' + j, 'data-cell': i + ',' + j, role: opens ? 'button' : 'img', tabIndex: ai === i && aj === j ? 0 : -1, 'aria-label': c.words, ...(opens ? { 'aria-pressed': on ? 'true' : 'false', style: { cursor: 'pointer' } } : {}) },
+        ['rect', { x, y, width: S, height: S, rx: 4, fill: c.fill, ...(c.dash ? { stroke: th.border, strokeWidth: 1, strokeDasharray: '3 3' } : {}) }], ['text', { x: x + S / 2, y: y + S / 2 + 3.5, textAnchor: 'middle', style: { fontFamily: F, fontSize: '10px', fill: c.ink } }, c.text],
+        ...(on ? [['rect', { x: x - 1.5, y: y - 1.5, width: S + 3, height: S + 3, rx: 5.5, fill: 'none', stroke: th.ring, strokeWidth: 2 }] as VNode] : [])])
+    }))
+    if (scale) k.push(['text', { key: 'lo', x: L - 8, y: under + 9, textAnchor: 'end', style: cap }, scale.lo], ...Array.from({ length: 32 }, (_, i): VNode => ['rect', { key: 's' + i, x: L + 5 * i, y: under, width: 5.5, height: 10, fill: scale.at(i / 31) }]), ['text', { key: 'hi', x: L + 168, y: under + 9, style: cap }, scale.hi])
+    const W = Math.max(w, L + 168 + 6.1 * ((scale?.hi.length ?? 0) + 2)), H = under + 16
+    return { tree: ['svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'group', 'aria-label': (o.pair ? 'difference: ' : 'interaction matrix: ') + g.rows.length + ' by ' + g.cols.length, style: { display: 'block' } }, ...k], w: W, h: H, grid: g }
+  }
   // ---------- gestures (R8a, contract §3): one meaning each, in compare, in its exported page and in the app ----------
   /** The modifier that adds: ⌘ on Apple's systems, Ctrl elsewhere (the exported page's own hints). */
   const modName = () => (typeof navigator !== 'undefined' && /mac|iphone|ipad|ipod/i.test(navigator.platform) ? '⌘' : 'Ctrl')
@@ -994,20 +1129,57 @@ export function decypherKit(data: KitData) {
           dash = DASH[look.groupDash]
         }
         const width = o.colorBy === 'group' && look.width !== 2 ? { width: look.width } : {}
-        out.push({ key: an.id + '|' + gg.name + '|' + name, name, source: an.label, analysis: an.id, x: an.x, y: gg.y, color, dash, ...width, peak: gg.peak, shell: gg.shell ?? null, atoms: gg.atoms.length, tone: o.colorBy === 'job' ? look.tone : g0.tone, ...(g0.label ? { label: g0.label } : {}) })
+        out.push({ key: an.id + '|' + gg.name + '|' + name, name, source: an.label, analysis: an.id, x: an.x, y: gg.y, color, dash, ...width, peak: gg.peak, shell: gg.shell ?? null, ...(an.shellIn ? { shellIn: an.shellIn } : {}), atoms: gg.atoms.length, tone: o.colorBy === 'job' ? look.tone : g0.tone, ...(gg.err ? { err: gg.err } : {}), ...(g0.label ? { label: g0.label } : {}), ...(an.place ? { place: an.place } : {}) })
       })
     })
     return out
   }
 
   // ---------- chart ----------
-  function niceTicks(min: number, max: number, count: number) {
-    if (min === max) { min -= 1; max += 1 }
+  /**
+   * An axis's ticks (R3a, T275): about `count` of them in steps of 1, 2, 2.5 or 5 × 10ⁿ, or every `step`; `minor`, halfway
+   * between them; `decimals`, enough to write each. `whole`: whole numbers only (atoms, counts) take whole steps. One point has its own tick.
+   */
+  function niceTicks(min: number, max: number, count: number, o: { step?: number; whole?: boolean } = {}): { ticks: number[]; minor: number[]; step: number; decimals: number } {
+    if (min === max) {
+      const v = Number(min.toPrecision(12)); let decimals = 0
+      while (decimals < 12 && Number(v.toFixed(decimals)) !== v) decimals++
+      return { ticks: [min], minor: [], step: 1, decimals }
+    }
     const raw = (max - min) / count, mag = Math.pow(10, Math.floor(Math.log10(raw))), err = raw / mag
-    const step = (err >= 7.5 ? 10 : err >= 3.5 ? 5 : err >= 1.5 ? 2 : 1) * mag
-    const ticks: number[] = []
-    for (let v = Math.ceil(min / step) * step; v <= max + step * 1e-9; v += step) ticks.push(+v.toFixed(10))
-    return { ticks, decimals: Math.max(0, -Math.floor(Math.log10(step) + 1e-9)) }
+    let step = o.step ?? (err >= 7.5 ? 10 : err >= 3.5 ? 5 : err >= 2.25 ? 2.5 : err >= 1.5 ? 2 : 1) * mag
+    if (o.whole && !o.step) step = step < 1 ? 1 : step === 2.5 ? 2 : step
+    const at = (k: number) => +(k * step).toPrecision(12), from = Math.ceil(min / step - 1e-9), to = Math.floor(max / step + 1e-9), ticks: number[] = [], minor: number[] = []
+    for (let k = from; k <= to; k++) ticks.push(at(k) || 0)
+    for (let k = from - 1; k <= to; k++) if (at(k + 0.5) > min && at(k + 0.5) < max) minor.push(at(k + 0.5))
+    let decimals = 0
+    while (decimals < 20 && Math.abs(+step.toFixed(decimals) - step) > step * 1e-6) decimals++
+    return { ticks, minor, step, decimals }
+  }
+  /** Steps set per unit (settings → charts), made valid: a number above 0. */
+  function cleanSteps(v: unknown): Record<string, number> {
+    return Object.fromEntries(Object.entries(v && typeof v === 'object' ? v : {}).filter(([, s]) => typeof s === 'number' && Number.isFinite(s) && s > 0))
+  }
+  /** Why a set step isn't used from `min` to `max`, in words; null when it is. Thousands of ticks would freeze the page. */
+  function stepRefused(min: number, max: number, step: number, unit: string): string | null {
+    const n = Math.floor(max / step + 1e-9) - Math.ceil(min / step - 1e-9) + 1, most = 200
+    if (n >= 2 && n <= most) return null
+    return 'settings → charts: a step of ' + step + ' ' + unit + (n > most ? ' would draw ' + n + ' ticks here (at most ' + most + ')' : ' leaves fewer than two ticks here') + ', so this axis is on auto'
+  }
+  /** An axis label's unit: in its parentheses ("ξ (nm) · pull coordinate 1"), or the label itself ("kJ/mol"); gmx wham's kJ mol^{-1} is kJ/mol. */
+  const unitOf = (label: string) => (/\(([^()]*)\)(?:\s*·.*)?$/.exec(label)?.[1] ?? label).trim().replace(/^kJ mol\^\{-1\}$/, 'kJ/mol')
+  /**
+   * An axis `px` long, its label naming its unit: ticks about `per` px apart, or as set for the unit, and `shown`, those
+   * whose labels are written, each `every`th: none meets its neighbour (`room`, the px a label of that many characters takes).
+   */
+  const X_AXIS = { per: 45, room: (chars: number) => chars * 6.6 + 16 }, Y_AXIS = { per: 28, room: () => 14 }
+  function axisOf(min: number, max: number, px: number, o: { per: number; label: string; whole: boolean; steps?: Record<string, number>; room: (chars: number) => number }) {
+    const unit = unitOf(o.label), set = o.steps?.[unit], refused = set ? stepRefused(min, max, set, unit) : null, step = refused ? undefined : set
+    const need = (a: ReturnType<typeof niceTicks>) => o.room(Math.max(...a.ticks.map(t => t.toFixed(a.decimals).length), 1)), gap = (a: ReturnType<typeof niceTicks>) => (a.step / (max - min || 1)) * px
+    let n = Math.max(3, Math.round(px / o.per)), a = niceTicks(min, max, n, { step, whole: o.whole })
+    while (!step && gap(a) < need(a) && n > 1) a = niceTicks(min, max, --n, { whole: o.whole })
+    const every = [1, 2, 4, 5, 10, 20, 50, 100].find(k => gap(a) * k >= need(a)) ?? 200
+    return { ...a, every, shown: a.ticks.filter(t => Math.round(t / a.step) % every === 0), refused }
   }
   /** The index of the x nearest r (x ascending, evenly spaced or not: atom numbers, residues). */
   function nearest(x: number[], r: number): number {
@@ -1020,20 +1192,25 @@ export function decypherKit(data: KitData) {
   function valAt(x: number[], y: number[], r: number) {
     return y[nearest(x, r)] || 0
   }
-  /** The values under the pointer at r, highest first (equal values keep the curves' order). */
+  /** A curve's value at the pointer: at its point nearest r, or null more than half a step past its first or last (review: a PMF ends before another's range does). */
+  function readAt({ x, y }: { x: number[]; y: number[] }, r: number): number | null {
+    const n = x.length, past = n && (r < x[0] ? (x[0] - r) / (x[1] - x[0] || 1e-9) : r > x[n - 1] ? (r - x[n - 1]) / (x[n - 1] - x[n - 2] || 1e-9) : 0)
+    return !n || past > 0.5 ? null : valAt(x, y, r)
+  }
+  /** The values under the pointer at r, highest first (equal values keep the curves' order); a curve without a point there is left out. */
   function hoverRows(curves: Curve[], r: number): { curve: Curve; v: number }[] {
-    return curves.map((curve, i) => ({ curve, v: valAt(curve.x, curve.y, r), i })).sort((a, b) => b.v - a.v || a.i - b.i).map(({ curve, v }) => ({ curve, v }))
+    return curves.flatMap((curve, i) => { const v = readAt(curve, r); return v == null ? [] : [{ curve, v, i }] }).sort((a, b) => b.v - a.v || a.i - b.i).map(({ curve, v }) => ({ curve, v }))
   }
-  /** The grid point under a pointer at `px` from the chart's left edge, or null outside the plot. */
+  /** The x of the curves' points nearest a pointer at `px` from the chart's left edge, or null outside the plot. */
   function hoverX(geom: ChartGeom, px: number): number | null {
-    const t = (px - geom.m.l) / geom.iw, X = geom.grid
-    if (t < 0 || t > 1 || X.length < 2) return null
-    return X[nearest(X, geom.x0 + t * (geom.x1 - geom.x0))]
+    const t = (px - geom.m.l) / geom.iw, r = geom.x0 + t * (geom.x1 - geom.x0)
+    if (t < 0 || t > 1) return null
+    return geom.grids.filter(X => X.length > 1).map(X => X[nearest(X, r)]).reduce<number | null>((best, x) => (best == null || Math.abs(x - r) < Math.abs(best - r) ? x : best), null)
   }
-  /** The readout's heading: `g(r) at r = 0.374 nm`, the unit from the x label's parentheses, x at its own precision. */
-  function readoutTitle(geom: ChartGeom, xlabel: string, ylabel: string, x: number) {
-    const u = /^(.*?)\s*\(([^()]*)\)(?:\s*·.*)?$/.exec(xlabel)
-    return ylabel + ' at ' + ((u ? u[1] : xlabel) || 'x') + ' = ' + x.toFixed(geom.xDigits) + (u ? ' ' + u[2] : '')
+  /** The readout's heading: `g(r) at r = 0.374 nm`, the unit from the x label's parentheses, x at its own precision; then the marked stretches x is in (R4a). */
+  function readoutTitle(geom: ChartGeom, xlabel: string, ylabel: string, x: number, bands: Interval[] = []) {
+    const u = /^(.*?)\s*\(([^()]*)\)(?:\s*·.*)?$/.exec(xlabel), marked = bands.filter(b => x >= b.from && x <= b.to).map(b => ' · ' + b.word + (b.more ? ', ' + b.more : ''))
+    return ylabel + ' at ' + ((u ? u[1] : xlabel) || 'x') + ' = ' + x.toFixed(geom.xDigits) + (u ? ' ' + u[2] : '') + marked.join('')
   }
   /** The decimals a number is written with (at most 6): 0.374 → 3, 12 → 0. */
   const decimalsOf = (v: number) => { const t = String(+v.toFixed(6)), i = t.indexOf('.'); return i < 0 ? 0 : t.length - i - 1 }
@@ -1140,43 +1317,101 @@ export function decypherKit(data: KitData) {
     return out
   }
 
+  /**
+   * What each curve of a chart is called in its legend (R3b, T274): the fewest fields that tell them all apart, tried in
+   * this order: group, sequence (column/sequence where the columns differ), how it was computed, method, run; where the
+   * folders tell too little, the results' own names. The system and how it was computed are named wherever they differ,
+   * needed or not, since the title then leaves them out (T303, T317). One curve needs no legend: none.
+   */
+  function legendNames(curves: { name: string; label?: string; source?: string; place?: Place }[]): string[] {
+    if (curves.length < 2) return []
+    const field = (f: (p: Place) => string) => curves.map(c => (c.place ? f(c.place) : '')), columns = new Set(field(p => p.column)).size > 1
+    // Two groups under one label: with their own names.
+    const word = curves.map(c => c.label ?? c.name), group = curves.map((c, i) => word[i] + (curves.some((d, k) => word[k] === word[i] && d.name !== c.name) ? ' (' + c.name + ')' : '')), source = curves.map(c => c.source ?? '')
+    const parts = [group, field(p => p.sequence && (columns && p.column ? p.column + '/' : '') + p.sequence), field(p => p.by), field(p => p.method), field(p => p.run && 'run ' + p.run)]
+    const sets = Array.from({ length: 31 }, (_, b) => parts.filter((_, k) => ((b + 1) >> k) & 1)).sort((a, b) => a.length - b.length)
+    const must = [parts[1], parts[2]].filter(v => v.every(Boolean) && new Set(v).size > 1)
+    const written = [...sets.filter(set => must.every(v => set.includes(v))), [...must, source], [group, ...must, source]].filter(set => set.every(v => v.every(Boolean))).map(set => curves.map((_, i) => set.map(v => v[i]).join(' · ')))
+    return written.find(l => new Set(l).size === l.length) ?? curves.map((_, i) => [group[i], source[i]].filter(Boolean).join(' · '))
+  }
+  /** Several results' names in one graph's header, as its legend tells them apart; one keeps its own. */
+  const resultNames = (l: Pick<Analysis, 'label' | 'place'>[]) => { const n = legendNames(l.map(a => ({ name: '', source: a.label, place: a.place }))); return n.length ? n : l.map(a => a.label) }
+  /** The curves of a chart with their legend's names, when there are several. */
+  function withLegend(curves: Curve[]): Curve[] {
+    const names = legendNames(curves)
+    return names.length ? curves.map((c, i) => ({ ...c, legend: names[i] })) : curves
+  }
+  /** A curve's name beside its chart, and the result it is of where that is not in the name. */
+  const curveName = (c: Curve) => ({ name: c.legend ?? c.label ?? c.name, source: c.legend ? '' : c.source })
+  /** A name cut to `px` at body size with …, its unit in parentheses kept. */
+  function cut(text: string, px: number): string {
+    const n = Math.max(4, Math.floor(px / 7.3)), unit = / \([^()]*\)$/.exec(text)?.[0] ?? ''
+    return text.length <= n ? text : text.slice(0, Math.max(1, n - unit.length - 1)).trimEnd() + '…' + unit
+  }
+
   function chart(o: { W: number; H: number; curves: Curve[]; grid: number[]; xlabel: string; ylabel: string; hover: number | null; marks: Marks; pal: Palette; animate?: boolean; y?: 'zero' | 'data'; rule?: number | null; id?: string; xDigits?: number
     /** Marks and lines put on it (R8a, R11c): a point of a curve not drawn is left out, a line off the axes too. */
     pins?: Pins
     /** Ranges shared with other charts (R11a), in place of this chart's own data's. */
-    share?: { x?: [number, number]; y?: [number, number] } }): { tree: VNode; geom: ChartGeom } {
-    const th = o.pal, W = o.W, H = o.H, m = { l: 48, r: 20, t: 24, b: 40 }, rule = o.rule === undefined ? 1 : o.rule, clip = o.id || 'dc-plot'
-    const iw = Math.max(20, W - m.l - m.r), ih = Math.max(20, H - m.t - m.b)
+    share?: { x?: [number, number]; y?: [number, number] }
+    /** Tick steps set per unit (R3a: { nm: 0.25 }); an axis in any other unit is on auto. */
+    steps?: Record<string, number>
+    /** Its title (R3b), above the plot; `aside`, the px at its right end something else takes. */
+    title?: string; aside?: number
+    /** Stretches of x to mark, each with its word (R4a); and the least left margin, for charts one above the other. */
+    bands?: Interval[]; left?: number }): { tree: VNode; geom: ChartGeom } {
+    const th = o.pal, W = o.W, H = o.H, m = { l: 48, r: 20, t: 26, b: 42 }, rule = o.rule === undefined ? 1 : o.rule, clip = o.id || 'dc-plot'
+    const ih = Math.max(20, H - m.t - m.b)
     const grid = o.curves.length ? o.curves[0].x : o.grid
     let x0 = grid.length ? grid[0] : 0, x1 = grid.length ? grid[grid.length - 1] : 1
     o.curves.forEach(c => { if (c.x.length) { x0 = Math.min(x0, c.x[0]); x1 = Math.max(x1, c.x[c.x.length - 1]) } })
     if (o.share?.x) [x0, x1] = o.share.x
     // The y range: every point, its error band, and the rule when it is g = 1.
-    let lo = Infinity, hi = -Infinity
-    o.curves.forEach(c => c.y.forEach((v, j) => { const e = c.err ? c.err[j] || 0 : 0; if (v - e < lo) lo = v - e; if (v + e > hi) hi = v + e }))
+    let lo = Infinity, hi = -Infinity, whole = true
+    o.curves.forEach(c => c.y.forEach((v, j) => { const e = c.err ? c.err[j] || 0 : 0; if (v - e < lo) lo = v - e; if (v + e > hi) hi = v + e; if (v % 1) whole = false }))
     if (o.share?.y) [lo, hi] = o.share.y
     if (!Number.isFinite(lo)) { lo = 0; hi = 1 }
     let y0: number, y1: number
     if ((o.y || 'zero') === 'zero') { y0 = 0; y1 = Math.max(hi, rule != null && rule > 0 ? rule : 0) * 1.12 || 1 }
     else { const pad = (hi - lo) * 0.06 || Math.abs(hi) * 0.06 || 1; y0 = lo - pad; y1 = hi + pad * (o.marks === 'none' ? 1 : 2) }
-    const sx = (v: number) => m.l + ((v - x0) / (x1 - x0 || 1)) * iw, sy = (v: number) => m.t + ih - ((v - y0) / (y1 - y0 || 1)) * ih
-    const xt = niceTicks(x0, x1, Math.max(3, Math.round(iw / 90))), yt = niceTicks(y0, y1, Math.max(3, Math.round(ih / 48)))
+    // The tick labels between the turned y name and the axis: wide ones take a little more than the 48 px.
+    const yt = axisOf(y0, y1, ih, { ...Y_AXIS, label: o.ylabel, whole: o.curves.length > 0 && whole, steps: o.steps })
+    m.l = Math.max(m.l, o.left ?? 0, Math.ceil(28 + 6.2 * Math.max(0, ...yt.shown.map(t => t.toFixed(yt.decimals).length))))
+    const iw = Math.max(20, W - m.l - m.r), sx = (v: number) => m.l + ((v - x0) / (x1 - x0 || 1)) * iw, sy = (v: number) => m.t + ih - ((v - y0) / (y1 - y0 || 1)) * ih
+    const xt = axisOf(x0, x1, iw, { ...X_AXIS, label: o.xlabel, whole: o.curves.length > 0 && xDigitsOf(grid) === 0, steps: o.steps })
     const xDigits = o.xDigits ?? xDigitsOf(grid)
     const yDigits = Math.max(2, yt.decimals + 1)
     const F = 'mononoki, ui-monospace, monospace', BG = th.card, ease = 'cubic-bezier(.2,.7,.2,1)'
-    const cap = { fontFamily: F, fontSize: '11px', fill: th.muted }, lab = { fontFamily: F, fontSize: '11px', fill: th.muted }
+    const cap = { fontFamily: F, fontSize: '11px', fill: th.muted }, lab = { fontFamily: F, fontSize: '13px', fill: th.fg }
     const k: VNode[] = []
     k.push(['defs', { key: 'defs' }, ['clipPath', { id: clip }, ['rect', { x: m.l, y: m.t, width: iw, height: ih }]]])
-    k.push(['text', { key: 'yl', x: 0, y: 10, style: lab }, o.ylabel])
+    // A name at body size, cut to its place, whole on hover: the title over the plot, the y name turned to read upwards.
+    const name = (key: string, text: string, px: number, at: Record<string, unknown>): VNode => { const t = cut(text, px); return ['text', { key, ...at, style: lab }, t, ...(t === text ? [] : [['title', {}, text] as VNode])] }
+    if (o.title) k.push(name('title', o.title, W - m.l - (o.aside ?? 0), { x: m.l, y: 13 }))
+    k.push(name('yl', o.ylabel, H - 28, { transform: 'rotate(-90 13 ' + (m.t + ih / 2) + ')', x: 13, y: m.t + ih / 2, textAnchor: 'middle' }))
+    xt.minor.forEach(t => k.push(['line', { key: 'mx' + t, x1: sx(t), x2: sx(t), y1: m.t, y2: m.t + ih, stroke: th.border, strokeWidth: 1, strokeOpacity: 0.4 }]))
+    yt.minor.forEach(t => k.push(['line', { key: 'my' + t, x1: m.l, x2: m.l + iw, y1: sy(t), y2: sy(t), stroke: th.border, strokeWidth: 1, strokeOpacity: 0.4 }]))
     xt.ticks.forEach(t => k.push(['line', { key: 'gx' + t, x1: sx(t), x2: sx(t), y1: m.t, y2: m.t + ih, stroke: th.border, strokeWidth: 1 }]))
     yt.ticks.forEach(t => k.push(['line', { key: 'gy' + t, x1: m.l, x2: m.l + iw, y1: sy(t), y2: sy(t), stroke: th.border, strokeWidth: 1 }]))
+    // The marked stretches (R4a), under the curves: hatched in `destructive` where the sampling is poor, denser for bins, which can lie in a low pair's; a quiet grey beyond the windows; at least 2 px wide.
+    const bands = (o.bands ?? []).flatMap(b => { const a = Math.max(m.l, sx(b.from)), w = Math.min(m.l + iw, sx(b.to)) - a; return w > 0 ? [{ ...b, a, w: Math.max(2, w) }] : [] }), hatch = clip + '-hatch'
+    if (bands.some(b => !b.quiet)) k.push(['defs', { key: 'hatch' }, ['pattern', { id: hatch, width: 6, height: 6, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, ['line', { x1: 1, x2: 1, y1: 0, y2: 6, stroke: th.destructive, strokeWidth: 1 }]]])
+    bands.forEach((b, i) => { const at = { x: b.a, y: m.t, width: b.w, height: ih }; k.push(['rect', { key: 'b' + i, ...at, fill: b.quiet ? th.muted : th.destructive, fillOpacity: b.bins ? 0.3 : 0.12 }], ...(b.quiet ? [] : [['rect', { key: 'bh' + i, ...at, fill: 'url(#' + hatch + ')' }] as VNode])) })
     if (o.curves.length && rule != null && rule >= y0 && rule <= y1) k.push(['line', { key: 'rule', x1: m.l, x2: m.l + iw, y1: sy(rule), y2: sy(rule), stroke: th.input, strokeWidth: 1, strokeDasharray: '3 3' }])
     k.push(['path', { key: 'ax', d: 'M' + m.l + ',' + m.t + 'V' + (m.t + ih) + 'H' + (m.l + iw), fill: 'none', stroke: th.fg, strokeWidth: 1.5 }])
-    xt.ticks.forEach(t => k.push(['text', { key: 'tx' + t, x: sx(t), y: m.t + ih + 16, textAnchor: 'middle', style: cap }, t.toFixed(xt.decimals)]))
-    yt.ticks.forEach(t => k.push(['text', { key: 'ty' + t, x: m.l - 8, y: sy(t) + 4, textAnchor: 'end', style: cap }, t.toFixed(yt.decimals)]))
-    k.push(['text', { key: 'xl', x: m.l + iw, y: H - 2, textAnchor: 'end', style: lab }, o.xlabel])
-    // Peak labels never overlap: one that would is moved up a line or two, else left out (its dot stays, the hover reads it).
-    const placed: { x0: number; x1: number; y0: number; y1: number }[] = []
+    xt.shown.forEach(t => k.push(['text', { key: 'tx' + t, x: sx(t), y: m.t + ih + 16, textAnchor: 'middle', style: cap }, t.toFixed(xt.decimals)]))
+    yt.shown.forEach(t => k.push(['text', { key: 'ty' + t, x: m.l - 8, y: sy(t) + 4, textAnchor: 'end', style: cap }, t.toFixed(yt.decimals)]))
+    k.push(name('xl', o.xlabel, iw, { x: m.l + iw / 2, y: H - 5, textAnchor: 'middle' }))
+    // Peak labels never overlap, nor sit on the title: one that would is moved up a line or two, else left out (its dot stays, the hover reads it).
+    const placed: { x0: number; x1: number; y0: number; y1: number; word?: string }[] = o.title ? [{ x0: m.l, x1: m.l + cut(o.title, W - m.l - (o.aside ?? 0)).length * 7.3, y0: 0, y1: 17 }] : []
+    // Each stretch's word (R4a) at the top of the plot, over the curves: once for neighbours it would run into, on the first of three lines with room, else left to the readout.
+    const words = [...bands].sort((a, b) => Number(!!a.quiet) - Number(!!b.quiet)).flatMap((b, i): VNode[] => {
+      const w = b.word.length * 6.2, x = Math.max(m.l + 3, Math.min(m.l + iw - w - 3, b.a + (b.w - w) / 2)), near = placed.filter(q => x < q.x1 + 10 && x + w + 10 > q.x0)
+      const y = [12, 25, 38].map(d => m.t + d).find(y => near.every(q => y - 10 >= q.y1 || y + 3 <= q.y0))
+      if (y == null || near.some(q => q.word === b.word)) return []
+      placed.push({ x0: x, x1: x + w, y0: y - 10, y1: y + 3, word: b.word })
+      return [['text', { key: 'bw' + i, x, y, style: { fontFamily: F, fontSize: '11px', fill: b.quiet ? th.muted : th.destructive, stroke: BG, strokeWidth: '3px', paintOrder: 'stroke', strokeLinejoin: 'round' } }, b.word]]
+    })
     const labelAt = (x: number, y: number, text: string): number | null => {
       const w = text.length * 6.6 + 2
       for (let up = 0; up < 3; up++) {
@@ -1210,6 +1445,7 @@ export function decypherKit(data: KitData) {
       }
       k.push(['g', { key: 'c' + c.key, opacity: c.dim ? 0.4 : 1, style: { transition: 'opacity 140ms ease' } }, ...g])
     })
+    k.push(...words)
     // Marks and lines (R11c): a line dashed in the muted ink with its label, a point a dot in its curve's colour with its label, or its value.
     const pinText = { fontFamily: F, fontSize: '10px', fill: th.muted }
     for (const l of o.pins?.lines ?? []) {
@@ -1228,11 +1464,11 @@ export function decypherKit(data: KitData) {
     if (o.hover != null && o.curves.length) {
       const xv = sx(o.hover)
       k.push(['line', { key: 'hl', x1: xv, x2: xv, y1: m.t, y2: m.t + ih, stroke: th.input, strokeWidth: 1 }])
-      o.curves.forEach(c => k.push(['circle', { key: 'hd' + c.key, cx: xv, cy: sy(valAt(c.x, c.y, o.hover!)), r: 3.5, fill: c.color, stroke: BG, strokeWidth: 1.5 }]))
+      for (const { curve: c, v } of hoverRows(o.curves, o.hover)) k.push(['circle', { key: 'hd' + c.key, cx: xv, cy: sy(v), r: 3.5, fill: c.color, stroke: BG, strokeWidth: 1.5 }])
     }
     return {
-      tree: ['svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': o.ylabel + ' against ' + o.xlabel, style: { display: 'block', overflow: 'visible' } }, ...k],
-      geom: { m, iw, ih, x0, x1, y0, y1, grid, xDigits, yDigits },
+      tree: ['svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': (o.title ? o.title + ': ' : '') + o.ylabel + ' against ' + o.xlabel, style: { display: 'block', overflow: 'visible' } }, ...k],
+      geom: { m, iw, ih, x0, x1, y0, y1, grids: o.curves.length ? [...new Set(o.curves.map(c => c.x))] : [grid], xDigits, yDigits, steps: { x: xt.step, y: yt.step }, refused: [xt.refused, yt.refused].filter(Boolean).join(' · ') || null },
     }
   }
 
@@ -1246,8 +1482,8 @@ export function decypherKit(data: KitData) {
     const analyses: Analysis[] = data.analyses.map(a => ({
       id: a.id, kind: 'job', title: a.title, label: a.label, sub: a.sub, x: a.x, xlabel: a.xlabel, ylabel: a.ylabel,
       ref: a.ref ? { name: a.ref.name, atoms: fromRanges(a.ref.atoms), tone: a.ref.tone, ...(a.ref.label ? { label: a.ref.label } : {}) } : null,
-      sels: a.sels.map(s => ({ name: s.name, atoms: fromRanges(s.atoms), tone: s.tone, y: s.y, peak: s.peak, shell: s.shell ?? null, ...(s.colors ? { colors: s.colors } : {}), ...(s.label ? { label: s.label } : {}) })), struct: a.struct, structNote: a.structNote, ...(a.plot ? { plot: a.plot } : {}), ...(a.paint ? { paint: a.paint } : {}), ...(a.pairs ? { pairs: a.pairs } : {}), ...(a.command ? { command: a.command } : {}),
-      ...(a.lines ? { lines: a.lines.map(l => ({ ...l, segs: l.segs.map(g => ({ at: fromRanges(g.at), v: g.v })) })) } : {}), ...(a.fit ? { fit: { name: a.fit.name, atoms: fromRanges(a.fit.atoms) } } : {}),
+      sels: a.sels.map(s => ({ name: s.name, atoms: fromRanges(s.atoms), tone: s.tone, y: s.y, ...(s.err ? { err: s.err } : {}), peak: s.peak, shell: s.shell ?? null, ...(s.colors ? { colors: s.colors } : {}), ...(s.label ? { label: s.label } : {}) })), struct: a.struct, structNote: a.structNote, ...(a.plot ? { plot: a.plot } : {}), ...(a.paint ? { paint: a.paint } : {}), ...(a.pairs ? { pairs: a.pairs } : {}), ...(a.command ? { command: a.command } : {}),
+      ...(a.lines ? { lines: a.lines.map(l => ({ ...l, segs: l.segs.map(g => ({ at: fromRanges(g.at), v: g.v })) })) } : {}), ...(a.fit ? { fit: { name: a.fit.name, atoms: fromRanges(a.fit.atoms) } } : {}), ...(a.place ? { place: a.place } : {}), ...(a.shellIn ? { shellIn: a.shellIn } : {}),
     }))
     const tones: Record<string, Tone> = {}
     data.analyses.forEach(a => { tones[a.id] = a.tone })
@@ -1281,33 +1517,37 @@ export function decypherKit(data: KitData) {
       for (const [k, v] of Object.entries(attrs)) {
         if (v == null || k === 'key') continue
         if (k === 'style') { for (const [sk, sv] of Object.entries(v as Record<string, string>)) if (sv != null) e.style.setProperty(sk.replace(/[A-Z]/g, c => '-' + c.toLowerCase()), String(sv)) }
-        else e.setAttribute(k === 'viewBox' || k.startsWith('aria-') ? k : k.replace(/[A-Z]/g, c => '-' + c.toLowerCase()), String(v))
+        else e.setAttribute(/^(viewBox|pattern[A-Z]|aria-)/.test(k) ? k : k === 'tabIndex' ? 'tabindex' : k.replace(/[A-Z]/g, c => '-' + c.toLowerCase()), String(v))
       }
       kids.forEach(c => e.appendChild(svg(c)))
       return e
     }
     const swatch = (color: string, dash: string) => svg(['svg', { width: 22, height: 6, 'aria-hidden': 'true' }, ['line', { x1: 1, x2: 21, y1: 3, y2: 3, stroke: color, strokeWidth: 2.5, strokeLinecap: 'round', strokeDasharray: dash === 'none' ? undefined : dash }]])
 
+    const steps = cleanSteps(data.steps)
     /** A chart that fills its box, redrawn on resize, with a rule and a card of values under the pointer. */
     let charts = 0
-    function chartBox(get: () => { curves: Curve[]; grid: number[]; xlabel: string; ylabel: string; plot?: Plot; share?: { x?: [number, number]; y?: [number, number] }; pins?: Pins }) {
+    function chartBox(get: () => { curves: Curve[]; grid: number[]; xlabel: string; ylabel: string; plot?: Plot; share?: { x?: [number, number]; y?: [number, number] }; pins?: Pins; title?: string }) {
       const box = h('div', { class: 'dc-chart' }), card = h('div', { class: 'dc-hover', hidden: true }), id = 'dc-plot-' + ++charts
-      const wrap = h('div', { class: 'dc-chart-wrap' }, box, card)
+      // Why a tick step set in the app isn't used on it, as the app says under the chart.
+      const said = h('p', { class: 'dc-cap', hidden: true })
+      const wrap = h('div', { class: 'dc-chart-wrap' }, box, card, said)
       let hover: number | null = null, geom: ChartGeom | null = null
       const render = () => {
         const W = box.clientWidth, H = box.clientHeight
         if (!W || !H) return
-        const g = get(), out = chart({ W, H, curves: g.curves, grid: g.grid, xlabel: g.xlabel, ylabel: g.ylabel, hover, marks: 'both', pal: pal(), id, share: g.share, pins: g.pins, ...(g.plot ? { y: g.plot.y, rule: g.plot.rule, xDigits: g.plot.xDigits } : { xDigits: 3 }) })
+        const g = get(), out = chart({ W, H, curves: g.curves, grid: g.grid, xlabel: g.xlabel, ylabel: g.ylabel, hover, marks: g.curves.some(c => c.peak || c.shell) ? 'both' : 'none', pal: pal(), id, share: g.share, pins: g.pins, steps, title: g.title, ...(g.plot ? { y: g.plot.y, rule: g.plot.rule, xDigits: g.plot.xDigits, bands: g.plot.bands } : { xDigits: 3 }) })
         geom = out.geom
         box.replaceChildren(svg(out.tree))
+        said.hidden = !geom.refused || !g.curves.length; said.textContent = geom.refused ?? ''
         if (hover == null || !g.curves.length) { card.hidden = true; return }
-        const xv = geom.m.l + ((hover - geom.x0) / (geom.x1 - geom.x0 || 1)) * geom.iw
+        const xv = geom.m.l + ((hover - geom.x0) / (geom.x1 - geom.x0 || 1)) * geom.iw, rows = hoverRows(g.curves, hover)
         card.hidden = false
         card.style.left = Math.max(0, xv + 294 > W ? xv - 294 : xv + 14) + 'px'
         card.style.top = geom.m.t + 4 + 'px'
-        card.replaceChildren(h('div', { class: 'dc-cap' }, readoutTitle(geom, g.xlabel, g.ylabel, hover)),
-          ...hoverRows(g.curves, hover).slice(0, 14).map(({ curve: c, v }) => h('div', { class: 'dc-hrow' }, swatch(c.color, c.dash), h('b', { style: { color: c.color } }, c.label ?? c.name), h('span', { class: 'dc-cap' }, c.source), h('span', null, v.toFixed(geom!.yDigits)))),
-          ...(g.curves.length > 14 ? [h('div', { class: 'dc-cap' }, '+ ' + (g.curves.length - 14) + ' more')] : []))
+        card.replaceChildren(h('div', { class: 'dc-cap' }, readoutTitle(geom, g.xlabel, g.ylabel, hover, g.plot?.bands)),
+          ...rows.slice(0, 14).map(({ curve: c, v }) => h('div', { class: 'dc-hrow' }, swatch(c.color, c.dash), h('b', { style: { color: c.color } }, curveName(c).name), h('span', { class: 'dc-cap' }, curveName(c).source), h('span', null, v.toFixed(geom!.yDigits)))),
+          ...(rows.length > 14 ? [h('div', { class: 'dc-cap' }, '+ ' + (rows.length - 14) + ' more')] : []))
       }
       wrap.addEventListener('mousemove', e => {
         if (!geom) return
@@ -1348,9 +1588,10 @@ export function decypherKit(data: KitData) {
       const box = h('div', { class: 'dc-table' }), row = 'dc-trow' + (plain ? ' dc-plain' : '')
       const render = () => {
         const cs = get()
-        box.replaceChildren(...(cs.length ? [h('div', { class: row + ' dc-thead' }, h('span'), h('span', null, 'SERIES'), h('span', null, 'SOURCE'), ...(plain ? [] : [h('span', { class: 'dc-r' }, 'ATOMS'), h('span', { class: 'dc-r' }, 'MAXIMUM R · G'), h('span', { class: 'dc-r' }, 'FIRST SHELL R · G')]))] : []),
-          ...cs.map(c => h('div', { class: row }, swatch(c.color, c.dash), h('b', { style: { color: c.color }, title: c.label ? 'gmx name: ' + c.name : undefined }, c.label ?? c.name), h('span', { class: 'dc-cap' }, c.source),
-            ...(plain ? [] : [h('span', { class: 'dc-r' }, String(c.atoms || '—')), h('span', { class: 'dc-r' }, c.peak ? c.peak.r.toFixed(3) + ' · ' + c.peak.g.toFixed(2) : '—'), h('span', { class: 'dc-r' }, c.shell ? c.shell.r.toFixed(3) + ' · ' + c.shell.g.toFixed(2) : '—')]))))
+        box.replaceChildren(...(cs.length ? [h('div', { class: row + ' dc-thead' }, h('span'), h('span', null, 'SERIES'), h('span', null, 'SOURCE'), ...(plain ? [] : [h('span', { class: 'dc-r' }, 'ATOMS'), h('span', { class: 'dc-r' }, 'MAXIMUM R · G'), h('span', { class: 'dc-r', ...(cs[0].shellIn ? { title: ruleName('shell', cs[0].shellIn) } : {}) }, 'FIRST SHELL R · G')]))] : []),
+          ...cs.map(c => h('div', { class: row }, swatch(c.color, c.dash), h('b', { style: { color: c.color }, title: c.label ? 'gmx name: ' + c.name : undefined }, curveName(c).name), h('span', { class: 'dc-cap' }, curveName(c).source),
+            ...(plain ? [] : [h('span', { class: 'dc-r' }, String(c.atoms || '—')), h('span', { class: 'dc-r' }, c.peak ? c.peak.r.toFixed(3) + ' · ' + c.peak.g.toFixed(2) : '—'), h('span', { class: 'dc-r' }, c.shell ? c.shell.r.toFixed(3) + ' · ' + c.shell.g.toFixed(2) : '—')]))),
+          ...(!plain && cs[0]?.shellIn ? [h('div', { class: 'dc-cap' }, ruleName('shell', cs[0].shellIn))] : []))
       }
       redraws.push(render)
       return { el: box, render }
@@ -1392,7 +1633,7 @@ export function decypherKit(data: KitData) {
 
     function header() {
       const seg = h('div', { class: 'dc-seg', role: 'group', 'aria-label': 'theme' })
-      const render = () => seg.replaceChildren(...(['light', 'dark'] as const).map(t => h('button', { type: 'button', class: theme === t ? 'dc-on' : '', 'aria-pressed': theme === t ? 'true' : 'false', onclick: () => { theme = t; document.documentElement.dataset.theme = t; redraws.forEach(f => f()) } }, t)))
+      const render = () => seg.replaceChildren(...(['light', 'dark'] as const).map(t => h('button', { type: 'button', class: theme === t ? 'dc-on' : '', 'aria-pressed': theme === t ? 'true' : 'false', onclick: () => { theme = t; document.documentElement.dataset.theme = t; redraws.forEach(f => f()); seg.querySelector<HTMLElement>('.dc-on')?.focus() } }, t)))
       redraws.push(render)
       render()
       return h('header', { class: 'dc-header' }, h('div', { class: 'dc-grow' }, h('h1', null, data.header || '(de)Cypher'),
@@ -1400,14 +1641,14 @@ export function decypherKit(data: KitData) {
     }
 
     function compareSection(c: NonNullable<ExportData['compare']>) {
-      const plotted = c.ids.map(id => analyses.find(a => a.id === id)).filter((a): a is Analysis => !!a)
+      const plotted = c.ids.flatMap((id, i) => { const a = analyses.find(x => x.id === id), d = c.drawn?.[i]; return a ? [d ? { ...a, x: d.x, ylabel: d.ylabel, sels: [{ ...a.sels[0], ...d.sel, peak: null, shell: null }], place: d.place, plot: d.plot } : a] : [] })
       const focus = plotted.find(a => a.id === c.focus) || plotted[0]
       if (!focus) return null
       let selected = c.selected.slice(), colorBy = c.colorBy
       const shown: Record<string, 'on' | 'dim' | 'off'> = {}
-      const curves = () => styleCurves(buildCurves({ focus, plotted, selected, colorBy, pal: pal(), tones }), styles, pal())
+      const curves = () => withLegend(styleCurves(buildCurves({ focus, plotted, selected, colorBy, pal: pal(), tones }), styles, pal()))
       const drawn = () => curves().filter(x => shown[x.key] !== 'off').map(x => ({ ...x, dim: shown[x.key] === 'dim' }))
-      const ch = chartBox(() => ({ curves: drawn(), grid: focus.x, xlabel: focus.xlabel, ylabel: focus.ylabel, plot: focus.plot, pins: pinsOf('one') }))
+      const ch = chartBox(() => ({ curves: drawn(), grid: focus.x, xlabel: focus.xlabel, ylabel: focus.ylabel, plot: focus.plot, pins: pinsOf('one'), title: c.chart }))
       const legend = h('div', { class: 'dc-chips' })
       const seg = h('div', { class: 'dc-seg', role: 'group', 'aria-label': 'colour by' })
       const NEXT = { on: 'dim', dim: 'off', off: 'on' } as const, WORD = { on: '', dim: ' · dimmed', off: ' · hidden' }
@@ -1415,7 +1656,7 @@ export function decypherKit(data: KitData) {
         legend.replaceChildren(...curves().map(x => {
           const s = shown[x.key] || 'on'
           return h('button', { type: 'button', class: 'dc-chip dc-curve', style: { opacity: s === 'on' ? '1' : s === 'dim' ? '0.55' : '0.35' }, onclick: () => { shown[x.key] = NEXT[s]; update() } },
-            swatch(x.color, x.dash), h('b', { style: { color: x.color } }, x.label ?? x.name), h('span', { class: 'dc-cap' }, x.source + WORD[s]))
+            swatch(x.color, x.dash), h('b', { style: { color: x.color } }, curveName(x).name), curveName(x).source + WORD[s] ? h('span', { class: 'dc-cap' }, curveName(x).source + WORD[s]) : null)
         }))
         seg.replaceChildren(...(['group', 'job'] as const).map(v => h('button', { type: 'button', class: colorBy === v ? 'dc-on' : '', onclick: () => { colorBy = v; update() } }, v === 'job' ? 'result' : v)))
       }
@@ -1424,8 +1665,8 @@ export function decypherKit(data: KitData) {
       redraws.push(render)
       render()
       return h('section', { class: 'dc-card dc-compare' },
-        h('div', { class: 'dc-bar' }, h('span', { class: 'dc-label' }, 'ONE GRAPH'), h('span', { class: 'dc-cap' }, plotted.map(a => a.label).join(' · ')), h('span', { class: 'dc-grow' }), h('span', { class: 'dc-label' }, 'COLOR BY'), seg),
-        h('div', { class: 'dc-pad' }, ch.el, h('div', { class: 'dc-cap' }, 'click a curve: shown → dimmed → hidden · groups below are matched in every result by their atoms, then their name'), legend, groupChips.el))
+        h('div', { class: 'dc-bar' }, h('span', { class: 'dc-label' }, 'ONE GRAPH'), h('span', { class: 'dc-cap' }, (c.drawn ? plotted.map(a => shownName(a.sels[0])) : resultNames(plotted)).join(' · ')), h('span', { class: 'dc-grow' }), h('span', { class: 'dc-label' }, 'COLOR BY'), seg),
+        h('div', { class: 'dc-pad' }, ch.el, ...[...(c.said ?? []), ...(c.refused ?? [])].map(why => h('div', { class: 'dc-cap' }, why)), h('div', { class: 'dc-cap' }, 'click a curve: shown → dimmed → hidden' + (c.drawn ? '' : ' · groups below are matched in every result by their atoms, then their name')), legend, c.drawn ? null : groupChips.el))
     }
 
     // The same scale (R11a), as exported: the cards' charts, each drawn on the ranges it shares; all drawn again when one changes.
@@ -1440,11 +1681,12 @@ export function decypherKit(data: KitData) {
       if (!on.length) on = ids
       let selected = ea.selected.filter(n => a.sels.some(g => g.name === n))
       let hoverSel = -1
-      const curves = () => styleCurves(buildCurves({ focus: a, plotted: members, selected, colorBy: 'group', pal: pal(), tones }).filter(c => on.includes(c.analysis)).map(c => {
+      const curves = () => withLegend(styleCurves(buildCurves({ focus: a, plotted: members, selected, colorBy: 'group', pal: pal(), tones }).filter(c => on.includes(c.analysis)).map(c => {
         const m = members.find(x => x.id === c.analysis)!
-        return { ...c, source: m.ref ? 'ref ' + names[m.id] : names[m.id], dim: hoverSel >= 0 && c.name !== a.sels[hoverSel]?.name }
-      }), styles, pal())
-      const ch = chartBox(() => ({ curves: curves(), grid: a.x, xlabel: a.xlabel, ylabel: a.ylabel, plot: a.plot, share: shareOf(a.id), pins: pinsOf(a.id) }))
+        return { ...c, place: undefined, source: m.ref ? 'ref ' + names[m.id] : names[m.id], dim: hoverSel >= 0 && c.name !== a.sels[hoverSel]?.name }
+      }), styles, pal()))
+      const heading = many ? morph!.title : a.title
+      const ch = chartBox(() => ({ curves: curves(), grid: a.x, xlabel: a.xlabel, ylabel: a.ylabel, plot: a.plot, share: shareOf(a.id), pins: pinsOf(a.id), title: ea.chart === heading ? undefined : ea.chart }))
       scaled.push({ id: a.id, xlabel: a.xlabel, ylabel: a.ylabel, curves, render: ch.render })
       const tb = table(curves, !!a.plot)
       // Only references on this card's structure can be drawn on it; every RDF of a morph has its chip.
@@ -1459,12 +1701,47 @@ export function decypherKit(data: KitData) {
       sv = data.structs && a.struct ? structureBox(a, () => selected, set, refs, many ? (i, add) => pickRef(onStruct[i].id, add) : undefined) : null
       tb.render()
       return h('section', { class: 'dc-card' },
-        h('div', { class: 'dc-bar' }, h('h2', null, many ? morph!.title : a.title), h('span', { class: 'dc-cap' }, (many ? members.length + ' RDFs · the same groups, one chart' : a.sub) + (renames(a) ? ' · ' + renames(a) : ''))),
+        h('div', { class: 'dc-bar' }, h('h2', null, heading), h('span', { class: 'dc-cap' }, (many ? members.length + ' RDFs · the same groups, one chart' : a.sub) + (renames(a) ? ' · ' + renames(a) : ''))),
         h('div', { class: sv ? 'dc-split' : 'dc-pad' }, sv ? sv.el : null, h('div', { class: 'dc-side' }, ch.el, cp.el, tb.el)))
+    }
+
+    /** The interaction matrix (R6a), as on the page: which value a cell shows, the cell pointed at or focused in words, and its fingerprints (R6c). */
+    function matrixSection({ m, notes: warnings, pair, ...d }: NonNullable<ExportData['matrix']>) {
+      let rule = d.rule, show: Prints = d.show ?? 'all in one'
+      const box = h('div', { class: 'dc-matrix' }), said = h('div', { class: 'dc-cap dc-words' }), seg = h('div', { class: 'dc-seg', role: 'group', 'aria-label': 'a cell shows' }), views = h('div', { class: 'dc-seg', role: 'group', 'aria-label': 'the fingerprints' }), notes = h('div', { class: 'dc-cap' })
+      const cell = (t: EventTarget | null) => (t as Element | null)?.closest('[data-cell]')?.getAttribute('data-cell')?.split(',').map(Number) as [number, number] | undefined
+      const button = (text: string, on: boolean, onclick: () => void) => h('button', { type: 'button', class: on ? 'dc-on' : '', 'aria-pressed': on ? 'true' : 'false', onclick }, text)
+      /** The buttons are drawn anew: the one pressed keeps the focus. */
+      const on = (group: HTMLElement) => group.querySelector<HTMLElement>('.dc-on')?.focus()
+      const minus = () => (show === 'difference' ? pair : undefined), hint = () => { const p = minus(); return p ? diffHint(matrixDiff(m, rule, p)) : matrixHint(m, rule) }
+      /** One matrix drawn: Tab stops at one of its cells, the arrows move from it. */
+      const sheet = (name: string, o: { rows?: number[]; pair?: [number, number]; left?: number }) => {
+        let at: [number, number] = [0, 0]
+        const { tree, grid } = matrixChart({ m, rule, pal: pal(), at, ...o }), el = h('div', null, ...(name ? [h('b', null, name)] : []), svg(tree))
+        const tell = (c?: [number, number]) => { said.textContent = c ? (name ? name + ' · ' : '') + grid.faces[c[0]][c[1]].words : hint() }
+        el.addEventListener('mouseover', e => tell(cell(e.target)))
+        el.addEventListener('mouseleave', () => tell())
+        el.addEventListener('focusin', e => { const c = cell(e.target); if (!c) return; el.querySelector('[data-cell="' + at.join() + '"]')?.setAttribute('tabindex', '-1'); at = c; (e.target as Element).setAttribute('tabindex', '0'); tell(c) })
+        el.addEventListener('keydown', e => { const to = cell(e.target) && matrixStep(grid, at, e); if (to) { e.preventDefault(); el.querySelector<SVGElement>('[data-cell="' + to.join() + '"]')?.focus() } })
+        return el
+      }
+      const render = () => {
+        const p = minus(), left = Math.max(0, ...m.rows.map(r => (r.own ?? '').length))
+        box.replaceChildren(...(show === 'side by side' && m.prints ? m.prints.map(x => sheet(x.name, { rows: x.rows, left })) : [sheet('', p ? { pair: p } : {})]))
+        seg.replaceChildren(...(['peak', 'shell', 'number'] as const).filter(r => r !== 'number' || d.rule === r || m.cells.flat().some(c => c?.number)).map(r => button(RULES[r], rule === r, () => { rule = r; render(); on(seg) })))
+        views.replaceChildren(...(m.prints ? (['all in one', 'side by side', 'difference'] as const).filter(x => x !== 'difference' || pair).map(x => button(x, show === x, () => { show = x; render(); on(views) })) : []))
+        notes.replaceChildren(...[...(p ? diffNotes(matrixDiff(m, rule, p)) : []), ...(warnings?.[show] ? [warnings[show]!] : [])].map(n => h('div', null, n)))
+        said.textContent = hint()
+      }
+      redraws.push(render)
+      render()
+      return h('section', { class: 'dc-card' }, h('div', { class: 'dc-bar' }, h('span', { class: 'dc-label' }, 'INTERACTION MATRIX · ' + m.rows.length + ' × ' + m.cols.length), h('span', { class: 'dc-grow' }), ...(m.prints ? [views] : []), seg),
+        h('div', { class: 'dc-pad' }, box, said, notes))
     }
 
     document.documentElement.dataset.theme = theme
     const page = h('main', { class: 'dc-page' }, header())
+    if (data.matrix) page.append(matrixSection(data.matrix))
     if (data.compare) { const c = compareSection(data.compare); if (c) page.append(c) }
     // RDFs morphed into one card take the place of the first of them; the others have no card of their own.
     const byId = new Map(analyses.map((a, i) => [a.id, { a, ea: data.analyses[i] }]))
@@ -1479,7 +1756,7 @@ export function decypherKit(data: KitData) {
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => redraws.forEach(f => f()))
   }
 
-  return { withLabels, shownName, renames, cleanPins, contrast, cleanStyles, styleCurves, sameLooks, sharedDomain, sharedScales, rampAt, paintOf, structureNote, legendPick, pickGroups, clickScope, pans, scopeAtoms, TONES, DASH, DASH_NAMES, REPS, RESTS, SOLV, palette, toRanges, fromRanges, parseStructure, mix, buildMol, structureView, matchGroup, rdfLooks, buildCurves, looseName, sameButReference, morphWhy, pickRefs, refLabels, niceTicks, xDigitsOf, valAt, hoverRows, hoverX, readoutTitle, chart, mount }
+  return { withLabels, ruleName, matrixRule, pairRows, matrixDiff, diffHint, diffNotes, diffWords, matrixGrid, shownName, renames, cleanPins, contrast, cleanStyles, styleCurves, sameLooks, sharedDomain, sharedScales, rampAt, paintOf, structureNote, legendPick, pickGroups, clickScope, pans, scopeAtoms, TONES, DASH, DASH_NAMES, REPS, RESTS, SOLV, palette, toRanges, fromRanges, parseStructure, mix, buildMol, structureView, sameGroup, matchGroup, RULES, cellText, cellFill, matrixHint, matrixTop, matrixWords, matrixStep, matrixChart, rdfLooks, buildCurves, looseName, sameButReference, morphWhy, pickRefs, refLabels, niceTicks, axisOf, X_AXIS, Y_AXIS, cleanSteps, unitOf, xDigitsOf, valAt, readAt, hoverRows, hoverX, readoutTitle, legendNames, resultNames, withLegend, curveName, chart, mount }
 }
 
 export type Kit = ReturnType<typeof decypherKit>

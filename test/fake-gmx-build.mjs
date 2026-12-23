@@ -59,6 +59,8 @@ export async function build(tool, argv) {
   switch (tool) {
     case 'trjconv': {
       const f = one('-f'), o = one('-o');
+      // FAKE_GMX_FATAL=9/start.gro: the start frame of window (or walker) 9 can't be taken. The words are the fake's.
+      if (argv.includes('-dump') && process.env.FAKE_GMX_FATAL === basename(process.cwd()) + '/' + o) { process.stderr.write('fake gmx trjconv: no frame (this text is the fake\'s, not GROMACS\'s)\n'); return 1; }
       if (argv.includes('-dump')) { say('trjconv-dump'); writeFileSync(o, fixture(SYSTEM)); return; }
       say(f.endsWith('.pdb') ? 'trjconv-peptide' : 'trjconv-saccharide');
       if (f.endsWith('.pdb')) { writeFileSync(o, fixture('decypher/mmmmmmmm.gro')); return; }

@@ -352,3 +352,65 @@ From [`batch-6.md`](batch-6.md): umbrella sampling in SymBuilder, from the pull 
 - Samples still wanted for the windows: a real `8.pull/8.pull_mdout.mdp` (sample 2; R3b reads `tinit`, `dt` and `nstxout-compressed` from it), the first 40 lines of a real `pullx.xvg`, and grompp's output for one umbrella window (sample 3; the fake answers with the walker's real text, its pull table's numbers the window's).
 - Found by the batch 6 review (T260): a walker's start-frame step does not name its target, so a target changed on continue keeps the walker's old frame, and grompp is not run again. The windows now name their centre; the walkers, from batch 5, need the same.
 - Seen twice (R1b's and R3a's full Playwright runs): compare's "two RDFs of the vault, whose runs are unknown" failed under a full parallel run (R3a: a `toBeVisible` that timed out), then passed alone twice and in the next full run each time. It touches no code of this batch; it needs its own look.
+
+## Batch 7
+
+From [`batch-7.md`](batch-7.md): any systems, clearer charts, free-energy methods side by side, an interaction matrix. Baseline `6884bfd` (cypher) in the-matrix `7ae82be`. The Phase 0 report is [`batch-7-phase0.md`](batch-7-phase0.md). Your answers (T269–T294) split it into three batches on `cypher-batch-7`: **7a** = R1–R2, **7b** = R3–R4, **7c** = R5–R6, each ending with a stop.
+
+**Why this order:**
+- **Systems first:** small, and the overview is where R5 and R6 are reached from.
+- **Charts before the free-energy work:** R4 and R5 draw with the new chart rules.
+- **The interaction matrix last:** the largest piece, built on charts and compare as they then are.
+
+### Phase 0: Plan and design
+- [x] Baseline recorded; section 3 confirmed or corrected after batch 6; the Matrix's side read
+- [x] Every chart's title, legend and axis names in a table; design pass with screenshots
+- [x] Phase 0 report for R1–R6; samples asked for
+- [x] Questions answered; decisions recorded; the split and order confirmed (T269–T294: three batches)
+
+### 7a Phase 1: Systems (R1, R2)
+- [x] R1 The systems grid: cells ticked, kept when names are added (T270, T295)
+- [x] R2a The overview: any systems, built here or not (T271, T289, T296)
+- [x] R2b The *check* button: outputs, temperature and pull from `gmx dump`, its log (T272, T297); the length from the run's `.log` came with L1 (T294, T349)
+- [x] R2c From the overview to analyses: batch with only the chosen matches; the windows' template (T298)
+- [x] 7a finish: README, contract, fresh-context review, report (`batch-7-report.md`; T299)
+
+### 7b Phase 2: Charts (R3, R4)
+- [x] 7b start: the plan re-checked against the code 7a left
+- [x] G1 *continue* stops, with nothing written, before it would rewrite the run input of a stage, walker or window that already ran
+- [x] R3a Ticks and grid: denser by default, a setting per axis (T275)
+- [x] R3b Axis names, titles, legends (T273, T274, T276)
+- [x] R3c Exports: title, the page's ticks, no band series (T277, T291–T293)
+- [x] R4a WHAM result: red marks, one x axis, one pointer (T278, T300, T301, T303, T315)
+- [x] R4b The predicted overlap card (T278, T303, T316)
+- [x] 7b finish: README, contract, review, report (extended; T317–T319)
+
+### 7c Phase 3: Free energy (R5)
+- [x] 7c start: the plan re-checked against the code 7b left (`batch-7-report.md` section 14)
+- [x] R5a AWH, multiwalker AWH and WHAM on one graph; the free-energy card (T284, T320–T329)
+- [x] R5b Corrections and my formula (T279, T280, T330–T332)
+- [x] R5c The integral between two lines (T282, T333); the band from repeats is built and tested but on no page until sample 4 (T281, T334)
+- [x] The review of 7c's first half: 15 findings fixed, and the hand-over to sessions 3 and 5 (T335–T338; `batch-7-report.md` sections 14–16)
+
+### 7c Phase 4: Interactions (R6)
+- [x] 7c start, second half: the plan re-checked against the code R5 left (`batch-7-report.md` section 17)
+- [x] R6a The matrix from the RDFs compared (T285, T290, T339, T340); the first shell by the rule as written, between two distances you set (T343); the coordination number at one r (T344)
+- [x] R6b A cell: its atoms ringed in 3D, its RDF, its H-bond occupancy (T287, T341, T342); distance and lifetime said to be not offered yet (T286)
+- [x] R6c Fingerprints side by side, and the difference of two by name (T288, T345, T346)
+
+### 7c Phase 5: Finish
+- [x] L1 The *check* says how far each trajectory got, from the end of its `.log` (T294, T349); the length of one cut short, whose `.log` has no end, waits for a sample of such a `.log` (sample 7's other half)
+- [x] L2 Batch's own preview refuses tokens that touch and more than three in one folder name, in the overview's words (T348)
+- [x] L3 The vault copy of a WHAM record keeps each window's centre and k (T347)
+- [x] L4 `test/vault-read.test.ts` takes the schema number from the Matrix
+- [x] README, contract, fresh-context review, report (extended, with *For the Matrix*): 33 findings fixed (T351–T355; `batch-7-report.md` section 19)
+
+### Backlog (Batch 7: add to it, don't do it)
+- A check after each stage during a build (T272).
+- R5d The umbrella PMF over time: N WHAM jobs with `-e` at k/N (T283).
+- Pairing the rows of a difference yourself where no name matches, such as `S_Met` with `S_Cys` (T288, T350): a later session.
+- How far a trajectory got when its `.log` was cut short: waits for the end of such a `.log` (sample 7's other half; T349).
+- The band from repeats on a page: waits for two repeats of one system (sample 4; T334).
+- Tank's list of borrowed files and its page fixture, once the-matrix pins batch 7 (the report's section 18).
+- Distance distribution and contact lifetime per matrix cell: `gmx mindist` per cell, or `gmx pairdist` with its `-h` and an output (T286).
+- Requests for the Matrix: the report's section 8, for sessions 4 to 6.

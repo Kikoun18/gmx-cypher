@@ -20,7 +20,7 @@ export function csvMeta(r: RunRecord, recordPath: string, source: string, label:
 }
 
 /** A CSV field: quoted when it holds a comma, a quote or a line break. */
-const field = (s: string) => (/[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s);
+export const field = (s: string) => (/[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s);
 /** A label's unit: its last parentheses after a space (`kJ/mol` of `E (kJ/mol)`, none in `g(r)`); a bare unit (`kJ/mol`) is its own. */
 const unitOf = (label: string) => /(?:^|\s)\(([^()]*)\)\s*$/.exec(label)?.[1] ?? (/^[^\s()]*\/[^\s()]*$/.test(label.trim()) ? label.trim() : '');
 

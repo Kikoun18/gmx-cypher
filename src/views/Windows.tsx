@@ -6,9 +6,15 @@
 import * as React from 'react'
 import { X } from 'lucide-react'
 import type { Window } from '../lib/build/plan'
-import { centreText, lowPairs, overlapHow, overlapText, PRESETS, windowRows, windowsInOrder, type Check } from '../lib/build/windows'
+import { centreText, lowPairs, overlapHow, overlapText, predictedCurves, predictedLow, PRESETS, windowRows, windowsInOrder, type Check } from '../lib/build/windows'
+import { ChartPicture, SeriesChart } from '../core/Chart'
+import { useChartPrefs } from '../core/chartPrefs'
+import { curvesOf, type Series } from '../core/index'
+import { rampColors } from '../core/ramp'
+import { PALETTES, TOKENS_BY_THEME, usePageTheme } from '../core/theme'
 import { cn } from '../lib/utils'
 import { Button } from '../ui/button'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogHeading, DialogTitle, DialogTrigger } from '../ui/dialog'
 import { Input } from '../ui/input'
 import { Status } from '../ui/status'
 
@@ -18,12 +24,41 @@ const U = ({ children }: { children: React.ReactNode }) => <span className="norm
 /** The most windows a plan holds (planProblems says the same). */
 const MAX = 64
 
+/**
+ * The predicted overlap as a picture (R4b): each window's Gaussian on a flat profile, the low pairs hatched red as on a
+ * WHAM result. Small in the plan's windows; a press opens it larger, with a readout and each pair's number.
+ */
+function PredictedOverlap({ windows, temp, limit }: { windows: Window[]; temp: number; limit: number }) {
+  const pal = PALETTES[usePageTheme()], axes = { xlabel: 'ξ (nm)', ylabel: 'P(ξ) (nm⁻¹)', y: 'zero' as const, rule: null }
+  const { series, low } = React.useMemo(() => {
+    const curves = predictedCurves(windows, temp), colors = rampColors(curves.length, TOKENS_BY_THEME)
+    return { low: predictedLow(windows, temp, limit), series: curves.map((c, i): Series => ({ label: 'window ' + c.n + ' (' + centreText(c.at) + ' nm)', points: c.x.map((x, j) => [x, c.y[j]]), tone: 'coral', colors: colors[i] })) }
+  }, [windows, temp, limit])
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <button className="flex w-full max-w-[460px] flex-col gap-1 rounded-xl border border-border bg-card px-3 py-2 text-left text-caption hover:border-input">
+          <span className="flex justify-between gap-2 text-muted-foreground"><span>predicted overlap · for a flat PMF</span><span className="underline underline-offset-[3px]">open<span className="sr-only"> larger: {windows.length} window{windows.length === 1 ? '' : 's'}, {low.length} low pair{low.length === 1 ? '' : 's'}</span></span></span>
+          <ChartPicture height={170} {...axes} curves={curvesOf(series, pal)} pal={pal} bands={low.map(b => ({ ...b, word: 'low' }))} />
+        </button>
+      </DialogTrigger>
+      <DialogContent className="w-[min(1040px,calc(100%-48px))]">
+        <DialogHeader><DialogHeading>
+          <DialogTitle>Predicted overlap, for a flat PMF</DialogTitle>
+          <DialogDescription>each window's Gaussian at its centre, σ = √(kT/k) at {temp} K · red: two neighbours predicted to overlap less than {limit} (settings → charts) · where the PMF slopes, the histograms move, and a WHAM result shows their own overlap</DialogDescription>
+        </DialogHeading></DialogHeader>
+        <DialogBody><SeriesChart {...axes} series={series} height={360} xDigits={3} bands={low} ramp={{ first: series[0]?.label ?? '', last: series[series.length - 1]?.label ?? '' }} /></DialogBody>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 /** How the predicted overlap is worked out, behind a disclosure: the formula with this plan's own numbers. */
-export function OverlapHow({ windows, temp, tempFrom }: { windows: Window[]; temp: number; tempFrom: string }) {
+export function OverlapHow({ windows, temp, tempFrom, limit }: { windows: Window[]; temp: number; tempFrom: string; limit: number }) {
   return (
     <details className="group rounded-lg border border-border bg-background/40 px-3 py-2 text-caption">
       <summary className="cursor-pointer select-none text-muted-foreground hover:text-foreground">how the predicted overlap is calculated</summary>
-      <ol className="m-0 mt-2 flex list-decimal flex-col gap-1 pl-5">{overlapHow(windows, temp, tempFrom).map(l => <li key={l}>{l}</li>)}</ol>
+      <ol className="m-0 mt-2 flex list-decimal flex-col gap-1 pl-5">{overlapHow(windows, temp, tempFrom, limit).map(l => <li key={l}>{l}</li>)}</ol>
     </details>
   )
 }
@@ -33,7 +68,7 @@ export function OverlapHow({ windows, temp, tempFrom }: { windows: Window[]; tem
  * 0 and no other window has that centre), a window can be added or left out, and a preset replaces them all.
  */
 export function WindowsTable({ windows, temp, tempFrom, onChange, compact }: { windows: Window[]; temp: number; tempFrom: string; onChange?: (w: Window[]) => void; compact?: boolean }) {
-  const rows = windowRows(windows, temp), ordered = windowsInOrder(windows), [said, setSaid] = React.useState('')
+  const [{ limits: { overlap: limit } }] = useChartPrefs(), rows = windowRows(windows, temp, limit), ordered = windowsInOrder(windows), [said, setSaid] = React.useState('')
   const set = (i: number, field: keyof Window, text: string, input: HTMLInputElement) => {
     const v = Number(text), old = ordered[i][field]
     if (v === old) return
@@ -78,7 +113,7 @@ export function WindowsTable({ windows, temp, tempFrom, onChange, compact }: { w
             {!compact && <span role="cell">{r.sigma.toFixed(3)}</span>}
             {!compact && <span role="cell">{r.next ? r.next.d.toFixed(2) + ' nm · ' + r.next.inSigma.toFixed(1) + ' σ' : '–'}</span>}
             <span role="cell" title={r.next ? 'windows ' + r.n + ' and ' + (r.n + 1) : undefined}>{r.next
-              ? (r.next.low ? <Status inline level="warning" word={compact ? 'low' : 'check'}>{overlapText(r.next.overlap) + (compact ? '' : ' · below 0.05')}</Status> : overlapText(r.next.overlap))
+              ? (r.next.low ? <Status inline level="error" word="low">{overlapText(r.next.overlap) + (compact ? '' : ' · below ' + limit)}</Status> : overlapText(r.next.overlap))
               : '–'}</span>
             {compact && <span role="cell">{onChange && <button aria-label={'leave out window ' + r.n} disabled={ordered.length < 2} onClick={() => onChange(ordered.filter((_, j) => j !== i))}
               className="grid size-5 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40"><X className="size-3" aria-hidden /></button>}</span>}
@@ -86,14 +121,15 @@ export function WindowsTable({ windows, temp, tempFrom, onChange, compact }: { w
         ))}
       </div>
       {said && <Status inline level="error" word="not taken">{said}</Status>}
-      <span className="text-caption text-muted-foreground">{compact ? 'centres in nm, k in kJ mol⁻¹ nm⁻² · ' : ''}σ = √(kT/k) at {temp} K, on a flat profile{compact ? ': ' + [...new Set(rows.map(r => r.k))].slice(0, 3).map(k => rows.find(r => r.k === k)!.sigma.toFixed(3) + ' nm at k ' + k).join(', ') : ''} · the overlap of each window with the next is predicted from two such Gaussians · {low ? low + (low === 1 ? ' pair is' : ' pairs are') + ' below 0.05' : 'every pair is at 0.05 or above'}</span>
-      <OverlapHow windows={windows} temp={temp} tempFrom={tempFrom} />
+      <span className="text-caption text-muted-foreground">{compact ? 'centres in nm, k in kJ mol⁻¹ nm⁻² · ' : ''}σ = √(kT/k) at {temp} K, on a flat profile{compact ? ': ' + [...new Set(rows.map(r => r.k))].slice(0, 3).map(k => rows.find(r => r.k === k)!.sigma.toFixed(3) + ' nm at k ' + k).join(', ') : ''} · the overlap of each window with the next is predicted from two such Gaussians · {low ? low + (low === 1 ? ' pair is' : ' pairs are') + ' below ' + limit : 'every pair is at ' + limit + ' or above'}</span>
+      <PredictedOverlap windows={windows} temp={temp} limit={limit} />
+      <OverlapHow windows={windows} temp={temp} tempFrom={tempFrom} limit={limit} />
     </div>
   )
 }
 
-/** The checks under the table, errors first: the pairs below 0.05 as checks, the template's and the boxes' as said. */
+/** The checks under the table, errors first: then the low pairs, red as in the table, though the build goes on; the template's and the boxes' as said. */
 export function WindowChecks({ windows, temp, checks }: { windows: Window[]; temp: number; checks: Check[] }) {
-  const all: Check[] = [...checks.filter(c => c.level === 'error'), ...lowPairs(windows, temp).map(text => ({ level: 'warning' as const, text })), ...checks.filter(c => c.level !== 'error')]
-  return <div className="flex flex-col gap-1">{all.map(c => <Status key={c.text} inline level={c.level} word={c.level === 'warning' ? 'check' : undefined}>{c.text}</Status>)}</div>
+  const [{ limits }] = useChartPrefs(), low = lowPairs(windows, temp, limits.overlap), line = (c: Check, word?: string) => <Status key={c.text} inline level={c.level} word={word}>{c.text}</Status>
+  return <div className="flex flex-col gap-1">{checks.filter(c => c.level === 'error').map(c => line(c))}{low.map(text => line({ level: 'error', text }, 'low'))}{checks.filter(c => c.level !== 'error').map(c => line(c, c.level === 'warning' ? 'check' : undefined))}</div>
 }

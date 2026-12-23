@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -8,6 +9,7 @@ import { findRuns, readRun, runsBySha, vaultFile, vaultRdfs } from '../server/de
 import { Jobs } from '../server/jobs'
 import { openVault } from '../server/vault'
 import { copyRecord } from '../server/space'
+import { spacePaths } from '../src/lib/space'
 import { apiServer, RUNNER, tmp } from './helpers'
 
 const F = RUNNER + 'test/fixtures/decypher/'
@@ -67,6 +69,8 @@ describe('(de)Cypher reads the RDFs of the Matrix, with their structures (read o
     expect(rdf.run).toMatchObject({ job: 'jmv5ik7gl0l8e', bin: 0.03, frames: { analysed: 51, lastTime: 200000 } })
     expect(rdf.run!.groups[0]).toMatchObject({ role: 'reference', name: 'H_Met' })
     expect(rdf.run!.structure).toMatch(/9\.multiwalker\.gro$/)
+    // For the batch a matrix's cell offers (R6b): its trajectory, and that it read every frame.
+    expect(rdf.run).toMatchObject({ trajectory: expect.stringMatching(/9\.multiwalker\.xtc$/), asked: {} })
     // The RDF's file and the row's structure are sent; nothing else of the vault.
     expect(await vaultFile(v, jobs, rdf.curves[0].file)).toBe(readFileSync(F + 'rdf_o111_Methionine_H.xvg', 'utf8'))
     expect((await vaultFile(v, jobs, row.structures[0].file)).split('\n')[1].trim()).toBe('139')
@@ -87,19 +91,41 @@ describe('(de)Cypher reads the RDFs of the Matrix, with their structures (read o
     mkdirSync(join(sims, last), { recursive: true }); copyFileSync(F + '9.multiwalker.gro', join(sims, last, '9.multiwalker.gro'))
     // The record names the structure it ran with: this file, by its size and SHA-256.
     const gro = readFileSync(F + '9.multiwalker.gro'), groInfo = { size: gro.length, sha256: createHash('sha256').update(gro).digest('hex') }
-    copyRecord(dir, sha, { ...rec, inputs: { ...rec.inputs, structure: { ...rec.inputs.structure, ...groInfo, path: theirs.join('/') + '/9.multiwalker.gro' } } }, [theirs.slice(0, -1).join('/')], '/home/them', 'gmx-cypher 0.1.0')
+    writeFileSync(join(sims, last, '9.multiwalker.xtc'), 'frames')
+    copyRecord(dir, sha, { ...rec, options: [...rec.options, { flag: 'b', value: '100', default: '0', isDefault: false }], inputs: { ...rec.inputs, trajectory: { ...rec.inputs.trajectory, size: 6, path: theirs.join('/') + '/9.multiwalker.xtc' }, structure: { ...rec.inputs.structure, ...groInfo, path: theirs.join('/') + '/9.multiwalker.gro' } } }, [theirs.slice(0, -1).join('/')], '/home/them', 'gmx-cypher 0.1.0')
     const before = listing(dir), all = await vaultRdfs(await openVault(dir), new Jobs(join(tmp('home'), 'jobs')), [sims])
     const run = all.projects[0].rows[0].rdfs[0].run
     expect(run).toMatchObject({ from: 'space', title: 'rdf_o111_Methionine_H', bin: 0.03, frames: { analysed: 51, lastTime: 200000 } })
     expect(run!.groups.map(g => g.name)).toEqual(rec.groups.map((g: { name: string }) => g.name))
     expect(run!.structure).toBe(join(sims, last, '9.multiwalker.gro'))
+    expect(run).toMatchObject({ trajectory: join(sims, last, '9.multiwalker.xtc'), asked: { b: '100' } })
     // Not under the allowed folders here: no structure, the groups still.
     const elsewhere = await vaultRdfs(await openVault(dir), new Jobs(join(tmp('home'), 'jobs')), [tmp('other')])
-    expect(elsewhere.projects[0].rows[0].rdfs[0].run).toMatchObject({ from: 'space', structure: null })
+    expect(elsewhere.projects[0].rows[0].rdfs[0].run).toMatchObject({ from: 'space', structure: null, trajectory: null })
     // Another file at that place is not taken for it (review): the groups still, no structure.
     writeFileSync(join(sims, last, '9.multiwalker.gro'), 'not the structure\n')
     expect((await vaultRdfs(await openVault(dir), new Jobs(join(tmp('home'), 'jobs')), [sims])).projects[0].rows[0].rdfs[0].run).toMatchObject({ from: 'space', structure: null })
     expect(listing(dir)).toEqual(before)
+  })
+
+  it('a record copy of the vault names files anywhere: only plain files in the allowed folders are looked at (review)', async () => {
+    const dir = await madeVault(), sims = tmp('sims'), out = tmp('out'), rec = JSON.parse(readFileSync(F + 'rdf_o111_Methionine_H.run.json', 'utf8'))
+    const sha = createHash('sha256').update(readFileSync(F + 'rdf_o111_Methionine_H.xvg')).digest('hex'), pipe = join(sims, 'pipe.gro'), secret = join(out, 'secret.gro'), linked = join(sims, 'linked.gro'), xtc = join(sims, 'big.xtc')
+    execFileSync('mkfifo', [pipe]); writeFileSync(secret, 'secret'); symlinkSync(secret, linked); writeFileSync(xtc, 'frames')
+    const found = async (structure: object, trajectory: object) => {
+      writeFileSync(join(dir, spacePaths.record(sha)), JSON.stringify({ ...rec, inputs: { ...rec.inputs, structure, trajectory } }))
+      const run = (await vaultRdfs(await openVault(dir), new Jobs(join(tmp('home'), 'jobs')), [sims])).projects[0].rows[0].rdfs[0].run!
+      return [run.structure, run.trajectory]
+    }
+    copyRecord(dir, sha, rec, [], '', 'gmx-cypher')
+    const of = (path: string, size = 6) => ({ path, size, mtime: '' }), hash = createHash('sha256').update('secret').digest('hex')
+    // A pipe would never end, and a file outside would say by its answer that it is there, and what it holds.
+    expect(await found(of(pipe, 0), of('../' + out.split('/').pop() + '/secret.gro'))).toEqual([null, null])
+    expect(await found({ ...of(secret), sha256: hash }, of(secret))).toEqual([null, null])
+    expect(await found({ ...of(linked), sha256: hash }, of(linked))).toEqual([null, null])
+    // A trajectory is told by its size alone: many GB would be read to open compare.
+    expect(await found(of(xtc), { ...of(xtc), sha256: 'not read' })).toEqual([xtc, xtc])
+    expect(await found({ ...of(xtc), sha256: 'another' }, of(xtc, 7))).toEqual([null, null])
   })
 
   it('the routes: no vault is said in words; with one, the list and its files', async () => {
@@ -150,6 +176,21 @@ describe('(de)Cypher finds the jobs gmx-cypher ran before, by their records', ()
     const run = readRun(join(out, 'rdf_o111_Methionine_H.run.json'), [root])
     expect(run.record.groups[0].name).toBe('H_Met')
     expect(run.xvg).toBe(readFileSync(F + 'rdf_o111_Methionine_H.xvg', 'utf8'))
+    // gmx rdf's -cn (T344), when the record lists it and it is still there.
+    expect(run.cn).toBeUndefined()
+    const h = join(out, 'rdf_o111_Methionine_H'), rec = JSON.parse(readFileSync(h + '.run.json', 'utf8'))
+    writeFileSync(h + '.run.json', JSON.stringify({ ...rec, outputs: [...rec.outputs, { kind: 'cn', path: h + '_cn.xvg' }] }))
+    expect(readRun(h + '.run.json', [root]).cn).toBeUndefined()
+    writeFileSync(h + '_cn.xvg', '0 0\n1 2\n')
+    expect(readRun(h + '.run.json', [root]).cn).toBe('0 0\n1 2\n')
+    // Left out too when it leads out of the allowed folders, or is a pipe (review).
+    const elsewhere = join(tmp('out'), 'cn.xvg')
+    writeFileSync(elsewhere, '0 0\n1 2\n'); rmSync(h + '_cn.xvg'); symlinkSync(elsewhere, h + '_cn.xvg')
+    expect(readRun(h + '.run.json', [root]).cn).toBeUndefined()
+    rmSync(h + '_cn.xvg'); execFileSync('mkfifo', [h + '_cn.xvg'])
+    expect(readRun(h + '.run.json', [root]).cn).toBeUndefined()
+    execFileSync('mkfifo', [join(out, 'pipe.run.json')])
+    expect(() => readRun(join(out, 'pipe.run.json'), [root])).toThrow('is not a file')
     // Any command's record is read since R10a; one that names no .xvg of its own has nothing to show, and is not listed.
     expect(() => readRun(join(out, 'energy_nvt.run.json'), [root])).toThrow('names no .xvg of its own')
     // The record alone (a run diff, R13): read whatever its files.

@@ -34,6 +34,7 @@ export const ROLES: Record<string, readonly string[]> = {
   group: TONES.flatMap(t => [t, t + '-foreground', t + '-soft', t + '-strong']),
   reference: ['foreground'],
   'ordered series': ['ramp-0', 'ramp-1', 'ramp-2', 'ramp-3'],
+  difference: ['sky-strong', 'coral-strong'],
   neutral: ['atom-c', 'atom-h', 'atom-o', 'atom-n', 'atom-s', 'atom-p', 'atom-x', 'bond', 'edge'],
 }
 
@@ -55,7 +56,7 @@ export const STATUS: Record<Level, { word: string; token: string; when: string }
   error: { word: 'error', token: 'destructive', when: 'nothing ran or nothing can be read; it says how to fix it' },
 }
 
-/** The only files whose classes may colour text or a ground `destructive` (R4a, R9c): the status component and destructive buttons. */
+/** The only files whose classes may colour text or a ground `destructive` (R4a, R9c): the status component and destructive buttons. On charts the kit draws it for insufficient sampling only (T278). */
 export const DESTRUCTIVE_FILES = ['src/ui/status.tsx', 'src/ui/button.tsx']
 
 

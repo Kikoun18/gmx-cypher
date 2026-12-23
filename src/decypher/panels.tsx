@@ -129,36 +129,38 @@ function StyleMenu({ curve, style, onStyle }: { curve: Curve; style: LineStyle |
   )
 }
 
-export function CurveTable({ curves, onRemove, onHover, source = true, stats = 'peaks', styles, onStyle }: {
-  curves: Curve[]; onRemove: (name: string) => void; onHover: (c: Curve | null) => void; source?: boolean; stats?: 'peaks' | 'series'
+/** The lowest and the highest of a curve's values, of any length. */
+const range = (y: number[]) => y.reduce(([lo, hi], v) => (Number.isFinite(v) ? [Math.min(lo, v), Math.max(hi, v)] : [lo, hi]), [Infinity, -Infinity])
+export function CurveTable({ curves, onRemove, onHover, stats = 'peaks', styles, onStyle }: {
+  curves: Curve[]; onRemove: (name: string, analysis: string) => void; onHover: (c: Curve | null) => void; /** `none`: a graph of PMFs, whose numbers are in a table of their own (R5a). */ stats?: 'peaks' | 'series' | 'none'
   /** Curves' styles of their own (R11b), and setting one (null: as drawn). */
   styles?: Record<string, LineStyle>; onStyle?: (key: string, s: LineStyle | null) => void
 }) {
   if (!curves.length) return null
   // Never by hue alone (Morpheus): a style that makes two curves of one tone alike is said, with the way out.
-  const alike = kit.sameLooks(curves), who = (c: Curve) => c.name + (source && c.source ? ' · ' + c.source : '')
-  const cols = source ? 'grid-cols-[26px_minmax(0,1fr)_minmax(0,1.1fr)_44px_96px_96px_26px]' : 'grid-cols-[26px_minmax(0,1fr)_44px_96px_96px_26px]'
+  const alike = kit.sameLooks(curves), who = (c: Curve) => kit.curveName(c).name
+  const cols = stats === 'none' ? 'grid-cols-[26px_minmax(0,1fr)_26px]' : 'grid-cols-[26px_minmax(0,1fr)_44px_96px_96px_26px]'
   return (
     <div className="flex max-h-64 flex-col gap-0.5 overflow-auto">
       <div className={cn('grid items-center gap-2 pb-1 text-label uppercase text-muted-foreground', cols)}>
-        <span /><span className="truncate">series</span>{source && <span className="truncate">source</span>}<span className="text-right">atoms</span>{stats === 'peaks' ? <><span className="text-right">maximum r · g</span><span className="text-right">first shell r · g</span></> : <><span className="text-right">mean</span><span className="text-right">min – max</span></>}<span />
+        <span /><span className="truncate">series</span>{stats !== 'none' && <span className="text-right">atoms</span>}{stats === 'none' ? null : stats === 'peaks' ? <><span className="text-right">maximum r · g</span><span className="text-right">first shell r · g</span></> : <><span className="text-right">mean</span><span className="text-right">min – max</span></>}<span />
       </div>
       {curves.map(c => (
         <div key={c.key} className={cn('grid min-h-[26px] items-center gap-2 text-control', cols)} onMouseEnter={() => onHover(c)} onMouseLeave={() => onHover(null)}>
           {onStyle ? <StyleMenu curve={c} style={styles?.[c.key]} onStyle={s => onStyle(c.key, s)} /> : <Swatch color={c.color} dash={c.dash} />}
-          <span className="truncate font-bold" style={{ color: c.color }} title={c.label ? 'gmx name: ' + c.name : undefined}>{c.label ?? c.name}</span>
-          {source && <span className="truncate text-muted-foreground">{c.source}</span>}
-          <span className="text-right">{c.atoms || '—'}</span>
-          {stats === 'peaks' ? <>
+          <span className="truncate font-bold" style={{ color: c.color }} title={c.label ? 'gmx name: ' + c.name : undefined}>{who(c)}</span>
+          {stats !== 'none' && <span className="text-right">{c.atoms || '—'}</span>}
+          {stats === 'none' ? null : stats === 'peaks' ? <>
             <span className="text-right">{c.peak ? c.peak.r.toFixed(3) + ' · ' + c.peak.g.toFixed(2) : '—'}</span>
             <span className="text-right">{c.shell ? c.shell.r.toFixed(3) + ' · ' + c.shell.g.toFixed(2) : '—'}</span>
           </> : <>
             <span className="text-right">{fmtStat(mean(c.y))}</span>
-            <span className="text-right">{fmtStat(Math.min(...c.y.filter(Number.isFinite))) + ' – ' + fmtStat(Math.max(...c.y.filter(Number.isFinite)))}</span>
+            <span className="text-right">{range(c.y).map(fmtStat).join(' – ')}</span>
           </>}
-          <button type="button" aria-label={'take ' + c.name + ' off the plot'} onClick={() => onRemove(c.name)} className="grid size-[22px] place-items-center justify-self-end rounded-full text-muted-foreground hover:bg-accent hover:text-foreground">×</button>
+          <button type="button" aria-label={'take ' + (stats === 'none' ? who(c) : c.name) + ' off the plot'} onClick={() => onRemove(c.name, c.analysis)} className="grid size-[22px] place-items-center justify-self-end rounded-full text-muted-foreground hover:bg-accent hover:text-foreground">×</button>
         </div>
       ))}
+      {stats === 'peaks' && curves[0].shellIn && <p className="m-0 text-caption text-muted-foreground">{kit.ruleName('shell', curves[0].shellIn)}: the highest point there of the first stretch above 1</p>}
       {alike.map(w => <Status key={w.a.key + w.b.key} level="warning">{who(w.a) + ' and ' + who(w.b) + (w.why === 'same' ? ' look the same' : ' differ by shade alone') + ': give one another dash or width'}</Status>)}
     </div>
   )

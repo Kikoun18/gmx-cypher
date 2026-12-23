@@ -2,7 +2,7 @@
 // together (like quantities only), and the analysis a record and its file make, from real gmx output.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { curveGroup, mainXvg, quantityOf, unlike } from '../src/core/cards';
+import { curveGroup, likeOf, mainXvg, quantityOf, unlike } from '../src/core/cards';
 import { fromRecord, type RecordLike } from '../src/decypher/parse';
 import { kit, parseStructure } from '../src/core/index';
 import { themeTokens } from '../src/core/tokens';
@@ -48,9 +48,25 @@ describe('one graph draws only like quantities', () => {
     ['kJ/mol against nm', rms, energy, "energy_a's y is in kJ/mol, rms_a's in nm: one graph draws only like quantities"],
     ['a count against a length', rms, hb, "hbond_a's y is Number, rms_a's RMSD (nm): one graph draws only like quantities"],
   ])('%s', (_, a, b, want) => expect(unlike(a, b)).toBe(want));
+  it('AWH and umbrella: one quantity once their axes are named from their records (R5a, T284); an RDF is refused still', () => {
+    const awh = { ...r('awh_a', 'ξ (nm)', 'PMF (kJ/mol)'), pmf: {} }, wham = { ...r('wham_a', 'ξ (nm)', 'E (kJ mol^{-1})'), pmf: {} };
+    expect(unlike(awh, wham)).toBeNull();
+    expect(unlike(awh, rdf)).toBe("rdf_a's x is r (nm), awh_a's ξ (nm): one graph draws only like quantities");
+    expect(unlike(awh, { ...wham, xlabel: 'ξ (deg)' })).toBe("wham_a's x is ξ (deg), awh_a's ξ (nm): one graph draws only like quantities");
+    // A file in the same units, not called a PMF: no range and no temperature are known for it.
+    const file = r('fes', 'ξ (nm)', 'E (kJ/mol)');
+    expect([unlike(awh, file), unlike(file, awh)]).toEqual(Array(2).fill("fes isn't known to be a PMF: a file can be called one beside its name"));
+  });
+  it('the results one graph draws, the focus first, and the others, each with why not: for the page and its exports', () => {
+    const { plotted, refused } = likeOf(gyr, [rms, energy, gyr, dist, rdf])
+    expect(plotted).toEqual([gyr, rms, dist])
+    expect(refused.map(r => [r.a.label, r.why])).toEqual([['energy_a', unlike(gyr, energy)], ['rdf_a', unlike(gyr, rdf)]])
+  });
   it('reads a label\'s quantity and unit', () => {
     expect([quantityOf('RMSD (nm)'), quantityOf('(kJ/mol)'), quantityOf('g(r)'), quantityOf('Time (ps)')]).toEqual([
-      { name: 'rmsd', unit: 'nm' }, { name: '', unit: 'kJ/mol' }, { name: 'g(r)', unit: '' }, { name: 'time', unit: 'ps' }])
+      { name: 'rmsd', unit: 'nm' }, { name: '', unit: 'kJ/mol' }, { name: 'g(r)', unit: '' }, { name: 'time', unit: 'ps' }]);
+    // gmx wham's unit and gmx awh's are one.
+    expect(quantityOf('E (kJ mol^{-1})').unit).toBe('kJ/mol')
   });
 });
 

@@ -65,7 +65,7 @@ Four tabs, each at an address of its own, each opening where you left it:
 
 - **home** (`#home`, and an address it doesn't know): what gmx-cypher knows now: gmx, jobs running and done, the
   cluster's last read, the connected project and its cells with no runs, each linking to its tab.
-- **symbuilder** (`#symbuilder/build`, `systems`, `files`, `progress`, `summary`): see *SymBuilder* below.
+- **symbuilder** (`#symbuilder/build`, `systems`, `files`, `progress`, `summary`, `overview`): see *SymBuilder* below.
 - **analysis**: *set-up* (`#setup/inputs`, …) and *results* (`#results`, `#result/<id>`, `#compare/…`), as before;
   every older address still opens what it opened.
 - **cluster** (`#cluster`, `#cluster/scripts`): see *The cluster view*.
@@ -85,7 +85,7 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   shows window 1's steps, which every window runs in its own folder. A build plan is saved by name (`~/.gmx-cypher/builds/<name>.json`, never overwritten unless
   you say *replace*), opened, exported and imported as JSON.
 - **systems**: the methods, saccharides and sequences (each name checked: it becomes a folder and an argument), repeats
-  (`hmr+fast+6r`, `r1`, …), what to do with a folder that exists, and the preview: every system, its check (files
+  (`hmr+fast+6r`, `r1`, …), what to do with a folder that exists, **the grid**, and the preview: every system, its check (files
   missing, a stage order that can't work), and, with a connected project, **where its PMF would land** in it. *From
   the project* takes the project's row groups, column labels and sequences; *build what the project lacks* only the
   cells with no runs. The PMF is the multiwalker one: the walkers share one bias, so `gmx awh` on walker 1's energy
@@ -93,7 +93,11 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   Matrix's own `planBatch` for that folder, named by the project's name pattern: another row, column or run, a new row
   because the project's row is named apart from its sequence, a folder pattern that reads the folder as something
   else, are said in words before anything is built. With the umbrella stage on, the windows' table is under the
-  preview, with the checks below.
+  preview, with the checks below. **The grid** (one per saccharide: methods down, sequences across) says which
+  systems are built: a box per cell, per row and per column (a minus when only some of its cells are ticked), and a
+  count with the repeats. The first lists tick every combination; after that a name added adds its cells unticked and
+  keeps the other ticks, and a cell whose name was taken out is dropped, in words. Every cell ticked saves no `only`
+  in the plan, so such a plan is the same file as before.
 - **files**: what a build reads from the **base folder** (*settings → SymBuilder*; it must be inside an allowed
   folder): each saccharide's `.gro` and `-ADD.itp`, the force field and its includes, and the mdp file of each stage
   per method, each *found* or *missing*. Click an mdp file to read it. **pdb2gmx's answers** are checked against
@@ -116,7 +120,10 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   the build stops, as you choose. A failed system can be *resumed at the step that stopped* (in its folder, nothing
   before it rewritten, except a position-restraint include an earlier version wrote from `ff/`, which leads nowhere
   and is corrected) or *rebuilt anew* (its folder moved to `failed/` first, with `FAILED.txt`). A folder that
-  exists is continued if a gmx-cypher build made it, skipped, or built beside as the next repeat, as you choose. A
+  exists is continued if a gmx-cypher build made it, skipped, or built beside as the next repeat, as you choose.
+  A continued system stops first, with nothing written, when a step it would run prepares a folder in which a cluster
+  job already ran, runs or waits: a window added between others, one removed, or a changed k would put another run input
+  beside a finished run. The line names each folder and what still works, and a queued or running job's own folder. A
   walker whose preparation fails is moved to `9.multiwalker/failed/` and prepared again, once, from the start of the
   nearest working walker, as your notebook's retry does; an umbrella window, the same way, in `9.us/failed/`. A system
   with umbrella windows lists each one: its centre and its state (done once its `9.us.gro` exists; running, queued or
@@ -131,14 +138,49 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   window as the build prepared it: centre, k, the pull's frame it starts from and that frame's distance, and grompp's
   distance at the start) and the termini check; the summary is also
   written, once per build, to `<base>/logs/build_summary_<date>_<time>.log`.
+- **overview**: every system under the base folder's `solutions/{method}/{saccharide}/{sequence}`, repeats included,
+  or under another root inside the allowed folders with a path template a fixed number of folders down (`{method}`,
+  `{column}`, `{seq}`, `{*}`). Each is *built here* (its `build.json` is gmx-cypher's) or *found* (built elsewhere;
+  shown, never claimed). The table has a mark per stage (*done*: its `.gro`; *started*: its folder; dashed: not in its
+  plan), the walkers and windows done of all, the cluster's jobs as the cluster tab last read them, the PMFs set-up's
+  finished awh and WHAM jobs left in the system's folders, and what is missing. A grid like the systems one chooses
+  which systems to show. Names only: the only files read are `build.json` and set-up's run records (each a file of at
+  most 4 MB), and nothing is written. A folder that is not a system (no `build.json`, none of the solution builder's
+  files, no stage folder) is skipped, with why. The overview reads at most 50,000 folders and 2,000 systems, and says
+  when there were more.
+  - **check N systems** reads each stage's run input, and each walker's and window's, with `gmx dump -s`: its
+    temperature, its pull coordinate and its planned length. It adds what it finds to the table (a run input missing,
+    one that reads nothing, no pull coordinate in a stage that pulls, a `ref-t` that differs between stages) and
+    writes its report once to `<base>/logs/check_<YYYYMMDD_HHMM>.log`. One check reads at most 2,000 run inputs, and
+    one runs at a time. How far each trajectory got comes from the end of its `.log`: one shorter than its run input asks is
+    named, as in "9.multiwalker/3: 212 of 250 ns". A `.log` that doesn't end as a finished mdrun's does is named without
+    a length: it is still running, or was cut short. The `.log` of a later part (`mdrun -noappend`) counts only its own
+    part, so when that is shorter than asked, the check says that how far it got in all is not known.
+  - **analyse** opens set-up's batch mode with the overview's root, its template followed by the walkers', AWH's or
+    the windows' trajectories (`9.multiwalker/{run}/9.multiwalker.xtc`, `7.awh/7.awh.xtc`, `9.us/{run}/9.us.xtc`),
+    and only the matches in the systems shown ticked. You choose the recipe there, preview, and press run.
+  - **free energy** (under *PMFs*) opens a system's card: the newest PMF of each method (*AWH*, *multiwalker AWH*,
+    *umbrella*, the names used on every page and in every export), the older ones a press away. Each has when it was
+    made, its temperature and where that comes from, its range, minimum, where the minimum is, its area and what its
+    band means. The numbers are over each method's own range, as in the summary, or all over the range the chosen ones
+    share; +2kT ln r is on for a distance in space and can be switched off, or changed to +kT ln r; any other pull starts
+    with no correction, and the card says why; the mean of the last tenth of the points is at zero either way. The card says when a minimum lies at the edge of its range, below the first window or in a
+    stretch the WHAM result marks, and when the temperatures differ. *One graph in compare* draws the chosen ones
+    together, with the card's correction and temperatures; what compare holds already stays there, hidden.
+
+    A PMF's files are read when the card opens, each checked against its job's record. An AWH record made before batch
+    7c has no temperature and an umbrella record no `dim`: `gmx dump -s` reads them from that job's own run input, if
+    it is still the same file; when it is gone the card says so and you type the temperature.
 - **From a build to analysis**: the summary's *analyse the walkers in set-up* (or *awh*) opens set-up's batch mode
   with the build's `solutions/` as its root and a path template by the notebook's names
   (`{method}/{column}/{seq}/9.multiwalker/{run}/9.multiwalker.xtc`); you preview, choose, and press run.
 - **A built system's PMF**: the multiwalker one (the walkers share one bias, so `gmx awh` on walker 1's energy file
   gives it). Once the walkers ran, the summary's *PMF in set-up* fills set-up's AWH command with walker 1's
   `9.multiwalker.edr` and `.tpr` (inside the allowed folders only). Its result is sent to the vault as every AWH result
-  is. The summary then shows the newest PMF's minimum, where it is and its area, by the Matrix's own code at walker
-  1's `ref_t`.
+  is. The summary then shows the newest PMF's minimum, where it is, its area and its range, by the Matrix's own code at
+  the run input's temperature (a job from before 7c: walker 1's `ref_t`), with the correction its free-energy card
+  starts with, named: +2kT ln r for a distance in space, none for any other pull. Before batch 7c it was +2kT ln r
+  for every pull, so these numbers change for a pull that isn't a distance in space.
 - The build being planned is kept in this browser.
 
 ### Umbrella windows
@@ -151,8 +193,9 @@ either or both may be on.
   n is the n-th by centre, in `9.us/<n>`.
 - **The predicted overlap** of each pair of neighbours is shown in the build tool and in systems, with *how the
   predicted overlap is calculated*: kT from your template's `ref_t` (310.15 K until it is read), σ = √(kT/k), and the
-  shared area of the two Gaussians, one pair worked through. It assumes a flat profile. A pair below 0.05 is marked
-  and said; the build goes on.
+  shared area of the two Gaussians, one pair worked through. It assumes a flat profile. A card under the table draws
+  each window's Gaussian; press it to open it larger. A pair below the threshold (*settings → charts*, 0.05) is red in
+  the table and the picture, and said; the build goes on.
 - **Checks before anything runs**: a centre past 0.49 × the smallest box edge of a system's `6.eqnpt.gro` stops the
   build (grompp would refuse that window); a `#` comment in the template is a note, since each window's mdp writes it
   as `;`; a template that sets no `pull-coord1-k` or `pull-coord1-init` is refused.
@@ -165,7 +208,8 @@ either or both may be on.
   window's centre, k, frame time, its distance in `pullx.xvg`, and grompp's distance at start and reference are in the
   system's `build.json`. A window whose grompp fails is set aside in `9.us/failed/` and prepared once more from the
   start of the nearest working window. Continued with a centre changed, that window takes its frame again, nearest the
-  new centre; the windows before it keep theirs. A resume after you put the template right writes the failed window's
+  new centre; the windows before it keep theirs. Once a window or a later one has a cluster job, the build stops
+  instead; a window added above all the others still works. A resume after you put the template right writes the failed window's
   mdp again from it.
 - **What it submits**: one qq job per window. Once every window is prepared (a failed one rebuilt first), each gets
   its own script, `<base>/scripts/us/<method>_us_<sequence>_<n>.sh` (kept if it exists), copied into `9.us/<n>/`:
@@ -180,6 +224,19 @@ either or both may be on.
   WHAM job are kept, except its range (`-min`, `-max`, `-e`), which belongs to another set of windows; *more options*
   opens when one of its options is set. Nothing runs until you press run; positions (`pullx`) are one click away. Outside the allowed folders, the summary says so in place of the
   button.
+- **The umbrella PMF's numbers in the summary changed in batch 7c.** They are now taken from 0.25 nm, where the
+  project's AWH starts, to the last window's centre; the zero, the mean of the last tenth of the points, comes from
+  that range too. Before, they were taken from the whole profile, whose far end can be bins without a sample. On the
+  test set (300 K, +2kT ln r, the tail at zero):
+
+  | points that count | minimum | at | area |
+  |---|---|---|---|
+  | before: the whole profile, 0.257–0.795 nm, 200 points | −5.760 kJ/mol | 0.276 nm | −0.767 |
+  | now: 0.257–0.697 nm, 164 points | −4.325 kJ/mol | 0.276 nm | −0.180 |
+
+  The range stands beside the numbers, and so does a minimum that lies below the first window's centre or at the edge
+  of the range. Change either end in *settings → charts* (as `gmx wham`'s `-min` and `-max`, without running it again);
+  a coordinate that isn't in nm counts between its first and last window's centre. AWH's numbers are the same as before.
 
 Methods switch on what their name says: `hmr` hydrogen masses (gromologist), `fast` TIP3PF water. awh, the pull, the
 walkers and each umbrella window get a qq script and its `qq submit` line. *Settings → SymBuilder · qq scripts* chooses each stage's profile
@@ -226,7 +283,9 @@ trajectory of the same system, export or import them as JSON.
 
 **Batch** (set-up, *batch* mode): one recipe over every trajectory a path template finds under a root, for example
 `hmr+fast+6/{column}/{seq}/9.multiwalker/{run}/07_md.xtc`. *preview* lists every match, its fields, the inputs beside
-it, each group's atom count there, and any problem; nothing runs until you press *run*. The queue runs a few at a time
+it, each group's atom count there, and any problem; nothing runs until you press *run*. A template with two tokens that
+touch (`{method}{column}`), with `**` beside a token in one name, or with more than three in one folder or file name, is
+refused: matching it could take minutes. The queue runs a few at a time
 (2 by default); *cancel all* stops them; *send all to vault* sends each by the same rule as a single send.
 
 ## Results
@@ -240,7 +299,13 @@ it, each group's atom count there, and any problem; nothing runs until you press
 - **A result page**, the same order for every command: the actions (*compare*, *compare with…*, *send to vault…*,
   *open in set-up*, *export*), the charts with their numbers, the settings and the groups as gmx counted them, then,
   folded, the files, the command and the log. A finished RDF shows both peak rules, named: the **maximum** (a filled
-  dot) and the **first shell** (hollow: the highest point of the first stretch where g(r) is above 1). The log shows its last 64 kB, with *show all*.
+  dot) and the **first shell** (hollow: the highest point of the first stretch where g(r) is above 1). Where curves stay above 1 far out, set the
+  distances the first shell is sought between, in *settings → charts* or on compare's interaction matrix: every RDF
+  then uses them, and says so beside each first shell. The log shows its last 64 kB, with *show all*.
+- **Charts**: titled by what they show and of which system ("RDF – o111/MMMMMMMM", "PMF – umbrella – o111/MMMMMMMM");
+  the template is in *settings → export*: `{analysis} – {column}/{sequence}`, with `{project}`, `{method}` and `{run}` if
+  you want them. A tick about every 45 px, in steps of 1, 2, 2.5 or 5, with a light line halfway; *settings → charts*
+  sets a step for nm, deg, ps or kJ/mol. Several curves have a legend that names each by what tells it apart.
 - **Labels**: a group can be given a label (its name in charts, compare, CSVs and exports); the record, the index, the
   `.xvg` and anything sent keep gmx's names.
 - **Run diff**: with two jobs selected, *diff* shows only what differs between their records (options with their
@@ -290,32 +355,94 @@ greys out the one your gmx doesn't have, with the reason. Times are in ps and fi
 - **`gmx awh`**: the PMF of each stored frame (the last, every N-th, or all), drawn along a ramp from the oldest to the
   newest, with its **convergence**: how far each frame moved from the one before and from the final one (frames aligned
   by their mean; no threshold). The axis unit is read from the run input with `gmx dump -s` when the job starts, or the
-  page says why it keeps gmx's label. Vault: the last frame, typed PMF, in kJ/mol.
+  page says why it keeps gmx's label. A **correction** can be put on every frame, as below. Vault: the last frame, typed
+  PMF, in kJ/mol, as gmx wrote it.
 
 **Window lists:**
 
 - **`gmx wham`**: umbrella windows found with a folder template; the temperature read from the run inputs. The profile
   with its bootstrap band, the histograms along a ramp in their order along ξ, and the overlap of each pair of
-  neighbouring windows, gaps named. Vault: the histograms, typed Histogram; the profile stays here until the Matrix
-  has a PMF type for it (asked in `docs/batch-6-report.md`, *For the Matrix*). Each window's
+  neighbouring windows; the two charts share one x range and one pointer. **Hatched red, with its word**, on both: two
+  neighbouring windows that overlap less than 0.05, and bins between the windows with no samples or with under 0.5 % of
+  the mean count (GROMACS's own rule, which gmx wham applies to the last 5 % of the bins alone). Both thresholds are in
+  *settings → charts*. What lies beyond the first and last window is grey. The marks change no number. Vault: the histograms, typed Histogram; the profile stays here until the Matrix
+  has a PMF type for it (asked in `docs/batch-7-report.md`, *For the Matrix*). Each window's
   centre and k, read from its run input (`gmx dump -s`, pull-coord 0), stand beside its histogram's peak; a window
-  whose centre could not be read is named, and its histogram's peak stands in for it. gmx wham's
-  own warnings about its bins are read from its output (2025.4's *no data point in bin*, 2022.3's *poor sampling
-  bin*): between the windows' centres they are named, as gaps or as poorly sampled bins; beyond them, at the ends of
-  the profile, they are counted. With a b-hist bootstrap, the result says when fewer than 10 histograms cover a point,
+  whose centre could not be read is named, and its histogram's peak stands in for it. The marked bins between the
+  windows' centres are also named under the profile, by number and place; those beyond, at its ends, are counted. A bin
+  is empty when the histogram file has no count in it or gmx wham says *no data point in bin*. With a b-hist bootstrap, the result says when fewer than 10 histograms cover a point,
   as gmx wham's help asks for. *More options* has the profile's range (`-min`, `-max`, passed with `-noauto`, which
   gmx wham needs to use them) and `-ac`.
+
+**A correction on an AWH or WHAM result**, above its PMF: *none*, which it starts with each time, *+2kT ln r*, *+kT ln r*
+or *your formula* (*Compare* explains them). The page suggests one from the run input's pull coordinate and never puts it
+on by itself. With one on, a line says the correction, its temperature, the zero, and the minimum and area of the last
+frame or of the profile with their range (of several AWH biases, each one's last frame). The figures and the HTML page
+name the correction, its temperature and the zero; the CSV says all of it and holds the points drawn. A frame whose file
+is gone or empty, or for which a formula gives no numbers, is not drawn and is named. The job's files stay as gmx wrote them. WHAM's bootstrap band stays with +2kT ln r and +kT ln r, and is left out with a formula.
 
 ## Compare
 
 `#compare?jobs=…`: the results of any command, side by side (*each result*) or on one graph (*one graph*, like
 quantities only: the same x and the same y unit, else the reason in words). Sources: *jobs* (the list's selection),
 *on disk* (records found under a folder of the allowed ones), *vault* (the Matrix vault's RDFs, each with its row's
-structure) and *files* (dropped or picked, never kept).
+structure) and *files* (dropped or picked, never kept; a table in a `.dat` or `.txt` too, dropped while compare is
+open).
 
+- **Interaction matrix**: above everything else whenever an RDF is shown. A row is an RDF's reference, a column a
+  selection, and a cell the *maximum* or the *first shell* of that g(r), as the RDF's chart marks it; point at a cell,
+  or move with the arrow keys, for its r. The *first shell* can be sought between two distances, in nm. Where an RDF was run with `-cn`, a cell can also show the *coordination
+  number*, gmx's n(r) at one r you type, the same for every cell. A group is the same column in every RDF by its atoms, else its name. Two
+  references of one name with different atoms are told apart by their file and named below. Press a cell to open it: its
+  two groups ringed on the structure, its RDF, and its *H-bond occupancy*, the share of frames with at least one H-bond
+  between the two groups, read from a finished `gmx hbond` job on the same trajectory. Without one, the cell says how many
+  runs it would take and opens set-up's batch with the two groups and the trajectories of the RDFs compared; nothing
+  runs until you press run there. Distances and contact lifetimes per cell are not offered yet.
+- **Fingerprints**: RDFs of more than one trajectory make one fingerprint each, named by the last folders that tell the
+  trajectories apart. Show them *all in one* matrix, *side by side* on one scale, or as the *difference* of two you choose,
+  the first less the second. References pair by gmx's name of them, whatever you renamed them to; a name that stands more
+  than once on a side pairs by the name of its RDF too, and where that doesn't settle it no difference is made, and it is
+  said. A cell only one of the two has is grey, and what only one has is named below. An `.xvg` dropped on its own is
+  placed by its header, which names the trajectory and the reference.
 - **Each result**: a card per result with its structure beside its chart. RDF cards plot groups (click a group's atom
   or chip; ⌘/Ctrl-click adds); RMSF is painted on the structure; H-bond pairs, distance and mindist lines are drawn on
   it; `gmx rms` names its fit group. RDFs whose groups match can be morphed into one card (*morph with…*).
+- **Names**: a graph of several results is titled by what they share, and its legend names the rest: "MMMMMMMM" and
+  "PPPPPPPP" for two sequences of one saccharide, "o111/MMMMMMMM" and "pg/PPPPPPPP" for two saccharides. The legend
+  has the fewest names that tell the curves apart, and always the saccharide, the sequence and how a free energy was
+  computed where they differ.
+- **Free energies on one graph**: AWH, multiwalker AWH and umbrella together, each named by its method. An RDF, or a
+  file not known to be a PMF, is left out with the reason. One line under the graph, in the figures, the CSV and the
+  HTML page says the correction, the temperature, the zero and the points; a table gives each PMF's range, minimum, where
+  it is, area, temperature and band. A figure has no table, so it lists each one's range below it. A point for which the
+  file has no number (`nan`, `inf`) is left out and counted. Two files given one name also show their files' names. An
+  AWH file with more columns (`-more`) is drawn by its PMF.
+  - *correction*: none, which it starts with; *+2kT ln r*, the Matrix's, for a distance in space; *+kT ln r*, for a
+    distance in a plane; or *your formula*; each at the PMF's own temperature. A line suggests one from the pull
+    coordinates (its geometry and `dim`). A PMF whose temperature is needed and isn't known is left out until you type it.
+  - *your formula*, `y′ = f(x, y, kT, T)`: x the coordinate, y the PMF as written, kT and y′ in kJ/mol, T in kelvin; with
+    + − × ÷ ^, parentheses, numbers, and ln, log10, exp, sqrt, abs, min and max. `y + 2*kT*ln(x)` is +2kT ln r. It
+    has at most 200 characters and 50 levels of parentheses. What can't be read is said, and the graph keeps the last
+    one that could; a comma between two digits is refused, because `min(y, 2,5)` could mean two things: write 2.5, or 2, 5
+    with a space. A point where it gives no number is left out and counted. It is kept with the view and named in every
+    export; it is read by a small parser and never run as code, also when it comes from a view somebody else saved.
+  - *zero*: *as written*, each file's own; *minimum at 0*, each one's lowest point in its range; *tail at 0*, the mean
+    of the last tenth of its points in the range all of them share; *equal at a line*, at the first vertical line you
+    place. It starts with the minimum at 0; with the tail at 0 for +2kT ln r and +kT ln r; and with a formula, with
+    the zero the formula gives, or `y - 2.5` would change nothing.
+  - *points*: each over *its own range* (an umbrella PMF's is in settings → charts), all over *the range they share*,
+    or *whole curves*, whose numbers are still over their own range.
+  - *differences*: the others minus the one you choose, on its points in the range they share. Each has its RMS and
+    its largest difference, once the mean difference is taken out, since every file has a zero of its own.
+  - *the integral between two lines*: ⌘/Ctrl-click the graph at two places, and "∫ from 0.5 to 0.6 nm" gives ∫PMF dr
+    for each curve as it is drawn, by trapezoids, over the points that count. Above and below zero both count, unlike
+    the *area*, which is the Matrix's and counts only what lies below zero. A PMF one of the lines misses is said to have
+    none. With *equal at a line*, the first line is the zero's, and the next two are the integral's. The figures, where it
+    is written *integral*, the CSV and the HTML page have it too. *One graph in compare* of another system starts without
+    the lines.
+  - a dropped file can be called a PMF beside its name: you name its method, and its first two columns are read as nm
+    and kJ/mol.
+  - a view saved before batch 7c opens as it was: whole curves, as written, no correction.
 - **Same scale** (x, y, or both) makes like charts share their axes; a card can keep its own.
 - **Line styles**: each curve's dash, width and shade, from its legend; kept with the view.
 - **Marks and lines**: click a chart to mark the nearest point, ⌘/Ctrl-click for a vertical line, ⌘/Ctrl-Shift-click
@@ -334,7 +461,19 @@ Every chart has *export*: **SVG, PDF and PNG** drawn by the Matrix's own figure 
 **CSV** (every curve at gmx's own precision, with `#` lines for the command, gmx version, record, source SHA-256, the
 groups' labels and atoms, and the marks), and **HTML** (the interactive page, offline, carrying its data and the code
 that draws it: *(de)Cypher*). **E** exports the chart you hover or focus. A result page's *export* takes all its charts;
-compare's *export* takes every card's chart and the one graph.
+compare's *export* takes the interaction matrix, every card's chart and the one graph, with like quantities only, as on
+the page; the dialog names what the one graph leaves out. The matrix also has its own *export*; its CSV has a line for
+each cell with both values and their r. In SVG, PDF and PNG its column names stand level, each on its own line, because
+these formats' writer can't turn text. The export takes the view shown: all fingerprints in one, side by side (one below
+another), or the difference, whose CSV has both values, each with its r, and the difference.
+
+A file has its chart's title and tick steps. The HTML page draws what the page does, except that an RDF there always
+has both its marks, the maximum and the first shell, whatever compare's *marks* says. SVG, PDF and PNG can't draw an
+error band or the red marks yet, so they say them in words, under the title or below the plot: "± σ from 10 bootstraps:
+not drawn in this format", "marked on the page: low overlap between windows 1 and 2; no samples in 9 bins"; in a narrow
+figure shorter, "not drawn here: low overlap, no samples, ± σ". What a free energy's numbers rest on (its correction,
+temperature, zero and range) and an integral stand below the figure over its whole width, wherever the legend is. They also keep a legend for one curve and have no light
+lines between the ticks.
 
 *Settings → export* (the Matrix's own export preferences): the default format, the size and text size, the theme (light,
 dark or print), where the legend goes, the PNG resolution, several charts as one PDF of pages, a file each or one grid,
@@ -405,6 +544,7 @@ words when it needs more than its walltime left.
 | A system rebuilt, a walker or window rebuilt | its old folder moved to `<base>/solutions/<method>/<saccharide>/failed/<sequence>_<stamp>/` with `FAILED.txt`; a walker's to `9.multiwalker/failed/<n>_<stamp>/`, a window's to `9.us/failed/<n>_<stamp>/` |
 | Builds and their steps' logs | `~/.gmx-cypher/builds/runs/<id>.json`, `~/.gmx-cypher/builds/jobs/<id>.ndjson` |
 | A build's summary | `<base>/logs/build_summary_<YYYYMMDD_HHMM>.log`, a new file each build (`_2` if the minute's is taken) |
+| The overview's check report | `<base>/logs/check_<YYYYMMDD_HHMM>.log`, a new file each check (`_2` if the minute's is taken) |
 | A sent result | `<vault>/<project folder>/_inbox/<name>` |
 | Its record's copy | `<vault>/gmx-cypher/records/<sha256 of the sent file>.run.json` |
 | Saved compare views | `<vault>/gmx-cypher/projects/<project id>/views/<name>.json` |
@@ -420,7 +560,8 @@ the job is backed up by GROMACS and named in the record.
 reads only project folders and `.matrix/`, so it never sees it (proved with the Matrix's own code in the tests). It
 holds `space.json` (what wrote it), a `README.md`, a **record copy** for each result sent (named by the sent file's
 SHA-256; every path it names, the gmx, the command's arguments and option values included, relative to its allowed
-folder or `~`, and its environment's names only, since a vault may be shared or put in Git), and the **saved compare
+folder or `~`, and its environment's names only, since a vault may be shared or put in Git; a WHAM record keeps each
+window's centre and k), and the **saved compare
 views** of each project. A send whose copy can't be kept still lands, and says why there is no copy. Every file there is created once and never changed or
 deleted; a folder of that name that isn't gmx-cypher's (no `space.json`) is refused, in words.
 
@@ -460,13 +601,25 @@ gmx-cypher can:
   at a time; and, only with *submit them for me* on, `qq submit -q <queue> <script>` for a build's cluster stages;
 - in SymBuilder: look up (stat) the files a build reads in the base folder, read an mdp or topology file there (at most
   256 kB, never through a link that leaves it), and read the connected project to say where results would land;
+- in compare: read the records and files you add, as above; a free energy's as the *free energy* card reads them, with
+  the same `gmx dump -s` in the same cases, and on an AWH or WHAM result once you ask for a correction.
+  A file a record names is read only when it is a plain file inside the allowed folders;
+- in the overview: list folder and file names under the base folder's `solutions/` or another root inside the allowed
+  folders (links followed only inside them), read each system's `build.json` and set-up's run records there (files of
+  at most 4 MB), and, for *check*, read the last 64 kB of each run's `.log` and start the configured `gmx dump -s` on each run input (never through a shell, four at
+  a time, at most 2,000 in one check, one check at a time); and, for a *free energy* card, read a PMF's record and
+  files, and start `gmx dump -s` on the run input that record names, when the record lacks its temperature or its
+  coordinate's directions (one from before batch 7c) and that file still has the SHA-256 the record gives;
 - build: start the configured gmx (`pdb2gmx editconf trjconv solvate genion make_ndx grompp mdrun energy`) and the
   configured python with its two shipped scripts (`server/python/build_peptide.py`, PyMOL; `hmr.py`, gromologist),
   each argument from the build plan, never through a shell;
 - write new files: a job's outputs, under names that are free; files in its own state folder; a result you send, into
   the project's `_inbox`; its own vault space; a saved build plan in its state folder; and a system's folder, which a
   build creates (one that exists is left as it is), with every file in it new or written by that build, and its qq
-  scripts in `<base>/scripts/`, created only where none is. Retrying **moves** a folder a build created to `failed/`,
+  scripts in `<base>/scripts/`, created only where none is; a build that continues puts no run input, start
+  frame or mdp file into a folder that holds a cluster job's files, or whose job waited or ran when the cluster tab last
+  read qq: it stops before its first step; the overview's check writes only its report,
+  `<base>/logs/check_*.log`, under a name that is free. Retrying **moves** a folder a build created to `failed/`,
   as does rebuilding a walker or an umbrella window that failed to prepare; nothing is deleted.
 
 It cannot, by design:
