@@ -620,3 +620,20 @@ From [`batch-8d-phase0.md`](batch-8d-phase0.md), section 9: all as recommended, 
 | T492 | **The overview says "not known" where one comparison can't tell**: a file that a system's steps read in more than one text, and a window with its own mdp. *So far* also stands where the other system isn't as far as the first (adds to T483). | It said *nothing else differs* for windows of 500 ns against 200 ns. |
 | T493 | **In compare, the later runs of a name count as that name** (`awh_7.awh (2) · hmr+6`; adds to T486). | One of the four lost its method's name when its newest PMF was a second run. |
 | T494 | **Opening a saved plan names the methods it takes out of *systems*.** | T479 took them out without a word. |
+
+## Batch 8a — Phase 0 answered 2026-12-24
+
+The questions are in [`batch-8a-phase0.md`](batch-8a-phase0.md), section 10. The batch ran after 8b to 8d, on a branch of its own, `cypher-batch-8a`.
+
+| ID | Decision | Why |
+|---|---|---|
+| T495 | **A set's folder is `<group>_<column>_<sequence>_<method>`, the method by its short name in small letters** (question 1): `us`, `awh`, `mw`, or the short name the project gives a method of its own. Made safe and free, without `--`. | Your answer: a short method. The short names are the Matrix's own list, so there is no second one. |
+| T496 | **A PMF sent again is a new set** (question 2 a). The Matrix asks whether it replaces the run or becomes the next one. | gmx-cypher never touches what it sent. |
+| T497 | **Compare also adds the vault's PMFs** (question 3 a), with method, temperature and error band, if it stays under 80 lines; else the backlog. | A new PMF beside those already in the Matrix. |
+| T498 | **Nothing is pushed until you say so** (question 4 a), the pin included; the report has the steps. | As at the end of batch 7. |
+| T499 | **An out-of-date PMF can be sent** (question 5 a). The dialog and the set's notes say so, and in *send PMFs* its box starts unticked. | You may want it all the same; the Matrix then knows what it has. |
+| T500 | **An mdp that names your user, host or a folder of yours is left out** (question 6 a), and the dialog and the notes say which line. | A file without that line isn't the one that ran, and a vault may be shared. |
+| T501 | **A chart's title follows the Matrix's rule** (question 7 a): a word you typed before a field that is empty stays. The default title doesn't change. | One rule in both apps. |
+| T502 | **Beside a system gmx-cypher didn't build, the `.mdp` file whose every setting has the value the run had starts ticked** (question 8 a); any other starts unticked, with what differs. | The file that ran goes along without a press, and you see it before sending. |
+| T503 | **The mdp reader is the Matrix's, with GROMACS's rule on `-`, `_` and empty lines (T490) applied to the text before it.** | One parser, `matrix/` unchanged, and T490 stays. |
+| T504 | **The kit gets the Matrix's functions as an argument, and the HTML export writes them as text beside it**, each with the helpers it calls under the names of that build. | `toString()` of the kit carries only what is inside it, and of one function alone it fails in a built page (tried). |

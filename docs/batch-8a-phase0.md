@@ -230,6 +230,8 @@ These follow from the prompt, the code or your earlier answers. Tell me if one i
 
 Numbers 1 to 4 are the prompt's section 8.
 
+**Answered on 2026-12-24:** (a) for all eight; in question 1 with the method's short name (`us`, `awh`, `mw`). They are T495 to T502 in [`decisions.md`](decisions.md).
+
 1. **The set's folder name.** (a) `<group>_<column>_<sequence>_<method>`, made safe and free, without `--`. (b) With the date after it. *Recommendation: (a).*
 2. **A PMF sent again after a rerun.** (a) A new set; the Matrix asks whether it replaces the run or becomes the next one. (b) gmx-cypher refuses while an earlier set of the same system and method is still in the inbox. *Recommendation: (a): gmx-cypher never touches what it sent.*
 3. **PMFs from the vault in compare.** (a) Yes: about 60 lines, with their method, temperature and error band; if it passes 80, it goes to the backlog. (b) Backlog now. *Recommendation: (a).*

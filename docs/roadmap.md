@@ -426,7 +426,7 @@ From [`batch-8a.md`](batch-8a.md) (session 7 of 11, run after 8b to 8d): everyth
 
 ### Phase 0: Plan and design
 - [x] Baseline beside the merged Matrix; section 3 confirmed; where each shared function goes; mock-ups (the send dialog, a system found on disk, *send PMFs*)
-- [ ] Questions answered — **stop**
+- [x] Questions answered (T495–T504) — **stop**
 
 ### Phase 1: The same rules and figures (R1, R2)
 - [ ] R1 One copy
