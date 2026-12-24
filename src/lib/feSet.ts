@@ -16,7 +16,7 @@ import { bhistCaveat, binNotes, centresUsed, overlapNotes, ownNumbers, parseHist
 /** set.json as it is written: the Matrix's own type, and what tells the format. */
 export type SetJson = { format: 'matrix free-energy set'; version: 1 } & FreeEnergySet
 /** Where the Matrix puts a set: its row, column and run, the types it files, which of its files are in the project already, and the runs of that cell. */
-export type SetLanding = Pick<Landing, 'ok' | 'row' | 'rowNew' | 'twin' | 'seq' | 'group' | 'col' | 'run' | 'problems'> & { types: string[]; same: string[]; there: string[] }
+export type SetLanding = Pick<Landing, 'ok' | 'row' | 'rowNew' | 'twin' | 'seq' | 'group' | 'col' | 'run' | 'problems'> & { types: string[]; same: string[]; there: string[]; /** The runs its cell gives it and the sets after it, in turn. */ runs: number[] }
 /** A .mdp file beside the run inputs of a system gmx-cypher didn't build (T502). */
 export interface Offer { path: string; name: string; member?: number; ticked: boolean; why: string; /** It names someone, so it can't go along. */ out?: true }
 /** What a set is called by: its row and column in the Matrix, and its folder. */
@@ -68,6 +68,31 @@ export function holds(v: Pick<SetView, 'temperature' | 'tempFrom' | 'files' | 's
     mdps.length ? ['setup', mdps[0].path + (mdps.length > 1 ? ' … ' + mdps.at(-1)!.path.split('/').pop() : ''), setup, mdps.reduce((s, f) => s + f.size, 0)] : ['setup', '', 'no mdp file', null],
     [wham ? 'windows' : n > 1 ? 'walkers' : 'length', 'in set.json', [length, ...(all.length ? [all.join(', ').replace(/, (?=[^,]*$)/, ' and ') + (n > 1 ? ' of each' : '')] : []), ...known.filter(([, c]) => c < n).map(([key, c]) => key + ' of ' + c)].join(' · '), v.size],
   ]
+}
+
+/** What a set holds, in one line of the table of several (R4). */
+export function held({ files }: Pick<SetView, 'files'>): string {
+  const mdps = files.filter(f => !['pmf', 'error', 'histograms'].includes(f.role)).length
+  return ['PMF', ...['error', 'histograms'].filter(r => files.some(f => f.role === r)), (mdps || 'no') + ' mdp'].join(' · ')
+}
+/** A set in that table: what the project or the inbox has of it, whether it starts ticked, and whether it can go. */
+export function sendState(v: Pick<SetView, 'name' | 'taken' | 'stale' | 'refused' | 'notes' | 'lands'>): { level: 'ok' | 'info' | 'warning' | 'error'; word: string; why?: string; on: boolean; can: boolean } {
+  const no = v.refused ?? v.lands!.problems[0], left = { on: false, can: true }
+  return no ? { level: 'error', word: "can't be sent", why: no, on: false, can: false }
+    : !v.lands!.ok ? { level: 'info', word: 'already there', why: v.lands!.same.join(' · '), ...left }
+    : v.stale ? { level: 'warning', word: v.stale, why: v.notes[0].slice(v.notes[0].indexOf(': ') + 2), ...left }
+    : v.taken ? { level: 'info', word: 'in the inbox', why: 'a set of that name is there: this one would be ' + v.name, ...left }
+    : { level: 'ok', word: 'new', on: true, can: true }
+}
+/** Where each of several sets lands when the Matrix attaches them in this order: a cell's second takes the run after its first's. null: one that stays here. */
+export function inTurn(views: (SetView | null)[]): ({ run: number | undefined; rowNew: boolean; colNew: boolean } | null)[] {
+  const cells = new Map<string, number>(), had = new Set<string>(), first = (key: string) => !had.has(key) && !!had.add(key)
+  return views.map(v => {
+    if (!v?.lands) return null
+    const l = v.lands, row = l.group + '\n' + l.row + '\n' + l.seq, cell = row + '\n' + l.col.label, n = cells.get(cell) ?? 0
+    cells.set(cell, n + 1)
+    return { run: l.runs[n], rowNew: first(row) && l.rowNew, colNew: first('column\n' + l.col.label) && l.col.isNew }
+  })
 }
 
 /** The first line of an mdp that names someone (T500): a folder from the root or a home, or one of `who`, the user and the hosts, as a word. GROMACS's own example of an include isn't one. */

@@ -437,7 +437,7 @@ From [`batch-8a.md`](batch-8a.md) (session 7 of 11, run after 8b to 8d): everyth
 - [x] R3b The dialog and the landing (T517–T520) — **stop**
 
 ### Phase 3: Many at once, and finish (R4)
-- [ ] R4 Many at once
+- [x] R4 Many at once (T521–T524)
 - [ ] README (*Safety*, *Where files go*, *The vault space*), the contract, a fresh-context review, `docs/batch-8-report.md` — **stop**
 
 ### Backlog (Batch 8a: add to it, don't do it)

@@ -32,8 +32,8 @@ import { cannotWrite, INBOX, inboxOf } from './send';
 import { staleOf, systemOf, type Looks } from './stale';
 import { setLanding, type openProject, type VaultView } from './vault';
 
-/** Which result, by its record's path; the limits its page marks low overlaps by; and, for a system gmx-cypher didn't build, the .mdp files you ticked (T502); the fields you typed. */
-export interface SetAsk { record: string; limits?: unknown; mdp?: string[]; fields?: SetFields }
+/** Which result, by its record's path; the limits its page marks low overlaps by; and, for a system gmx-cypher didn't build, the .mdp files you ticked (T502); the fields you typed; `known`: those the overview read from its folder, where neither the project's pattern nor a build says them; `quick`: for the table of several, without reading the run inputs, so without the lengths (R4). */
+export interface SetAsk { record: string; limits?: unknown; mdp?: string[]; fields?: SetFields; known?: SetFields; quick?: boolean }
 export interface MadeSet { name: string; set: SetJson; files: Map<string, Buffer>; pmf: Pmf; stale: Stale; offers: Offer[] | null; fields: SetFields; from: string | null }
 
 /** Why a file could not be read, without its folder: set.json names none (T500). */
@@ -154,7 +154,7 @@ export async function makeSet({ gmx, version }: { gmx: GmxState; version: string
   if (f.xvg == null) throw new HttpError(409, f.problem!);
   if (p.temp == null) throw new HttpError(409, 'its temperature isn\'t known, and a set needs one: ' + p.tempFrom);
   if (!input) throw new HttpError(409, 'its record names no run input');
-  const sys = await systemOf(input.path, roots, looks, true), stale = await staleOf(r, roots, looks, true), parts = await partsOf(gmx, r, p, sys, roots), wham = p.kind === 'wham', word = wham ? 'window' : p.kind === 'awh' ? 'run' : 'walker';
+  const sys = await systemOf(input.path, roots, looks, true), stale = await staleOf(r, roots, looks, true), parts = await partsOf(ask.quick ? { ...gmx, ok: false } : gmx, r, p, sys, roots), wham = p.kind === 'wham', word = wham ? 'window' : p.kind === 'awh' ? 'run' : 'walker';
   const read: Read = at => { try { return bytesIn(at, roots); } catch { return null; } };
   const who = [userInfo().username, hostname().split('.')[0], ...parts.flatMap(x => { const h = x.tpr ? gromppHeader(besideOf(read, x.tpr) ?? '') : ''; return [/By user:\s*(\S+)/, /On host:\s*([^\s.]+)/].flatMap(re => re.exec(h)?.[1] ?? []); })];
   const offers = sys ? null : offersOf(read, parts, who), setup = offers ? { mdps: offered(read, offers, ask.mdp), notes: [] } : wham ? windowMdps(read, parts, who) : stageMdp(read, sys!, parts[0], who);
@@ -182,13 +182,15 @@ export async function makeSet({ gmx, version }: { gmx: GmxState; version: string
   notes.push(...grouped(word, lost('the run input the PMF was made from is gone', x => !x.tpr), ' has no mdp here, and its length isn\'t known: ', ' have no mdp here, and their lengths aren\'t known: '),
     ...grouped(word, lost(gmx.ok ? 'gmx dump -s could not read its run input' : 'there was no working gmx to read its run input', x => !!x.tpr && !x.dump), ': its length isn\'t known, ', ': their lengths aren\'t known, '));
 
-  // Its row and column: as you typed them, by the project's folder pattern, or as its build has them.
+  // Its row and column: as you typed them, by the project's folder pattern, as its build has them, or as the overview does.
   const at = placeOf({ kind: r.analysis ?? '', cwd: r.command.cwd }, project.naming), own = sys?.rec.system, k = SET_KIND[p.kind as keyof typeof SET_KIND];
-  const by: SetFields = ask.fields ?? (at.sequence ? { group: at.method, column: at.column, sequence: at.sequence } : { group: own?.method ?? '', column: own?.saccharide ?? '', sequence: own?.sequence ?? '' });
+  // A system built here is named by its sequence in one-letter codes: in capitals, as the Matrix writes one, and not as its folder does.
+  const Q = own?.sequence.toUpperCase(), seq = Q === at.sequence.toUpperCase() ? Q : at.sequence;
+  const by: SetFields = ask.fields ?? (seq ? { group: at.method, column: at.column, sequence: seq } : own ? { group: own.method, column: own.saccharide, sequence: Q! } : ask.known ?? { group: '', column: '', sequence: '' });
   const fields = Object.entries({ ...by, time: p.time != null ? Number((p.time / 1000).toPrecision(6)) + ' ns' : '' }).map(([key, v]) => [key, String(v).trim()]).filter(([, v]) => v);
   const name = [...(fields.some(([key]) => key === 'sequence') ? fields.filter(([key]) => key !== 'time').map(([, v]) => v) : [basename(ask.record).replace(/\.run\.json$/, '')]), kindName(k, project.settings, 'short').toLowerCase()].join('_');
   return {
-    name: safeFileName(name).replace(/-{2,}/g, '-'), files, pmf: p, stale, offers, fields: by, from: ask.fields ? null : at.sequence ? 'the folder pattern' : own ? 'its build' : null,
+    name: safeFileName(name).replace(/-{2,}/g, '-'), files, pmf: p, stale, offers, fields: by, from: ask.fields ? null : at.sequence ? 'the folder pattern' : own ? 'its build' : ask.known ? 'the overview' : null,
     set: { format: 'matrix free-energy set', version: 1, by: 'gmx-cypher ' + version, made: new Date().toISOString(), kind: k, temperature: p.temp, gmx: r.gmx.version, fields: Object.fromEntries(fields), files: said, members: membersOf(parts, p.unit), notes },
   };
 }

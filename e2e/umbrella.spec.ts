@@ -158,10 +158,10 @@ test('from a built system\'s pull to its WHAM result: go on in the cluster tab, 
   // Another group: the preview is made again, and what is sent is what it shows.
   await dialog.getByLabel('group').fill('hmr')
   await expect(dialog.getByRole('button', { name: 'send to vault' })).toBeDisabled()
-  await expect(dialog.getByText(/_inbox\/hmr_o111_hhhhhhhh_us\/ · its record goes to gmx-cypher\/ there/)).toBeVisible()
+  await expect(dialog.getByText(/_inbox\/hmr_o111_HHHHHHHH_us\/ · its record goes to gmx-cypher\/ there/)).toBeVisible()
   await dialog.getByRole('button', { name: 'send to vault' }).click()
-  await expect(dialog.getByText(/^sent: .*\/_inbox\/hmr_o111_hhhhhhhh_us$/)).toBeVisible()
-  expect(inbox().map(p => p.split('/_inbox/hmr_o111_hhhhhhhh_us/')[1])).toEqual([undefined, 'mdp', ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => 'mdp/' + n + '.mdp'), 'set.json', 'wham_9.us_histo.xvg', 'wham_9.us_profile.xvg'])
+  await expect(dialog.getByText(/^sent: .*\/_inbox\/hmr_o111_HHHHHHHH_us$/)).toBeVisible()
+  expect(inbox().map(p => p.split('/_inbox/hmr_o111_HHHHHHHH_us/')[1])).toEqual([undefined, 'mdp', ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => 'mdp/' + n + '.mdp'), 'set.json', 'wham_9.us_histo.xvg', 'wham_9.us_profile.xvg'])
   await dialog.getByRole('button', { name: 'close' }).first().click()
   await page.setViewportSize({ width: 1280, height: 860 })
   // One window rerun with another k, from the system's row in the overview (8b R2): what it would do, the first press arms,

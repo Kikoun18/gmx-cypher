@@ -231,6 +231,11 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   - **free energy of these N** (in a group's heading) opens that card for all of them: one kind of PMF at a time, starting
     with the kind most of them have, the newest of each system under its method's name, and which have none yet. *one
     graph in compare* draws them together, for example one method in its four variants.
+  - **send PMFs…** (with a vault set) opens one table before anything is written: the newest PMF of each method of the
+    systems shown, what its set holds, the row, column and run where the Matrix will put it, and whether the project has
+    it already, or why it can't be sent. Untick what should stay here; what is already there, out of date or waiting in
+    the inbox starts unticked. *send N sets* then sends each into a folder of its own (*Where files go*); one that fails
+    doesn't stop the others. Afterwards it says how many were sent and what to press in the Matrix.
   - **free energy** (under *PMFs*) opens a system's card: the newest PMF of each method (*AWH*, *multiwalker AWH*,
     *umbrella*, the names used on every page and in every export), the older ones a press away. Each has when it was
     made, its temperature and where that comes from, its range, minimum, where the minimum is, its area and what its
@@ -238,7 +243,8 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
     share; +2kT ln r is on for a distance in space and can be switched off, or changed to +kT ln r; any other pull starts
     with no correction, and the card says why; the mean of the last tenth of the points is at zero either way. The card says when a minimum lies at the edge of its range, below the first window or in a
     stretch the WHAM result marks, and when the temperatures differ. *One graph in compare* draws the chosen ones
-    together, with the card's correction and temperatures; what compare holds already stays there, hidden.
+    together, with the card's correction and temperatures; what compare holds already stays there, hidden. *send all
+    methods…* opens the table of *send PMFs…* for this system alone.
 
     A PMF's files are read when the card opens, each checked against its job's record. An AWH record made before batch
     7c has no temperature and an umbrella record no `dim`: `gmx dump -s` reads them from that job's own run input, if
@@ -750,7 +756,8 @@ gmx-cypher can:
   a time, at most 2,000 in one check, one check at a time); and, for a *free energy* card, read a PMF's record and
   files, and start `gmx dump -s` on the run input that record names, when the record lacks its temperature or its
   coordinate's directions (one from before batch 7c) and that file still has the SHA-256 the record gives;
-- *send to vault* of a PMF: start `gmx dump -s` on the run inputs of its windows or walkers, four at a time, when the dialog opens;
+- *send to vault* of a PMF: start `gmx dump -s` on the run inputs of its windows or walkers, four at a time, when the
+  dialog opens; with *send PMFs* and *send all methods*, only when each set is sent;
 - build: start the configured gmx (`pdb2gmx editconf trjconv solvate genion make_ndx grompp mdrun energy`) and the
   configured python with its two shipped scripts (`server/python/build_peptide.py`, PyMOL; `hmr.py`, gromologist),
   each argument from the build plan, never through a shell;

@@ -2,7 +2,7 @@ import * as React from 'react'
 import { RefreshCw, TriangleAlert, X } from 'lucide-react'
 import { postJson } from '../api'
 import type { JobState } from '../lib/cluster'
-import { firstOf, groupsOf, groupText, OVERVIEW_TEMPLATE, overviewRows, rowCell, stagesText, type OverviewJob, type OverviewListing, type OverviewRow, type StageMark } from '../lib/build/overview'
+import { firstOf, groupsOf, groupText, OVERVIEW_TEMPLATE, overviewRows, rowCell, stagesText, toSend, type OverviewJob, type OverviewListing, type OverviewRow, type StageMark, type ToSend } from '../lib/build/overview'
 import { METHODS, type PmfKind } from '../lib/displayName'
 import { cn } from '../lib/utils'
 import { Alert, AlertDescription, AlertTitle } from '../ui/alert'
@@ -18,6 +18,7 @@ import { ANALYSE, ANALYSE_BELOW, overviewOffer, type AnalyseWhat } from '../lib/
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
 import { CellGrid } from './CellGrid'
 import { FreeEnergyCard, type OnGraph } from './FreeEnergy'
+import { SendMany } from './SendMany'
 import type { OnWham } from './Summary'
 import type { Besides, PlanWord } from '../lib/build/compare'
 import { VARIANTS, variantKey, variantName, type BuildPlan } from '../lib/build/plan'
@@ -83,7 +84,7 @@ function groupSaid(rows: OverviewRow[], besides: Record<string, Besides | null>)
 }
 
 /** The rows the grid shows, in a table, a system's variants together: system, repeat, origin, stages, cluster jobs, PMFs found, what is missing. */
-export function OverviewTable({ rows, root, read, checked = null, against = null, onGraph, onWham, onBuild, onAnalyse }: { rows: OverviewRow[]; /** These systems in batch (8d R4). */ onAnalyse?: (rels: string[]) => void; against?: AgainstPlan | null; onBuild?: () => void; onGraph?: OnGraph; onWham?: OnWham; /** The folder the rows' paths are below. */ root: string; read: string | null
+export function OverviewTable({ rows, root, read, checked = null, against = null, onGraph, onWham, onBuild, onAnalyse, onSend }: { rows: OverviewRow[]; /** The newest PMFs of these into the vault (8a R4). */ onSend?: (rows: OverviewRow[]) => void; /** These systems in batch (8d R4). */ onAnalyse?: (rels: string[]) => void; against?: AgainstPlan | null; onBuild?: () => void; onGraph?: OnGraph; onWham?: OnWham; /** The folder the rows' paths are below. */ root: string; read: string | null
   /** The check's findings by system (R2b): the overview's, then the run inputs'; a system checked shows them in place of the overview's. */
   checked?: Map<string, string[]> | null }) {
   // One system's free-energy card (R5a), under its row.
@@ -109,7 +110,7 @@ export function OverviewTable({ rows, root, read, checked = null, against = null
                   {onAnalyse && <Button size="sm" variant="outline" aria-label={'analyse these ' + rows.length + ' of ' + key} onClick={() => onAnalyse(rows.map(r => r.rel))}>analyse these {rows.length}</Button>}
                   {rows.filter(r => r.pmfs.length).length > 1 && <Button size="sm" variant="outline" aria-expanded={several === key} aria-label={'free energy of these ' + rows.length + ' of ' + key} onClick={() => setSeveral(o => (o === key ? null : key))}>free energy of these {rows.length}</Button>}
                 </span>}</span></th></tr>
-            {several === key && <tr className="border-b border-border bg-muted/40"><td colSpan={wide} className="px-3 py-3"><FreeEnergyCard key={root + '/' + key} name={key + ', ' + groupText(rows)} folder={root} systems={rows.map(name)} onGraph={onGraph}
+            {several === key && <tr className="border-b border-border bg-muted/40"><td colSpan={wide} className="px-3 py-3"><FreeEnergyCard key={root + '/' + key} name={key + ', ' + groupText(rows)} folder={root} systems={rows.map(name)} onGraph={onGraph} onSend={onSend && (() => onSend(rows))}
               found={rows.flatMap(r => r.pmfs.map(p => ({ ...p, system: name(r), path: r.rel + '/' + p.path, record: r.rel + '/' + p.record })))} /></td></tr>}
             {rows.map(r => (<React.Fragment key={r.rel}>
             <tr className="border-b border-border/60 align-top last:border-0">
@@ -129,7 +130,7 @@ export function OverviewTable({ rows, root, read, checked = null, against = null
             </tr>
             {against && changes === r.rel && <tr className="border-b border-border bg-muted/40 last:border-0"><td colSpan={wide} className="px-3 py-3"><WhatChanges key={root + '/' + r.rel} name={r.rel} folder={root + '/' + r.rel} plan={against.plan} onStarted={onBuild} /></td></tr>}
             {windows === r.rel && <tr className="border-b border-border bg-muted/40 last:border-0"><td colSpan={wide} className="px-3 py-3"><SystemWindowsCard key={root + '/' + r.rel} folder={root + '/' + r.rel} onWham={onWham} onGraph={onGraph} /></td></tr>}
-            {open === r.rel && <tr className="border-b border-border bg-muted/40 last:border-0"><td colSpan={wide} className="px-3 py-3"><FreeEnergyCard key={root + '/' + r.rel} name={r.rel} folder={root + '/' + r.rel} found={r.pmfs} onGraph={onGraph} /></td></tr>}
+            {open === r.rel && <tr className="border-b border-border bg-muted/40 last:border-0"><td colSpan={wide} className="px-3 py-3"><FreeEnergyCard key={root + '/' + r.rel} name={r.rel} folder={root + '/' + r.rel} found={r.pmfs} onGraph={onGraph} onSend={onSend && (() => onSend([r]))} /></td></tr>}
           </React.Fragment>))}</tbody>)}
         </table>
       </div>
@@ -149,10 +150,10 @@ export function OverviewTable({ rows, root, read, checked = null, against = null
 }
 
 /** The answer as the grid and the table: every cell found is shown until its box is unticked. */
-export function OverviewBody({ answer, hidden, onTick, check = null, against = null, onOpen, onGraph, onWham, onBuild }: { against?: AgainstPlan | null; onBuild?: () => void; onGraph?: OnGraph; onWham?: OnWham; answer: OverviewAnswer; hidden: Set<string>; onTick: (cells: string[], on: boolean) => void; check?: CheckState | null
+export function OverviewBody({ answer, hidden, onTick, check = null, against = null, onOpen, onGraph, onWham, onBuild, vault }: { vault?: string | null; against?: AgainstPlan | null; onBuild?: () => void; onGraph?: OnGraph; onWham?: OnWham; answer: OverviewAnswer; hidden: Set<string>; onTick: (cells: string[], on: boolean) => void; check?: CheckState | null
   /** R2c: batch with the systems shown and the analysis's template; nothing runs until batch's run is pressed. */
   onOpen?: (what: AnalyseWhat, rels: string[]) => void }) {
-  const [what, setWhat] = React.useState<AnalyseWhat>('walkers')
+  const [what, setWhat] = React.useState<AnalyseWhat>('walkers'), [sending, setSending] = React.useState<ToSend[] | null>(null), send = (rows: OverviewRow[]) => setSending(toSend(rows, answer.root))
   const { rows, skipped } = React.useMemo(() => overviewRows(answer, answer.jobs), [answer])
   const uniq = (xs: string[]) => [...new Set(xs)].sort((a, b) => a.localeCompare(b))
   const methods = uniq(rows.map(r => r.base)), saccharides = uniq(rows.map(r => r.saccharide)), sequences = uniq(rows.map(r => r.sequence))
@@ -176,11 +177,12 @@ export function OverviewBody({ answer, hidden, onTick, check = null, against = n
         <Section label="systems">
           <span className="text-control">{String(shown.length).padStart(2, '0')}</span>
           {check && <Button size="sm" disabled={check.busy || !shown.length} onClick={() => check.run(shown.map(r => r.rel))}>{check.busy ? 'checking…' : 'check ' + shown.length + ' system' + (shown.length === 1 ? '' : 's')}</Button>}
+          {vault && <Button size="sm" variant="outline" disabled={!shown.some(r => r.pmfs.length)} onClick={() => send(shown)}>send PMFs…</Button>}
         </Section>
         {check && <span className="text-caption text-muted-foreground">check: each stage&apos;s run input read by gmx dump -s (its temperature, its pull coordinate, its planned length), the report written once to the base folder&apos;s logs/ · {LENGTHS}</span>}
         {check?.error && <Status level="error" word="not checked">{check.error}</Status>}
         {check?.answer && <Status level="ok" word="checked">{check.answer.systems.length} system{check.answer.systems.length === 1 ? '' : 's'} · the report: {check.answer.log} in the base folder</Status>}
-        {shown.length ? <OverviewTable rows={shown} root={answer.root} read={answer.read} checked={checked} against={against} onBuild={onBuild} onGraph={onGraph} onWham={onWham} onAnalyse={onOpen && (rels => onOpen(what, rels))} /> : <p className="m-0 text-control text-muted-foreground">no cell is ticked in the grid</p>}
+        {shown.length ? <OverviewTable rows={shown} root={answer.root} read={answer.read} checked={checked} against={against} onBuild={onBuild} onGraph={onGraph} onWham={onWham} onAnalyse={onOpen && (rels => onOpen(what, rels))} onSend={vault ? send : undefined} /> : <p className="m-0 text-control text-muted-foreground">no cell is ticked in the grid</p>}
         {onOpen && <>
           <Section label="analyse" />
           <div className="flex flex-wrap items-end gap-3">
@@ -195,13 +197,14 @@ export function OverviewBody({ answer, hidden, onTick, check = null, against = n
           </div>
           <span className="text-caption text-muted-foreground">batch opens with the root {answer.root} and the template {overviewOffer(answer.root, answer.template, what).template}, only these systems&apos; matches ticked · choose the recipe there · nothing runs until you press run</span>
         </>}
+        {vault && <SendMany rows={sending} onClose={() => setSending(null)} />}
       </>}
     </div>
   )
 }
 
 /** symbuilder · overview (R2a, T271): any systems in one table, the base folder's or another root's, built here or found. Read only. */
-export function OverviewView({ base, plan, onAnalyse, onGraph, onWham, onBuild }: { base: string | null | undefined; /** Once a build has started from here (8c R3). */ onBuild?: () => void; /** The build plan open now, which the systems built here are compared with (8c R2). */ plan?: BuildPlan; onGraph?: OnGraph; onWham?: OnWham; onAnalyse?: (root: string, template: string, systems: string[]) => void }) {
+export function OverviewView({ vault, base, plan, onAnalyse, onGraph, onWham, onBuild }: { vault?: string | null; base: string | null | undefined; /** Once a build has started from here (8c R3). */ onBuild?: () => void; /** The build plan open now, which the systems built here are compared with (8c R2). */ plan?: BuildPlan; onGraph?: OnGraph; onWham?: OnWham; onAnalyse?: (root: string, template: string, systems: string[]) => void }) {
   const [source, setSource] = React.useState<'base' | 'other'>('base')
   const [root, setRoot] = React.useState(''), [template, setTemplate] = React.useState(OVERVIEW_TEMPLATE)
   const [answer, setAnswer] = React.useState<OverviewAnswer | null>(null), [error, setError] = React.useState(''), [busy, setBusy] = React.useState(!!base)
@@ -274,7 +277,7 @@ export function OverviewView({ base, plan, onAnalyse, onGraph, onWham, onBuild }
       </div>
       <FieldHint>{source === 'base' ? (base ? base.replace(/\/+$/, '') + '/solutions/{method}/{saccharide}/{sequence}' : 'no base folder yet: set it in settings → SymBuilder, or choose a root and template') : 'a folder inside the allowed ones · the template a fixed number of folders down, with {method}, {column} (the saccharide) and {seq}, and {*} for any one folder'} · names only: nothing is written in a system&apos;s folder</FieldHint>
       {error && <Alert variant="destructive"><X /><AlertTitle>no overview</AlertTitle><AlertDescription><p className="whitespace-pre-line">{error}</p></AlertDescription></Alert>}
-      {answer && <OverviewBody onBuild={onBuild} onGraph={onGraph} onWham={onWham} answer={answer} hidden={hidden} onTick={tick} against={against?.of === answer ? against : null} check={{ busy: checking, answer: checkAnswer, error: checkError, run: runCheck }}
+      {answer && <OverviewBody vault={vault} onBuild={onBuild} onGraph={onGraph} onWham={onWham} answer={answer} hidden={hidden} onTick={tick} against={against?.of === answer ? against : null} check={{ busy: checking, answer: checkAnswer, error: checkError, run: runCheck }}
         onOpen={onAnalyse && ((what, rels) => { const o = overviewOffer(answer.root, answer.template, what); onAnalyse(o.root, o.template, rels) })} />}
     </div>
   )

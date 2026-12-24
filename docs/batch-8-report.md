@@ -348,3 +348,14 @@ The ticks suit the figure's size, by the page's rule, so a figure can have anoth
 **Tried in the Matrix's own page** (built from `b36882d`, in Chromium, on a copy of a test vault): an umbrella set of 13 files and a multiwalker set of 3 were listed in *Untracked files*, planned, and attached as runs 2 and 3 of one cell, with the error band and the histograms, without an error in the console.
 
 **Not run:** a real `gmx`, your vault, your systems. The PMFs in these trials are the fake gmx's.
+
+### Many at once (R4)
+
+*send PMFs…* stands beside *check N systems* in the overview, and *send all methods…* on a free-energy card. Both open one table before anything is written: the newest PMF of each method, what its set holds, its row, column and run in the Matrix, and whether it is there already.
+
+![Four systems, one of them without a PMF yet](img/batch-8/r4-send-many-light.png)
+
+- **Unticked at the start:** a PMF the project has already, one older than its windows, and one of which a set waits in the inbox. You can tick them.
+- **Two methods of one system** get two runs of one cell, by the Matrix's own planner, in the table's order. Attached in another order they get other run numbers; the page says so afterwards.
+- **A system built here is named in capitals** (T524), as the mock-ups had it: its folder `hhhhhhhh` becomes the row HHHHHHHH, also when that row is new.
+- **The lengths of the runs** aren't in the table: they need a `gmx dump` of every run input. They are read when each set is sent.

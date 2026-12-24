@@ -48,6 +48,7 @@ import { inTheMatrix, keepRecord, sendToInbox } from './send';
 import { listRecords, listViews, readRecordCopy, readView, saveView } from './space';
 import { landingFor, listProjects, openProject, openVault, projectSummary, readProject } from './vault';
 import { findRuns, listVault, readRun, recordAt, vaultFile } from './decypher';
+import type { SetView } from '../src/lib/feSet';
 import type { Fields } from '../src/lib/landing';
 import type { RunRecord } from '../src/lib/record';
 import { saveConfig, type Config } from './state';
@@ -267,6 +268,14 @@ export function makeApi(ctx: Ctx): Api {
       shown.set(view.id, { vault: v.path, project: p.project.id, record: b.record, made, why: view.refused ?? view.lands!.problems[0] ?? null });
       for (const id of [...shown.keys()].slice(0, -SHOWN)) shown.delete(id);
       return { body: view };
+    }
+    // Several (R4): each as the table shows it, or why not. The page then sends the ticked ones one by one, as above.
+    if (is(req, 'POST', url, '/api/sets')) {
+      const b = await readJson<{ sets: Pick<SetAsk, 'record' | 'known'>[]; project: string; limits?: unknown }>(req);
+      if (!ctx.config.vault) throw new HttpError(409, 'no vault set');
+      const v = await openVault(ctx.config.vault), p = await openProject(v, String(b.project)), all: Record<string, { view: SetView } | { error: string }> = {};
+      for (const { record, known } of b.sets) all[record] = await makeSet(ctx, { record, known, limits: b.limits, quick: true }, p, roots(), looks).then(m => viewOf(v, p, '', m)).then(view => ({ view }), e => ({ error: (e as Error).message }));
+      return { body: all };
     }
     if (is(req, 'POST', url, '/api/set/send')) {
       const { id } = await readJson<{ id: string }>(req), s = shown.get(id);

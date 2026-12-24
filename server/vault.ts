@@ -5,7 +5,7 @@
 import { realpathSync } from 'node:fs';
 import { NodeBackend } from '../../matrix/scripts/node-backend';
 import { getKinds, kindText } from '../../matrix/src/lib/methods';
-import { blankUploadForm, DEFAULT_ANALYSES, DEFAULT_SETTINGS, getAnalyses, getCols, planBatch, seqKey, SLOTS } from '../../matrix/src/lib/seq';
+import { addBatch, blankUploadForm, DEFAULT_ANALYSES, DEFAULT_SETTINGS, getAnalyses, getCols, planBatch, seqKey, SLOTS } from '../../matrix/src/lib/seq';
 import { formOfSet, openSet, type FreeEnergySet, type OpenSet } from '../../matrix/src/lib/set';
 import { StorageError, type StorageBackend } from '../../matrix/src/lib/storage/backend/types';
 import { VaultIO } from '../../matrix/src/lib/storage/io';
@@ -159,8 +159,11 @@ export async function setLanding(v: VaultView, { state, store, project }: Pick<A
   const { row, rowNew, twin, seq, group, col, run } = all[0], mdps = set.files.filter(f => ['mdp', 'mdout', 'other'].includes(f.role)), had = mdps.filter(f => has(f.sha256).length);
   const same = [...form.files, ...(form.set?.error ? [form.set.error.file] : [])].flatMap(f => (f.sameAs ? [f.file + ': ' + f.sameAs[0].toLowerCase() + f.sameAs.slice(1).replace(' (' + f.file + ')', '')] : []));
   const there = (store.seqs.find(s => seqKey(s.name, s.seq, s.group) === seqKey(p.name, p.seq, p.group))?.runs ?? []).filter(r => r.sacch === p.col.k).sort((a, b) => SLOTS.indexOf(a.run) - SLOTS.indexOf(b.run));
+  // What the cell gives it and those after it, by the Matrix's own planner on the project as each would leave it; a PMF that is there already counts as if ticked there.
+  const runs: number[] = [], each = { ...form, include: Object.fromEntries(form.files.map(f => [f.id, true])) };
+  for (let s = store; runs.length < SLOTS.length;) { const next = planBatch(s, each, getAnalyses(st), st); if (!next[0].ok) break; runs.push(SLOTS.indexOf(next[0].run) + 1); s = addBatch(s, each, next).store; }
   return { refused: null, lands: {
-    ok: plan.every(x => x.ok), row, rowNew, twin, seq, group, col, run, problems: [...new Set(all.flatMap(l => l.problems))], types: all.map(l => l.type.label),
+    runs, ok: plan.every(x => x.ok), row, rowNew, twin, seq, group, col, run, problems: [...new Set(all.flatMap(l => l.problems))], types: all.map(l => l.type.label),
     same: [...same, ...(had.length ? [had.length + ' of its ' + mdps.length + ' mdp files'] : [])], there: there.map(r => 'run ' + (SLOTS.indexOf(r.run) + 1) + ' ' + kindText(r, st).replace(' · not set', ' (its method is not set)')),
   } };
 }

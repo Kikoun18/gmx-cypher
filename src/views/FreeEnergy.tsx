@@ -2,7 +2,7 @@ import * as React from 'react'
 import { CORRECTIONS, parseFormula, rangeText, type Correction } from '../../../matrix/src/lib/correct'
 import { postJson } from '../api'
 import { useChartPrefs } from '../core/chartPrefs'
-import type { FoundPmf } from '../lib/build/overview'
+import { newestFirst, type FoundPmf } from '../lib/build/overview'
 import type { PmfView } from '../decypher/pmfGraph'
 import type { ResultPmfs } from '../decypher/pmfResult'
 import { METHODS, type PmfKind } from '../lib/displayName'
@@ -107,14 +107,13 @@ export function ResultCorrection({ v, onChange, typed, onTemp, r }: { v: PmfView
 
 /** The records of the PMFs chosen, with the correction and the temperatures typed, by record. */
 export type OnGraph = (records: string[], how: Correction, temps: Record<string, number>) => void
-const newestFirst = (a: FoundPmf, b: FoundPmf) => (b.ended ?? '').localeCompare(a.ended ?? '') || b.path.localeCompare(a.path)
 
 /**
  * A system's free energies (R5a, T284): the newest PMF of each method, older ones a press away, each with its numbers
  * by one rule (correct.ts). `systems`: several systems' instead, by their methods' names, one kind of PMF at a time, each
  * of `found` with its `system` (8d R4). `folder`: the system's, or the one their paths are below; `onGraph`: the chosen ones on compare's one graph. Read when the card is opened, one file after another; nothing is written.
  */
-export function FreeEnergyCard({ name, folder, found, systems, onGraph }: { name: string; folder: string; found: (FoundPmf & { system?: string })[]; systems?: string[]; onGraph?: OnGraph }) {
+export function FreeEnergyCard({ name, folder, found, systems, onGraph, onSend }: { /** Its newest PMFs into the vault (8a R4). */ onSend?: () => void; name: string; folder: string; found: (FoundPmf & { system?: string })[]; systems?: string[]; onGraph?: OnGraph }) {
   const [{ pmf: set, limits }] = useChartPrefs()
   const [files, setFiles] = React.useState<Record<string, PmfFiles | { error: string }>>({}), [older, setOlder] = React.useState<Set<string>>(new Set())
   const [ticks, setTicks] = React.useState<Record<string, boolean>>({}), [temps, setTemps] = React.useState<Record<string, number>>({})
@@ -159,6 +158,7 @@ export function FreeEnergyCard({ name, folder, found, systems, onGraph }: { name
       <div className="flex flex-wrap items-center gap-2">
         {sets.filter(k => k.all.length > 1).map(k => <Button key={k.key} size="sm" variant="outline" aria-pressed={older.has(k.key)} onClick={() => setOlder(s => { const n = new Set(s); if (!n.delete(k.key)) n.add(k.key); return n })}>{(older.has(k.key) ? 'hide ' : 'show ') + (k.all.length - 1) + (systems ? ' older of ' : ' older ') + k.name}</Button>)}
         {onGraph && picks.length > 0 && <Button size="sm" onClick={() => onGraph(picks.map(r => r.at), how, Object.fromEntries(picks.flatMap(r => (temps[r.p.id] ? [[r.at, temps[r.p.id]]] : []))))}>one graph in compare</Button>}
+        {onSend && <Button size="sm" variant="outline" onClick={onSend}>send all methods…</Button>}
         <span className="text-muted-foreground">an umbrella PMF&apos;s range: settings → charts</span>
       </div>
     </section>

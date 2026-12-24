@@ -34,15 +34,19 @@ export const PickProject = ({ vault, project, onPick }: { vault: VaultInfo | nul
     </Field>
   )}
 </>
+/** What to do in the Matrix once it is sent. */
+export const InTheMatrix = ({ next, link, project }: Pick<Sent, 'next' | 'link'> & { project?: string }) => <>
+  <Section label="In the Matrix" />
+  <ol className="m-0 flex list-decimal flex-col gap-1 pl-5 text-control">{next.map(x => <li key={x}>{x}</li>)}</ol>
+  {link && <a className="self-start text-control text-foreground underline underline-offset-[3px] hover:decoration-2" href={link} target="_blank" rel="noopener noreferrer">open {project} in the Matrix ↗</a>}
+</>
 /** What was written, and what to do in the Matrix. */
 export const SentBody = ({ sent, project }: { sent: Sent; project?: string }) => (
   <DialogBody>
     <Alert variant="success"><Check /><AlertTitle>sent: {sent.path}</AlertTitle>
       <AlertDescription>{sent.renamed && <p>That name was already in the inbox, so this one is {sent.name}.</p>}<p>Nothing else in the vault changed{sent.recordError ? ', and its record was not kept there: ' + sent.recordError : ' but gmx-cypher/, which keeps its record'}. The job's own files stay where they are.</p></AlertDescription>
     </Alert>
-    <Section label="In the Matrix" />
-    <ol className="m-0 flex list-decimal flex-col gap-1 pl-5 text-control">{sent.next.map(x => <li key={x}>{x}</li>)}</ol>
-    {sent.link && <a className="self-start text-control text-foreground underline underline-offset-[3px] hover:decoration-2" href={sent.link} target="_blank" rel="noopener noreferrer">open {project} in the Matrix ↗</a>}
+    <InTheMatrix next={sent.next} link={sent.link} project={project} />
   </DialogBody>
 )
 

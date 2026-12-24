@@ -1,8 +1,8 @@
 // A system's free energies side by side (R5a): three systems found on disk, with one, two and three methods; their PMFs
 // made by set-up's own jobs on the real fixture pair (one water box, one distance, by AWH and by nine umbrella windows);
 // the card in the overview.
-import { spawn, type ChildProcess } from 'node:child_process'
-import { copyFileSync, cpSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { copyFileSync, cpSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
@@ -299,5 +299,59 @@ test('another system\'s graph starts without the lines of the last one; an older
   await expect(page.getByText('frames written')).toBeVisible()
   await page.getByRole('radio', { name: '+2kT ln r', exact: true }).click()
   await expect(page.getByText(/awh_7\.awh_t20\.xvg holds no points/).first()).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test('send PMFs (8a R4): the newest of each method in one table, a system without one too; two are sent, each into its own folder, and what is there is said next time', async ({ page }) => {
+  const errors: string[] = []
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
+  const vault = tmp('e2e-fe-vault'), inbox = () => readdirSync(vault, { recursive: true }).map(String).filter(p => /\/_inbox\/[^/]+$/.test(p)).map(p => p.split('/').pop()!).sort()
+  execFileSync(process.execPath, ['--import', './server/register.mjs', 'e2e/make-vault.ts', vault], { cwd: RUNNER })
+  // A fourth system without a PMF, and the first one's file gone; the second's run input is back, which another test takes away.
+  copyFileSync(join(FIX, 'awh/topol.tpr'), join(sol, 'm/o111/bb/7.awh/7.awh.tpr'))
+  rmSync(join(sol, 'm/o111/aa/7.awh/awh/awh_7.awh_t20.xvg'), { force: true })
+  mkdirSync(join(sol, 'm/o111/dd')); writeFileSync(join(sol, 'm/o111/dd/3.salted.gro'), '')
+  await page.setViewportSize({ width: 1024, height: 900 })
+  await page.goto(url)
+  await expect(page.getByRole('button', { name: 'send PMFs…' })).toHaveCount(0)
+  await page.evaluate(async v => { await fetch('/api/config', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ vault: v }) }) }, vault)
+  await page.goto(new URL('#symbuilder/overview', url).href)
+  await page.reload()
+  const dialog = page.getByRole('dialog', { name: 'send PMFs' }), rows = dialog.getByRole('table', { name: 'PMFs to send' }).locator('tbody tr'), ticked = () => rows.getByRole('checkbox').evaluateAll(l => l.map(e => e.getAttribute('aria-checked')))
+  const said = async () => (await rows.allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim())
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await page.getByRole('button', { name: 'send PMFs…' }).click()
+    await expect(dialog.getByRole('button', { name: 'send 5 sets' })).toBeEnabled()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    expect(await serious(page)).toEqual([])
+    if (colorScheme === 'dark') { await page.keyboard.press('Escape'); await expect(dialog).toHaveCount(0); await expect(page.getByRole('button', { name: 'send PMFs…' })).toBeFocused() }
+  }
+  expect(await said()).toEqual([
+    expect.stringMatching(/^o111 · aa m AWH – – can't be sent awh_7\.awh_t20\.xvg is gone/),
+    'o111 · bb m AWH PMF · no mdp bb × O111 · run 1 · new row · new column new',
+    'o111 · bb m umbrella PMF · error · histograms · no mdp bb × O111 · run 2 new',
+    'o111 · cc m AWH PMF · no mdp cc × O111 · run 1 · new row new',
+    'o111 · cc m multiwalker AWH PMF · no mdp cc × O111 · run 2 new',
+    'o111 · cc m umbrella PMF · error · histograms · no mdp cc × O111 · run 3 new',
+    'o111 · dd m – – – no PMF yet',
+  ])
+  await expect(rows.last().getByRole('checkbox')).toBeDisabled()
+  // Without the first of a cell the next one gets its run; and only the ticked ones go.
+  for (const i of [1, 4, 5]) await rows.nth(i).getByRole('checkbox').click()
+  await expect(rows.nth(2)).toContainText('bb × O111 · run 1 · new row · new column')
+  expect(inbox()).toEqual([])
+  await dialog.getByRole('button', { name: 'send 2 sets' }).click()
+  await expect(dialog.getByText('2 sets sent')).toBeVisible()
+  await expect(dialog.getByText(/attach set… beside each of them/)).toBeVisible()
+  await expect(rows.nth(2)).toContainText(/^o111 · bb.*sent.*m_o111_bb_us$/)
+  expect(inbox()).toEqual(['m_o111_bb_us', 'm_o111_cc_awh'])
+  await dialog.getByRole('button', { name: 'close' }).first().click()
+  // From one system's card: what waits in the inbox starts unticked.
+  await page.getByRole('button', { name: 'free energy of m/o111/bb' }).click()
+  await page.getByRole('region', { name: 'free energy of m/o111/bb' }).getByRole('button', { name: 'send all methods…' }).click()
+  await expect(dialog.getByRole('button', { name: 'send 1 set', exact: true })).toBeEnabled()
+  await expect(rows.nth(1)).toContainText('in the inbox')
+  expect(await ticked()).toEqual(['true', 'false'])
   expect(errors).toEqual([])
 })
