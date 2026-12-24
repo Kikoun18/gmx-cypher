@@ -34,8 +34,8 @@ Morpheus is the brief; the Matrix is the neighbour. Where gmx-cypher and the Mat
 | **repeat** | a method again with `r`, `r1`, … in a new folder tree | a run (*repeated runs* → *repeats*) |
 | **qq script** | the script a heavy stage gets for the cluster; its **submit line** | a job script |
 | **window** | one umbrella window: a centre (nm) and a force constant k, with a number of its own that never changes, in `9.us/<n>`; listed by centre | a time span (*from … to … ps*); a walker |
-| **rerun** (a window) | its folder moved whole to `9.us/replaced/`, and the window prepared anew, for one of four reasons: *as it was*, *from another start frame*, *with another k or centre*, *after I changed the mdp template* (T365) | *run again*; *retry* and *rebuild* (a failed system or walker); *repeat* |
-| **replaced** | a window's earlier folder, kept in `9.us/replaced/<n>_<stamp>/`, yours to delete (T364) | deleted; *failed* (one that couldn't be prepared) |
+| **rerun** (a window) | its folder moved to `9.us/replaced/`, the results in it left where they are (T409), and the window prepared anew, for one of four reasons: *as it was*, *from another start frame*, *with another k or centre*, *after I changed the mdp template* (T365) | *run again*; *retry* and *rebuild* (a failed system or walker); *repeat* |
+| **replaced** | what was there before: a window's folder in `9.us/replaced/<n>_<stamp>/`, a stage's in the system's `replaced/<stage>_<stamp>/`; yours to delete (T364) | deleted; *failed* (one that couldn't be prepared) |
 | **take out** · **put back** (a window) | its folder moved to `9.us/removed/`, and the system's own plan without it; and undone (8b R4) | *delete*, *remove* |
 | **left out of WHAM** (a window) | its files stay; set-up's WHAM names it, unticked, until you put it back there | *taken out* |
 | **older** (an umbrella PMF) | its windows are no longer those its WHAM job read; each difference is named, with its date where one is known (8b R5) | *outdated*, *stale* |
@@ -55,8 +55,10 @@ Morpheus is the brief; the Matrix is the neighbour. Where gmx-cypher and the Mat
 | **area** (of a PMF) | the area below zero over its range, as the Matrix's `wellArea` | an integral between two lines |
 | **built here** / **found** | a system whose `build.json` is gmx-cypher's / one built elsewhere, shown in the overview and never claimed | *imported*, *foreign* |
 | **as the plan** / **differs** / **not known** | a system built here against the build plan open now: every value and input file the same / at least one other / its record doesn't say what its steps read | *up to date*, *modified*, *outdated*; an analysis (*out of date*) |
-| **what would change** | the panel with each difference and, stage by stage, what would run again; it writes and starts nothing | *preview* (of a build), *diff* (of two results) |
-| **set aside** | moved whole to a `replaced/` folder in the system's folder and kept | *deleted*, *archived* |
+| **what would change** | the panel with each difference and, stage by stage, what would run again; it writes and starts nothing until you press for *change it* | *preview* (of a build), *diff* (of two results) |
+| **build it beside** / **change it here** | a new system with the change, under a name of its own / the change in the system's own folder, on the second press: what it replaces is set aside first (8c R3) | *overwrite*, *update*, *repeat* (the same again) |
+| **again…** (a stage) | that stage and what comes of it done again, without a change (8c R3) | *rerun* (a window, an analysis), *resume*, *rebuild* |
+| **set aside** | moved to a `replaced/` folder in the system's folder and kept, but for the results in it, which stay where they are (T409) | *deleted*, *archived* |
 | **check** (overview) | *check N systems*: each stage's run input read by `gmx dump -s` (its temperature, pull coordinate and planned length) and how far its trajectory got, from the end of its `.log`; its report written once to `<base>/logs/check_<YYYYMMDD_HHMM>.log`. Its own findings carry the word *check*, and a system with none says *checked: nothing found* | a stage in a build plan (T272) |
 
 ## 2. Colour roles

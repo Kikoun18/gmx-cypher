@@ -5,7 +5,7 @@
 // split stay in the system folder), the charge check's files go to a temporary folder, and the scripts' names.
 
 import { BASE, NAMES, switches, type BuildPlan, type StageId, type System, type Tile, type TileType } from './plan'
-import { PROFILES, qqScript, type Profile } from './qq'
+import { PROFILES, qqScript, walkersScript, type Profile } from './qq'
 import { windowsInOrder } from './windows'
 
 /** gmx and python are started (fixed lists, T205); the rest are file operations the server does itself. */
@@ -30,8 +30,8 @@ export type Make = 'moleculetype' | 'merge' | 'topology' | 'water-tip3f' | 'wate
 /** Joined and normalised: `a/7.awh/../6.eqnpt` is `a/6.eqnpt`. */
 const join = (...p: string[]) => p.filter(Boolean).join('/').split('/').reduce<string[]>((out, x) => (x === '..' && out.length && out[out.length - 1] !== '..' ? out.slice(0, -1) : x === '.' ? out : [...out, x]), []).join('/')
 
-/** Every step of one system under a plan, in order; a stage or tile that is off has none. */
-export function planSystem(plan: BuildPlan, sys: System, o: { base: string; profile?: Profile; profiles?: Partial<Record<StageId, Profile>> } = { base: '' }): Step[] {
+/** Every step of one system under a plan, in order; a stage or tile that is off has none. `script`: the text of one in scripts/ now, or null (walkersScript). */
+export function planSystem(plan: BuildPlan, sys: System, o: { base: string; profile?: Profile; profiles?: Partial<Record<StageId, Profile>>; script?: (file: string) => string | null } = { base: '' }): Step[] {
   const sc = plan.science, { hmr, fast } = switches(sys.method), d = sys.dir, q = sys.sequence, c = sys.saccharide
   const mdpFile = (f: string) => join(BASE.inputs, f), inputs = (f: string) => (o.base ? o.base + '/' : '') + mdpFile(f), steps: Step[] = []
   const profile = o.profile ?? PROFILES[0]
@@ -49,7 +49,9 @@ export function planSystem(plan: BuildPlan, sys: System, o: { base: string; prof
   }
   const script = (stage: StageId, cwd: string, window?: number) => {
     const s = qqScript(stage, sys, o.profiles?.[stage] ?? profile, sc.walkers.length, undefined, window)
-    if (s) add({ stage, tile: stage === 'awh' || stage === 'pull' || stage === 'walkers' || stage === 'us' ? stage : 'md', label: 'qq script' + (window ? ' for window ' + window : ''), program: 'copy', cwd, argv: [s.file, s.file.split('/').pop()!], writes: [s.file, join(cwd, s.file.split('/').pop()!)], where: 'cluster' })
+    if (!s) return
+    const file = stage === 'walkers' ? walkersScript(s.file, o.script?.(s.file) ?? null, sc.walkers.length) : s.file, name = file.split('/').pop()!
+    add({ stage, tile: stage === 'awh' || stage === 'pull' || stage === 'walkers' || stage === 'us' ? stage : 'md', label: 'qq script' + (window ? ' for window ' + window : ''), program: 'copy', cwd, argv: [file, name], writes: [file, join(cwd, name)], where: 'cluster' })
   }
   const water = (to: 'TIP3F' | 'SOL') => fast && add({ stage: 'sb', tile: 'solvate', label: 'water named ' + to, program: 'write', make: to === 'TIP3F' ? 'water-tip3f' : 'water-sol', cwd: d, argv: [q + '.top'], reads: [join(d, q + '.top')], replaces: [join(d, q + '.top')] })
   const npt = '../' + NAMES.npt + '/' + NAMES.npt + '.gro'

@@ -7,7 +7,7 @@ import { NAMES, plannedWindows, STAGES, switches, type BuildPlan, type Science }
 /** What names a step, planned or recorded. */
 export interface StepName { stage: string; label: string; program: string; argv: string[] }
 /** A step as its record has it: what it read, by SHA-256 (null: by its name only, T405), and the values it ran with where the record's plan has others since. */
-export interface MadeStep extends StepName { status?: string; reads?: Record<string, string | null>; under?: Record<string, unknown> }
+export interface MadeStep extends StepName { i?: number; status?: string; reads?: Record<string, string | null>; under?: Record<string, unknown> }
 
 /** Every value a step can use, but the walkers' distances (`walkers.0` …), which each walker has its own of, and the umbrella windows, whose labels name theirs. */
 const VALUES = ['forcefield', 'answers', 'shift', 'box', 'ionCharge', 'salt', 'waterMolarity', 'positive', 'negative', 'restraints',

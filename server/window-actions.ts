@@ -3,9 +3,9 @@
 // stay together; one rerun or added is prepared by the build's own steps, for that window and no other. Nothing is moved while a job of it waits or runs, as qq says at that moment
 // and as qq's own file in its folder says. When a step fails, the old folder comes back. gmx-cypher doesn't kill jobs.
 
-import { existsSync, readdirSync, readFileSync, readlinkSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, readlinkSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import { jobSystem } from '../src/lib/build/jobs';
+import { jobSystem, type JobSystem } from '../src/lib/build/jobs';
 import { mdpDifferences, mdpSettings } from '../src/lib/build/mdp';
 import { BASE, NAMES, type BuildPlan, type Umbrella, type Window } from '../src/lib/build/plan';
 import { refT } from '../src/lib/build/pmf';
@@ -18,6 +18,7 @@ import type { JobState } from '../src/lib/cluster';
 import { readMdp, tail } from './build-check';
 import { local } from './build-report';
 import { isStartFrame, linkIn, moveAside, pullOf, removedTo, scriptOf, undoChange, windowStarts, writeJson, type Builder, type BuilderOptions, type SystemWindows, type WindowRecord } from './build-run';
+import { goes, resultsIn, weigh } from './set-aside';
 
 /** qq gave no answer: nothing is moved, unless you say for this window that it isn't running. */
 export class Unanswered extends Error {}
@@ -28,7 +29,7 @@ export interface At extends In { window: number }
 const MDP = NAMES.us + '.mdp', GRO = NAMES.us + '.gro', START = 'start.gro', TWO = ' · the two windows then no longer start independently';
 /** A window's folder, below its system's. */
 const folderOf = (n: number) => NAMES.us + '/' + n;
-const linked = (base: string, ...paths: string[]) => { for (const p of paths) { const l = linkIn(base, p); if (l) throw new Error(l + ' is a link: nothing is moved through it'); } };
+export const linked = (base: string, ...paths: string[]) => { for (const p of paths) { const l = linkIn(base, p); if (l) throw new Error(l + ' is a link: nothing is moved through it'); } };
 
 /** The window at `n` in the system's own plan, its folder there and made by gmx-cypher; `into`: where in 9.us/ it moves, if it does. */
 function windowOf(w: SystemWindows, n: number, into?: string): Window {
@@ -37,12 +38,15 @@ function windowOf(w: SystemWindows, n: number, into?: string): Window {
   linked(w.base, join(w.root, dir), join(w.root, NAMES.us, into ?? ''));
   if (!existsSync(join(w.root, dir))) throw new Error('window ' + n + ' has no folder ' + dir + ': continue the system to prepare it');
   if (!w.rec.folders.includes(w.sys.dir + '/' + dir)) throw new Error(dir + ' was not made by gmx-cypher: it is left as it is');
-  // Its new place is one folder deeper: a relative link out of it would lead nowhere.
-  if (into) for (const e of readdirSync(join(w.root, dir), { recursive: true, withFileTypes: true }).filter(x => x.isSymbolicLink())) {
-    const at = join(e.parentPath, e.name), to = readlinkSync(at);
-    if (!isAbsolute(to) && relative(join(w.root, dir), resolve(dirname(at), to)).startsWith('..')) throw new Error(relative(w.root, at) + ' is a link to ' + to + ', which would lead nowhere once the folder is moved: make it a link by its whole path first');
-  }
+  if (into) noLinkOut(w.root, dir);
   return now;
+}
+/** A folder's new place is one folder deeper: a relative link out of it would lead nowhere. */
+export function noLinkOut(root: string, dir: string) {
+  for (const e of readdirSync(join(root, dir), { recursive: true, withFileTypes: true }).filter(x => x.isSymbolicLink())) {
+    const at = join(e.parentPath, e.name), to = readlinkSync(at);
+    if (!isAbsolute(to) && relative(join(root, dir), resolve(dirname(at), to)).startsWith('..')) throw new Error(relative(root, at) + ' is a link to ' + to + ', which would lead nowhere once the folder is moved: make it a link by its whole path first');
+  }
 }
 /** A system has at most 64 windows, as a build plan has. */
 function room(us: Umbrella) { if (us.windows.length >= 64) throw new Error('a system has at most 64 windows'); }
@@ -142,36 +146,44 @@ function rerunOf(o: BuilderOptions, w: SystemWindows, n: number, ask: RerunAsk):
 }
 
 const over = (s: JobState) => s.letter === 'F' || !!s.failed;
-/** The job of a window that waits or runs in a read of qq; one of a state it doesn't know counts too. */
-const jobIn = (w: SystemWindows, n: number, jobs: { key: string; state: JobState; inputDir: string | null }[]) => {
-  const j = jobs.find(x => !over(x.state) && jobSystem(x.inputDir, [w.sys])?.window === n), { state, job } = windowState({ gro: false, tpr: true, failed: [], jobs: j ? [j] : [] });
+/** What a job may not be in: a window, or a system's stages; its name in words, and its folders below the system's. */
+export interface Untouched { sys: { dir: string }; root: string; what: string; dirs: string[]; is: (j: JobSystem) => boolean }
+const windowIn = (w: SystemWindows, n: number): Untouched => ({ sys: w.sys, root: w.root, what: 'window ' + n, dirs: [folderOf(n)], is: j => j.window === n });
+/** Its first job that waits or runs in a read of qq; one of a state it doesn't know counts too. */
+export const jobIn = (u: Untouched, jobs: { key: string; state: JobState; inputDir: string | null }[]) => {
+  const j = jobs.find(x => { const at = !over(x.state) && jobSystem(x.inputDir, [u.sys]); return at && u.is(at); }), { state, job } = windowState({ gro: false, tpr: true, failed: [], jobs: j ? [j] : [] });
   return j && { key: j.key, dir: j.inputDir, word: job ? state : j.state.word };
 };
 
+export const wasIn = (j: NonNullable<ReturnType<typeof jobIn>>, at: string) => 'qq job ' + j.key + ' was ' + j.word + ' at ' + local(at).day + ' ' + local(at).hm + ', in ' + j.dir;
+
 /** What a rerun would do, before the press: nothing is written, and no program is run. */
 export function previewRerun(b: Builder, at: At, ask: RerunAsk): RerunPreview {
-  const n = at.window, w = b.windowsOf(at.run, at.dir), r = rerunOf(b.o, w, n, ask), folder = folderOf(n), read = b.o.jobs?.(), seen = read?.qq.ok ? jobIn(w, n, read.qq.table.jobs) : null;
-  const files = readdirSync(join(w.root, folder), { recursive: true, withFileTypes: true }).filter(e => e.isFile());
+  const n = at.window, w = b.windowsOf(at.run, at.dir), r = rerunOf(b.o, w, n, ask), folder = folderOf(n), read = b.o.jobs?.(), seen = read?.qq.ok ? jobIn(windowIn(w, n), read.qq.table.jobs) : null;
+  const own = join(w.root, folder), stay = resultsIn(own);
   return {
     was: r.now, window: r.next, start: r.start, mdp: r.mdp, temp: r.temp, ...outcome(b.o, w, n, r.steps('')),
-    moved: { from: folder, to: NAMES.us + '/replaced/' + n + '_<date>_<time>', files: files.length, size: files.reduce((k, e) => k + statSync(join(e.parentPath, e.name)).size, 0) },
+    moved: { from: folder, to: NAMES.us + '/replaced/' + n + '_<date>_<time>', ...weigh(own, goes(own)), ...(stay ? { stay } : {}) },
     overlaps: neighbours(r.plan.science.umbrella.windows, n).map(x => ({ n: x.n, at: x.at, now: overlap(r.now, x, r.temp), then: overlap(r.next, x, r.temp) })),
-    job: seen ? 'qq job ' + seen.key + ' was ' + seen.word + ' at ' + local(read!.at).day + ' ' + local(read!.at).hm + ', in ' + seen.dir : null,
+    job: seen ? wasIn(seen, read!.at) : null,
   };
 }
 
-/** Refuses, in words, while a job of the window waits or runs: as qq says now, and as qq's own file in its folder says (job_state). */
-async function noJob(o: BuilderOptions, w: SystemWindows, n: number, notRunning: boolean) {
-  const dir = folderOf(n), no = (why: string) => new Error('window ' + n + ' is not touched: ' + why), qq = (await o.jobsNow?.())?.qq ?? { ok: false as const, error: 'qq isn\'t set up here' };
-  const jobs = qq.ok ? qq.table.jobs : [], here = jobIn(w, n, jobs), other = qq.ok ? qq.table.other : [];
+/**
+ * Refuses, in words, while a job of a window or of a stage waits or runs: as qq says now, and as qq's own file in its folder
+ * says (job_state). `submitted`: whether one could be there at all; with none, qq's silence is no reason.
+ */
+export async function noJob(o: BuilderOptions, u: Untouched, notRunning: boolean, submitted = true) {
+  const no = (why: string) => new Error(u.what + ' is not touched: ' + why), qq = (await o.jobsNow?.())?.qq ?? { ok: false as const, error: 'qq isn\'t set up here' };
+  const jobs = qq.ok ? qq.table.jobs : [], here = jobIn(u, jobs), other = qq.ok ? qq.table.other : [];
   // As good as no answer: a row it can't read, or a job without its folder, could be this window's; and with no job, qq's only line is "No jobs found."
   const lost = other.find(l => /^[A-Z]\s+\d{3,}\S*\s/.test(l)) ?? (jobs.length ? undefined : other.find(l => !/\bNo jobs found\b/.test(l))), bare = jobs.find(j => !over(j.state) && !j.inputDir);
-  const unread = !qq.ok ? qq.error : lost ? 'a line of its answer is not one gmx-cypher knows: ' + lost : bare ? 'qq gave no folder for its job ' + bare.key + ', which could be this window\'s' : null;
+  const unread = !qq.ok ? qq.error : lost ? 'a line of its answer is not one gmx-cypher knows: ' + lost : bare ? 'qq gave no folder for its job ' + bare.key + ', which could be ' + (u.what.startsWith('window') ? 'this window' : 'this system') + '\'s' : null;
   if (here) throw no('qq job ' + here.key + ' is ' + here.word + ', as qq says now, in ' + here.dir + ' · wait for it, or end it yourself with qq kill ' + here.key + ' · gmx-cypher doesn\'t kill jobs');
-  if (unread && !notRunning) throw new Unanswered('qq can\'t be read, so nothing was moved: ' + unread);
+  if (unread && !notRunning && submitted) throw new Unanswered('qq can\'t be read, so nothing was moved: ' + unread);
   if (unread) return;
-  for (const f of readdirSync(join(w.root, dir)).filter(x => x.endsWith('.qqinfo'))) {
-    const text = readFileSync(join(w.root, dir, f), 'utf8'), key = /^job_id:\s*(\d+)/m.exec(text)?.[1] ?? '?', state = /^job_state:\s*(\w+)/m.exec(text)?.[1] ?? 'unknown';
+  for (const dir of u.dirs) for (const f of readdirSync(join(u.root, dir)).filter(x => x.endsWith('.qqinfo'))) {
+    const text = readFileSync(join(u.root, dir, f), 'utf8'), key = /^job_id:\s*(\d+)/m.exec(text)?.[1] ?? '?', state = /^job_state:\s*(\w+)/m.exec(text)?.[1] ?? 'unknown';
     if (['finished', 'failed', 'killed'].includes(state) || jobs.some(j => j.key === key && over(j.state))) continue;
     throw no(dir + '/' + f + ' says its job ' + key + ' is ' + state + ', and qq jobs doesn\'t list it as ended · if it is gone, qq clear in ' + dir + ' takes qq\'s files away');
   }
@@ -205,7 +217,7 @@ export function rerun(b: Builder, at: At, ask: RerunAsk, notRunning = false): Pr
     const n = at.window;
     // What can't be done is said before qq is asked, and looked at again after: its answer may take a while.
     rerunOf(b.o, w, n, ask);
-    await noJob(b.o, w, n, notRunning);
+    await noJob(b.o, windowIn(w, n), notRunning);
     const r = rerunOf(b.o, w, n, ask), was = structuredClone(w.rec), when = new Date(), to = NAMES.us + '/replaced/' + quarantineName(String(n), when);
     changed(w, was, r, n, r.next.at !== r.now.at || r.next.k !== r.now.k ? when : null);
     moving(w, was, folderOf(n), to, n, when, r.why);
@@ -280,7 +292,7 @@ export function takeOut(b: Builder, at: At, notRunning = false): Promise<{ moved
   return b.change(at.run, at.dir, async w => {
     const n = at.window, look = () => { windowOf(w, n, 'removed'); if (w.rec.plan.science.umbrella.windows.length < 2) throw new Error('window ' + n + ' is the only one left: turn the umbrella stage off in the build plan instead'); };
     look();
-    await noJob(b.o, w, n, notRunning);
+    await noJob(b.o, windowIn(w, n), notRunning);
     look();
     const us = w.rec.plan.science.umbrella, was = structuredClone(w.rec), when = new Date(), to = NAMES.us + '/removed/' + quarantineName(String(n), when);
     changed(w, was, { plan: withWindows(w.rec.plan, { ...us, windows: us.windows.filter(x => x.n !== n) }) }, n, when);

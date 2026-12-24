@@ -24,7 +24,8 @@ import { listPlans, readPlan, savePlan } from './builds';
 import { baseFolder, checkBuild, checkInputs as checkBuildInputs, checkLanding, readText } from './build-check';
 import { Builder, jobsExec, readRecord } from './build-run';
 import { reportOf, umbrellaRows } from './build-report';
-import { comparePlan, planWord } from './compare-plan';
+import { buildBeside, changeHere, previewChange, rebuild } from './change-system';
+import { baseOf, planWord } from './compare-plan';
 import { listOverview } from './overview';
 import { add, leaveOut, previewAdd, previewRerun, putBack, rerun, takeOut, Unanswered, type At } from './window-actions';
 import type { AddAsk, RerunAsk } from '../src/lib/build/windows';
@@ -34,7 +35,7 @@ import { cleanRange } from '../src/lib/correct';
 import { stateOf } from '../src/lib/cluster';
 import { mdrunHead } from '../src/lib/build/mdrun';
 import { DEFAULT_PROFILES, DEFAULT_QUEUE, profileOf, profileProblem, SCRIPTED_STAGES } from '../src/lib/build/qq';
-import { BASE, planProblems, upgradePlan, type BuildPlan, type Systems } from '../src/lib/build/plan';
+import { BASE, planProblems, STAGES, upgradePlan, type BuildPlan, type Systems } from '../src/lib/build/plan';
 import { recipeFileProblems, type Recipe } from '../src/lib/recipe';
 import { cpus } from 'node:os';
 import { planRun, recordWritten, startRun } from './runs';
@@ -83,6 +84,8 @@ export function realFolders(paths: string[]): string[] {
 
 /** What POST /api/build/window/<action> takes (8b): a system's window by a build that has it, and what is asked. */
 interface WindowBody { run?: string; dir?: string; window?: number; ask?: RerunAsk | AddAsk; notRunning?: boolean }
+/** What POST /api/build/compare/system and /api/build/change take (8c): a system's folder, the plan, a stage to do again; how, and the name of one beside it. */
+interface ChangeBody { folder?: string; plan?: unknown; from?: string; how?: string; method?: string; seen?: string; notRunning?: boolean }
 const is = (req: IncomingMessage, method: string, url: URL, path: string) => req.method === method && url.pathname === path;
 
 export function makeApi(ctx: Ctx): Api {
@@ -286,11 +289,13 @@ export function makeApi(ctx: Ctx): Api {
       const ifExists = (['continue', 'skip', 'repeat'] as const).find(x => x === b.ifExists) ?? 'continue', onFailure = b.onFailure === 'stop' ? 'stop' : 'next';
       try { const st = builder.start(plan, b.systems, { base, ifExists, onFailure }); st.done.catch(() => {}); return { body: st.run }; } catch (e) { throw new HttpError(409, (e as Error).message); }
     }
-    // A failed or cancelled system again (R6): resumed in its folder, or rebuilt after its folder moves to failed/.
+    // A build that a press starts: 503 when qq didn't answer, 409 when it is refused, in words, with nothing moved.
+    const started = async (go: () => Promise<ReturnType<Builder['start']>>) => { try { const st = await go(); st.done.catch(() => {}); return { body: st.run }; } catch (e) { throw new HttpError(e instanceof Unanswered ? 503 : e instanceof HttpError ? e.status : 409, (e as Error).message); } };
+    // A failed or cancelled system again (R6): resumed in its folder, or rebuilt after its folder moves to failed/, once qq says no job is there.
     if (is(req, 'POST', url, '/api/build/retry')) {
-      const b = await readJson<{ run?: string; dir?: string; how?: string }>(req);
+      const b = await readJson<{ run?: string; dir?: string; how?: string; notRunning?: boolean }>(req), run = String(b.run ?? ''), dir = String(b.dir ?? '');
       if (b.how !== 'resume' && b.how !== 'rebuild') throw new HttpError(400, 'how is resume or rebuild');
-      try { const st = builder.retry(String(b.run ?? ''), String(b.dir ?? ''), b.how); st.done.catch(() => {}); return { body: st.run }; } catch (e) { throw new HttpError(409, (e as Error).message); }
+      return started(async () => (b.how === 'rebuild' ? rebuild(builder, run, dir, b.notRunning === true) : builder.retry(run, dir, 'resume')));
     }
     // A system that waits for the cluster, taken on once its pull has ended (R7b): only when asked.
     if (is(req, 'POST', url, '/api/build/go-on')) {
@@ -313,6 +318,7 @@ export function makeApi(ctx: Ctx): Api {
     }
     // A built system against the build plan open on the page (8c R2): a word for each of the overview's, or all of one. Only read.
     const openPlan = (raw: unknown) => { const wrong = planProblems(raw); if (wrong.length) throw new HttpError(400, wrong.join('\n')); return upgradePlan(raw) as BuildPlan; };
+    const changeOf = (b: ChangeBody) => { const from = STAGES.find(s => s.id === b.from)?.id; if (b.from != null && !from) throw new HttpError(400, 'no stage ' + b.from); return { folder: inside(String(b.folder ?? ''), roots()), plan: openPlan(b.plan), from, method: String(b.method ?? ''), seen: b.seen }; };
     if (is(req, 'POST', url, '/api/build/compare')) {
       const b = await readJson<{ root?: string; rels?: unknown; plan?: unknown }>(req), plan = openPlan(b.plan), rels = Array.isArray(b.rels) ? b.rels.slice(0, OVERVIEW_MAX).map(String) : [], root = String(b.root ?? '');
       const sums = new Map<string, string | null>(), systems: Record<string, ReturnType<typeof planWord>> = {};
@@ -321,8 +327,15 @@ export function makeApi(ctx: Ctx): Api {
       return { body: { systems } };
     }
     if (is(req, 'POST', url, '/api/build/compare/system')) {
-      const b = await readJson<{ folder?: string; plan?: unknown }>(req), plan = openPlan(b.plan);
-      return { body: comparePlan(inside(String(b.folder ?? ''), roots()), plan, builder.o.profiles?.() ?? {}, roots()) };
+      const b = await readJson<ChangeBody>(req);
+      return { body: previewChange(builder, changeOf(b), roots()) };
+    }
+    // That system changed (8c R3): built beside it, or in its folder, from the first step the change touches on.
+    if (is(req, 'POST', url, '/api/build/change')) {
+      const b = await readJson<ChangeBody>(req), ask = changeOf(b), rec = readRecord(ask.folder);
+      if (b.how !== 'here' && b.how !== 'beside') throw new HttpError(400, 'how is here or beside');
+      if (!ctx.gmx.ok) throw new HttpError(409, 'no working gmx: set it in settings → gmx');
+      return started(async () => { if (rec) baseFolder(baseOf(ask.folder, rec), roots()); return b.how === 'beside' ? buildBeside(builder, ask) : changeHere(builder, ask, b.notRunning === true); });
     }
     // The check (R2b, T272): the chosen systems' run inputs by gmx dump -s, its report written once to <base>/logs/.
     if (is(req, 'POST', url, '/api/build/overview/check')) {

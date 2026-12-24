@@ -1,0 +1,115 @@
+// A built system changed (8c R3): built beside it under another name, or in its own folder, where what the change replaces
+// moves to replaced/ first, never deleted; a stage done again without a change is the same. In the order of batch 8b: what
+// can't be done is said, qq is read now, it is looked at again, the record is written, then the moves; then the ordinary
+// build goes on from the first step that isn't done. The results in a folder set aside stay where they are (T409).
+
+import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { asideText, besideName, differText, GONE, setAside, stageName, type ChangeAsk, type StageRow, type SystemComparison } from '../src/lib/build/compare';
+import { jobSystem } from '../src/lib/build/jobs';
+import { repeatOf } from '../src/lib/build/overview';
+import { BASE, nameProblem, switches, type BuildPlan, type StageId } from '../src/lib/build/plan';
+import { STEP_FOLDER } from '../src/lib/build/qq';
+import { stamp } from '../src/lib/build/retry';
+import { local } from './build-report';
+import { readRecord, TAG, undoReplacing, writeJson, type Builder, type BuildRecord, type BuildRun, type SystemWindows } from './build-run';
+import { allSteps, baseOf, comparePlan } from './compare-plan';
+import { HttpError } from './http';
+import { ofStage, renameAll } from './set-aside';
+import { jobIn, linked, noJob, noLinkOut, wasIn, type Untouched } from './window-actions';
+
+type Started = { run: BuildRun; done: Promise<BuildRun> };
+const one = (sys: { method: string; saccharide: string; sequence: string }) => ({ methods: [sys.method], saccharides: [sys.saccharide], sequences: [sys.sequence], repeats: 0 });
+const recordIn = (folder: string) => { const rec = readRecord(folder); if (!rec) throw new HttpError(404, 'no build.json of gmx-cypher\'s in ' + folder); return rec; };
+const folderOf = (rec: BuildRecord, method: string) => [BASE.solutions, method, rec.system.saccharide, rec.system.sequence].join('/');
+/** The plan a change follows: the one asked, or for a stage again the system's own, with that stage on. */
+const planOf = (rec: BuildRecord, { plan, from }: ChangeAsk): BuildPlan => (from ? { ...rec.plan, stages: rec.plan.stages.map(s => (s.id === from ? { ...s, on: true } : s)) } : plan);
+/** Stages as noJob looks for them: their folders that are there, and each window's. */
+function untouched(sys: { dir: string }, root: string, stages: StageId[]): Untouched {
+  const there = (d: string) => existsSync(join(root, d)), dirs = stages.map(s => STEP_FOLDER[s]).filter(d => d && there(d));
+  const windows = dirs.includes(STEP_FOLDER.us) ? readdirSync(join(root, STEP_FOLDER.us)).filter(n => /^\d+$/.test(n)).map(n => STEP_FOLDER.us + '/' + n) : [];
+  return { sys, root, what: sys.dir, dirs: [...dirs, ...windows], is: j => stages.includes(j.stage) };
+}
+/** Whether a job could be there: the script of a stage that runs on the cluster is. */
+const submitted = (u: Untouched) => u.dirs.some(d => /^[789]\./.test(d) && readdirSync(join(u.root, d)).some(f => f.endsWith('.sh')));
+
+/** A system against a plan, or one of its stages done again, by its own; what a system beside it would be called; and its job in the last read of qq. */
+export function previewChange(b: Builder, ask: ChangeAsk, allowed?: string[]): SystemComparison {
+  const { folder, from } = ask, rec = recordIn(folder), c = comparePlan(folder, planOf(rec, ask), b.o.profiles?.() ?? {}, allowed, from), base = baseOf(folder, rec), read = b.o.jobs?.();
+  const seen = read?.qq.ok ? jobIn(untouched(rec.system, folder, c.stages.filter(setAside).map(s => s.stage)), read.qq.table.jobs) : null;
+  return { ...c, beside: besideName(rec.system.method, c.differs, m => existsSync(join(base, folderOf(rec, m)))), job: seen ? wasIn(seen, read!.at) : null, submits: !!b.o.submit?.() };
+}
+
+/** Builds a system beside one, with the plan's values and its own windows if they were changed on the page (T366), as `method`. */
+export function buildBeside(b: Builder, { folder, plan, method = '' }: ChangeAsk): Started {
+  const rec = recordIn(folder), base = baseOf(folder, rec), was = rec.system.method, [now, then] = [was, method].map(switches), problem = nameProblem('method', method);
+  if (problem) throw new Error(problem);
+  for (const k of ['hmr', 'fast'] as const) if (now[k] !== then[k]) throw new Error('the name ' + method + ' turns ' + k + (then[k] ? ' on' : ' off') + ': gmx-cypher reads the hydrogen masses and the water from it, so keep ' + (then[k] ? 'it without ' : '') + k);
+  if (repeatOf(method, new Set([was])).repeat) throw new Error(method + ' is the name of an exact repeat of ' + was + ': choose one that says what changed');
+  if (existsSync(join(base, folderOf(rec, method)))) throw new Error(folderOf(rec, method) + ' exists already: choose another name');
+  return b.start(rec.windowsChanged ? { ...plan, science: { ...plan.science, umbrella: rec.plan.science.umbrella } } : plan, one({ ...rec.system, method }), { base, ifExists: 'skip', onFailure: 'next' });
+}
+
+/** What a change here sets aside, the plan the build goes on with, and why; what can't be done is refused in words, with nothing moved. */
+function worked(b: Builder, w: SystemWindows, ask: ChangeAsk): { stages: StageRow[]; plan: BuildPlan; why: string } {
+  const { from, seen } = ask, plan = planOf(w.rec, ask), c = comparePlan(w.root, plan, b.o.profiles?.() ?? {}, undefined, from), stages = c.stages.filter(setAside), us = c.stages.find(s => s.stage === 'us');
+  if (from && !stages.some(s => s.stage === from)) throw new Error(stageName(from) + ' was never done in ' + w.sys.dir + ': continue the system');
+  if (!stages.length) throw new Error('nothing of ' + w.sys.dir + ' would be done again' + (us?.fate === 'windows' ? ': its windows are changed from their own card' : c.word === 'not known' ? ': what differs isn\'t known · choose the stage to do again' : ''));
+  if (seen != null && seen !== asideText(stages)) throw new Error('what would be set aside is no longer what was shown (now ' + asideText(stages) + '): open the panel again');
+  const gone = c.differs.find(d => d.now.endsWith(GONE) && stages.some(s => stageName(s.stage) === d.step.split(':')[0]));
+  if (gone) throw new Error(gone.what + ' is ' + GONE + ', and ' + gone.step + ' needs it: put it back first');
+  linked(w.base, join(w.root, 'replaced'));
+  for (const d of stages.map(s => STEP_FOLDER[s.stage]).filter(d => d && existsSync(join(w.root, d)))) {
+    linked(w.base, join(w.root, d));
+    if (!w.rec.folders.includes(w.sys.dir + '/' + d)) throw new Error(d + ' was not made by gmx-cypher: it is left as it is');
+    noLinkOut(w.root, d);
+  }
+  // Windows that stay are changed from their own card (T418).
+  const mine = !from && us && !setAside(us) && us.fate !== 'todo' ? { ...plan, science: { ...plan.science, umbrella: w.rec.plan.science.umbrella } } : plan;
+  return { stages, plan: mine, why: from ? stageName(from) + ' again' : c.differs.filter(d => !(d.what === 'umbrella windows' && us?.fate === 'windows')).map(differText).join(' · ') };
+}
+
+/** Moves the stages to replaced/, with the record as it was beside them; in the record, their steps, windows and submit lines are gone, and their files are where they are now. */
+function replace(w: SystemWindows, stages: StageRow[], why: string, when: Date) {
+  const was = structuredClone(w.rec), S = w.sys.dir + '/', at = stamp(when), steps = allSteps(was.plan, w.sys), here = (s: StageRow) => STEP_FOLDER[s.stage], to = (s: StageRow) => S + 'replaced/' + (here(s) || s.stage) + '_' + at, copy = S + 'replaced/build_' + at + '.json';
+  const pairs = stages.flatMap(s => ofStage(w.root, w.sys.dir, steps, s).map(([p, x]): [string, string] => [S + p, x ? to(s) + '/' + x : to(s)]));
+  const named = (p: string) => { const m = pairs.find(([f]) => p === f || p.startsWith(f + '/')); return m ? m[1] + p.slice(m[0].length) : p; };
+  const of = (id: string | undefined) => stages.find(s => s.stage === id), kept = (key: string) => !(of('sb') && /^(net|np|nn)$/.test(key)) && !(of('walkers') && /^t\d+$/.test(key)) && !(of('us') && /^u\d+$/.test(key));
+  const rec: BuildRecord = {
+    ...was, replacing: { why, was, pairs },
+    steps: was.steps.filter(s => { const x = of(s.stage); return !x || (s.stage === 'sb' && s.i < (x.from ?? 1) - 1); }),
+    files: Object.fromEntries(Object.entries(was.files).map(([p, f]) => [named(p), f])), backups: was.backups.map(named), folders: [...new Set([...was.folders.map(named), S + 'replaced', ...stages.map(to)])],
+    submit: was.submit.filter(l => !of(jobSystem(dirname(l.split(' ').pop()!), [w.sys])?.stage)), values: Object.fromEntries(Object.entries(was.values ?? {}).filter(([k]) => kept(k))),
+    warnings: Object.fromEntries(Object.entries(was.warnings ?? {}).filter(([tag]) => !stages.some(s => TAG[s.stage] === tag && !(s.from! > 1)))), ...(of('us') ? { windows: undefined, whamWithout: undefined } : {}),
+    moved: [...(was.moved ?? []), ...stages.map(s => ({ from: (S + here(s)).replace(/\/$/, ''), to: to(s), stage: s.stage, when: when.toISOString(), why }))],
+    notes: [...was.notes, 'changed ' + local(when.toISOString()).day + ' ' + local(when.toISOString()).hm + ' (' + why + '): what it replaces is in replaced/, and the notes above are from before'],
+  };
+  writeJson(join(w.root, 'build.json'), rec);
+  try { renameAll(pairs.map(([a, z]) => [join(w.base, a), join(w.base, z)])); writeFileSync(join(w.base, copy), JSON.stringify(was, null, 2) + '\n', { flag: 'wx' }); }
+  catch (e) { w.rec = undoReplacing(w.base, rec, (e as Error).message); throw new Error(w.sys.dir + ' was not changed, and every file is back as it was · ' + (e as Error).message); }
+  delete rec.replacing;
+  writeJson(join(w.root, 'build.json'), rec);
+  w.rec = rec;
+}
+
+/** Changes a system in its own folder, or does a stage of it again, then lets the build go on. */
+export async function changeHere(b: Builder, ask: ChangeAsk, notRunning = false): Promise<Started> {
+  const { build, system } = recordIn(ask.folder), { dir } = system, old = b.get(build), s = old?.systems.find(x => x.dir === dir);
+  if (!old || !s || join(old.base, dir) !== ask.folder) throw new Error('this gmx-cypher didn\'t build ' + ask.folder + ': continue the system first (systems, if a folder already exists: continue), then it can be changed here');
+  const { plan, base } = await b.change(build, dir, async w => {
+    // What can't be done is said before qq is asked, and looked at again after: its answer may take a while.
+    const u = untouched(w.sys, w.root, worked(b, w, ask).stages.map(x => x.stage));
+    await noJob(b.o, u, notRunning, submitted(u));
+    const now = worked(b, w, ask);
+    replace(w, now.stages, now.why, new Date());
+    return { plan: now.plan, base: w.base };
+  }, true);
+  return b.taken(old, s, s.status === 'failed' || s.status === 'cancelled' ? 'retried' : 'wentOn', b.start(plan, one(system), { base, ifExists: 'continue', onFailure: 'next' }));
+}
+
+/** A failed or cancelled system built anew: its folder moves to failed/ whole, so not while a job of it waits or runs. */
+export async function rebuild(b: Builder, run: string, dir: string, notRunning = false): Promise<Started> {
+  const old = b.get(run), root = old ? join(old.base, dir) : '', rec = old && readRecord(root);
+  if (rec) { const u = untouched(rec.system, root, ['min', 'nvt', 'npt', 'awh', 'pull', 'walkers', 'us']); await noJob(b.o, u, notRunning, submitted(u)); }
+  return b.retry(run, dir, 'rebuild');
+}

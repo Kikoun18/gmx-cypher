@@ -119,7 +119,7 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   code (or at any non-zero exit with strict mode on), with a hint for the pull's two box errors; the others go on, or
   the build stops, as you choose. A failed system can be *resumed at the step that stopped* (in its folder, nothing
   before it rewritten, except a position-restraint include an earlier version wrote from `ff/`, which leads nowhere
-  and is corrected) or *rebuilt anew* (its folder moved to `failed/` first, with `FAILED.txt`). A folder that
+  and is corrected) or *rebuilt anew* (its folder moved to `failed/` first, with `FAILED.txt`, once `qq jobs -e` says that no job of it waits or runs). A folder that
   exists is continued if a gmx-cypher build made it, skipped, or built beside as the next repeat, as you choose.
   A continued system goes on from the first step that is new, changed or not done; its umbrella windows go on each by
   itself, so a window added, changed or not finished leaves the others as they are, and a k changed and changed back
@@ -168,8 +168,18 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
     touches, then stage by stage what stays, what would run again here, what you would submit again and what waits for
     the new pull, with the files that would be set aside and how long the cluster ran them. A stage runs again only with
     what depends on it: a changed AWH mdp touches AWH alone. `-maxwarn`, *strict*, the plan's name, a qq script and an
-    mdp whose settings are the same make nothing run again. It writes and starts nothing. Changing the system from there
-    is not there yet.
+    mdp whose settings are the same make nothing run again. Looking writes and starts nothing.
+  - **change it** (at the end of that panel) does it, one of two ways. *Build it beside*, recommended since the system
+    has results, builds a new system with the change under a name of its own, made from it (`hmr+fast+6_salt0.3`) and
+    yours to edit; the first one isn't touched. *Change it here* asks for a second press: what the change replaces moves
+    to `replaced/` in the system's folder, never deleted, and the build goes on from there. Minimisation, nvt and npt
+    run on your computer again; awh, the pull, the walkers and the windows are prepared, and submitted only with
+    *submit them for me* on. *again…* beside a stage does that stage and what comes of it once more, without a change,
+    by the system's own plan. An analysis's results stay where they are.
+  - gmx-cypher runs `qq jobs -e` first and refuses while a job of these stages waits or runs. When qq can't be read,
+    nothing moves until you tick that you looked. A job submitted in the second between that answer and the move can't
+    be seen. If a move fails, or gmx-cypher is stopped between two, every file goes back; if a step of the new build
+    fails, what was set aside stays there, and *resume* goes on at that step.
   - **windows** (under *stages*) opens the umbrella windows of a system built here, whichever build made it, with
     what can be done to one (*Changing one window*, below) and its *WHAM in set-up*.
   - **analyse** opens set-up's batch mode with the overview's root, its template followed by the walkers', AWH's or
@@ -238,7 +248,7 @@ either or both may be on.
   stage's profile is MetaCentrum's GROMACS 2025.4 unless settings say otherwise.
 - **Changing one window** of a built system, also after it ran: *change* on its line in progress, the summary or the
   overview. Before each press the page says what will be moved and written, and it never touches another window's files.
-  - **rerun…** moves the window's folder whole to `9.us/replaced/<n>_<stamp>/` and prepares the window again: *as it
+  - **rerun…** moves the window's folder to `9.us/replaced/<n>_<stamp>/` (a result in it stays where it is) and prepares the window again: *as it
     was* (its own mdp and start frame, and grompp again: a new random seed if the mdp draws one); *from another
     start frame* (the pull's nearest its centre, or a finished neighbour's last frame, after which the two are no
     longer independent starts); *with another k or centre* (its own mdp with only these changed; another centre takes the pull's frame nearest it); or *after I changed
@@ -593,10 +603,11 @@ words when it needs more than its walltime left.
 | Build plans (SymBuilder) | `~/.gmx-cypher/builds/<name>.json` |
 | A built system | `<base>/solutions/<method>/<saccharide>/<sequence>/`, the notebook's names, with its record `build.json` (every step with the SHA-256 of the files it read, every file written or replaced with its size and SHA-256) |
 | The mdp files it was built with | `<system>/inputs/<name>`, each text once: one you edited since is `<name>_2` |
-| Its qq scripts | `<base>/scripts/<stage>/<method>_<stage>_<sequence>.sh` (an umbrella window's `<base>/scripts/us/<method>_us_<sequence>_<n>.sh`), kept if it exists, copied into the step's folder (a window's into `9.us/<n>/`) |
+| Its qq scripts | `<base>/scripts/<stage>/<method>_<stage>_<sequence>.sh` (an umbrella window's `<base>/scripts/us/<method>_us_<sequence>_<n>.sh`), kept if it exists, copied into the step's folder (a window's into `9.us/<n>/`); for another number of walkers than the one there names, `…_9walkers.sh` |
 | Its umbrella windows | `<system>/9.us/<n>/` (`start.gro`, `9.us.mdp`, `9.us.tpr`, `9.us_mdout.mdp`, its qq script), n the window's own number |
-| A window rerun | its folder before, whole, in `<system>/9.us/replaced/<n>_<stamp>/`; yours to delete |
-| A window taken out | its folder, whole, in `<system>/9.us/removed/<n>_<stamp>/`, until you put it back; yours to delete |
+| A stage a change replaced | its folder before (the solution builder's files) in `<system>/replaced/<stage>_<stamp>/`, and `build.json` as it was in `<system>/replaced/build_<stamp>.json`; yours to delete. An analysis's results stay where they were |
+| A window rerun | its folder before in `<system>/9.us/replaced/<n>_<stamp>/`; yours to delete |
+| A window taken out | its folder in `<system>/9.us/removed/<n>_<stamp>/`, until you put it back; yours to delete |
 | A system rebuilt, a walker or window rebuilt | its old folder moved to `<base>/solutions/<method>/<saccharide>/failed/<sequence>_<stamp>/` with `FAILED.txt`; a walker's to `9.multiwalker/failed/<n>_<stamp>/`, a window's to `9.us/failed/<n>_<stamp>/` |
 | Builds and their steps' logs | `~/.gmx-cypher/builds/runs/<id>.json`, `~/.gmx-cypher/builds/jobs/<id>.ndjson` |
 | A build's summary | `<base>/logs/build_summary_<YYYYMMDD_HHMM>.log`, a new file each build (`_2` if the minute's is taken) |
@@ -656,7 +667,7 @@ gmx-cypher can:
 - read files inside the allowed folders, and read your Matrix vault through a reader whose every write throws;
 - start `gmx` and the GROMACS tools it knows (never through a shell), in a trajectory's folder;
 - in the cluster view: start `qq jobs -e`, `qq jobs -a` and `gmx-eta -a` on this machine, with fixed arguments, one
-  at a time; `qq jobs -e` also right before a window's folder is moved; and, only with *submit them for me* on,
+  at a time; `qq jobs -e` also right before a window's, a stage's or a failed system's folder is moved; and, only with *submit them for me* on,
   `qq submit -q <queue> <script>` for a build's cluster stages and a window you rerun or add;
 - in SymBuilder: look up (stat) the files a build reads in the base folder, read an mdp or topology file there (at most
   256 kB, never through a link that leaves it), and read the connected project to say where results would land;
@@ -684,7 +695,9 @@ gmx-cypher can:
 - move one umbrella window's folder, when you press for it, inside its system's `9.us/`: to `replaced/` (*rerun*), to
   `removed/` (*take it out*) and back (*put back*). Only a folder gmx-cypher made, never through a link, never while its
   job waits or runs, and never into a folder that exists. Files a run left are moved with their run input, never
-  changed.
+  changed;
+- move the stages a change replaces, on the second press of *change it here*, inside the system's folder to
+  `replaced/`, under the same rules. If a move fails, or gmx-cypher is stopped between two, every file goes back.
 
 It cannot, by design:
 - overwrite or delete any of your files (new names are created exclusively; archive moves a job's file without copying

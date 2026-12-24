@@ -142,8 +142,10 @@ describe('the submit lines, on continue', () => {
     unlinkSync(join(base, S, '7.awh/7.awh.tpr'));
     const s = (await builder({ queue: () => 'long' }).start(DEFAULT_PLAN, ONE, opts(base)).done).systems[0];
     expect(s.notes.find(n => n.startsWith('continued'))).toMatch(/: grompp 7\.awh$/);
-    expect(s.submit).toEqual(line('long'));
-    expect((JSON.parse(readFileSync(join(base, S, 'build.json'), 'utf8')) as BuildRecord).submit).toEqual(line('long'));
+    // awh by itself: the pull, which reads nothing of it, keeps its script and its line (T411).
+    const lines = [line('long')[0], line('cpu')[1]];
+    expect(s.submit).toEqual(lines);
+    expect((JSON.parse(readFileSync(join(base, S, 'build.json'), 'utf8')) as BuildRecord).submit).toEqual(lines);
   }, 60_000);
 });
 

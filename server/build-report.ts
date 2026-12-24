@@ -19,18 +19,20 @@ import { pullx } from '../src/lib/build/text';
 import type { FileInfo } from '../src/lib/record';
 import { parseHistograms } from '../src/lib/wham';
 import { UMBRELLA_TEMP, windowsInOrder, windowState, type Sampled, type UmbrellaPmf, type UmbrellaRow } from '../src/lib/build/windows';
-import { linkIn, readRecord, removedTo, type BuildRecord, type BuildRun, type SystemRun } from './build-run';
+import { linkIn, readRecord, removedTo, type BuildRecord, type BuildRun, type Moved, type SystemRun } from './build-run';
 import type { ClusterRead } from './cluster';
 import { inside } from './files';
 
 const two = (n: number) => String(n).padStart(2, '0');
 export const local = (iso: string) => { const d = new Date(iso); return { d, day: d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()), hm: two(d.getHours()) + ':' + two(d.getMinutes()) }; };
 export const stamp = (iso: string) => local(iso).day + ' ' + local(iso).hm;
-/** What was done to a window on the page (8b), the oldest first: added, rerun (and why), taken out, put back. */
+/** What was done to a window on the page (8b), the oldest first: added, rerun (and why; with all of them too, 8c R3), taken out, put back. */
 export const windowChanges = (rec: BuildRecord, n: number): { what: string; when: string; why?: string }[] => {
   const added = rec.windows?.find(x => x.window === n)?.added;
-  return [...(added ? [{ what: 'added', when: added }] : []), ...(rec.moved ?? []).flatMap(m => (m.window !== n || !m.when || m.to.includes('/failed/') ? [] : [m.to.includes('/replaced/') ? { what: 'rerun', when: m.when, why: m.why } : { what: m.why!, when: m.when }]))];
+  return [...(added ? [{ what: 'added', when: added }] : []), ...(rec.moved ?? []).flatMap(m => (!isOf(rec, m, n) || !m.when || m.to.includes('/failed/') ? [] : [m.to.includes('/replaced/') ? { what: 'rerun', when: m.when, why: m.why } : { what: m.why!, when: m.when }]))];
 };
+/** Whether a folder moved is window n's: its own, or all the windows' with it. */
+const isOf = (rec: BuildRecord, m: Moved, n: number) => m.window === n || (m.stage === 'us' && m.to + '/' + n + '/' + NAMES.us + '.tpr' in rec.files);
 const changeText = (c: ReturnType<typeof windowChanges>[number]) => c.what + ' ' + stamp(c.when) + (c.why ? ', ' + c.why : '');
 
 /** A system's line of the summary: OK for built or waiting for the cluster, RETRIED once a later build took it again. */
@@ -165,7 +167,7 @@ function sampledBy(base: string, rec: BuildRecord, job: WhamJob | undefined): Sa
   job.r.windows.forEach((w: { coord?: { init?: number; k?: number } | null }, i: number) => {
     const n = numbers[i], sum = (h.windows[i] ?? []).reduce((a, v) => a + v, 0);
     const x = rec.plan.science.umbrella.windows.find(y => y.n === n), near = (a: number | undefined, b: number) => a == null || Math.abs(a - b) <= 1e-3 * b;
-    if (x && near(w?.coord?.init, x.at) && near(w?.coord?.k, x.k) && sum > 0 && !(rec.moved ?? []).some(m => m.window === n && m.when && m.when >= from)) of[n] = h.windows[i].map(v => v / sum);
+    if (x && near(w?.coord?.init, x.at) && near(w?.coord?.k, x.k) && sum > 0 && !(rec.moved ?? []).some(m => isOf(rec, m, n) && m.when && m.when >= from)) of[n] = h.windows[i].map(v => v / sum);
   });
   return Object.keys(of).length ? { job: String(job.r.job), x: h.x, of } : null;
 }

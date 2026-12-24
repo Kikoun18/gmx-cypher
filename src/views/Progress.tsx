@@ -10,6 +10,7 @@ import { Stat } from '../ui/card'
 import { Status } from '../ui/status'
 import type { UmbrellaRow } from './UmbrellaWindows'
 import { WhatChanges } from './WhatChanges'
+import { useChange } from './useChange'
 import { WindowCard } from './WindowCard'
 
 const Head = ({ label, n }: { label: string; n?: number }) => (
@@ -60,6 +61,13 @@ export function MdrunBar({ p, label }: { p: MdrunProgress; label: string }) {
       <span className="text-caption tabular-nums text-muted-foreground">{text}</span>
     </div>
   )
+}
+
+/** A failed or cancelled system built anew, once qq says no job of it is there (8c R3). */
+function Rebuild({ run, dir }: { run: string; dir: string }) {
+  const { busy, send, said } = useChange('/api/build/')
+  return <><Button size="sm" variant="outline" disabled={busy} onClick={() => send('retry', { run, dir, how: 'rebuild' }, () => {})}>rebuild it anew</Button>
+    <span className="text-caption text-muted-foreground">rebuild moves its folder to failed/, with FAILED.txt, once qq jobs says no job of it waits or runs; nothing is deleted</span>{said('no job of it is running')}</>
 }
 
 /** symbuilder · progress (R5c): the last build, its systems one at a time, the step running and what it prints. */
@@ -120,8 +128,7 @@ export function ProgressView({ runs, plan, logs, loadLog, onCancel, onRetry }: {
               ? <span className="text-caption text-muted-foreground">retried in a later build</span>
               : <div className="flex flex-wrap items-center gap-2">
                 <Button size="sm" onClick={() => { setRetryError(''); onRetry(run.id, sel.dir, 'resume').catch(e => setRetryError((e as Error).message)) }}>resume at the step that stopped</Button>
-                <Button size="sm" variant="outline" onClick={() => { setRetryError(''); onRetry(run.id, sel.dir, 'rebuild').catch(e => setRetryError((e as Error).message)) }}>rebuild it anew</Button>
-                <span className="text-caption text-muted-foreground">rebuild moves its folder to failed/, with FAILED.txt; nothing is deleted</span>
+                <Rebuild key={run.id + sel.dir} run={run.id} dir={sel.dir} />
               </div>)}
             {retryError && <Status level="error">{retryError}</Status>}
             {(sel.attempt ?? 1) > 1 && <span className="text-caption text-muted-foreground">try {sel.attempt}</span>}

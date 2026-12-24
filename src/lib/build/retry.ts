@@ -26,29 +26,34 @@ export const needed = (p: string) => !p.startsWith('scripts/') && !/\.(trr|cpt|x
  * or one of whose outputs is gone (`gone`: a file the record has, no longer there; a file a later step renamed is
  * not in the record). All done: steps.length.
  */
-export function resumeAt(steps: Step[], done: { i: number; label: string; status: string }[], gone: (path: string) => boolean): number {
-  const ok = new Set(done.filter(s => s.status === 'done').map(s => s.i + ' ' + s.label))
-  const i = steps.findIndex((s, k) => !ok.has(k + ' ' + s.label) || s.writes.some(p => needed(p) && gone(p)))
+export function resumeAt(steps: Step[], done: { i: number; stage: string; label: string; status: string }[], gone: (path: string) => boolean): number {
+  const ok = new Set(done.filter(s => s.status === 'done').map(s => key(s, s.i)))
+  const i = steps.findIndex((s, k) => !ok.has(key(s, k)) || s.writes.some(p => needed(p) && gone(p)))
   return i < 0 ? steps.length : i
 }
+/** A step by its stage and what it says; the solution builder's, which come first and say one thing twice, by their place too. A stage the plan turns on or off moves the places of those after it. */
+const key = (s: { stage: string; label: string }, i: number) => s.stage + ' ' + (s.stage === 'sb' ? i + ' ' : '') + s.label
 
 /**
  * The steps a record has done, and with them the start frame of each walker rebuilt from a neighbour's: its own
  * could not be taken, and the copy (step −1 in the record's files) stands in for it while the plan asks for the same one.
  */
-export const stepsDone = (steps: Step[], prev: { steps: { i: number; label: string; status: string }[]; files: Record<string, { step: number }> }) =>
-  [...prev.steps, ...steps.flatMap((s, i) => (s.writes.some(p => p.endsWith('/start.gro') && prev.files[p]?.step === -1) && prev.steps.some(d => d.i === i && d.label === s.label) ? [{ i, label: s.label, status: 'done' }] : []))]
+export const stepsDone = (steps: Step[], prev: { steps: { i: number; stage: string; label: string; status: string }[]; files: Record<string, { step: number }> }) =>
+  [...prev.steps, ...steps.flatMap((s, i) => (s.writes.some(p => p.endsWith('/start.gro') && prev.files[p]?.step === -1) && prev.steps.some(d => d.stage === s.stage && d.label === s.label) ? [{ i, stage: s.stage, label: s.label, status: 'done' }] : []))]
 
 /**
  * The steps still to do in a folder an earlier build made, by their places: from the first one not done (resumeAt), but
- * each umbrella window's by themselves (T376), since no window reads another's files. A window goes on from its first
+ * awh's, and the pull's with the walkers', by themselves, since neither reads the other's files (T411), and so
+ * each umbrella window's (T376). A window goes on from its first
  * step whose newest record isn't that step, done after the one before it, or whose file isn't there; its start frame
- * comes after every stage before the windows but the walkers, which share only the pull with them. An mdp that isn't the
+ * comes after every stage before the windows but awh and the walkers, which share only npt and the pull with them. An mdp that isn't the
  * template's (one rerun with its own, or added with a neighbour's: its step's record names another source) stays (T397).
  */
 export function stepsLeft(steps: Step[], prev: { steps: { i: number; stage: string; label: string; status: string; argv?: string[] }[]; files: Record<string, { step: number }> }, exists: (path: string) => boolean): number[] {
-  const rest = steps.filter(s => s.stage !== 'us'), from = resumeAt(rest, stepsDone(rest, prev), p => p in prev.files && !exists(p)), left = rest.slice(from).map((_, k) => from + k)
-  const reads = (x: { stage: string }) => x.stage !== 'us' && x.stage !== 'walkers', before = prev.steps.findLastIndex(reads), all = rest.slice(from).some(reads)
+  const apart = ['awh', 'pull', 'walkers', 'us'], done = stepsDone(steps, prev), gone = (p: string) => p in prev.files && !exists(p)
+  const from = (is: (stage: string) => boolean) => { const at = steps.flatMap((s, i) => (is(s.stage) ? [i] : [])); return at.slice(resumeAt(at.map(i => steps[i]), done, gone)) }
+  const before = prev.steps.findLastIndex(x => x.stage === 'pull' || !apart.includes(x.stage)), first = from(x => !apart.includes(x))[0]
+  const left = first != null ? steps.flatMap((s, i) => (i >= first && s.stage !== 'us' ? [i] : [])) : [...from(x => x === 'awh'), ...from(x => x === 'pull' || x === 'walkers')], all = first != null || left.some(i => steps[i].stage === 'pull')
   // What a window's step does, whatever its centre and k: "window 3: 9.us.mdp".
   const what = (label: string) => label.split(',')[0], windows = new Map<string, number[]>()
   steps.forEach((s, i) => { if (s.stage === 'us') windows.set(s.cwd, [...(windows.get(s.cwd) ?? []), i]) })

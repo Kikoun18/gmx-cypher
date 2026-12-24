@@ -8,7 +8,7 @@
 
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { constants, copyFileSync, createReadStream, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { constants, copyFileSync, createReadStream, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
@@ -26,6 +26,7 @@ import { carbGroup, gromppPull, hmrTopology, ionCounts, mergeGro, moleculetype, 
 import { windowsInOrder, windowState } from '../src/lib/build/windows';
 import type { ClusterRead } from './cluster';
 import type { Job, JobStatus, Jobs } from './jobs';
+import { goes, moving, renameAll, resultFiles } from './set-aside';
 
 export const BUILD_FORMAT = 'gmx-cypher build', BUILD_VERSION = 1;
 
@@ -104,9 +105,12 @@ export interface BuildRecord {
   whamWithout?: { window: number; when: string }[];
   /**
    * A change to one window under way (T396): where its folder goes, relative to the system's (none for one added), and
-   * the record as it was. Gone once the change is made; found later, gmx-cypher was stopped in it.
+   * the record as it was. Gone once the change is made; found later, gmx-cypher was stopped in it. `moving`: while a
+   * folder goes in more than one rename, since its results stay (T409): what of it went comes back first.
    */
-  changing?: { window: number; to?: string; why: string; was: BuildRecord };
+  changing?: { window: number; to?: string; why: string; was: BuildRecord; moving?: { from: string; to: string } };
+  /** Stages being set aside (8c R3): each rename, below the base folder, and the record as it was. Found later, gmx-cypher was stopped in it: they are taken back. */
+  replacing?: { why: string; was: BuildRecord; pairs: [from: string, to: string][] };
   /** GROMACS's WARNING and NOTE lines per stage (R9), as the notebook's summary counts them: { SB: 7, MIN: 4, … }. */
   warnings?: Record<string, number>;
   /**
@@ -115,8 +119,8 @@ export interface BuildRecord {
    */
   windows?: WindowRecord[];
 }
-/** `when` and `why`: of a window replaced, taken out or put back from the page (8b). */
-export interface Moved { from: string; to: string; walker?: number; window?: number; donor?: number; when?: string; why?: string }
+/** `when` and `why`: of a window replaced, taken out or put back from the page (8b), or of a whole `stage` set aside (8c R3), the solution builder's by its files. */
+export interface Moved { from: string; to: string; stage?: StageId; walker?: number; window?: number; donor?: number; when?: string; why?: string }
 /** `donor`: the window whose start it was rebuilt from (T248), or, with `last`, whose last frame it starts from (T361); its time and pullx stay its own frame's, none for one added without the pull's. `added`: when, on the page (8b R4). */
 export interface WindowRecord { window: number; centre: number; k: number; time?: number; pullx?: number; start?: number; reference?: number; donor?: number; last?: boolean; added?: string }
 /** A system whose windows are read or changed (8b R2): the build that made it last, its record and its folder. */
@@ -150,17 +154,21 @@ export interface BuilderOptions {
 /**
  * A walker's or a window's folder moved inside its system's, never deleted: to failed/ (R6), or to replaced/ (8b R2). It
  * is in build.json first, the files the record has under their new names; a move that fails is taken out of it again.
+ * The results in it stay where they are (T409).
  */
 export function moveAside(base: string, rec: BuildRecord, m: Moved) {
   const into = dirname(m.to), link = linkIn(base, join(base, m.from)) ?? linkIn(base, join(base, into)), file = join(base, rec.system.dir, 'build.json');
   if (link) throw new Error(link + ' is a link: nothing is moved through it');
   if (!existsSync(join(base, into))) { mkdirSync(join(base, into)); rec.folders.push(into); }
-  if (existsSync(join(base, m.to))) throw new Error(m.to + ' exists already');
+  const [from, to] = [join(base, m.from), join(base, m.to)], pairs = moving(from, to), c = rec.changing;
+  if (existsSync(to) && goes(to).length) throw new Error(m.to + ' exists already');
+  if (!pairs.length) throw new Error(m.from + ' holds nothing but results: they stay where they are');
+  if (c && (pairs[0][0] !== from || existsSync(to))) c.moving = { from: m.from, to: m.to };
   const { files, backups, moved } = rec, at = (p: string) => (p.startsWith(m.from + '/') ? m.to + p.slice(m.from.length) : p);
   Object.assign(rec, { files: Object.fromEntries(Object.entries(files).map(([p, f]) => [at(p), f])), backups: backups.map(at), moved: [...(moved ?? []), m] });
   writeJson(file, rec);
-  try { renameSync(join(base, m.from), join(base, m.to)); }
-  catch (e) { Object.assign(rec, { files, backups, moved }); writeJson(file, rec); throw e; }
+  try { renameAll(pairs); if (c?.moving) { delete c.moving; writeJson(file, rec); } }
+  catch (e) { delete c?.moving; Object.assign(rec, { files, backups, moved }); writeJson(file, rec); throw e; }
 }
 
 /** The shipped python scripts (R5b), by the name the planner gives them. */
@@ -226,29 +234,46 @@ const STOPPED = 'gmx-cypher stopped in the middle';
  * moved comes back, and the record is as it was but for that and a note with `why` it was not made.
  */
 export function undoChange(base: string, rec: BuildRecord, why: string): { rec: BuildRecord; half: string | null } {
-  const c = rec.changing!, was = c.was, S = rec.system.dir + '/', dir = NAMES.us + '/' + c.window, when = new Date();
-  const half = existsSync(join(base, S + dir)), job = half && readdirSync(join(base, S + dir)).find(f => f.endsWith('.qqinfo'));
+  const c = rec.changing!, was = c.was, S = rec.system.dir + '/', dir = NAMES.us + '/' + c.window, when = new Date(), m = c.moving, at = (p: string) => join(base, p);
+  // Stopped between two renames of one folder: it is whole again first. When it was the window's own, that is all.
+  if (m && existsSync(at(m.to))) renameAll(moving(at(m.to), at(m.from)));
+  const own = !!m && (m.to === S + c.to || m.from === S + c.to);
+  const half = !own && existsSync(at(S + dir)) && goes(at(S + dir)).length > 0, job = half && readdirSync(at(S + dir)).find(f => f.endsWith('.qqinfo'));
   if (job) throw new Error(dir + ' holds a qq job\'s files, ' + job + ': it is not moved');
   if (half) moveAside(base, rec, { from: S + dir, to: S + NAMES.us + '/failed/' + quarantineName(String(c.window), when), window: c.window, when: when.toISOString(), why: (c.to ? 'rerun, ' : '') + c.why + ': not prepared' });
   const link = c.to && linkIn(base, join(base, S + c.to));
   if (link) throw new Error(link + ' is a link: nothing is moved through it');
-  if (c.to) renameSync(join(base, S + c.to), join(base, S + dir));
+  if (c.to && !own) {
+    if (existsSync(at(S + dir))) { c.moving = { from: S + dir, to: S + c.to }; writeJson(at(S + 'build.json'), rec); }
+    renameAll([[at(S + c.to), at(S + dir)]]);
+  }
   const halves = (rec.moved ?? []).slice(was.moved?.length ?? 0).filter(m => m.to.startsWith(S + NAMES.us + '/failed/')), left = (p: string) => halves.some(m => p.startsWith(m.to + '/'));
   const now: BuildRecord = {
     ...was, folders: [...new Set([...was.folders, ...rec.folders])], backups: [...was.backups, ...rec.backups.filter(left)], files: { ...was.files, ...Object.fromEntries(Object.entries(rec.files).filter(([p]) => left(p))) },
-    moved: [...(was.moved ?? []), ...halves], notes: [...was.notes, 'window ' + c.window + (c.to ? ' was not rerun (' + c.why + '): ' + why + ', and its folder is back as it was' : ' was not added: ' + why)],
+    moved: [...(was.moved ?? []), ...halves], notes: [...was.notes, 'window ' + c.window + (!c.to ? ' was not added: ' + why : ' was not ' + (c.to.startsWith(NAMES.us + '/replaced/') ? 'rerun (' + c.why + ')' : c.why) + ': ' + why + ', and its folder is back as it was')],
   };
   writeJson(join(base, S, 'build.json'), now);
   return { rec: now, half: halves.at(-1)?.to.slice(S.length) ?? null };
 }
-/** The record a build goes on from: a change to a window that gmx-cypher was stopped in is undone first. */
-const settled = (base: string, rec: BuildRecord | null) => (rec?.changing ? undoChange(base, rec, STOPPED).rec : rec);
+/** Stages set aside put back where they were, the record as it was with a note of `why`. */
+export function undoReplacing(base: string, rec: BuildRecord, why: string): BuildRecord {
+  const { was, pairs, why: what } = rec.replacing!, root = join(base, rec.system.dir);
+  for (const [from, to] of [...pairs].reverse()) {
+    if (existsSync(join(base, to))) renameAll([[join(base, to), join(base, from)]]);
+    for (let d = dirname(join(base, to)); inside(d, join(root, 'replaced')); d = dirname(d)) try { rmdirSync(d); } catch { break; }
+  }
+  const now = { ...was, notes: [...was.notes, 'not changed (' + what + '): ' + why + ', and every file is back as it was'] };
+  writeJson(join(root, 'build.json'), now);
+  return now;
+}
+/** The record a build goes on from: a change that gmx-cypher was stopped in is undone first. */
+const settled = (base: string, rec: BuildRecord | null) => (rec?.replacing ? undoReplacing(base, rec, STOPPED) : rec?.changing ? undoChange(base, rec, STOPPED).rec : rec);
 
 export class Builder extends EventEmitter {
   private readonly runs = new Map<string, BuildRun>();
   private readonly dir: string;
-  /** The build running, or the system whose windows are being changed (`windows`). */
-  private current: { id: string; cancelled: boolean; job?: string; windows?: string } | null = null;
+  /** The build running, or what is being changed (`changing`): a system, or a window of it. */
+  private current: { id: string; cancelled: boolean; job?: string; changing?: string } | null = null;
 
   readonly o: BuilderOptions;
 
@@ -281,8 +306,8 @@ export class Builder extends EventEmitter {
   get(id: string) { return this.runs.get(id); }
   running() { return this.current ? this.runs.get(this.current.id) : undefined; }
 
-  /** One thing at a time: a build, or a change to a system's windows. */
-  private alone() { if (this.current) throw new Error((this.current.windows ? 'a window of ' + this.current.windows + ' is being changed' : 'a build is running') + ': one at a time'); }
+  /** One thing at a time: a build, or a change to a system. */
+  private alone() { if (this.current) throw new Error((this.current.changing ? this.current.changing + ' is being changed' : 'a build is running') + ': one at a time'); }
   private save(r: BuildRun) { writeJson(join(this.dir, r.id + '.json'), r); this.emit('build', r); }
 
   /** Starts a build of every system (one at a time); `done` resolves when it ends. Refused while one runs. */
@@ -379,6 +404,12 @@ export class Builder extends EventEmitter {
 
   /** A system by any build that has it, held by the one that made it last, whose pages show it. */
   windowsOf(id: string, dir: string): SystemWindows {
+    const w = this.systemOf(id, dir);
+    if (!afterPull(w.rec.plan).includes('us')) throw new Error('the umbrella windows are off in its build plan: turn the stage on, and continue the system first');
+    return w;
+  }
+  /** The same for any built system, whatever its plan has on. */
+  systemOf(id: string, dir: string): SystemWindows {
     const unknown = (b: string) => new Error('this gmx-cypher doesn\'t know build ' + b + ': continue the system first (systems, if a folder already exists: continue)');
     const asked = this.runs.get(id);
     if (!asked) throw unknown(id);
@@ -391,25 +422,29 @@ export class Builder extends EventEmitter {
     if (!run || !s) throw unknown(rec.build);
     // A base folder copied over another: the build it names made the other one, whose files would be moved.
     if (run.base !== asked.base) throw new Error(dir + ' was made by a build in another base folder, ' + run.base + ': continue the system first (systems, if a folder already exists: continue)');
-    if (!afterPull(rec.plan).includes('us')) throw new Error('the umbrella windows are off in its build plan: turn the stage on, and continue the system first');
     const c = rec.changing;
     if (c) {
       this.alone();
       throw new Error('a change to window ' + c.window + ' was not finished, and could not be undone: ' + (c.to ? 'its folder is whole in ' + c.to + ' · move what is in ' + NAMES.us + '/' + c.window + ' away, and that folder back there' : 'what was half prepared is in ' + NAMES.us + '/' + c.window + ' · continue the system, which tries again'));
+    }
+    if (rec.replacing) {
+      this.alone();
+      throw new Error('a change of ' + dir + ' (' + rec.replacing.why + ') was not finished, and could not be put back: continue the system, which tries again');
     }
     const [sys] = systemsOf({ methods: [rec.system.method], saccharides: [rec.system.saccharide], sequences: [rec.system.sequence], repeats: 0 });
     return { run, s, base: run.base, root, sys, rec };
   }
 
   /**
-   * One change to a system's windows (8b R2), alone: no build and no other change meanwhile. `work` (window-actions.ts)
-   * runs the build's own steps, for the window it chose, by the record's plan; what it leaves is shown by the build.
+   * One change to a system's windows (8b R2), or to the system (`whole`, 8c R3), alone: no build and no other change
+   * meanwhile. `work` (window-actions.ts, change-system.ts) runs the build's own steps, for the window it chose, by the
+   * record's plan; what it leaves is shown by the build.
    */
-  async change<T>(id: string, dir: string, work: (w: SystemWindows, step: (x: Step, i: number) => Promise<void>) => Promise<T>): Promise<T> {
+  async change<T>(id: string, dir: string, work: (w: SystemWindows, step: (x: Step, i: number) => Promise<void>) => Promise<T>, whole = false): Promise<T> {
     this.alone();
-    const w = this.windowsOf(id, dir);
+    const w = whole ? this.systemOf(id, dir) : this.windowsOf(id, dir);
     sums.clear();
-    this.current = { id: w.run.id, cancelled: false, windows: dir };
+    this.current = { id: w.run.id, cancelled: false, changing: whole ? dir : 'a window of ' + dir };
     w.run.changing = dir; this.save(w.run);
     try { return await work(w, async (x, i) => { await this.step(w.run, w.rec.plan, w.sys, x, i, w.rec.values ??= {}, w.rec); writeJson(join(w.root, 'build.json'), w.rec); }); }
     finally {
@@ -421,7 +456,7 @@ export class Builder extends EventEmitter {
   }
 
   /** A system taken from a build by a later one; not so when that one stopped before its first step (G1): the folder is still the old build's. */
-  private taken(old: BuildRun, s: SystemRun, how: 'retried' | 'wentOn', started: { run: BuildRun; done: Promise<BuildRun> }) {
+  taken(old: BuildRun, s: SystemRun, how: 'retried' | 'wentOn', started: { run: BuildRun; done: Promise<BuildRun> }) {
     s[how] = started.run.id;
     this.save(old);
     started.done.then(r => { if (r.systems[0].status === 'failed' && !r.systems[0].steps) { delete s[how]; this.save(old); } }).catch(() => { /* the build says it itself */ });
@@ -430,14 +465,14 @@ export class Builder extends EventEmitter {
 
   /**
    * What a cluster step's run left in its folder, or the job that waits or runs there (G1), in words; null for nothing.
-   * Left by a run: every file no build of this system wrote (qq's files too), but for GROMACS's backups, hidden files
+   * Left by a run: every file no build of this system wrote (qq's files too), but for an analysis's results, GROMACS's backups, hidden files
    * (the system's own, such as .DS_Store) and what the steps themselves write (`own`, or the .part of one), which the
    * writing rule keeps. The walkers run as one job: their folders are one.
    */
   private holds(base: string, sys: System, step: Step, own: string[], files: BuildRecord['files']): string | null {
     const at = runFolder(step), list = (d: string) => { try { return readdirSync(join(base, at, d), { withFileTypes: true }); } catch { return []; } };
     const walkers = step.stage === 'walkers' ? list('').filter(e => e.isDirectory() && /^\d+$/.test(e.name)).map(e => e.name + '/') : [];
-    const left = ['', ...walkers].flatMap(d => list(d).filter(e => !e.isDirectory()).map(e => d + e.name))
+    const left = ['', ...walkers].flatMap(d => { const mine = existsSync(join(base, at, d)) ? resultFiles(join(base, at, d)) : null; return list(d).filter(e => !e.isDirectory() && !mine?.has(e.name)).map(e => d + e.name); })
       .filter(f => !files[at + '/' + f] && !own.includes(at + '/' + f.replace(/\.part$/, '')) && !/^(#.*#$|\.)/.test(basename(f))).sort();
     if (left.length) return few(left);
     const read = this.o.jobs?.(), here = (dir: string | null) => { const j = jobSystem(dir, [sys]); return j?.stage === step.stage && (j.window ?? null) === (step.stage === 'us' ? Number(basename(at)) : null); };
@@ -463,7 +498,7 @@ export class Builder extends EventEmitter {
       if (x.stage === 'us' && !held.some(h => h.at === runFolder(x))) continue;
       for (const p of x.writes) if (needed(p) && (x.stage === 'us' || p in prev.files) && !existsSync(join(base, p))) { const of = x.stage === 'us' ? basename(x.cwd) : ''; gone.set(of, [...(gone.get(of) ?? []), relative(sys.dir, p)]); }
     }
-    const lost = [...gone].map(([n, f]) => few(f) + ', which a build wrote, ' + (f.length > 1 ? 'are' : 'is') + ' gone, so ' + (n ? 'window ' + n + ' would be prepared' : 'its step and every later one would be done') + ' again: put ' + (f.length > 1 ? 'them' : 'it') + ' back');
+    const lost = [...gone].map(([n, f]) => few(f) + ', which a build wrote, ' + (f.length > 1 ? 'are' : 'is') + ' gone, so ' + (n ? 'window ' + n + ' would be prepared' : 'its step and what comes of it would be done') + ' again: put ' + (f.length > 1 ? 'them' : 'it') + ' back');
     return ['stopped before its first step, and nothing was changed: the plan writes a new run input where a cluster job already ran, runs or waits', ...held.map(h => h.line),
       ...(lost.length ? lost : ['the plan these were prepared with still continues' + (held.some(h => h.x.stage === 'us') ? ', and so does it with windows added or taken out' : '')])].join('\n');
   }
@@ -493,7 +528,7 @@ export class Builder extends EventEmitter {
     const own = prev && ownWindows(prev, plan);
     if (prev?.windowsChanged) plan = { ...plan, science: { ...plan.science, umbrella: prev.plan.science.umbrella } };
     // Continue: the steps the record does not have as done, or whose output is gone (T376).
-    const toDo = (p: BuildPlan) => { const steps = planSystem(p, sys, { base, profiles: this.o.profiles?.() ?? {} }); return { steps, left: prev ? stepsLeft(steps, prev, f => existsSync(resolve(base, f))) : steps.map((_, i) => i) }; };
+    const toDo = (p: BuildPlan) => { const steps = planSystem(p, sys, { base, profiles: this.o.profiles?.() ?? {}, script: f => { try { return readFileSync(join(base, f), 'utf8'); } catch { return null; } } }); return { steps, left: prev ? stepsLeft(steps, prev, f => existsSync(resolve(base, f))) : steps.map((_, i) => i) }; };
     let { steps, left } = toDo(plan);
     // What is done keeps the values it ran with, and the record's plan with it (T407).
     const goes = prev && continuedPlan(prev, plan, left.map(i => steps[i]));
@@ -767,10 +802,10 @@ export class Builder extends EventEmitter {
           mkdirSync(dirname(from), { recursive: true });
           try { writeFileSync(from, s.text, { flag: 'wx', mode: 0o755 }); record.files[argv[0]] = await fileRecord(from, i); }
           catch { record.notes.push(argv[0] + ' exists: kept, and used'); }
-          // One line a script: a script written again, maybe with another queue since, replaces its line (batch 6 review, finding 5).
+          // One line a folder: a script written again, maybe with another queue or name since, replaces its line (batch 6 review, finding 5).
           if (CLUSTER.includes(step.stage)) {
-            const k = record.submit.findIndex(l => l.split(' ').pop() === s.submit.split(' ').pop());
-            if (k < 0) record.submit.push(s.submit); else record.submit[k] = s.submit;
+            const line = s.submit.replace(/[^/]*$/, argv[1]), k = record.submit.findIndex(l => dirname(l.split(' ').pop()!) === dirname(line.split(' ').pop()!));
+            if (k < 0) record.submit.push(line); else record.submit[k] = line;
           }
         }
         if (!existsSync(from)) throw stop('failed', 'no ' + argv[0]);
@@ -1023,7 +1058,7 @@ export function recordOf(text: string, root: string): BuildRecord | null {
     const c = r.changing;
     if (c?.to && !existsSync(join(root, c.to))) return recordOf(JSON.stringify(c.was), root);
     // Only a rerun has steps to do after the move: one taken out or put back is done.
-    if (c?.to && !c.to.startsWith(NAMES.us + '/replaced/')) delete r.changing;
+    if (c?.to && !c.moving && !c.to.startsWith(NAMES.us + '/replaced/')) delete r.changing;
     return r;
   } catch { return null; }
 }

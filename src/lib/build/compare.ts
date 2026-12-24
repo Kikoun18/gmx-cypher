@@ -33,7 +33,11 @@ export interface PlanComparison {
 
 /** A stage's row on the page: its folder, what is in it, the results among it, and how long the cluster ran it. The solution builder's `files` are those its steps from `from` on write. */
 export interface StageRow extends StageFate { folder: string | null; files: number; size: number; results: number; ran: string | null }
-export interface SystemComparison extends Omit<PlanComparison, 'stages'> { stages: StageRow[] }
+export interface SystemComparison extends Omit<PlanComparison, 'stages'> { stages: StageRow[];
+  /** The method a system built beside it would have (T408), the job of a stage set aside in the last read of qq, in words, and whether gmx-cypher submits what it prepares. */
+  beside: string; job: string | null; submits: boolean }
+/** What POST /api/build/change takes: the system's folder and the plan; built beside it as `method`, or changed here; `from`: that stage again, by the system's own plan; `seen`: what the panel said is set aside (asideText). */
+export interface ChangeAsk { folder: string; plan: BuildPlan; from?: StageId; method?: string; seen?: string }
 
 /** The stages that read what a stage makes. */
 const AFTER: Record<StageId, StageId[]> = {
@@ -46,6 +50,19 @@ export const fateText = (s: StageFate): string => ({
 })[s.fate]
 
 export const stageName = (id: StageId) => STAGES.find(s => s.id === id)!.name
+/** Whether what a stage has is set aside. */
+export const setAside = (s: StageFate) => ['again', 'submit', 'after', 'aside'].includes(s.fate)
+export const asideText = (stages: StageFate[]) => stages.filter(setAside).map(s => stageName(s.stage) + (s.from! > 1 ? ' from step ' + s.from : '')).join(', ')
+const AS_READ = 'as it was when its step ran'
+export const GONE = 'not there now'
+/** A difference in one line: "salt 0.15 M → 0.3 M", "inputs/eq_nvt.mdp edited since · dt 0.002 → 0.004". */
+export const differText = (d: PlanDifference) => d.what + ' ' + (d.was === AS_READ ? '' : d.was + ' → ') + d.now
+/** The name of a system built beside one of `method`, made from what differs (T408): hmr+fast+6_salt0.3. */
+export function besideName(method: string, differs: PlanDifference[], taken: (method: string) => boolean): string {
+  const tags = differs.map(d => (d.what === 'walkers' ? parseInt(d.now) + 'walkers' : /\.mdp$|^the mdp of/.test(d.what) ? d.step.split(':')[0] : d.what.split('/').pop()!.replace(/\..*$/, '') + (/^-?[\d.]+(?= \S+$)/.exec(d.now)?.[0] ?? '')).replace(/[^\w.-]/g, ''))
+  const name = [method, ...new Set(tags.slice(0, 3))].join('_')
+  for (let n = 1; ; n++) if (!taken(name + (n > 1 ? '_' + n : ''))) return name + (n > 1 ? '_' + n : '')
+}
 /** A step in words: "nvt: grompp 5.eqnvt", "multiwalker: walker 9". */
 const stepName = (s: { stage: string; label: string }) => stageName(s.stage as StageId) + ': ' + (/^(walker|window) \d+/.exec(s.label)?.[0] ?? s.label)
 
@@ -81,7 +98,8 @@ function given(s: MadeStep & { stdin?: string }, key: string, top: string | null
 const UNKNOWN: Record<string, string> = { salt: 'the salt', forcefield: 'the force field\'s name' }
 const list = (x: number[]) => x.length + ': ' + x.join(', ') + ' nm'
 
-export function comparePlans(rec: ComparedRecord, asked: BuildPlan, now: FilesNow): PlanComparison {
+/** `onward`: that stage again, with what depends on it, whatever differs. */
+export function comparePlans(rec: ComparedRecord, asked: BuildPlan, now: FilesNow, onward?: StageId): PlanComparison {
   const q = rec.system.sequence, { hmr } = switches(rec.system.method), [sys] = systemsOf({ methods: [rec.system.method], saccharides: [rec.system.saccharide], sequences: [q], repeats: 0 }) as [System]
   // Windows changed on the page are the system's own (T366).
   const plan = rec.windowsChanged ? { ...asked, science: { ...asked.science, umbrella: rec.plan.science.umbrella } } : asked, want = plan.science, was = rec.plan.science
@@ -92,9 +110,9 @@ export function comparePlans(rec: ComparedRecord, asked: BuildPlan, now: FilesNo
 
   /** An input file a step read, `name` when the plan now has another: by its text, whatever its name. */
   const file = (i: number, path: string, name: { key: string; ran: unknown } | null) => {
-    const r = done.get(work(steps[i]))!, had = name ? path.replace(/[^/]*$/, String(name.ran)) : path, ran = r.reads?.[had], is = now.sha(path), [what, before] = name ? [said(name.key), String(name.ran)] : [path, 'as it was when its step ran'], file = path.split('/').pop()!
+    const r = done.get(work(steps[i]))!, had = name ? path.replace(/[^/]*$/, String(name.ran)) : path, ran = r.reads?.[had], is = now.sha(path), [what, before] = name ? [said(name.key), String(name.ran)] : [path, AS_READ], file = path.split('/').pop()!
     if (!ran) { if (name) differ(i, what, before, file); else unknown.add(path); return }
-    if (is == null) return differ(i, what, before, name ? file + ', not there now' : 'not there now')
+    if (is == null) return differ(i, what, before, name ? file + ', ' + GONE : GONE)
     if (is === ran && !name) return
     const old = path.endsWith('.mdp') ? now.kept(had, ran) : null, text = is === ran ? old : now.text(path), changes = is === ran ? [] : old != null && text != null ? mdpDifferences(old, text).changes : null
     if (changes && !changes.length) return nothing.add(name ? changed(name.key, name.ran, file) + ', with the same settings' : path + ' edited since, none of its settings')
@@ -130,6 +148,11 @@ export function comparePlans(rec: ComparedRecord, asked: BuildPlan, now: FilesNo
     for (const p of read) file(i, p, null)
   })
 
+  // A tile of the solution builder turned on or off since: its steps are others from there on.
+  const order = rec.steps.reduce<string[]>((o, s) => { if (s.stage === 'sb' && s.status === 'done') o[s.i ?? o.length] = work(s); return o }, []), of = steps.filter(s => s.stage === 'sb')
+  const tile = of.length ? Array.from({ length: Math.max(order.length, of.length) }).findIndex((_, i) => order[i] && order[i] !== (of[i] && work(of[i]))) : -1
+  if (tile >= 0) differ(Math.min(tile, of.length - 1), 'the solution builder\'s tiles', order[tile].slice(3), of[tile]?.label ?? 'no such step', stepName({ stage: 'sb', label: of[tile]?.label ?? order[tile].slice(3) }))
+
   // The walkers share one bias: a distance, or their number, changes them all. An older record has only their number.
   const made = [...done.values()].filter(s => /^walker \d+: grompp$/.test(s.label)), known = made.every(s => s.reads), next = want.walkers
   if (made.length && steps.some(s => s.stage === 'walkers')) {
@@ -148,14 +171,14 @@ export function comparePlans(rec: ComparedRecord, asked: BuildPlan, now: FilesNo
   if (was.maxwarn !== want.maxwarn) nothing.add(changed('maxwarn', was.maxwarn, want.maxwarn))
   if (was.strict !== want.strict) nothing.add('strict ' + (was.strict ? 'on → off' : 'off → on'))
 
-  const sb = steps.filter(s => s.stage === 'sb'), stages = [...touched].filter(i => steps[i].stage !== 'us').map(i => steps[i].stage), again = new Set<StageId>(stages.flatMap(id => [id, ...AFTER[id]]))
+  const sb = steps.filter(s => s.stage === 'sb'), stages = onward ? [onward] : [...touched].filter(i => steps[i].stage !== 'us').map(i => steps[i].stage), again = new Set<StageId>(stages.flatMap(id => [id, ...AFTER[id]])), unlike = new Set([...touched].map(i => steps[i].stage))
   // The step that writes the file anew for the first one touched; both are said when they differ.
-  const first = Math.min(...[...touched].filter(i => steps[i].stage === 'sb')), from = again.has('sb') ? restart(sb, first) : 0
+  const first = onward ? 0 : Math.min(...[...touched].filter(i => steps[i].stage === 'sb')), from = again.has('sb') ? restart(sb, first) : 0
   const rows = STAGES.flatMap(({ id }): StageFate[] => {
     const planned = steps.some(s => s.stage === id), made = has(id)
     if (!planned && !made) return []
     if (!made) return [{ stage: id, fate: 'todo', why: '' }]
-    if (!again.has(id)) return [id === 'us' && windows && planned ? { stage: id, fate: 'windows', why: 'each window is rerun, added or taken out there' } : { stage: id, fate: 'stays', why: '' }]
+    if (!again.has(id)) return [id === 'us' && windows && planned && !onward ? { stage: id, fate: 'windows', why: 'each window is rerun, added or taken out there' } : { stage: id, fate: 'stays', why: onward && unlike.has(id) ? 'what differs in it isn\'t applied' : '' }]
     if (!planned) return [{ stage: id, fate: 'aside', why: 'the plan has it off, and what it was made from runs again' }]
     if (id === 'sb') return [{ stage: id, fate: 'again', from: from + 1, of: sb.length, why: from < first ? 'from ' + sb[from].label + ': a file it writes is changed in place by a later step' : 'from ' + sb[from].label }]
     if (id === 'walkers' || id === 'us') return [{ stage: id, fate: again.has('pull') && steps.some(s => s.stage === 'pull') ? 'after' : 'submit', why: '' }]

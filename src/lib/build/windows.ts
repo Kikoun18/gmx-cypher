@@ -258,8 +258,8 @@ export interface RerunAsk { why: 'same' | 'start' | 'values' | 'template'; from?
 /** What a rerun would do, before the press. */
 export interface RerunPreview {
   was: Window; window: Window
-  /** Its folder, where it goes, how many files and bytes. */
-  moved: { from: string; to: string; files: number; size: number }
+  /** Its folder, where it goes, how many files and bytes; and how many results stay where they are (T409). */
+  moved: { from: string; to: string; files: number; size: number; stay?: number }
   prepared: string[]
   /** Where its start frame comes from, in words. */
   start: string

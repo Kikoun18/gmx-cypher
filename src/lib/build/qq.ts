@@ -82,5 +82,14 @@ export function qqScript(stage: StageId, sys: System, p: Profile, walkers = 8, q
   return { file, text, submit: ['qq', ...qqSubmit(queue, sys.dir + '/' + STEP_FOLDER[stage] + (window ? '/' + window : '') + '/' + file.split('/').pop())].join(' ') }
 }
 
+/**
+ * The walkers' script when scripts/ has one of that name already, `had`, for another number of walkers: a name of its
+ * own, …_9walkers.sh. The names say nothing of the saccharide, so the one there may be another system's (8c R3).
+ */
+export function walkersScript(file: string, had: string | null, walkers: number): string {
+  const n = /-multidir((?: \d+)+)/.exec(had ?? '')?.[1].trim().split(' ').length
+  return n == null || n === walkers ? file : file.replace(/\.sh$/, '_' + walkers + 'walkers.sh')
+}
+
 /** The folder each stage's step runs in, in a system's folder. */
 export const STEP_FOLDER: Record<StageId, string> = { sb: '', min: '4.minim', nvt: '5.eqnvt', npt: '6.eqnpt', awh: '7.awh', pull: '8.pull', walkers: '9.multiwalker', us: '9.us' }

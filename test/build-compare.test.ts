@@ -1,13 +1,13 @@
 // What would change (8c R2): a finished system against the build plan open now, by the values its steps ran with and the
 // SHA-256 of the files they read. The first step each difference touches, and stage by stage what would run again.
-import { appendFileSync, copyFileSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { comparePlan, planWord } from '../server/compare-plan';
 import type { BuildPlan, Science } from '../src/lib/build/plan';
 import { fateText } from '../src/lib/build/compare';
-import { apiServer, baseFolder } from './helpers';
-import { builder, copied, EIGHT, ONE, opts, plan, prepared, record, S } from './umbrella-system';
+import { apiServer, baseFolder, RUNNER } from './helpers';
+import { builder, copied, EIGHT, ONE, opts, plan, prepared, record, S, stamps } from './umbrella-system';
 
 const W = plan(EIGHT, ['walkers', 'us']), Q = 'hhhhhhhh';
 const sci = (x: Partial<Science>, p = W): BuildPlan => ({ ...p, science: { ...p.science, ...x } });
@@ -49,10 +49,18 @@ describe('a changed value', () => {
     expect([c.word, c.differs, fates(c)]).toEqual(['as the plan', [], stay]);
     expect(c.nothing).toEqual(['the plan\'s name', '-maxwarn 6 → 9', 'strict off → on']);
   });
-  it('a qq script unlike its profile\'s is said for a stage that stays, and not for one prepared again, which gets a new one', async () => {
+  it('a qq script unlike its profile\'s is said for a stage that stays, and for one prepared again by the one in scripts/, which is kept', async () => {
     const b = await own(); edit(b, S + '/7.awh/hmr+fast+6_awh_' + Q + '.sh', '# mine\n'); edit(b, S + '/9.multiwalker/hmr+fast+6_awh_multi_' + Q + '.sh', '# mine\n');
     expect(cmp(b, W)).toMatchObject({ word: 'as the plan', nothing: ['the qq script of awh', 'the qq script of multiwalker'] });
-    expect(cmp(b, sci({ walkers: [...W.science.walkers, 3.2] })).nothing).toEqual(['the qq script of awh']);
+    // Nine walkers get a script of their own; another distance takes the one there, as it is.
+    const other = sci({ walkers: [0.5, ...W.science.walkers.slice(1)] }), file = 'scripts/awh_multi/hmr+fast+6_awh_multi_' + Q + '.sh';
+    expect([cmp(b, sci({ walkers: [...W.science.walkers, 3.2] })).nothing, cmp(b, other).nothing]).toEqual([['the qq script of awh'], ['the qq script of awh']]);
+    edit(b, file, '# mine\n');
+    expect(cmp(b, other).nothing).toEqual(['the qq script of awh', 'the qq script of multiwalker, kept and used: ' + file]);
+  });
+  it.each([['hmr', 'hydrogen masses (gromologist)', 'no such step', 13], ['termini', 'check the termini', 'align the peptide', 7], ['merge', 'merge', 'write the topology', 12]])('the %s tile turned off: from the step where the two part', (type, was, is, from) => {
+    const c = cmp(made, { ...W, stages: W.stages.map(s => ({ ...s, tiles: s.tiles.map(t => (t.type === type ? { ...t, on: false } : t)) })) });
+    expect([c.differs, fates(c)]).toEqual([[expect.objectContaining({ what: 'the solution builder\'s tiles', was, now: is })], all(from)]);
   });
   it('two at once: the solution builder starts at the earlier one', () => expect(fates(cmp(made, sci({ salt: 0.3, box: 8 })))).toEqual(all(12)));
 });
@@ -175,7 +183,8 @@ describe('what the page is told', () => {
     writeFileSync(at('7.awh/7.awh_mdout.mdp'), 'dt = 0.004\n'); mkdirSync(at('7.awh/awh')); writeFileSync(at('7.awh/awh/a.run.json'), '{}');
     const c = cmp(base, sci({ salt: 0.3 })), row = (id: string) => c.stages.find(s => s.stage === id)!;
     expect(row('awh')).toMatchObject({ folder: '7.awh', ran: '500 ns · last job 14 h 52 min', results: 1 });
-    expect(row('awh').size).toBe(readdirSync(at('7.awh'), { recursive: true, withFileTypes: true }).filter(e => e.isFile()).reduce((n, e) => n + statSync(join(e.parentPath, e.name)).size, 0));
+    // What is set aside: not the result, which stays (T409).
+    expect(row('awh').size).toBe(readdirSync(at('7.awh'), { recursive: true, withFileTypes: true }).filter(e => e.isFile() && e.name !== 'a.run.json').reduce((n, e) => n + statSync(join(e.parentPath, e.name)).size, 0));
     expect(row('pull')).toMatchObject({ folder: '8.pull', ran: null, results: 0 });
     expect(row('sb')).toMatchObject({ from: 13, of: 21, folder: null, files: expect.any(Number) });
     expect(c.stages.map(fateText)).toEqual(['steps 13 to 21 of 21', 'again, here', 'again, here', 'again, here', 'prepared, then yours to submit', 'prepared, then yours to submit', 'after the new pull', 'after the new pull']);
@@ -193,13 +202,32 @@ describe('what the page is told', () => {
   });
 });
 
+describe('POST /api/build/change', () => {
+  it('beside: the build it starts; what can\'t be done is said, and nothing is written', async () => {
+    const b = await own(), s = await apiServer(), folder = join(b, S), was = stamps(b), ask = (body: object) => s.call('/api/build/change', { folder, plan: sci({ salt: 0.3 }), how: 'beside', method: 'hmr+fast+6_salt0.3', ...body });
+    await s.call('/api/config', { allow: [b], base: b });
+    Object.assign(s.ctx.config, { python: RUNNER + 'test/fake-python.mjs', buildWait: { every: 0.02, max: 2 } });
+    for (const [body, status, error] of [
+      [{ how: 'over' }, 400, 'how is here or beside'], [{ from: 'x' }, 400, 'no stage x'], [{ plan: { name: 'x' } }, 400, ''], [{ folder: join(b, 'solutions') }, 404, 'no build.json of gmx-cypher\'s in '],
+      [{ folder: '/etc' }, 403, 'outside the allowed folders'], [{ method: 'hmr+fast+6' }, 409, 'exists already: choose another name'], [{ how: 'here' }, 409, 'this gmx-cypher didn\'t build '],
+    ] as const) expect([body, await ask(body)]).toEqual([body, expect.objectContaining({ status, json: { error: expect.stringContaining(error) } })]);
+    expect([stamps(b), readdirSync(join(b, 'solutions'))]).toEqual([was, ['hmr+fast+6']]);
+    expect(await ask({})).toMatchObject({ status: 200, json: { status: 'running', systems: [{ dir: 'solutions/hmr+fast+6_salt0.3/o111/' + Q }] } });
+    await expect.poll(async () => (await s.call('/api/build/runs')).json[0].status, { timeout: 30_000 }).not.toBe('running');
+    expect([stamps(b), existsSync(join(b, 'solutions/hmr+fast+6_salt0.3/o111', Q, '8.pull/8.pull.tpr'))]).toEqual([was, true]);
+    await s.close();
+  }, 60_000);
+});
+
 describe('POST /api/build/compare, and /system for one', () => {
   it('a word for each system asked, all of one, with the settings\' qq profile; nothing outside the allowed folders is read', async () => {
     const b = await own(), s = await apiServer(), root = join(b, 'solutions'), rel = 'hmr+fast+6/o111/' + Q, folder = join(root, rel), changed = sci({ salt: 0.3 });
     mkdirSync(join(root, 'x/ha/aa'), { recursive: true });
     await s.call('/api/config', { allow: [b], base: b });
     expect(await s.call('/api/build/compare', { root, rels: [rel, 'x/ha/aa'], plan: changed })).toMatchObject({ status: 200, json: { systems: { [rel]: { word: 'differs', text: 'salt' }, 'x/ha/aa': null } } });
-    expect((await s.call('/api/build/compare/system', { folder, plan: changed })).json).toEqual(JSON.parse(JSON.stringify(cmp(b, changed))));
+    expect((await s.call('/api/build/compare/system', { folder, plan: changed })).json).toEqual({ ...JSON.parse(JSON.stringify(cmp(b, changed))), beside: 'hmr+fast+6_salt0.3', job: null, submits: false,
+      // The settings' profile of the walkers is another one than this system's was written for.
+      nothing: ['the qq script of multiwalker, kept and used: scripts/awh_multi/hmr+fast+6_awh_multi_' + Q + '.sh'] });
     expect(await s.call('/api/build/compare/system', { folder: join(root, 'x/ha/aa'), plan: W })).toMatchObject({ status: 404, json: { error: expect.stringMatching(/^no build\.json of gmx-cypher's in/) } });
     for (const [to, body] of [['', { root, rels: [rel] }], ['/system', { folder }]] as const) {
       expect((await s.call('/api/build/compare' + to, { ...body, plan: { name: 'x' } })).status).toBe(400);

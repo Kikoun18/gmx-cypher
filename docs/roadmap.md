@@ -472,7 +472,7 @@ From [`batch-8c.md`](batch-8c.md) (session 9 of 11): change, reproduce and rerun
 - [x] R2 What would change (T416–T420) — **stop**
 
 ### Phase 2: Change and reproduce (R3, R4)
-- [ ] R3 Change it, or beside; with *rebuild* asking qq first (from batch 8b's backlog)
+- [x] R3 Change it, or beside; with *rebuild* asking qq first (from batch 8b's backlog) (T421–T428)
 - [ ] R4 Reproduce — **stop**
 
 ### Phase 3: Analyses (R5)

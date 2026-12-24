@@ -2,7 +2,7 @@
 // followed on progress until it waits for the cluster with its submit lines. The base folder holds every file a build
 // reads, so the build button is there to press.
 import { spawn, type ChildProcess } from 'node:child_process'
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
@@ -60,6 +60,32 @@ test('build a system from systems, follow it on progress until it waits for the 
   await expect(marks).toHaveCount(6)
   const axe3 = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).disableRules(['region']).analyze()
   expect(axe3.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => v.id + ' ' + v.nodes[0].target.join(' '))).toEqual([])
+  // The change done (8c R3): beside it, under a name made from the change; then here, on the second press.
+  const box = page.getByRole('region', { name: /^change hmr/ }), dirs = () => readdirSync(join(base, 'solutions/hmr+fast+6/o111/hhhhhhhh')).sort().join(' ')
+  await expect(box.getByLabel('the new system\'s method')).toHaveValue('hmr+fast+6_nvt')
+  const before = dirs()
+  await box.getByRole('button', { name: 'build it beside' }).last().click()
+  await expect(page.getByText('solutions/hmr+fast+6_nvt/o111/hhhhhhhh · its record is build.json in that folder')).toBeVisible()
+  await expect(page.getByText(/^qq submit -q gpu solutions\/hmr\+fast\+6_nvt\/o111\/hhhhhhhh\/7\.awh\//)).toBeVisible({ timeout: 30_000 })
+  expect(dirs()).toBe(before)
+  await page.getByRole('tab', { name: 'overview' }).click()
+  const first = page.getByRole('button', { name: 'what would change in hmr+fast+6/o111/hhhhhhhh' })
+  await first.click()
+  await box.getByRole('button', { name: /^change it here/ }).first().click()
+  await expect(box.getByRole('table', { name: 'set aside' }).locator('tbody tr')).toHaveCount(4)
+  await box.getByRole('button', { name: 'change it here', exact: true }).click()
+  expect(dirs()).toBe(before)
+  await box.getByRole('button', { name: 'press once more: set all 4 aside and build from nvt' }).click()
+  // qq isn't set up here: nothing moves until you say no job is there.
+  await expect(box.getByText(/^qq can't be read, so nothing was moved/)).toBeVisible()
+  expect(errors.splice(0)).toEqual(['Failed to load resource: the server responded with a status of 503 (Service Unavailable)'])
+  expect(dirs()).toBe(before)
+  await box.getByLabel('no job of these stages is running: I looked where qq works').click()
+  await box.getByRole('button', { name: 'change it here', exact: true }).click()
+  await box.getByRole('button', { name: /^press once more/ }).click()
+  await expect(page.getByText(/^changed \d{4}-\d\d-\d\d \d\d:\d\d \(inputs\/eq_nvt\.mdp edited since · nsteps .* → 7\): what it replaces is in replaced\//)).toBeVisible()
+  await expect(page.getByText(/^qq submit -q gpu solutions\/hmr\+fast\+6\/o111\/hhhhhhhh\/7\.awh\//)).toBeVisible({ timeout: 30_000 })
+  expect(readdirSync(join(base, 'solutions/hmr+fast+6/o111/hhhhhhhh/replaced')).map(f => f.replace(/_\d{8}_\d{6}/, '')).sort()).toEqual(['5.eqnvt', '6.eqnpt', '7.awh', '8.pull', 'build.json'])
   writeFileSync(mdp, was)
   // Its summary (R9): the warnings by stage as the notebook counted them for this system.
   await page.getByRole('tab', { name: 'summary' }).click()

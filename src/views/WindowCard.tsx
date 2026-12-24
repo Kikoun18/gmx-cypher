@@ -10,7 +10,6 @@ import { useArmed } from '../lib/armed'
 import { centreText, countText, neighbours, offers, overlapIn, overlapText, readText, type AddAsk, type AddPreview, type RerunAsk, type RerunPreview, type UmbrellaRow } from '../lib/build/windows'
 import { cn, sizeText } from '../lib/utils'
 import { Button } from '../ui/button'
-import { Checkbox } from '../ui/checkbox'
 import { Input } from '../ui/input'
 import { Field, Label } from '../ui/label'
 import { Status } from '../ui/status'
@@ -18,6 +17,7 @@ import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group'
 import type { OnGraph } from './FreeEnergy'
 import type { OnWham } from './Summary'
 import { FailedWindows, StateMark, WhamOffer } from './UmbrellaWindows'
+import { useChange } from './useChange'
 import { PredictedOverlap } from './Windows'
 
 const TH = 'py-1 pr-3 text-left font-normal', TD = 'py-1 pr-3 align-baseline'
@@ -31,15 +31,15 @@ const Changes = ({ name, of, changes }: { name: string; of: string[]; changes: R
     <tbody>{changes.map(c => <tr key={c.key} className="border-t border-border/60"><td className={TD}>{c.key}</td><td className={TD}>{c.now ?? 'not set'}</td><td className={cn(TD, 'font-bold')}>{c.then ?? 'not set'}</td></tr>)}</tbody></table>
 )
 /** What a press would do, a line each, and the submit line. */
-const Facts = ({ of, p }: { of: [string, string][]; p: { submit: string; submits: boolean } }) => (
+export const Facts = ({ of, p }: { of: [string, string][]; p?: { submit: string; submits: boolean } }) => (
   <dl className="m-0 grid grid-cols-[84px_minmax(0,1fr)] content-start gap-x-3 gap-y-1">{of.map(([k, v]) => <React.Fragment key={k}><dt className="text-muted-foreground">{k}</dt><dd className="m-0 [overflow-wrap:anywhere]">{v}</dd></React.Fragment>)}
-    <dt className="text-muted-foreground">{p.submits ? 'submitted for you' : 'to submit'}</dt><dd className="m-0"><pre className="m-0 whitespace-pre-wrap break-all rounded-lg border border-border bg-background px-2 py-1">{p.submit}</pre></dd></dl>
+    {p && <><dt className="text-muted-foreground">{p.submits ? 'submitted for you' : 'to submit'}</dt><dd className="m-0"><pre className="m-0 whitespace-pre-wrap break-all rounded-lg border border-border bg-background px-2 py-1">{p.submit}</pre></dd></>}</dl>
 )
 
 /** What a rerun would do: the overlaps and the mdp's differences, now and then, and what is moved, prepared and submitted. */
 export function RerunFacts({ p, limit = LIMITS.overlap }: { p: RerunPreview; limit?: number }) {
   const facts: [string, string][] = [
-    ['moved', p.moved.from + '/ → ' + p.moved.to + '/ · ' + p.moved.files + ' file' + (p.moved.files === 1 ? '' : 's') + ', ' + sizeText(p.moved.size) + ', with its run input'],
+    ['moved', p.moved.from + '/ → ' + p.moved.to + '/ · ' + p.moved.files + ' file' + (p.moved.files === 1 ? '' : 's') + ', ' + sizeText(p.moved.size) + ', with its run input' + (p.moved.stay ? ' · ' + (p.moved.stay === 1 ? 'a result in it stays' : p.moved.stay + ' results in it stay') + ' where ' + (p.moved.stay === 1 ? 'it is' : 'they are') : '')],
     ['starts from', p.start], ['its mdp', p.mdp.from], ['prepared', p.prepared.join(', ')],
     ['untouched', 'every other window\'s folder, and your saved build plan'],
   ]
@@ -77,22 +77,9 @@ function usePreview<P>(path: string, body: object | null) {
   }, [path, key])
   return { p: seen?.p ?? null, now: seen?.key === key, error: seen?.key === key ? seen.error : '' }
 }
-/** One change sent: busy, why it was refused, and, once qq gave no answer, your word that the window isn't running. */
-function useChange() {
-  const [busy, setBusy] = React.useState(false), [failed, setFailed] = React.useState(''), [unread, setUnread] = React.useState(false), [notRunning, setNotRunning] = React.useState(false)
-  const send = <T,>(path: string, body: object, then: (r: T) => void) => {
-    setBusy(true); setFailed('')
-    postJson<T>('/api/build/window/' + path, { ...body, notRunning }).then(r => { setBusy(false); setUnread(false); setNotRunning(false); then(r) }, e => { setBusy(false); setFailed((e as Error).message); if ((e as { status?: number }).status === 503) setUnread(true) })
-  }
-  const said = (n: number) => <>
-    {failed && <Status level="error"><span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{failed}</span></Status>}
-    {unread && <label className="flex items-center gap-2 text-caption"><Checkbox checked={notRunning} disabled={busy} onCheckedChange={v => setNotRunning(v === true)} />window {n} isn&apos;t running: I looked where qq works</label>}
-  </>
-  return { busy, send, said }
-}
 interface Prepared { submit: string; submitted: string | null }
 const next = (r: Prepared) => r.submitted ?? 'submit it from the base folder: ' + r.submit
-const panel = 'flex flex-col gap-3 rounded-xl border border-border bg-background/60 p-3'
+export const panel = 'flex flex-col gap-3 rounded-xl border border-border bg-background/60 p-3'
 
 /** A centre and a k, as typed. */
 function Values({ at, k, setAt, setK, disabled }: { at: string; k: string; setAt: (v: string) => void; setK: (v: string) => void; disabled: boolean }) {

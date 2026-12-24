@@ -35,7 +35,7 @@ describe('names and places', () => {
 describe('where a build resumes', () => {
   const sys = systemsOf({ methods: ['hmr+fast+6'], saccharides: ['o111'], sequences: ['hhhhhhhh'], repeats: 0 })[0];
   const steps = planSystem(DEFAULT_PLAN, sys, { base: '' }), awh = steps.findIndex(s => s.label === 'grompp 7.awh');
-  const done = (n: number) => steps.slice(0, n).map((s, i) => ({ i, label: s.label, status: 'done' }));
+  const done = (n: number) => steps.slice(0, n).map((s, i) => ({ i, stage: s.stage, label: s.label, status: 'done' }));
   const none = () => false;
   it.each([
     ['a build that stopped at the AWH grompp resumes there', done(awh), none, awh],
@@ -46,7 +46,7 @@ describe('where a build resumes', () => {
     expect(resumeAt(steps, d as never, gone)).toBe(at);
   });
   it('any other step that failed is where it resumes', () => {
-    expect(resumeAt(steps, done(awh - 1).concat({ i: awh - 1, label: steps[awh - 1].label, status: 'failed' }), none)).toBe(awh - 1);
+    expect(resumeAt(steps, done(awh - 1).concat({ i: awh - 1, stage: steps[awh - 1].stage, label: steps[awh - 1].label, status: 'failed' }), none)).toBe(awh - 1);
   });
 });
 
