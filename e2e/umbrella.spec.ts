@@ -128,6 +128,7 @@ test('from a built system\'s pull to its WHAM result: go on in the cluster tab, 
   await page.getByLabel('umbrella PMF from').fill('0,3')
   await page.getByLabel('umbrella PMF from').press('Enter')
   await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(umb.getByText('min -2.14 kJ/mol at 0.30 nm · area -0.09 · over 0.301–0.697 nm')).toBeVisible()
   await expect(umb.getByText("from 0.3 nm to the last window's centre, 0.7 nm · its minimum is at the edge of the range")).toBeVisible()
   await expect(umb.getByText(/9\.us\/wham\//).first()).toBeVisible()

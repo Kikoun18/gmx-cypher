@@ -298,6 +298,8 @@ test('results out of date: said in the list and on the page, filtered, rerun in 
   await page.getByRole('combobox', { name: 'inputs' }).click()
   await page.getByRole('option', { name: /^out of date · \d+$/ }).click()
   await expect(page).toHaveURL(/inputs=out\+of\+date/)
+  // The list still closing is no fault of the page.
+  await expect(page.getByRole('listbox')).toHaveCount(0)
   const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).disableRules(['region']).analyze()
   expect(axe.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => v.id + ' ' + v.nodes[0].target.join(' '))).toEqual([])
   await page.getByRole('button', { name: 'rerun 3 in a batch' }).click()
