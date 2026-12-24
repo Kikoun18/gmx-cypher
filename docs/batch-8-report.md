@@ -241,7 +241,7 @@ One finding stays as it is and is in the backlog: *all four variants of these sy
 
 | Part | Session | State |
 |---|---|---|
-| 8a | 7 | run after the other three, on `cypher-batch-8a`: planned in [`batch-8a-phase0.md`](batch-8a-phase0.md), not built yet |
+| 8a Everything to the Matrix in one go | 7 | done after the other three, on `cypher-batch-8a`: section 10 |
 | 8b Windows, one by one | 8 | done, but for **R3 (run longer)**: it waits for your sample 3, what `qq submit` prints in a finished window's folder |
 | 8c Change and reproduce | 9 | done |
 | 8d The four variants | 10 | done |
@@ -308,6 +308,32 @@ If another session has work open in `matrix/`, do steps 3 to 5 in a clone of its
 
 Session 7, done after 8b to 8d. The spec is [`batch-8a.md`](batch-8a.md); the plan, trials and answers are in [`batch-8a-phase0.md`](batch-8a-phase0.md); the decisions start at T495.
 
+### Items
+
+| Item | Status | Commit | Code lines (src, server) | Planned | Test lines (test, e2e) | Decisions |
+|---|---|---|---|---|---|---|
+| Phase 0 | done; answered on 2026-12-24 | `42a3f3f`, `4d547f7` | 0 | – | 0 | T495–T504 |
+| R1 One copy of every shared rule | done | `9062df4` | +139 −417 | +90 −420 | +800 −276 | T505–T507 |
+| R2 Figures | done | `31510ee`, `7d0f357` | +64 −89 | +60 −70 | +76 −79 | T508–T511 |
+| R3 A result as a set | done | `2533139`, `1d2a6df` | +606 −87 | +480 −30 | +447 −7 | T512–T520 |
+| R4 Many at once | done | `6cb6691` | +186 −26 | +150 | +118 −14 | T521–T524 |
+| The vault's PMFs in compare | done | `961ba97` | +74 −30 | +60, at most 80 | +65 −1 | T525, T526 |
+| The fresh-context review and its fixes, README, this report | done | `a155324`, `c5c0541`, `21ddfc9` | +41 −25 | – | +122 −8 | T527–T531 |
+
+R3 is 26 % over its plan and R4 24 %: both dialogs show more than planned, the mdp files you can tick and the reason beside each PMF. In `src/core/` and `src/lib/` together the batch deletes more than it adds: +295 −462. The whole batch: code +1038 −602, tests +1596 −353. After its last commit: Vitest 2211 passed, 1 skipped; Playwright 41.
+
+### The acceptance criteria
+
+| Criterion (section 10 of the spec) | State | Shown by |
+|---|---|---|
+| An umbrella PMF with its band, histograms, marks and every window's mdp: one send, one attach | met, with the fake gmx's results | `test/fe-set.test.ts`, *an umbrella result*; attached in the Matrix's own page too |
+| The same system's AWH and umbrella PMFs: the same curves, numbers and marks in both apps | met | `test/fe-set.test.ts`, *the same system in both apps*: the Matrix's tiles and hatched stretches beside the card's numbers and the page's marks |
+| No second copy of a rule the Matrix has | met | `test/core.test.ts`, which lists the names |
+| A PDF of a WHAM result shows its band, marks and histograms as the page does | met | *Page and figure*, below |
+| Several systems' PMFs in one send, each to its own row and column | met | `test/fe-set.test.ts`, *three systems*; `e2e/free-energy.spec.ts`, *send PMFs* |
+| Nothing in a vault names your user, host or folders, but an xvg's header | met | `test/fe-set.test.ts`, *no file but the xvg headers* |
+| Lint, build, Vitest, Playwright; no console errors; light and dark at 1024 px | met | the full runs; each dialog looked at in both |
+
 ### Page and figure (R2)
 
 Each chart was exported as SVG from its page and the two were looked at side by side: all of them light and 820 px wide, the WHAM and RDF results also dark, in print, and 85 mm wide.
@@ -370,3 +396,76 @@ Compare's *add from → vault* lists every PMF of the vault beside its RDFs, wit
 - **The band** is the error the Matrix has, in the figures, the HTML page and, as a column of its own, in the CSV. A difference and a formula have none (T526).
 - **A WHAM job of this gmx-cypher has no band in compare**, as before; its result page has it. That is in the backlog.
 - **No marks:** the vault doesn't say where windows overlap too little.
+
+### The fresh-context review
+
+A reviewer that hadn't written the code read the whole batch and tried what looked wrong. It ran the code from before the batch beside this one on 1,500 random inputs and 1,500 random charts, and found no other number. It found 13 defects:
+
+| # | Found | Now |
+|---|---|---|
+| 1 | The HTML page of compare drew a vault PMF's error band on other points than the page does: shifted by the points left out below 0.25 nm | the graph's own band goes along; none for a formula or a difference |
+| 2 | A note of a set could name a folder of yours, as the value of an mdp setting that had changed | that value is left out (T528) |
+| 3 | *send PMFs*: after one failed, the run numbers shown still counted it | they count the sets that went |
+| 4 | A WHAM record from before 8b R5, without a window, gave the later windows the start frames and mdp names of their neighbours | each by its folder (T529) |
+| 5 | After a stage was done again, the older PMF's set had grompp's mdout, although the system kept the mdp that ran | the mdp that ran (T530) |
+| 6 | *cancel* while a set was being sent closed the dialog, and the set was sent all the same | the dialog stays until it is sent; the same in the dialog of the other results |
+| 7 | A walker in a folder that isn't a number: an error, or a set without walkers and without a word | the one walker, and a note (T531) |
+| 8 | A vault PMF whose file goes from large x to small could not be drawn with others | drawn from the smallest x |
+| 9 | The words named a band where a formula or a difference draws none | named only where it is drawn |
+| 10 | `~name/…` and `//…` weren't seen as folders of yours in an mdp | they are (T528) |
+| 11 | Two requests at once with one preview made two sets | one set |
+| 12 | The README said that the table of *send PMFs* never starts `gmx dump` | it does for a record without its temperature, and says so |
+| 13 | A project's `_inbox` that is a link is followed, so a send writes where it points | **your decision**: single sends have always done so; in the backlog |
+
+Found while closing: *send all to vault* on results rerun together sent a PMF as a lone file. It now lists it with where to send it (T527).
+
+### What changes for you
+
+- *send to vault* on a WHAM, AWH or multiwalker result opens the new dialog and makes one folder, not one file.
+- The overview has *send PMFs…*, a free-energy card *send all methods…*, and compare lists the vault's PMFs.
+- SVG, PDF and PNG have the page's band, marks and light lines, and ticks that suit their size. A WHAM profile's figure has its histograms under it.
+- The words of marked stretches stand 2 to 4 px lower, and a word you typed in your title template before a field that is empty stays (T501, T506).
+- No number changed: `test/numbers.test.ts` compares 636 results with what the code before this batch gave.
+
+### Not run
+
+- A real `gmx`, the cluster, and your own data. All PMFs here come from the test files. Please try one real umbrella and one real multiwalker result: look at the mdp files and the notes in the dialog before sending.
+- A vault on another disk or a network folder: the last step renames a folder inside `_inbox/`.
+
+### For the Matrix, not done here
+
+- Its mdp reader takes `d-t` for another key than `dt`, and a line without a value for a setting. gmx-cypher corrects the text before it reads (T503).
+- For walkers made longer with `convert-tpr`, its setup line would show the mdp's length beside the members' own.
+
+### Steps to merge
+
+Nothing of this batch is pushed. `cypher-batch-8a` starts at `3e232d0`, which is gmx-cypher's main branch now, so there is nothing to merge into it first. `matrix/` has no change.
+
+| # | Step | What it changes |
+|---|---|---|
+| 1 | Push `cypher-batch-8a` | that branch on GitHub; nothing else |
+| 2 | Merge it into `claude/quirky-cray-q845sa` with a **merge commit**, not squashed: this report and the decisions name commits by their hash | gmx-cypher's main branch gets batch 8a |
+| 3 | In the-matrix, set the pin to that merge and test both together | your copy only |
+| 4 | Commit the pin and push the-matrix's `main` | one line: the pin goes from `3e232d0` to the merge commit |
+
+I can do all four when you say so. To do steps 3 and 4 yourself, in the-matrix's folder after step 2:
+
+```bash
+git switch main && git pull && git submodule update --init cypher
+```
+
+```bash
+cd cypher && git fetch origin && git switch claude/quirky-cray-q845sa && git pull
+```
+
+```bash
+npm ci && npm test && npm run build
+```
+
+```bash
+cd .. && git add cypher && git commit -m "Pin gmx-cypher at batch 8a"
+```
+
+```bash
+git push origin main
+```
