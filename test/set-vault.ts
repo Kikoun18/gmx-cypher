@@ -17,7 +17,8 @@ export async function setVault({ pathPattern = PATHS, kinds }: { pathPattern?: s
   const dir = tmp('vault'), { svc, vault } = await newVault(new NodeBackend(dir)), c = addColumn(svc.store, 'o111', 'O111 core');
   const a = withPmf(c.store, { name: 'HHHHHHHH', col: c.col.k, file: 'pmf.xvg', bytes: fixture('hmrfast6_ha_a_t200000.xvg'), group: 'hmr+fast+6' });
   svc.commit({ ...a.store, settings: { ...a.store.settings, pathPattern, ...(kinds ? { kinds } : {}) } }, a.uploads);
-  await svc.flush(); await vault.close();
+  // The project first: its look at the folder 1.5 s after a change would else write .matrix/cache/ later on.
+  await svc.close(); await vault.close();
   return { dir, v: await openVault(dir), project: async () => { const v = await openVault(dir); return openProject(v, svc.state.project.id); } };
 }
 
@@ -30,7 +31,7 @@ export async function attached(dir: string, one: string) {
   if (!said[0].ok) { await r.vault.close(); return { sets, plan: said } as never; }
   const batch = addBatch(s.store, form, plan), t = setupTarget(setupRuns(batch.store, form, plan), form)!, added = addSetup(t.run, form.setup!, false);
   s.commit(updateRun(batch.store, t.row.id, t.run.id, { setup: added.setup, set: added.set }), new Map([...added.uploads, ...originalsOf(form, plan)]));
-  await s.flush(); await r.vault.close();
+  await s.close(); await r.vault.close();
   const again = await reopen(new NodeBackend(dir)), row = again.svc.store.seqs.find(q => q.runs.some(x => x.id === t.run.id))!, run = row.runs.find(x => x.id === t.run.id)!;
   const files = [...again.svc.state.rows.values()].flatMap(q => q.files), name = new Map(files.map(f => [f.id, f])), hist = row.extras.filter(e => e.type === 'hist' && e.sacch === run.sacch && e.run === run.run);
   await again.vault.close();
