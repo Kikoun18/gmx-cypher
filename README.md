@@ -480,8 +480,8 @@ greys out the one your gmx doesn't have, with the reason. Times are in ps and fi
 - **`gmx awh`**: the PMF of each stored frame (the last, every N-th, or all), drawn along a ramp from the oldest to the
   newest, with its **convergence**: how far each frame moved from the one before and from the final one (frames aligned
   by their mean; no threshold). The axis unit is read from the run input with `gmx dump -s` when the job starts, or the
-  page says why it keeps gmx's label. A **correction** can be put on every frame, as below. Vault: the last frame, typed
-  PMF, in kJ/mol, as gmx wrote it.
+  page says why it keeps gmx's label. A **correction** can be put on every frame, as below. Vault: the last frame,
+  in kJ/mol, as gmx wrote it, in a *set* (*Where files go*).
 
 **Window lists:**
 
@@ -490,8 +490,8 @@ greys out the one your gmx doesn't have, with the reason. Times are in ps and fi
   neighbouring windows; the two charts share one x range and one pointer. **Hatched red, with its word**, on both: two
   neighbouring windows that overlap less than 0.05, and bins between the windows with no samples or with under 0.5 % of
   the mean count (GROMACS's own rule, which gmx wham applies to the last 5 % of the bins alone). Both thresholds are in
-  *settings → charts*. What lies beyond the first and last window is grey. The marks change no number. Vault: the histograms, typed Histogram; the profile stays here until the Matrix
-  has a PMF type for it (asked in `docs/batch-7-report.md`, *For the Matrix*). Each window's
+  *settings → charts*. What lies beyond the first and last window is grey. The marks change no number. Vault: the
+  profile, its error and the histograms, in a *set*. Each window's
   centre and k, read from its run input (`gmx dump -s`, pull-coord 0), stand beside its histogram's peak. A built
   system's windows are named by their own numbers, others by their place in the lists with their folder; a window
   whose centre could not be read is named, and its histogram's peak stands in for it. The marked bins between the
@@ -677,6 +677,7 @@ words when it needs more than its walltime left.
 | A build's summary | `<base>/logs/build_summary_<YYYYMMDD_HHMM>.log`, a new file each build (`_2` if the minute's is taken) |
 | The overview's check report | `<base>/logs/check_<YYYYMMDD_HHMM>.log`, a new file each check (`_2` if the minute's is taken) |
 | A sent result | `<vault>/<project folder>/_inbox/<name>` |
+| A sent PMF, one *set* | `<vault>/<project folder>/_inbox/<group>_<column>_<sequence>_<method>/`: the PMF, WHAM's error and histograms, `mdp/`, and `set.json` (the Matrix's format, `matrix/docs/set-format.md` in the-matrix). It is `<name>.part/` until all of it is there; a send that stops leaves that folder, yours to delete |
 | Its record's copy | `<vault>/gmx-cypher/records/<sha256 of the sent file>.run.json` |
 | Saved compare views | `<vault>/gmx-cypher/projects/<project id>/views/<name>.json` |
 
@@ -749,11 +750,13 @@ gmx-cypher can:
   a time, at most 2,000 in one check, one check at a time); and, for a *free energy* card, read a PMF's record and
   files, and start `gmx dump -s` on the run input that record names, when the record lacks its temperature or its
   coordinate's directions (one from before batch 7c) and that file still has the SHA-256 the record gives;
+- *send to vault* of a PMF: start `gmx dump -s` on the run inputs of its windows or walkers, four at a time, when the dialog opens;
 - build: start the configured gmx (`pdb2gmx editconf trjconv solvate genion make_ndx grompp mdrun energy`) and the
   configured python with its two shipped scripts (`server/python/build_peptide.py`, PyMOL; `hmr.py`, gromologist),
   each argument from the build plan, never through a shell;
 - write new files: a job's outputs, under names that are free; files in its own state folder; a result you send, into
-  the project's `_inbox`; its own vault space; a saved build plan in its state folder; and a system's folder, which a
+  the project's `_inbox` (a PMF as a new folder there, renamed once, from `<name>.part` to `<name>`, when it is whole;
+  no file of it but the xvg headers names your user, host or folders); its own vault space; a saved build plan in its state folder; and a system's folder, which a
   build creates (one that exists is left as it is), with every file in it new or written by that build, and its qq
   scripts in `<base>/scripts/`, created only where none is; a build that continues puts no run input, start
   frame or mdp file into a folder that holds a cluster job's files, or whose job waited or ran when the cluster tab last

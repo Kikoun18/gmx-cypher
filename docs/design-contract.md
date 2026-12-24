@@ -22,6 +22,7 @@ Morpheus is the brief; the Matrix is the neighbour. Where gmx-cypher and the Mat
 | **H-bond occupancy** | the share of frames with at least one H-bond between a cell's two groups | the number of H-bonds; an occupancy per donor–acceptor pair |
 | **compare** | the view of several results side by side, `#compare` | — ((de)Cypher stays the name of the HTML export,) |
 | **send** → **sent** | copy a result into the vault's inbox | — |
+| **set** (of a PMF) | what *send to vault* sends of an AWH, multiwalker or umbrella result: its PMF, error, histograms, mdp files and windows or walkers, in one folder with a `set.json` (8a R3, the Matrix's own format) | a recipe; a group's atoms; a build's systems |
 | **archive** → **archived** | move a finished job's log aside; never delete | delete, hide |
 | **on disk** | records found in a folder | the vault |
 | **recipe** | a saved analysis: its groups, command and options | a build plan |

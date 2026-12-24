@@ -33,6 +33,7 @@ import { cn, sizeText } from '../lib/utils'
 import { modName } from '../lib/platform'
 import { ResultCorrection } from './FreeEnergy'
 import { SendDialog } from './SendDialog'
+import { SendSet } from './SendSet'
 import { Status } from '../ui/status'
 import { PathText, ResultPage } from '../ui/result-page'
 import { commandText } from '../lib/command'
@@ -336,7 +337,7 @@ function WhamChart({ job, record }: { job: Job; record: RunRecord }) {
       <ResultCorrection {...pmfs.controls} r={now} />
       <SeriesChart key={now.drawn?.cut ?? 'whole'} {...shared} series={[{ label: 'profile', points: prof, tone: 'coral', ...(errors ? { err: errors, errFrom: (option('nBootstrap') ?? '') + ' bootstraps' } : {}) }]} xlabel={xlabel} ylabel={now.drawn?.ylabel ?? 'E (kJ/mol)'} height={260} y="data" rule={0}
         exp={pmfs.exported({ ...chartExport(job, record, outName(job, record, '_profile.xvg'), [{ text: profile, col: 1, name: 'profile' }, ...(errors ? [{ text: bsres, col: 2, name: 'σ (bootstrap)' }] : [])], xlabel, 'E (kJ/mol)'), under: { head: 'histograms · ' + hist.length + ' windows', ylabel: 'count', series: hist } }, now.drawn, outName(job, record, '_profile.xvg'), xlabel, async () => ({ curves: [{ name: 'profile', ...xy(prof) }, ...(errors ? [{ name: 'σ (bootstrap)', x: prof.map(p => p[0]), y: errors }] : [])], left: [] }))} />
-      <p className="m-0 text-caption text-muted-foreground">{errors ? 'the band: ± one standard deviation over ' + (option('nBootstrap') ?? '') + ' bootstraps' : sigma ? 'the bootstrap band is of the PMF as written, so your formula has none' : 'no error estimate: run with bootstraps for one'} · the profile is not sent to the vault: the Matrix would read it as a histogram</p>
+      <p className="m-0 text-caption text-muted-foreground">{errors ? 'the band: ± one standard deviation over ' + (option('nBootstrap') ?? '') + ' bootstraps' : sigma ? 'the bootstrap band is of the PMF as written, so your formula has none' : 'no error estimate: run with bootstraps for one'}</p>
       {caveat && <Status level="warning" word="check" className="text-control">{caveat}</Status>}
       {bins.map(n => (n.level === 'info' ? <p key={n.text} className="m-0 text-control text-muted-foreground">{n.text}</p> : <Status key={n.text} level={n.level} className="text-control">{n.text}</Status>))}
       <Section label={'Histograms · ' + h!.windows.length + ' windows'} />
@@ -682,7 +683,7 @@ export function ResultView({ job, record: rec, recordError, log, logCut, onAllLo
             {logCut && onAllLog && <Button variant="ghost" size="sm" onClick={onAllLog}>show all</Button>}</Section>
           <div ref={logRef}><Code label="log" text={asTerminal(log ?? '')} className="max-h-80 text-muted-foreground" /></div>
         </>} />
-      {vault && <SendDialog job={job} open={sending} onOpenChange={setSending} returnFocus={sendButton} />}
+      {vault && (['awh', 'wham'].includes(job.kind) ? <SendSet job={job} open={sending} onOpenChange={setSending} returnFocus={sendButton} /> : <SendDialog job={job} open={sending} onOpenChange={setSending} returnFocus={sendButton} />)}
     </FiguresContext.Provider>
     </LabelsContext.Provider>
   )

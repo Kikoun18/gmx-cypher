@@ -2,6 +2,7 @@
 
 import { COMMANDS, commandOf, type OutputNames } from '../src/lib/commands';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { TOKENS } from '../../matrix/src/lib/seq';
@@ -18,6 +19,7 @@ import { HttpError, readJson, sendFile, type Api } from './http';
 import { Jobs, type Job } from './jobs';
 import { Batches, checkRunInputs, findTrajectories, sendAll } from './batch';
 import { Cluster } from './cluster';
+import { makeSet, viewOf, writeSet, type MadeSet, type SetAsk } from './feSet';
 import { readPmf } from './pmf';
 import { listRecipes, readRecipe, saveRecipe } from './recipes';
 import { listPlans, readPlan, savePlan } from './builds';
@@ -42,9 +44,9 @@ import { recipeFileProblems, type Recipe } from '../src/lib/recipe';
 import type { Stale } from '../src/lib/stale';
 import { cpus } from 'node:os';
 import { planRun, recordWritten, startRun } from './runs';
-import { keepRecord, sendToInbox } from './send';
+import { inTheMatrix, keepRecord, sendToInbox } from './send';
 import { listRecords, listViews, readRecordCopy, readView, saveView } from './space';
-import { landingFor, listProjects, openVault, projectSummary, readProject } from './vault';
+import { landingFor, listProjects, openProject, openVault, projectSummary, readProject } from './vault';
 import { findRuns, listVault, readRun, recordAt, vaultFile } from './decypher';
 import type { Fields } from '../src/lib/landing';
 import type { RunRecord } from '../src/lib/record';
@@ -96,6 +98,8 @@ export function makeApi(ctx: Ctx): Api {
   // Uploaded inputs are used like picked ones, so the uploads folder counts as allowed.
   const roots = () => [...ctx.config.allow, join(ctx.home, 'uploads')];
   const batches = new Batches(ctx, roots), looks = new Looks();
+  // The sets the send dialog showed last, by their previews' ids: what is sent is what was shown.
+  const SHOWN = 4, shown = new Map<string, { vault: string; project: string; record: string; made: MadeSet; why: string | null }>();
   const cluster = ctx.cluster ??= new Cluster(() => ({ qq: ctx.config.qq ?? null, gmxEta: ctx.config.gmxEta ?? null }));
   // The overview's check (R2b) runs one at a time (the review of 7a).
   let checking = false;
@@ -254,6 +258,23 @@ export function makeApi(ctx: Ctx): Api {
       // Only g(r): the cumulative-number file is titled "Cumulative Number RDF", which the Matrix would read as another RDF (T35).
       const file = join(String(j.meta!.outDir), (j.meta!.names as { xvg: string }).xvg), sent = sendToInbox(v, project, file, String(b.name ?? ''), ctx.config.pmfUrl);
       return { body: { ...sent, ...keepRecord(v, String(j.meta!.record), file, roots(), 'gmx-cypher ' + ctx.version) } };
+    }
+    // A PMF as one set (8a R3): the preview makes it and writes nothing; send writes what was shown.
+    if (is(req, 'POST', url, '/api/set')) {
+      const b = await readJson<SetAsk & { project: string }>(req);
+      if (!ctx.config.vault) throw new HttpError(409, 'no vault set');
+      const v = await openVault(ctx.config.vault), p = await openProject(v, String(b.project)), made = await makeSet(ctx, b, p, roots(), looks), view = await viewOf(v, p, randomUUID(), made);
+      shown.set(view.id, { vault: v.path, project: p.project.id, record: b.record, made, why: view.refused ?? view.lands!.problems[0] ?? null });
+      for (const id of [...shown.keys()].slice(0, -SHOWN)) shown.delete(id);
+      return { body: view };
+    }
+    if (is(req, 'POST', url, '/api/set/send')) {
+      const { id } = await readJson<{ id: string }>(req), s = shown.get(id);
+      if (!s || !ctx.config.vault) throw new HttpError(409, 'what the dialog showed is no longer kept: open the dialog again');
+      if (s.why) throw new HttpError(409, s.why);
+      const v = await openVault(s.vault), { project } = await openProject(v, s.project), sent = writeSet(v, project, s.made);
+      shown.delete(id);
+      return { body: { ...sent, ...inTheMatrix(project, 'attach set… beside ' + sent.name + ': the upload dialog shows where it lands', ctx.config.pmfUrl), ...keepRecord(v, s.record, s.made.set.files[0].path, roots(), 'gmx-cypher ' + ctx.version) } };
     }
     if (is(req, 'POST', url, '/api/batch/preview')) {
       const b = await readJson<{ root: string; template: string; recipe: unknown }>(req);

@@ -328,3 +328,23 @@ Each chart was exported as SVG from its page and the two were looked at side by 
 In all of them the letters are the Matrix's font, the y range has 8 % of room above and below (6 % on the page), and every curve of a result page is exported, also one hidden there. In the print theme two curves whose colours give the same grey look alike, as before this batch.
 
 The ticks suit the figure's size, by the page's rule, so a figure can have another step than the page; a step set in settings is kept (T511, the user's answer after seeing both at 85 mm).
+
+### One PMF as a set (R3)
+
+*send to vault* on an AWH, a multiwalker AWH or a WHAM result now makes one folder in the project's `_inbox/`, and the Matrix attaches it whole: the PMF, WHAM's error and histograms, the mdp files, and a `set.json` with the windows or walkers, the method, the temperature, the GROMACS version and the notes.
+
+![The send dialog of an umbrella PMF](img/batch-8/r3-send-umbrella-light.png)
+
+![The send dialog of a system found on disk](img/batch-8/r3-send-found-dark.png)
+
+- **Until now** a WHAM result sent its histograms alone, and an AWH result its PMF alone. The other results are sent as before.
+- **Which mdp goes along** is said in the set: the one the build recorded, by its SHA-256 (T512); else the plan's, where each of its settings is as in the run input; else what grompp made of it, without the lines that name you.
+- **Three files at most name a folder of yours**, the xvg files, in the header gmx writes. An mdp that names your user, host or a folder stays here, and the dialog names its line.
+- **A system found on disk** offers the `.mdp` files beside its run inputs. Those with every setting as in the run input are ticked; at the others it says what differs.
+- **Two sequences written in another case are one row:** the folder's `hhhhhhhh` lands in the Matrix's row HHHHHHHH.
+
+**Where the spec and the code disagree:** the spec says that the build doesn't record the SHA-256 of a walker's mdp. Since batch 8c it does, so the recorded one is looked for first, and the comparison of settings is for systems built before that.
+
+**Tried in the Matrix's own page** (built from `b36882d`, in Chromium, on a copy of a test vault): an umbrella set of 13 files and a multiwalker set of 3 were listed in *Untracked files*, planned, and attached as runs 2 and 3 of one cell, with the error band and the histograms, without an error in the console.
+
+**Not run:** a real `gmx`, your vault, your systems. The PMFs in these trials are the fake gmx's.

@@ -434,7 +434,7 @@ From [`batch-8a.md`](batch-8a.md) (session 7 of 11, run after 8b to 8d): everyth
 
 ### Phase 2: A result as a set (R3)
 - [x] R3a The set's files (T512–T516)
-- [ ] R3b The dialog and the landing — **stop**
+- [x] R3b The dialog and the landing (T517–T520) — **stop**
 
 ### Phase 3: Many at once, and finish (R4)
 - [ ] R4 Many at once

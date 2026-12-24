@@ -122,8 +122,8 @@ describe('every output has a Matrix type decision (R3a, section 3)', () => {
   it.each(COMMANDS.map(c => [c.tool, c] as const))('%s: each file has a type, or none with the reason; one goes to the vault by default', (_, c) => {
     expect(c.outputs.length).toBeGreaterThan(0);
     for (const o of c.outputs) expect(o.type !== null || !!o.why).toBe(true);
-    expect(c.outputs.filter(o => o.vault)).toHaveLength(1);
-    expect(c.outputs.find(o => o.vault)!.file).toBe('xvg');
+    // A WHAM's profile goes with its histograms, as one set (8a R3).
+    expect(c.outputs.filter(o => o.vault).map(o => o.file)).toEqual(c.tool === 'wham' ? ['xvg', 'profile'] : ['xvg']);
   });
 
   // The decision checked against the Matrix itself, on real 2025.4 output under the default name gmx-cypher gives it.
@@ -149,9 +149,9 @@ describe('every output has a Matrix type decision (R3a, section 3)', () => {
 });
 
 describe('a WHAM profile in the Matrix (question 28)', () => {
-  it('real 2025.4 profile.xvg: its title "Umbrella potential" reads as a PMF since the Matrix\'s batch 4b; it is not sent yet', () => {
+  it('real 2025.4 profile.xvg: its title "Umbrella potential" reads as a PMF since the Matrix\'s batch 4b; it is sent in a set (8a R3)', () => {
     const text = readFileSync(new URL('./fixtures/wham/out/profile.xvg', import.meta.url), 'utf8');
-    expect(whamCommand.outputs.find(o => o.file === 'profile')).toMatchObject({ type: null, vault: false });
+    expect(whamCommand.outputs.find(o => o.file === 'profile')).toMatchObject({ type: 'pmf', vault: true });
     // What the Matrix does, pinned so a change there is noticed. Until batch 4b, "umbrella", a keyword of its Histogram type, decided.
     expect(detectAna(getAnalyses(null), 'wham_us_profile.xvg', parseTable(text).head, parseGmxHeader(text)?.tool ?? null)).toEqual({ k: 'pmf', from: 'header' });
   });

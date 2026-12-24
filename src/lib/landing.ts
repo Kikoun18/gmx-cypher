@@ -3,7 +3,7 @@
 // the file's table and header, and its name parsed with the project's pattern (UploadDialog's `parsed`).
 
 import { parseGmxHeader } from '../../../matrix/src/lib/gmxHeader';
-import { blankUploadForm, getAnalyses, getCols, mergeSettings, parseName, parseTable, patternFields, planBatch, seqKey, SLOTS, type UploadFile } from '../../../matrix/src/lib/seq';
+import { blankUploadForm, getAnalyses, getCols, mergeSettings, parseName, parseTable, patternFields, planBatch, seqKey, SLOTS, type PlanItem, type UploadFile } from '../../../matrix/src/lib/seq';
 import { safeFileName } from '../../../matrix/src/lib/storage/path';
 import type { Store } from '../../../matrix/src/lib/types';
 
@@ -33,12 +33,15 @@ export interface Landing {
   problems: string[];
 }
 
-const settingsOf = (store: Store) => mergeSettings({}, store.settings);
+export const settingsOf = (store: Store) => mergeSettings({}, store.settings);
 
 export function landing(store: Store, fileName: string, text: string): Landing {
   const st = settingsOf(store), table = parseTable(text);
   const file: UploadFile = { id: 'f1', file: fileName, table: table.n >= 2 ? table : null, head: table.head, gmx: parseGmxHeader(text), parsed: parseName(fileName, st.pattern) };
-  const p = planBatch(store, { ...blankUploadForm(st, getCols(store)), files: [file] }, getAnalyses(st), st)[0];
+  return landed(store, planBatch(store, { ...blankUploadForm(st, getCols(store)), files: [file] }, getAnalyses(st), st)[0], table.head.legends.filter(Boolean));
+}
+/** One item of the Matrix's plan, in the dialog's words. */
+export function landed(store: Store, p: PlanItem, inFile: string[] = []): Landing {
   // A row is the same row only by group, name and sequence together, as the Matrix matches it (seqKey).
   const row = store.seqs.find(s => seqKey(s.name, s.seq, s.group) === seqKey(p.name, p.seq, p.group));
   const twin = !row && p.name ? store.seqs.find(s => s.name.trim().toLowerCase() === p.name.trim().toLowerCase()) : undefined;
@@ -48,7 +51,7 @@ export function landing(store: Store, fileName: string, text: string): Landing {
   ];
   return {
     ok: p.ok, row: p.name, seq: p.seq, rowNew: !row, ...(twin ? { twin: { seq: twin.seq, group: twin.group } } : {}), group: p.group, col: { k: p.col.k, label: p.col.label, isNew: p.colNew }, run: SLOTS.indexOf(p.run) + 1,
-    type: { k: p.ana.k, label: p.ana.label, how: p.anaHow }, curves: { imported: (p.curves || []).map(c => c.label), inFile: table.head.legends.filter(Boolean) },
+    type: { k: p.ana.k, label: p.ana.label, how: p.anaHow }, curves: { imported: (p.curves || []).map(c => c.label), inFile },
     from: p.from as Landing['from'], replaces: p.replaces, problems,
   };
 }

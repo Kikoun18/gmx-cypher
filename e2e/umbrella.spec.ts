@@ -2,7 +2,7 @@
 // fake tools; its pull's job seen to end in the cluster tab (your qq jobs -e sample, that job moved into the system's
 // 8.pull), go on there; the windows prepared; the fixture set's real run inputs and pull forces in their place, as the
 // cluster would leave them; WHAM in set-up from the summary, run, its result; back to the summary's numbers and link.
-import { spawn, type ChildProcess } from 'node:child_process'
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { copyFileSync, cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
@@ -135,6 +135,35 @@ test('from a built system\'s pull to its WHAM result: go on in the cluster tab, 
   expect(await serious(page)).toEqual([])
   await umb.getByRole('button', { name: 'the WHAM result of ' + NAME }).click()
   await expect(page).toHaveURL(/#results\//)
+  // Sent to the Matrix as one set (8a R3b): what it holds, its notes and where it lands, in both themes at 1024 px; nothing
+  // is in the inbox before send, and the whole set is there after it.
+  const vault = tmp('e2e-umbrella-vault'), inbox = () => readdirSync(vault, { recursive: true }).map(String).filter(p => p.includes('/_inbox/')).sort()
+  execFileSync(process.execPath, ['--import', './server/register.mjs', 'e2e/make-vault.ts', vault], { cwd: RUNNER })
+  await page.evaluate(async v => { await fetch('/api/config', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ vault: v }) }) }, vault)
+  await page.setViewportSize({ width: 1024, height: 900 })
+  await page.reload()
+  const dialog = page.getByRole('dialog')
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await page.getByRole('button', { name: 'send to vault…' }).click()
+    await expect(dialog.getByRole('table', { name: 'what the set holds' }).getByRole('row')).toHaveText([/^PMFwham_9\.us_profile\.xvg300 K/, /^error–none: a WHAM job with bootstraps has one/, /^histogramswham_9\.us_histo\.xvg9 windows/, /^setupmdp\/1\.mdp … 9\.mdp9 files, one per window/, /^windowsin set\.json9 × 0\.02 ns · centre, k and start of each/])
+    await expect(dialog.getByText('lowest overlap: windows 1 and 2, 0.360')).toBeVisible()
+    await expect(dialog.getByText('The Matrix will put it at HHHHHHHH × O111 · run 1 · new row · new column · PMF and Histogram, method umbrella')).toBeVisible()
+    await expect(dialog.getByText('2 files name a folder of yours')).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    expect(await serious(page)).toEqual([])
+    if (colorScheme === 'dark') { await dialog.getByRole('button', { name: 'cancel' }).click(); await expect(dialog).toHaveCount(0) }
+  }
+  expect(inbox()).toEqual([])
+  // Another group: the preview is made again, and what is sent is what it shows.
+  await dialog.getByLabel('group').fill('hmr')
+  await expect(dialog.getByRole('button', { name: 'send to vault' })).toBeDisabled()
+  await expect(dialog.getByText(/_inbox\/hmr_o111_hhhhhhhh_us\/ · its record goes to gmx-cypher\/ there/)).toBeVisible()
+  await dialog.getByRole('button', { name: 'send to vault' }).click()
+  await expect(dialog.getByText(/^sent: .*\/_inbox\/hmr_o111_hhhhhhhh_us$/)).toBeVisible()
+  expect(inbox().map(p => p.split('/_inbox/hmr_o111_hhhhhhhh_us/')[1])).toEqual([undefined, 'mdp', ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => 'mdp/' + n + '.mdp'), 'set.json', 'wham_9.us_histo.xvg', 'wham_9.us_profile.xvg'])
+  await dialog.getByRole('button', { name: 'close' }).first().click()
+  await page.setViewportSize({ width: 1280, height: 860 })
   // One window rerun with another k, from the system's row in the overview (8b R2): what it would do, the first press arms,
   // the second moves its folder and prepares it; the other windows' files stay as they are.
   const other = readFileSync(win(4, '9.us.tpr')), ran = readFileSync(win(3, '9.us.tpr'))

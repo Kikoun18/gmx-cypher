@@ -4,18 +4,22 @@
 
 import { realpathSync } from 'node:fs';
 import { NodeBackend } from '../../matrix/scripts/node-backend';
-import { DEFAULT_ANALYSES, DEFAULT_SETTINGS } from '../../matrix/src/lib/seq';
+import { getKinds, kindText } from '../../matrix/src/lib/methods';
+import { blankUploadForm, DEFAULT_ANALYSES, DEFAULT_SETTINGS, getAnalyses, getCols, planBatch, seqKey, SLOTS } from '../../matrix/src/lib/seq';
+import { formOfSet, openSet, type FreeEnergySet, type OpenSet } from '../../matrix/src/lib/set';
 import { StorageError, type StorageBackend } from '../../matrix/src/lib/storage/backend/types';
 import { VaultIO } from '../../matrix/src/lib/storage/io';
 import { APP_ID, compatibility, readManifest } from '../../matrix/src/lib/storage/manifest';
 import { SCHEMA_VERSION } from '../../matrix/src/lib/storage/records';
 import { storeFrom, type ProjectState } from '../../matrix/src/lib/storage/model';
 import { join, recordPaths, vaultPaths } from '../../matrix/src/lib/storage/path';
+import { ProjectService } from '../../matrix/src/lib/storage/project';
 import type { ColumnRecord, PageRecord, ProjectRecord, RowRecord } from '../../matrix/src/lib/storage/records';
 import { readSettings } from '../../matrix/src/lib/storage/settings';
 import type { AnalysisType, Store } from '../../matrix/src/lib/types';
 import { HttpError } from './http';
-import { landing, mismatch, nameFromPattern, type Fields } from '../src/lib/landing';
+import type { SetLanding } from '../src/lib/feSet';
+import { landed, landing, mismatch, settingsOf, nameFromPattern, type Fields } from '../src/lib/landing';
 
 /** Reads go to the Matrix's NodeBackend; every write throws. */
 export class ReadOnlyBackend implements StorageBackend {
@@ -144,4 +148,19 @@ export async function landingFor(v: VaultView, pid: string, xvg: { name: string;
     project: { id: read.state.project.id, name: read.state.project.name, dir: read.state.project.dir }, pattern, pathPattern,
     fields, from: first.from, name, missing: req.name?.trim() ? [] : made.missing, preview, reasons: mismatch(preview, fields),
   };
+}
+
+/** Where the Matrix puts a set, by its own reader, planner and comparison with what the project has, on the files as they would be written; or why it can't take it, in its words. */
+export async function setLanding(v: VaultView, { state, store, project }: Pick<Awaited<ReturnType<typeof openProject>>, 'state' | 'store' | 'project'>, set: FreeEnergySet, files: Map<string, Buffer>): Promise<{ lands: SetLanding | null; refused: string | null }> {
+  const st = settingsOf(store), svc = Object.create(ProjectService.prototype, { state: { value: state }, io: { value: v.io }, pid: { value: project.id } }) as ProjectService, has = svc.filesWith();
+  let open: OpenSet;
+  try { open = await openSet('set', async p => new Blob([new Uint8Array(files.get(p.slice(4))!)]), getKinds(st)); } catch (e) { return { lands: null, refused: (e as Error).message }; }
+  const form = blankUploadForm(st, getCols(store), await formOfSet(open, store, await svc.sameContent(), has)), plan = planBatch(store, form, getAnalyses(st), st), [p] = plan, all = plan.map(x => landed(store, x));
+  const { row, rowNew, twin, seq, group, col, run } = all[0], mdps = set.files.filter(f => ['mdp', 'mdout', 'other'].includes(f.role)), had = mdps.filter(f => has(f.sha256).length);
+  const same = [...form.files, ...(form.set?.error ? [form.set.error.file] : [])].flatMap(f => (f.sameAs ? [f.file + ': ' + f.sameAs[0].toLowerCase() + f.sameAs.slice(1).replace(' (' + f.file + ')', '')] : []));
+  const there = (store.seqs.find(s => seqKey(s.name, s.seq, s.group) === seqKey(p.name, p.seq, p.group))?.runs ?? []).filter(r => r.sacch === p.col.k).sort((a, b) => SLOTS.indexOf(a.run) - SLOTS.indexOf(b.run));
+  return { refused: null, lands: {
+    ok: plan.every(x => x.ok), row, rowNew, twin, seq, group, col, run, problems: [...new Set(all.flatMap(l => l.problems))], types: all.map(l => l.type.label),
+    same: [...same, ...(had.length ? [had.length + ' of its ' + mdps.length + ' mdp files'] : [])], there: there.map(r => 'run ' + (SLOTS.indexOf(r.run) + 1) + ' ' + kindText(r, st).replace(' · not set', ' (its method is not set)')),
+  } };
 }

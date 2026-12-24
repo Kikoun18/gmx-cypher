@@ -4,7 +4,7 @@
 // exclusively; nothing in the vault is changed or removed. `gmx dump -s` reads the run inputs, four at a time.
 
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { hostname, userInfo } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { kindName } from '../../matrix/src/lib/methods';
@@ -14,9 +14,9 @@ import { gromppHeader } from '../../matrix/src/lib/setup';
 import { nameKey, safeFileName, SET_FILE, uniqueName } from '../../matrix/src/lib/storage/path';
 import { BASE, NAMES } from '../src/lib/build/plan';
 import { placeOf } from '../src/lib/displayName';
-import { isMdout, membersOf, namesSomeone, otherThanRun, resultNotes, SET_KIND, type Member, type SetJson } from '../src/lib/feSet';
+import { isMdout, membersOf, namesSomeone, otherThanRun, resultNotes, SET_KIND, type Member, type Offer, type SetFields, type SetJson, type SetView } from '../src/lib/feSet';
 import { pmfOf, type Pmf } from '../src/lib/freeEnergy';
-import { parseDump } from '../src/lib/gmxText';
+import { parseDump, type Dump } from '../src/lib/gmxText';
 import type { FileInfo, RunRecord } from '../src/lib/record';
 import type { Stale } from '../src/lib/stale';
 import { ownNumbers, parseHistograms } from '../src/lib/wham';
@@ -28,15 +28,13 @@ import type { GmxState } from './gmx';
 import { HttpError } from './http';
 import { outputOf, readPmf } from './pmf';
 import { mapLimit } from './runs';
-import { cannotWrite, inboxOf } from './send';
+import { cannotWrite, INBOX, inboxOf } from './send';
 import { staleOf, systemOf, type Looks } from './stale';
-import type { openProject, VaultView } from './vault';
+import { setLanding, type openProject, type VaultView } from './vault';
 
-/** Which result, by its record's path; the limits its page marks low overlaps by; and, for a system gmx-cypher didn't build, the .mdp files you ticked (T502). */
-export interface SetAsk { record: string; limits?: unknown; mdp?: string[] }
-/** A .mdp file beside the run inputs of a system gmx-cypher didn't build. */
-export interface Offer { path: string; name: string; member?: number; ticked: boolean; why: string; /** It names someone, so it can't go along. */ out?: true }
-export interface MadeSet { name: string; set: SetJson; files: Map<string, Buffer>; pmf: Pmf; stale: Stale; offers: Offer[] | null }
+/** Which result, by its record's path; the limits its page marks low overlaps by; and, for a system gmx-cypher didn't build, the .mdp files you ticked (T502); the fields you typed. */
+export interface SetAsk { record: string; limits?: unknown; mdp?: string[]; fields?: SetFields }
+export interface MadeSet { name: string; set: SetJson; files: Map<string, Buffer>; pmf: Pmf; stale: Stale; offers: Offer[] | null; fields: SetFields; from: string | null }
 
 /** Why a file could not be read, without its folder: set.json names none (T500). */
 const nameless = (why: string, folder: string) => { const said = why.replace(' from ' + folder, ''); return said.includes('/') ? 'it could not be read' : said; };
@@ -56,6 +54,14 @@ async function runInputNow(f: FileInfo, sys: System | null, roots: string[]): Pr
   return null;
 }
 
+/** A run input as gmx reads it, kept while the file is the same: a field typed in the dialog asks for the whole set again. */
+const dumps = new Map<string, Promise<Dump | null>>();
+function dumpOf(gmx: GmxState, tpr: string): Promise<Dump | null> {
+  const { size, mtimeMs, ino } = statSync(tpr), key = [gmx.path, tpr, size, mtimeMs, ino].join(' ');
+  if (dumps.size > 500) dumps.clear();
+  if (!dumps.has(key)) dumps.set(key, dumpText(gmx, tpr, dirname(tpr)).then(parseDump, () => { dumps.delete(key); return null; }));
+  return dumps.get(key)!;
+}
 interface Part extends Member { /** Its run input as it is now, and whether it is where its job read it. */ tpr: string | null; own: boolean }
 /** The PMF's windows, its walkers, or its one run, each with its run input read by gmx. */
 async function partsOf(gmx: GmxState, r: RunRecord, p: Pmf, sys: System | null, roots: string[]): Promise<Part[]> {
@@ -71,7 +77,7 @@ async function partsOf(gmx: GmxState, r: RunRecord, p: Pmf, sys: System | null, 
     parts = ns.map(n => ({ n, tpr: ns.length > 1 ? join(all!, String(n), file) : tpr, own: here, dump: null, ...(p.kind === 'multiwalker awh' && sys && here ? { target: sys.rec.plan.science.walkers[n - 1], start: at(n) } : {}) }));
   }
   return mapLimit(parts, 4, async x => {
-    const dump = x.tpr && gmx.ok ? await dumpText(gmx, x.tpr, dirname(x.tpr)).then(parseDump, () => null) : null;
+    const dump = x.tpr && gmx.ok ? await dumpOf(gmx, x.tpr) : null;
     return { ...x, dump, ...(p.kind === 'wham' ? { coord: x.coord ?? dump?.pull } : {}) };
   });
 }
@@ -176,23 +182,41 @@ export async function makeSet({ gmx, version }: { gmx: GmxState; version: string
   notes.push(...grouped(word, lost('the run input the PMF was made from is gone', x => !x.tpr), ' has no mdp here, and its length isn\'t known: ', ' have no mdp here, and their lengths aren\'t known: '),
     ...grouped(word, lost(gmx.ok ? 'gmx dump -s could not read its run input' : 'there was no working gmx to read its run input', x => !!x.tpr && !x.dump), ': its length isn\'t known, ', ': their lengths aren\'t known, '));
 
+  // Its row and column: as you typed them, by the project's folder pattern, or as its build has them.
   const at = placeOf({ kind: r.analysis ?? '', cwd: r.command.cwd }, project.naming), own = sys?.rec.system, k = SET_KIND[p.kind as keyof typeof SET_KIND];
-  const fields = Object.entries({ group: at.sequence ? at.method : own?.method, column: at.sequence ? at.column : own?.saccharide, sequence: at.sequence || own?.sequence, time: p.time != null ? Number((p.time / 1000).toPrecision(6)) + ' ns' : '' }).filter(([, v]) => v);
+  const by: SetFields = ask.fields ?? (at.sequence ? { group: at.method, column: at.column, sequence: at.sequence } : { group: own?.method ?? '', column: own?.saccharide ?? '', sequence: own?.sequence ?? '' });
+  const fields = Object.entries({ ...by, time: p.time != null ? Number((p.time / 1000).toPrecision(6)) + ' ns' : '' }).map(([key, v]) => [key, String(v).trim()]).filter(([, v]) => v);
   const name = [...(fields.some(([key]) => key === 'sequence') ? fields.filter(([key]) => key !== 'time').map(([, v]) => v) : [basename(ask.record).replace(/\.run\.json$/, '')]), kindName(k, project.settings, 'short').toLowerCase()].join('_');
   return {
-    name: safeFileName(name).replace(/-{2,}/g, '-'), files, pmf: p, stale, offers,
+    name: safeFileName(name).replace(/-{2,}/g, '-'), files, pmf: p, stale, offers, fields: by, from: ask.fields ? null : at.sequence ? 'the folder pattern' : own ? 'its build' : null,
     set: { format: 'matrix free-energy set', version: 1, by: 'gmx-cypher ' + version, made: new Date().toISOString(), kind: k, temperature: p.temp, gmx: r.gmx.version, fields: Object.fromEntries(fields), files: said, members: membersOf(parts, p.unit), notes },
+  };
+}
+
+const setText = (set: SetJson) => Buffer.from(JSON.stringify(set, null, 2) + '\n');
+/** The first name free in an inbox: neither a folder or file of it nor one not finished, `<name>.part`, is there. */
+function freeName(inbox: string, name: string): string {
+  const taken = new Set(names(inbox).map(n => nameKey(n).replace(/\.part$/, '')));
+  let final = name; for (let i = 2; taken.has(nameKey(final)); i++) final = name + ' (' + i + ')';
+  return final;
+}
+
+/** What the send dialog shows of a set (R3b): what it holds, and where the Matrix puts it. */
+export async function viewOf(v: VaultView, p: Awaited<ReturnType<typeof openProject>>, id: string, { name, set, files, pmf, stale, offers, fields, from }: MadeSet): Promise<SetView> {
+  const json = setText(set), free = freeName(join(v.path, p.project.dir, INBOX), name);
+  return {
+    id, project: p.project, name: free, taken: free !== name, kind: set.kind, method: kindName(set.kind, p.settings), temperature: set.temperature, tempFrom: pmf.tempFrom, gmx: set.gmx,
+    files: set.files.map(f => ({ path: f.path, role: f.role, size: files.get(f.path)!.length, ...(f.member != null ? { member: f.member } : {}) })), size: json.length, members: set.members, notes: set.notes, stale: stale.word, offers, fields, from,
+    ...await setLanding(v, p, set, new Map([...files, [SET_FILE, json]])),
   };
 }
 
 /** Writes a set as a new folder of the project's inbox: `<name>.part` until all of it is there, a name taken in either form left alone. */
 export function writeSet(v: VaultView, project: { name: string; dir: string }, { name, set, files }: Pick<MadeSet, 'name' | 'set' | 'files'>): { path: string; name: string; renamed: boolean } {
-  const inbox = inboxOf(v, project), taken = new Set(names(inbox).map(n => nameKey(n).replace(/\.part$/, '')));
-  let final = name; for (let i = 2; taken.has(nameKey(final)); i++) final = name + ' (' + i + ')';
-  const part = join(inbox, final + '.part'), rel = project.dir + '/' + basename(inbox) + '/' + final;
+  const inbox = inboxOf(v, project), final = freeName(inbox, name), part = join(inbox, final + '.part'), rel = project.dir + '/' + basename(inbox) + '/' + final;
   try { mkdirSync(part); } catch (e) { throw cannotWrite(project, e); }
   try {
-    for (const [path, bytes] of [...files, [SET_FILE, Buffer.from(JSON.stringify(set, null, 2) + '\n')] as const]) { mkdirSync(dirname(join(part, path)), { recursive: true }); writeFileSync(join(part, path), bytes, { flag: 'wx' }); }
+    for (const [path, bytes] of [...files, [SET_FILE, setText(set)] as const]) { mkdirSync(dirname(join(part, path)), { recursive: true }); writeFileSync(join(part, path), bytes, { flag: 'wx' }); }
     if (existsSync(join(inbox, final))) throw new Error(final + ' is there now');
     renameSync(part, join(inbox, final));
   } catch (e) { throw new HttpError(500, 'the set was not finished: ' + rel + '.part stays as it is, and the Matrix shows it as not finished · ' + (e as Error).message); }

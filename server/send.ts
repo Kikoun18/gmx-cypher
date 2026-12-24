@@ -28,16 +28,13 @@ export function sendToInbox(v: VaultView, project: { id: string; name: string; d
   if (!name || safeFileName(name) !== name) throw new HttpError(400, name + ' is not a plain file name (as the Matrix would save it: ' + safeFileName(name) + ')');
   const inbox = inboxOf(v, project), final = uniqueName(name, readdirSync(inbox));
   copyFileSync(xvg, join(inbox, final), constants.COPYFILE_EXCL);
-  return {
-    path: project.dir + '/' + INBOX + '/' + final, name: final, renamed: final !== name,
-    next: [
-      'open ' + project.name + ' in the Matrix',
-      'Vault → Check folder now (or reload the page): the Matrix rescans the folder only then',
-      'Vault → Untracked files → attach ' + final + ': the upload dialog shows where it lands',
-    ],
-    ...(pmfUrl ? { link: pmfUrl.replace(/#.*$/, '') + '#/p/' + project.id + '/all' } : {}),
-  };
+  return { path: project.dir + '/' + INBOX + '/' + final, name: final, renamed: final !== name, ...inTheMatrix(project, 'attach ' + final + ': the upload dialog shows where it lands', pmfUrl) };
 }
+/** What to do next, and the project's address there. */
+export const inTheMatrix = (project: { id: string; name: string }, attach: string, pmfUrl: string | null) => ({
+  next: ['open ' + project.name + ' in the Matrix', 'Vault → Check folder now (or reload the page): the Matrix rescans the folder only then', 'Vault → Untracked files → ' + attach],
+  ...(pmfUrl ? { link: pmfUrl.replace(/#.*$/, '') + '#/p/' + project.id + '/all' } : {}),
+});
 
 /**
  * A sent result's record, kept in the space under the sent file's SHA-256 (R14a, T158): the output that is the sent file

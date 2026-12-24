@@ -3,6 +3,7 @@
 
 import { gromppHeader } from '../../../matrix/src/lib/setup'
 import type { FreeEnergySet } from '../../../matrix/src/lib/set'
+import type { Landing } from './landing'
 import type { SetMember } from '../../../matrix/src/lib/types'
 import { neighbourOverlaps, type Limits } from '../../../matrix/src/lib/overlap'
 import { lastFrame } from './build/pmf'
@@ -14,6 +15,18 @@ import { bhistCaveat, binNotes, centresUsed, overlapNotes, ownNumbers, parseHist
 
 /** set.json as it is written: the Matrix's own type, and what tells the format. */
 export type SetJson = { format: 'matrix free-energy set'; version: 1 } & FreeEnergySet
+/** Where the Matrix puts a set: its row, column and run, the types it files, which of its files are in the project already, and the runs of that cell. */
+export type SetLanding = Pick<Landing, 'ok' | 'row' | 'rowNew' | 'twin' | 'seq' | 'group' | 'col' | 'run' | 'problems'> & { types: string[]; same: string[]; there: string[] }
+/** A .mdp file beside the run inputs of a system gmx-cypher didn't build (T502). */
+export interface Offer { path: string; name: string; member?: number; ticked: boolean; why: string; /** It names someone, so it can't go along. */ out?: true }
+/** What a set is called by: its row and column in the Matrix, and its folder. */
+export type SetFields = Record<'group' | 'column' | 'sequence', string>
+/** The send dialog's preview of a set (R3b). `id`: what send takes; `taken`: whether another set has its name; `from`: where its fields are from. */
+export interface SetView {
+  id: string; project: { id: string; name: string; dir: string }; name: string; taken: boolean; kind: string; method: string; temperature: number; tempFrom: string; gmx?: string
+  files: { path: string; role: string; size: number; member?: number }[]; size: number; members: SetMember[]; notes: string[]; stale: string | null; offers: Offer[] | null
+  fields: SetFields; from: string | null; lands: SetLanding | null; refused: string | null
+}
 /** The Matrix's key of each method. */
 export const SET_KIND: Record<PmfKind, string> = { awh: 'awh', 'multiwalker awh': 'multiwalker', wham: 'umbrella' }
 
@@ -38,6 +51,23 @@ export function resultNotes(f: PmfFiles, p: Pmf, limits: Limits): string[] {
   const h = parseHistograms(f.histo), own = ownNumbers(r.windows), coords = (r.windows ?? []).map(w => w.coord), { at, by } = centresUsed(windowRows(h, coords), coords)
   const poor = poorStretches(h, at, whamWarnings(r.log ?? '').empty, limits, p.unit, own), caveat = bhistCaveat(h, Number(option('nBootstrap') ?? 0), String(option('bs-method') ?? 'b-hist'))
   return [...overlapNotes(neighbourOverlaps(h).pairs, limits.overlap, own).map(n => n.text), ...binNotes(poor, [Math.min(...at), Math.max(...at)], by, p.unit).map(n => n.text), ...(caveat ? [caveat] : []), ...range, ...unit]
+}
+
+/** What a set holds, a line for each part: what it is, its file, what is said of it, its size; an empty file and no size where there is none. */
+export function holds(v: Pick<SetView, 'temperature' | 'tempFrom' | 'files' | 'size' | 'members' | 'kind'>): [string, string, string, number | null][] {
+  const of = (...roles: string[]) => v.files.filter(f => roles.includes(f.role)), [pmf] = of('pmf'), [error] = of('error'), [hist] = of('histograms'), mdps = of('mdp', 'mdout', 'other'), wham = v.kind === 'umbrella', n = v.members.length
+  const word = wham ? 'window' : 'walker', ns = v.members.flatMap(m => m.ns ?? []), [low, high] = [Math.min(...ns), Math.max(...ns)], known = (['centre', 'k', 'target', 'start'] as const).map(key => [key, v.members.filter(m => m[key] != null).length] as const).filter(([, c]) => c)
+  const all = known.filter(([, c]) => c === n).map(([key]) => key), length = ns.length < n ? (ns.length ? 'the length of ' + ns.length : (n > 1 ? 'their lengths are' : 'its length is') + ' not known') : low === high ? (n > 1 ? n + ' × ' : '') + low + ' ns' : low + ' to ' + high + ' ns'
+  // Whose the mdp files are: one that names no window or walker is everyone's.
+  const own = mdps.filter(f => f.role !== 'other'), of1 = new Set(own.map(f => f.member)), whose = of1.has(undefined) ? n : of1.size
+  const setup = whose < n ? (mdps.length === 1 ? 'of ' + word + ' ' + own[0].member + ' alone' : mdps.length + ' files, for ' + whose + ' of the ' + n + ' ' + word + 's') : mdps.length === 1 ? (n > 1 ? 'one for all ' + n + ' ' + word + 's' : 'its one file') : mdps.length + ' files' + (n > 1 && mdps.length === n ? ', one per ' + word : '')
+  return [
+    ['PMF', pmf.path, v.temperature + ' K, ' + v.tempFrom, pmf.size],
+    error ? ['error', error.path, 'one standard deviation, by its bootstraps', error.size] : ['error', '', wham ? 'none: a WHAM job with bootstraps has one' : 'none: gmx awh gives none', null],
+    ...(hist ? [['histograms', hist.path, n + ' windows', hist.size] as [string, string, string, number]] : wham ? [['histograms', '', 'none', null] as [string, string, string, null]] : []),
+    mdps.length ? ['setup', mdps[0].path + (mdps.length > 1 ? ' … ' + mdps.at(-1)!.path.split('/').pop() : ''), setup, mdps.reduce((s, f) => s + f.size, 0)] : ['setup', '', 'no mdp file', null],
+    [wham ? 'windows' : n > 1 ? 'walkers' : 'length', 'in set.json', [length, ...(all.length ? [all.join(', ').replace(/, (?=[^,]*$)/, ' and ') + (n > 1 ? ' of each' : '')] : []), ...known.filter(([, c]) => c < n).map(([key, c]) => key + ' of ' + c)].join(' · '), v.size],
+  ]
 }
 
 /** The first line of an mdp that names someone (T500): a folder from the root or a home, or one of `who`, the user and the hosts, as a word. GROMACS's own example of an include isn't one. */
