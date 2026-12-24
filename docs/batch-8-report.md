@@ -318,9 +318,9 @@ Session 7, done after 8b to 8d. The spec is [`batch-8a.md`](batch-8a.md); the pl
 | R3 A result as a set | done | `2533139`, `1d2a6df` | +606 −87 | +480 −30 | +447 −7 | T512–T520 |
 | R4 Many at once | done | `6cb6691` | +186 −26 | +150 | +118 −14 | T521–T524 |
 | The vault's PMFs in compare | done | `961ba97` | +74 −30 | +60, at most 80 | +65 −1 | T525, T526 |
-| The fresh-context review and its fixes, README, this report | done | `a155324`, `c5c0541`, `21ddfc9` | +41 −25 | – | +122 −8 | T527–T531 |
+| The fresh-context review and its fixes, README, this report | done | `a155324`, `c5c0541`, `21ddfc9`, `d73189a`, `d4ef421` | +44 −27 | – | +134 −12 | T527–T532 |
 
-R3 is 26 % over its plan and R4 24 %: both dialogs show more than planned, the mdp files you can tick and the reason beside each PMF. In `src/core/` and `src/lib/` together the batch deletes more than it adds: +295 −462. The whole batch: code +1038 −602, tests +1596 −353. After its last commit: Vitest 2211 passed, 1 skipped; Playwright 41.
+R3 is 26 % over its plan and R4 24 %: both dialogs show more than planned, the mdp files you can tick and the reason beside each PMF. In `src/core/` and `src/lib/` together the batch deletes more than it adds: +295 −462. The whole batch: code +1040 −603, tests +1604 −353. After its last commit: Vitest 2211 passed, 1 skipped; Playwright 41.
 
 ### The acceptance criteria
 
@@ -440,7 +440,7 @@ Found while closing: *send all to vault* on results rerun together sent a PMF as
 
 ### Steps to merge
 
-Nothing of this batch is pushed. `cypher-batch-8a` starts at `3e232d0`, which is gmx-cypher's main branch now, so there is nothing to merge into it first. `matrix/` has no change.
+You said on 2026-12-24 that all four can be done. `cypher-batch-8a` starts at `3e232d0`, which is gmx-cypher's main branch now, so there is nothing to merge into it first. `matrix/` has no change.
 
 | # | Step | What it changes |
 |---|---|---|
@@ -449,7 +449,7 @@ Nothing of this batch is pushed. `cypher-batch-8a` starts at `3e232d0`, which is
 | 3 | In the-matrix, set the pin to that merge and test both together | your copy only |
 | 4 | Commit the pin and push the-matrix's `main` | one line: the pin goes from `3e232d0` to the merge commit |
 
-I can do all four when you say so. To do steps 3 and 4 yourself, in the-matrix's folder after step 2:
+Steps 3 and 4 by hand, in the-matrix's folder after step 2:
 
 ```bash
 git switch main && git pull && git submodule update --init cypher
