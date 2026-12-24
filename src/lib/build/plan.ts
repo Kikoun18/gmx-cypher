@@ -4,7 +4,7 @@
 // builds what the notebook builds.
 
 export const PLAN_FORMAT = 'gmx-cypher build plan'
-export const PLAN_VERSION = 3
+export const PLAN_VERSION = 4
 
 /** The notebook's processes (T202: stages), in order, and since format 2 the umbrella windows (T246). */
 export type StageId = 'sb' | 'min' | 'nvt' | 'npt' | 'awh' | 'pull' | 'walkers' | 'us'
@@ -27,6 +27,8 @@ export interface Umbrella { windows: Window[]; last: number }
 /** Windows without a number of their own (a preset's, a version 2 plan's) numbered from 1 by centre. */
 export const numberWindows = (w: readonly Omit<Window, 'n'>[]): Umbrella => ({ windows: [...w].sort((a, b) => a.at - b.at).map((x, i) => ({ n: i + 1, at: x.at, k: x.k })), last: w.length })
 
+/** A stage that grompps an mdp of yours. */
+export type MdpStage = Exclude<StageId, 'sb'>
 /** Everything that changes a number or a command, kept with the plan (T203). */
 export interface Science {
   /** The force field's folder in ff/, without `.ff`. */
@@ -50,8 +52,9 @@ export interface Science {
   strict: boolean
   /** gromologist's defines for the hydrogen-mass topology. */
   restraints: Record<string, number>
-  /** inputs/ mdp file per stage; awh's for methods with hmr apart (T212); the umbrella windows' template (T246). */
-  mdp: { min: string; nvt: string; npt: string; awh: string; awhHmr: string; pull: string; walkers: string; us: string }
+  /** inputs/ mdp file per stage, the umbrella windows' template among them (T246); and a variant's own where it reads another (8d R2, T212). */
+  mdp: Record<MdpStage, string>
+  mdpOwn: Partial<Record<VariantKey, Partial<Record<MdpStage, string>>>>
   glucose: { file: string; conc: number; tries: number }
   /** The umbrella windows (T234), each with its own number, centre and force constant. */
   umbrella: Umbrella
@@ -66,7 +69,8 @@ export const SCIENCE: Science = {
   ionCharge: 0.75, salt: 0.15, waterMolarity: 55.5, positive: 'NA_s', negative: 'CL_2s',
   shift: [0, 1.5, 0], box: 7.0, walkers: WALKERS, maxwarn: 6, strict: false,
   restraints: { POSRES_FC_BB: 400, POSRES_FC_SC: 40, DIHRES_FC: 4.0 },
-  mdp: { min: 'minim.mdp', nvt: 'eq_nvt.mdp', npt: 'eq_npt.mdp', awh: 'awh.mdp', awhHmr: 'awh_hmr.mdp', pull: 'pull.mdp', walkers: 'hmr_multi.mdp', us: '10.us.1.mdp' },
+  mdp: { min: 'minim.mdp', nvt: 'eq_nvt.mdp', npt: 'eq_npt.mdp', awh: 'awh_hmr.mdp', pull: 'pull.mdp', walkers: 'hmr_multi.mdp', us: '10.us.1.mdp' },
+  mdpOwn: { original: { awh: 'awh.mdp' }, fast: { awh: 'awh.mdp' } },
   glucose: { file: 'aglc.gro', conc: 1.0, tries: 1000 },
   // The walkers' distances, each at your template's k (T234).
   umbrella: numberWindows(WALKERS.map(at => ({ at, k: 1000 }))),
@@ -102,6 +106,26 @@ export function afterPullWords(after: readonly string[]): string | null {
 
 /** What a system is built with (8d R1): gromologist's hydrogen masses or the force field's, TIP3PF water or TIP3P. */
 export interface Variant { hmr: boolean; fast: boolean }
+/** The four, and what each is called in a build plan. */
+export const VARIANTS: Variant[] = [{ hmr: false, fast: false }, { hmr: false, fast: true }, { hmr: true, fast: false }, { hmr: true, fast: true }]
+export type VariantKey = 'original' | 'fast' | 'hmr' | 'hmr+fast'
+export const variantKey = (v: Variant) => ([v.hmr && 'hmr', v.fast && 'fast'].filter(Boolean).join('+') || 'original') as VariantKey
+/** The mdp file a stage reads in a variant: the one place that says so (8d R2). */
+export const mdpFile = (sc: Pick<Science, 'mdp' | 'mdpOwn'>, stage: MdpStage, v: Variant): string => sc.mdpOwn[variantKey(v)]?.[stage] ?? sc.mdp[stage]
+/** A stage's files, one for each of the four: `common` stands for every variant without its own; once all are the same it is that one. */
+function setMdps(sc: Science, stage: MdpStage, files: string[], common: string): Science {
+  const all = files.every(f => f === files[0]) ? files[0] : common
+  const own = VARIANTS.map((v, i): [VariantKey, Partial<Record<MdpStage, string>>] => { const { [stage]: _, ...rest } = sc.mdpOwn[variantKey(v)] ?? {}; return [variantKey(v), files[i] === all ? rest : { ...rest, [stage]: files[i] }] })
+  return { ...sc, mdp: { ...sc.mdp, [stage]: all }, mdpOwn: Object.fromEntries(own.filter(([, f]) => Object.keys(f).length)) }
+}
+/** Another file for one variant; and a stage's files as another plan has them. */
+export const withMdp = (sc: Science, stage: MdpStage, v: Variant, file: string) => setMdps(sc, stage, VARIANTS.map(x => (variantKey(x) === variantKey(v) ? file : mdpFile(sc, stage, x))), sc.mdp[stage])
+export const mdpAs = (sc: Science, was: Science, stage: MdpStage) => setMdps(sc, stage, VARIANTS.map(x => mdpFile(was, stage, x)), was.mdp[stage])
+/** The files a stage reads that not every variant does, each with its variants: "awh.mdp for original, fast water". */
+export const ownMdps = (sc: Science, stage: MdpStage): string[] => {
+  const own = VARIANTS.filter(v => mdpFile(sc, stage, v) !== sc.mdp[stage])
+  return [...new Set(own.map(v => mdpFile(sc, stage, v)))].map(f => f + ' for ' + own.filter(v => mdpFile(sc, stage, v) === f).map(variantName).join(', '))
+}
 /** What a method's name says, as the notebook reads it: the variant of a method, or a record from before 8d, without its own. */
 export const switches = (method: string): Variant => ({ hmr: method.includes('hmr'), fast: method.includes('fast') })
 export const variantName = (v: Variant) => [v.hmr && 'hmr', v.fast && 'fast water'].filter(Boolean).join(' + ') || 'original'
@@ -216,22 +240,29 @@ export function repeatClashes(s: Pick<Systems, 'methods' | 'repeats'>): string[]
 }
 
 /**
- * A version 1 or 2 plan as version 3. Version 1 (R2a) gains the umbrella stage, off, after the walkers, the template's
+ * An older plan as today's version. Version 1 (R2a) gains the umbrella stage, off, after the walkers, the template's
  * default name and the default windows. Version 2's windows (T356) get the numbers their places by centre gave them,
- * which their folders have. Anything else is returned as it is. A new object: the one read is never changed, nor its file.
+ * which their folders have. Version 3's awh file for methods with hmr is awh's, and the other one the own file of the
+ * two variants without hydrogen masses (T458). Anything else is returned as it is. A new object: the one read is never changed, nor its file.
  */
 export function upgradePlan(p: unknown): unknown {
   const o = p as Partial<BuildPlan> | null
-  if (!o || typeof o !== 'object' || o.format !== PLAN_FORMAT || (o.version !== 1 && o.version !== 2)) return p
+  if (!o || typeof o !== 'object' || o.format !== PLAN_FORMAT || ![1, 2, 3].includes(o.version!)) return p
+  if (o.version === 3) {
+    const sc: unknown = o.science, mdp = isObject(sc) ? sc.mdp : null
+    if (!isObject(sc) || !isObject(mdp)) return { ...o, version: PLAN_VERSION, science: isObject(sc) ? { ...sc, mdpOwn: {} } : sc }
+    const { awh, awhHmr, ...rest } = mdp
+    return { ...o, version: PLAN_VERSION, science: { ...sc, mdp: { ...rest, awh: awhHmr }, mdpOwn: awh === awhHmr ? {} : { original: { awh }, fast: { awh } } } }
+  }
   const sc = o.science as Partial<Science> | undefined, u = sc?.umbrella ?? (o.version === 1 ? SCIENCE.umbrella : undefined), w: unknown = u?.windows
   // Windows that can't be put in order are left as they are, and planProblems says why.
   const umbrella = Array.isArray(w) && w.every(x => isObject(x) && finite(x.at)) ? numberWindows(w) : u
-  if (o.version === 2) return { ...o, version: PLAN_VERSION, science: isObject(sc) ? { ...sc, umbrella } : sc }
-  return {
-    ...o, version: PLAN_VERSION,
+  if (o.version === 2) return upgradePlan({ ...o, version: 3, science: isObject(sc) ? { ...sc, umbrella } : sc })
+  return upgradePlan({
+    ...o, version: 3,
     stages: Array.isArray(o.stages) && !o.stages.some(s => s?.id === 'us') ? [...o.stages, { id: 'us', on: false, tiles: [t('us')] }] : o.stages,
     science: isObject(sc) ? { ...sc, ...(isObject(sc.mdp) ? { mdp: { ...sc.mdp, us: sc.mdp.us ?? SCIENCE.mdp.us } } : {}), umbrella } : sc,
-  }
+  })
 }
 
 /** Why an object is not a build plan this gmx-cypher can read, in words; empty when it is one (an older plan is read as today's version). */
@@ -278,10 +309,12 @@ function scienceProblems(sc: Partial<Science>): string[] {
   if (!s.walkers.length || s.walkers.length > 64 || !s.walkers.every(w => finite(w) && w > 0)) out.push('science value walkers is not a list of distances in nm')
   if (!Number.isInteger(s.maxwarn) || s.maxwarn < 0) out.push('science value maxwarn is not a whole number')
   for (const [k, v] of Object.entries(s.restraints)) if (!/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(k) || !finite(v)) out.push('science value restraints has ' + q(k) + ', not a define with a number')
+  const mdp = (key: string, f: unknown) => { if (typeof f !== 'string' || !FILE_NAME.test(f) || !f.endsWith('.mdp')) out.push('science value ' + key + ' is not an mdp file name in inputs/: ' + q(f ?? null)) }
   if (!isObject(s.mdp)) out.push('science value mdp is missing or of another kind')
-  else for (const k of Object.keys(SCIENCE.mdp) as (keyof Science['mdp'])[]) {
-    const f = s.mdp[k]
-    if (typeof f !== 'string' || !FILE_NAME.test(f) || !f.endsWith('.mdp')) out.push('science value mdp.' + k + ' is not an mdp file name in inputs/: ' + q(f ?? null))
+  else for (const k of Object.keys(SCIENCE.mdp) as MdpStage[]) mdp('mdp.' + k, s.mdp[k])
+  for (const [v, own] of Object.entries(s.mdpOwn)) {
+    if (!VARIANTS.some(x => variantKey(x) === v) || !isObject(own) || Object.keys(own).some(k => !(k in SCIENCE.mdp))) out.push('science value mdpOwn.' + v + ' is not the mdp files of a variant')
+    else for (const [k, f] of Object.entries(own)) mdp('mdpOwn.' + v + '.' + k, f)
   }
   if (!isObject(s.glucose)) out.push('science value glucose is missing or of another kind')
   else {

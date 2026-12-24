@@ -6,8 +6,9 @@
 import { existsSync, readdirSync, readFileSync, readlinkSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { jobSystem, type JobSystem } from '../src/lib/build/jobs';
-import { mdpDifferences, mdpSettings } from '../src/lib/build/mdp';
-import { BASE, NAMES, type BuildPlan, type Umbrella, type Window } from '../src/lib/build/plan';
+import { repartitioned } from '../src/lib/build/made';
+import { longStep, mdpDifferences, mdpSettings, tooLong } from '../src/lib/build/mdp';
+import { BASE, mdpFile, NAMES, type BuildPlan, type Umbrella, type Window } from '../src/lib/build/plan';
 import { refT } from '../src/lib/build/pmf';
 import { DEFAULT_QUEUE, PROFILES, qqScript } from '../src/lib/build/qq';
 import { quarantineName } from '../src/lib/build/retry';
@@ -72,7 +73,7 @@ function pullStart(w: SystemWindows, read: Exclude<ReturnType<typeof pullOf>, st
 const gone = (read: string) => read + (read.includes(' ') ? '' : ' isn\'t there');
 /** The template as it is now, with a window's centre and k; one that can't work is refused with the check's own words. */
 function fromTemplate(w: SystemWindows, x: Window): { file: string; text: string } {
-  const file = BASE.inputs + '/' + w.rec.plan.science.mdp.us, { text, why } = readMdp(w.base, file), wrong = text == null ? [why ?? file + ' is not in the base folder'] : templateChecks(text, file, 1).filter(c => c.level === 'error').map(c => c.text);
+  const file = BASE.inputs + '/' + mdpFile(w.rec.plan.science, 'us', w.sys.variant), { text, why } = readMdp(w.base, file), wrong = text == null ? [why ?? file + ' is not in the base folder'] : templateChecks(text, file, 1).filter(c => c.level === 'error').map(c => c.text);
   if (wrong.length) throw new Error(wrong.join('\n'));
   return { file, text: windowMdp(text!, x, file) };
 }
@@ -90,6 +91,8 @@ function stepsOf(o: BuilderOptions, w: SystemWindows, plan: BuildPlan, n: number
     return [[x.make === 'us-mdp' && from.mdp ? { ...x, reads: [from.mdp], argv: [...x.argv, from.mdp] } : x, i]];
   });
 }
+/** A window's mdp with a time step its system doesn't hold is refused, before anything is moved (8d R2a). */
+function holds(w: SystemWindows, file: string, text: string) { const dt = repartitioned(w.rec.steps) ? null : longStep(text); if (dt != null) throw new Error(tooLong(w.sys.method, 'us', file, dt)); }
 /** What the steps write in the window's folder, and its submit line. */
 function outcome(o: BuilderOptions, w: SystemWindows, n: number, steps: [Step, number][]) {
   const sub = o.submit?.() ?? null;
@@ -138,6 +141,7 @@ function rerunOf(o: BuilderOptions, w: SystemWindows, n: number, ask: RerunAsk):
 
   // Its mdp: the one it had, with its new k and centre when they change, or the template as it is now.
   const tpl = ask.why === 'template' ? fromTemplate(w, next) : null, then = tpl ? tpl.text : values ? windowMdp(was, next, dir + '/' + MDP) : was, { changes, same } = mdpDifferences(was, then);
+  holds(w, tpl ? tpl.file : dir + '/' + MDP, then);
   const why = values ? [next.at !== now.at ? 'centre ' + now.at + ' → ' + next.at + ' nm' : '', next.k !== now.k ? 'k ' + now.k + ' → ' + next.k : ''].filter(Boolean).join(', ')
     : tpl ? (changes.length ? 'after the mdp template changed: ' + changes.map(c => c.key).join(', ') : 'from the mdp template, which is as it was')
     : donor != null ? 'from window ' + donor + '\'s last frame' : pull ? 'from the pull\'s frame nearest its centre' : 'as it was';
@@ -265,6 +269,7 @@ function addOf(o: BuilderOptions, w: SystemWindows, ask: AddAsk) {
   const own = (x: Window) => windowMdp(readFileSync(join(root, folderOf(x.n), MDP), 'utf8'), next, folderOf(x.n) + '/' + MDP), as = ask.mdp == null ? null : by.find(x => x.n === ask.mdp && has(x, MDP));
   if (as === undefined) throw new Error('window ' + ask.mdp + ' is not a neighbour with an ' + MDP + ' of its own');
   const tpl = as ? null : fromTemplate(w, next), text = as ? own(as) : tpl!.text;
+  holds(w, as ? folderOf(as.n) + '/' + MDP : tpl!.file, text);
   const differs = by.filter(x => x !== as && has(x, MDP)).map(x => ({ n: x.n, changes: mdpDifferences(own(x), text).changes })).filter(d => d.changes.length);
   const steps = stepsOf(o, w, plan, next.n, { start: donor != null ? sys.dir + '/' + folderOf(donor) + '/' + GRO : undefined, mdp: as ? sys.dir + '/' + folderOf(as.n) + '/' + MDP : undefined });
   return { next, plan, windows, notes, start, steps, temp: refT(text) ?? UMBRELLA_TEMP, mdp: { from: as ? 'window ' + as.n + '\'s, with this centre and k' : tpl!.file + ' as it is now', differs } };

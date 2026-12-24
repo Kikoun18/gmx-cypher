@@ -103,18 +103,21 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   keeps the other ticks, and a cell whose name was taken out is dropped, in words. Every cell ticked saves no `only`
   in the plan, so such a plan is the same file as before.
 - **files**: what a build reads from the **base folder** (*settings → SymBuilder*; it must be inside an allowed
-  folder): each saccharide's `.gro` and `-ADD.itp`, the force field and its includes, and the mdp file of each stage
-  per method, each *found* or *missing*. Click an mdp file to read it. **pdb2gmx's answers** are checked against
-  your force field's own menus, built as pdb2gmx builds them from its `.tdb` files: for each sequence, what the answers
-  pick for its first and last residue. Where the plan's `1 8 0 0` would pick another terminus (MET's menus start with
-  the ethers' `MET1` and `MET2`), the build is stopped until that sequence has the answers that pick NH3+ and COO-
-  (`1 8 1 1`, one press). GLY's and PRO's own termini (`GLY-NH3+`, `PRO-NH2+`) count as NH3+. A method without
-  hydrogen masses
-  whose stage uses an mdp with a time step over 2 fs (your `pull.mdp` and `awh_multi.mdp` set 4 fs) is flagged,
-  but not stopped. **What each mdp sets** lists every mdp the build grompps, the umbrella template among them, with
-  the stages that use it, `dt`, `nsteps` as ns, and `pull-nstxout` (gmx's 50 when a pulling mdp sets none). A `#`
-  before a value's `;` is part of the value to grompp, so each such line is flagged; in the umbrella template it is
-  only noted, since each window's mdp writes the comment after a `;`. Read only.
+  folder): each saccharide's `.gro` and `-ADD.itp`, the force field and its includes, each *found* or *missing*, and
+  **the mdp file of each stage by variant**: its time step and length, one cell across when all four variants read the
+  same file. Press one to read it and to choose another file for one variant. Without hydrogen masses a time step is 2
+  fs at most: a stage over that (your `pull.mdp`, `awh_multi.mdp` and `10.us.1.mdp` set 4 fs) **stops the build**
+  until it has a 2 fs file or the method has the masses. It is checked again right before each `grompp`, and before a
+  system or a window is changed or built again. A system built before this check is only told so, in *progress* and
+  *overview*; its submit line stays, and gmx-cypher doesn't submit it for you. **pdb2gmx's answers** are checked
+  against your force field's own menus, built as pdb2gmx builds them from its `.tdb` files: for each sequence, what
+  the answers pick for its first and last residue. Where the plan's `1 8 0 0` would pick another terminus (MET's menus
+  start with the ethers' `MET1` and `MET2`), the build is stopped until that sequence has the answers that pick NH3+
+  and COO- (`1 8 1 1`, one press). GLY's and PRO's own termini (`GLY-NH3+`, `PRO-NH2+`) count as NH3+. **What each mdp
+  sets** lists every mdp the build grompps, the umbrella template among them, with the stages that use it, `dt`,
+  `nsteps` as ns, and `pull-nstxout` (gmx's 50 when a pulling mdp sets none). A `#` before a value's `;` is part of
+  the value to grompp, so each such line is flagged; in the umbrella template it is only noted, since each window's
+  mdp writes the comment after a `;`. Your files are only read.
 - **progress**: the last build, each system's step of all its steps and what the running step prints (as a terminal
   shows it: each line as mdrun's last `\r` rewrite left it), mdrun's own bar for minimisation, nvt and npt (its step of
   all, the time left, a minimisation's largest force against its tolerance, read as your notebook reads `mdrun -v`), the qq submit

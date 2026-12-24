@@ -43,20 +43,22 @@ describe('the frozen version 2 files', () => {
 const ONE = { methods: ['hmr+fast+6'], saccharides: ['o111'], sequences: ['hhhhhhhh'], repeats: 0 };
 const withUmbrella = (umbrella: unknown): BuildPlan => ({ ...DEFAULT_PLAN, science: { ...DEFAULT_PLAN.science, umbrella: umbrella as Umbrella }, stages: DEFAULT_PLAN.stages.map(s => ({ ...s, on: s.on || s.id === 'us' })) });
 
-describe('a version 2 plan, read as version 3', () => {
+describe('a version 2 plan, read as version 4', () => {
   afterEach(() => { delete (globalThis as { localStorage?: unknown }).localStorage; });
   it('its windows get the numbers their places by centre gave, and the plan the highest; the rest as it was, the object read untouched', () => {
     const before = JSON.stringify(V2), p = upgradePlan(V2) as BuildPlan;
-    expect(p.version).toBe(3);
+    expect(p.version).toBe(4);
     expect(p.science.umbrella).toEqual({ last: 9, windows: PLACES.map((at, i) => ({ n: i + 1, at, k: at === 0.5 ? 2000 : 1000 })) });
-    expect({ ...p, version: 2, science: { ...p.science, umbrella: V2.science.umbrella } }).toEqual(V2);
+    const { mdpOwn, ...rest } = p.science;
+    expect(mdpOwn).toEqual({ original: { awh: V2.science.mdp.awh }, fast: { awh: V2.science.mdp.awh } });
+    expect({ ...p, version: 2, science: { ...rest, mdp: { ...rest.mdp, awh: V2.science.mdp.awh, awhHmr: rest.mdp.awh }, umbrella: V2.science.umbrella } }).toEqual(V2);
     expect(planProblems(p)).toEqual([]);
     expect(upgradePlan(p)).toBe(p);
     expect(JSON.stringify(V2)).toBe(before);
   });
   it('a build.json holding one: each window has the number of the folder it was prepared in; the file is left as it was', () => {
     const root = frozen(), before = readFileSync(join(root, 'build.json'), 'utf8'), rec = readRecord(root)!;
-    expect(rec.plan.version).toBe(3);
+    expect(rec.plan.version).toBe(4);
     expect(rec.plan.science.umbrella.windows.map(w => [w.n, w.at, w.k])).toEqual(rec.windows!.map(w => [w.window, w.centre, w.k]));
     expect(readFileSync(join(root, 'build.json'), 'utf8')).toBe(before);
   });

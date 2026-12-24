@@ -1,7 +1,10 @@
 // Values read from an mdp file, as grompp reads them: `key = value`, a `;` starts a comment, and `-` and `_` in a key
 // are the same (ref-t is ref_t). Used to check what a stage's mdp sets before anything runs (T231).
 
-import { BASE, STAGES, type BuildPlan, type StageId, type System, type Variant } from './plan'
+import { repartitioned, type MadeStep } from './made'
+import { STAGES, type StageId, type System } from './plan'
+import { STEP_FOLDER } from './qq'
+import type { Step } from './steps'
 
 /** An mdp key's value as written (the last setting wins, as in grompp), or null when the file doesn't set it. */
 export function mdpValue(text: string, key: string): string | null {
@@ -47,30 +50,34 @@ export function mdpSummary(text: string): MdpSummary {
   }
 }
 
-/** The mdp file a stage grompps in a variant (as the planner picks it: awh's apart for hydrogen masses, T212). */
-export function stageMdp(plan: BuildPlan, stage: StageId, { hmr }: Variant): string | null {
-  const m = plan.science.mdp
-  return ({ nvt: m.nvt, npt: m.npt, awh: hmr ? m.awhHmr : m.awh, pull: m.pull, walkers: m.walkers, us: m.us } as Partial<Record<StageId, string>>)[stage] ?? null
-}
-
 /** The longest time step without hydrogen masses repartitioned, ps: 2 fs with h-bonds constrained. */
 export const DT_WITHOUT_HMR = 0.002
+/** A stage the time step counts for: a minimisation takes none. */
+const TIMED: StageId[] = ['nvt', 'npt', 'awh', 'pull', 'walkers', 'us']
+export const fs = (dt: number) => Number((dt * 1000).toPrecision(6)) + ' fs'
 
+/** An mdp's time step, ps, when it is too long without hydrogen masses; else null. A `#` before a `;` hides nothing here. */
+export const longStep = (text: string | null): number | null => { const dt = text == null ? null : mdpSummary(text).dt; return dt != null && dt > DT_WITHOUT_HMR ? dt : null }
+/** Why a stage isn't prepared (8d R2a), and what to do. */
+export const tooLong = (method: string, stage: string, file: string, dt: number) => STAGES.find(s => s.id === stage)!.name + ' of ' + method + ': ' + file + ' has a time step of ' + fs(dt) + ', which needs hydrogen masses (' + fs(DT_WITHOUT_HMR)
+  + ' at most without them) · choose a ' + fs(DT_WITHOUT_HMR) + ' file for it in files, or build it with hmr'
 /**
- * A method without hydrogen masses whose stage grompps an mdp with a longer time step than 2 fs (your pull.mdp and awh_multi.mdp
- * set 4 fs, which the hydrogens hold only with their masses repartitioned): each said, with the file and its dt.
- * `dt` gives an mdp file's dt (by its path under the base folder), or null when it sets none or can't be read.
+ * Every step among these that would make a run input for a longer time step than its system holds, in words, by the mdp
+ * it reads: your 4 fs files hold only with the hydrogens' masses repartitioned (`masses`). A file one of them writes
+ * first is made from one that is read here.
  */
-export function timestepProblems(plan: BuildPlan, systems: Pick<System, 'method' | 'variant'>[], dt: (path: string) => number | null): string[] {
-  const out: string[] = []
-  for (const [method, variant] of new Map(systems.map(s => [s.method, s.variant]))) {
-    if (variant.hmr) continue
-    for (const st of plan.stages) {
-      const f = st.on ? stageMdp(plan, st.id, variant) : null, v = f ? dt(BASE.inputs + '/' + f) : null
-      if (f && v != null && v > DT_WITHOUT_HMR)
-        out.push(method + '\'s ' + STAGES.find(s => s.id === st.id)!.name + ' grompps inputs/' + f + ' with dt = ' + v + ' ps: without hydrogen masses, ' + DT_WITHOUT_HMR + ' ps at most'
-          + (st.id === 'awh' ? ' · awh\'s mdp for methods without them is set apart in the build plan' : ' · the plan has one ' + STAGES.find(s => s.id === st.id)!.name + ' mdp for every method'))
-    }
-  }
-  return out
+export function longSteps(sys: Pick<System, 'method' | 'dir'>, steps: Step[], masses: boolean, text: (path: string) => string | null): string[] {
+  const made = new Set(steps.flatMap(s => s.writes))
+  return masses ? [] : [...new Set(steps.filter(s => TIMED.includes(s.stage) && s.tile !== 'charge').flatMap(s => s.reads.filter(p => p.endsWith('.mdp') && !made.has(p)).flatMap(p => {
+    const dt = longStep(text(p))
+    return dt == null ? [] : [tooLong(sys.method, s.stage, p.replace(sys.dir + '/', ''), dt)]
+  })))]
+}
+/** A built system's run inputs with such a time step, from the text grompp wrote beside each (T459): by stage, in words. */
+export function longRuns(steps: MadeStep[], files: string[], text: (path: string) => string | null): string[] {
+  if (repartitioned(steps)) return []
+  return TIMED.flatMap(stage => {
+    const dir = STEP_FOLDER[stage], dts = files.filter(f => f.split('/')[0] === dir && f.endsWith('/' + dir + '_mdout.mdp')).flatMap(f => longStep(text(f)) ?? [])
+    return dts.length ? [STAGES.find(s => s.id === stage)!.name + ': its run input' + (dts.length > 1 ? 's have' : ' has') + ' a time step of ' + fs(Math.max(...dts)) + ', without hydrogen masses repartitioned: ' + fs(DT_WITHOUT_HMR) + ' at most'] : []
+  })
 }

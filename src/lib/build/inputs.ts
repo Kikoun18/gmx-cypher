@@ -2,7 +2,7 @@
 // .itp, the force field and the includes of its topology, the mdp file of each stage it runs), relative to the base
 // folder. The server only checks that each exists; nothing is read or changed.
 
-import { BASE, type BuildPlan, type System } from './plan'
+import { BASE, mdpFile, ownMdps, variantName, type BuildPlan, type MdpStage, type System } from './plan'
 
 export type InputKind = 'saccharide' | 'force field' | 'mdp' | 'molecule'
 export interface Input { path: string; kind: InputKind; what: string }
@@ -32,13 +32,11 @@ export function inputsOf(plan: BuildPlan, sys: System): Input[] {
 
 /** Each mdp file one system's stages grompp, once per stage that does: a file two stages share is here twice (R6, the review). */
 export function mdpUses(plan: BuildPlan, sys: System): { path: string; what: string }[] {
-  const sc = plan.science, { hmr } = sys.variant, on = (id: string) => !!plan.stages.find(s => s.id === id)?.on
+  const sc = plan.science, on = (id: string) => !!plan.stages.find(s => s.id === id)?.on
   const tile = (type: string) => plan.stages.some(s => s.on && s.tiles.some(t => t.on && t.type === type))
-  const uses: [boolean, string, string][] = [
-    [tile('genion') || on('min') || tile('charge'), sc.mdp.min, 'minimisation, the salt\'s grompp and the charge check'],
-    [on('nvt'), sc.mdp.nvt, 'nvt'], [on('npt'), sc.mdp.npt, 'npt'],
-    [on('awh'), hmr ? sc.mdp.awhHmr : sc.mdp.awh, 'awh' + (hmr ? ', for methods with hmr' : '')],
-    [on('pull'), sc.mdp.pull, 'the pull'], [on('walkers'), sc.mdp.walkers, 'the walkers'], [on('us'), sc.mdp.us, 'the umbrella windows'],
+  const uses: [boolean, MdpStage, string][] = [
+    [tile('genion') || on('min') || tile('charge'), 'min', 'minimisation, the salt\'s grompp and the charge check'],
+    [on('nvt'), 'nvt', 'nvt'], [on('npt'), 'npt', 'npt'], [on('awh'), 'awh', 'awh'], [on('pull'), 'pull', 'the pull'], [on('walkers'), 'walkers', 'the walkers'], [on('us'), 'us', 'the umbrella windows'],
   ]
-  return uses.filter(([use]) => use).map(([, f, what]) => ({ path: BASE.inputs + '/' + f, what }))
+  return uses.filter(([use]) => use).map(([, stage, what]) => ({ path: BASE.inputs + '/' + mdpFile(sc, stage, sys.variant), what: what + (ownMdps(sc, stage).length ? ' (' + variantName(sys.variant) + ')' : '') }))
 }

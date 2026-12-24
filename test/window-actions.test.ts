@@ -8,7 +8,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { umbrellaCheck } from '../server/build-check';
 import { umbrellaRows } from '../server/build-report';
 import { previewRerun, rerun, Unanswered } from '../server/window-actions';
-import type { BuildPlan } from '../src/lib/build/plan';
+import { systemsOf, type BuildPlan } from '../src/lib/build/plan';
 import type { RerunAsk } from '../src/lib/build/windows';
 import { RUNNER, tmp } from './helpers';
 import { copied, EIGHT, finished, known, now, ONE, opts, PLAN, prepared, QQINFO, queued, record, refused, S, stamps, US } from './umbrella-system';
@@ -294,11 +294,11 @@ describe('what follows a rerun', () => {
   }, 60_000);
 
   it('a saved plan continued: the system keeps its own windows, and says so before and after; so does what else is done (T407)', async () => {
-    const { base, b, at } = await finished(), sys = { dir: S, method: 'hmr+fast+6', saccharide: 'o111', sequence: 'hhhhhhhh' };
+    const { base, b, at } = await finished(), all = systemsOf(ONE);
     const saved: BuildPlan = { ...PLAN, science: { ...PLAN.science, maxwarn: 7 } }, kept = /^hmr\+fast\+6 \/ o111 \/ hhhhhhhh, continued: its own 8 umbrella windows are kept, as changed on the page on \d{4}-\d\d-\d\d \d\d:\d\d$/;
-    expect(umbrellaCheck(base, saved, [sys as never])!.checks.filter(c => kept.test(c.text))).toEqual([]);
+    expect(umbrellaCheck(base, saved, all)!.checks.filter(c => kept.test(c.text))).toEqual([]);
     await rerun(b, at, { why: 'values', k: 2000 });
-    expect(umbrellaCheck(base, saved, [sys as never])!.checks.filter(c => kept.test(c.text))).toMatchObject([{ level: 'info' }]);
+    expect(umbrellaCheck(base, saved, all)!.checks.filter(c => kept.test(c.text))).toMatchObject([{ level: 'info' }]);
     const was = stamps(base), s = (await b.start(saved, ONE, opts(base)).done).systems[0];
     expect(s.error).toBeUndefined();
     expect(s.notes).toEqual(expect.arrayContaining([expect.stringMatching(/^its own 8 umbrella windows are kept, as changed on the page on \d{4}-\d\d-\d\d \d\d:\d\d: the build plan's are not used$/)]));

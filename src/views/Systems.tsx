@@ -124,7 +124,7 @@ export function SystemsView({ draft, setDraft, missing = null, answers = null, t
   const cant = variantProblems(plan, s)[0]
   const why = !build ? 'building is not available here' : build.blocked ?? (!all.length ? 'no system yet' : cant ? cant : short ? (short === 1 ? 'one system misses' : short + ' systems miss') + ' a file: see files'
     : general ? 'pdb2gmx\'s answers: ' + general + ': see files' : picks.length ? (picks.length === 1 ? picks[0] + '\'s' : picks.length + ' sequences\'') + ' pdb2gmx answers pick another terminus: see files' : ordered ? 'a stack order can\'t work: see the check column'
-    : usErrors ? (usErrors === 1 ? 'an umbrella window\'s check' : usErrors + ' umbrella windows\' checks') + ' would stop grompp: see umbrella windows' : null)
+    : usErrors ? (usErrors === 1 ? 'an umbrella window\'s check' : usErrors + ' umbrella windows\' checks') + ' would stop grompp: see umbrella windows' : timestep.length ? 'a time step is too long without hydrogen masses: see files' : null)
   return (
     <div className="grid grid-cols-[300px_minmax(0,1fr)_minmax(0,1.15fr)] items-start gap-5 max-[1180px]:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <Panel aria-label="where heavy steps run">
@@ -205,7 +205,7 @@ export function SystemsView({ draft, setDraft, missing = null, answers = null, t
             ))}
           </div>
         )}
-        {timestep.length > 0 && <Status inline level="warning" word="check">{timestep[0]}{timestep.length > 1 ? ' · and ' + (timestep.length - 1) + ' more: see files' : ''}</Status>}
+        {timestep.length > 0 && <Status inline level="error" word="stops">{timestep[0]}{timestep.length > 1 ? ' · and ' + (timestep.length - 1) + ' more: see files' : ''}</Status>}
         {landing && <span className="text-caption text-muted-foreground">in the project: where each system's multiwalker PMF (gmx awh in 9.multiwalker/1) would land in {landing.project.name}, by the Matrix's own planBatch · name pattern {landing.project.pattern} · folder pattern {landing.project.pathPattern || 'none'}{landing.more ? ' · the first 200 systems are checked' : ''}</span>}
         <div className="flex flex-wrap items-center gap-2">
           <Button size="lg" disabled={!!why || starting} aria-describedby="build-why" onClick={() => { if (!build) return; setStarting(true); setFailed(''); build.start().catch(e => setFailed((e as Error).message)).finally(() => setStarting(false)) }}>build {all.length} {all.length === 1 ? 'system' : 'systems'}</Button>

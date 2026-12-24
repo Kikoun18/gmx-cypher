@@ -4,7 +4,7 @@
 import { ArrowLeftRight, Box, Columns3, Droplet, Equal, File, Frame, Layers, Link, List, Merge, Plus, Scale, ShieldCheck, SlidersHorizontal, Tag, TrendingDown, Umbrella, Zap, type LucideIcon } from 'lucide-react'
 import type { BuildDraft } from '../../buildDraft'
 import type { Tone } from '../tones'
-import { methodVariant, systemsOf, type BuildPlan, type Science, type StageId, type System, type Tile, type TileType } from './plan'
+import { methodVariant, ownMdps, systemsOf, type BuildPlan, type MdpStage, type Science, type StageId, type System, type Tile, type TileType } from './plan'
 import { planSystem, type Step } from './steps'
 import { centreText } from './windows'
 
@@ -45,6 +45,7 @@ export const toneOf = (key: string) => CATS.find(c => c.id === KINDS[key]?.cat)?
 
 /** The values a tile shows on its row. */
 export function pills(key: string, sc: Science): string[] {
+  const mdp = (stage: MdpStage) => [sc.mdp[stage], ...ownMdps(sc, stage)]
   const p: Record<string, string[]> = {
     sequence: ['{SEQUENCE}', 'C-term OXT', 'h_add', 'picture'], saccharide: ['molecules/saccharides/{saccharide}.gro'],
     'trjconv:peptide': ['-center', '-box 1 1 1', 'groups 0 0'], 'trjconv:saccharide': ['-center', '-box 1 1 1', 'groups 0 0'],
@@ -53,9 +54,9 @@ export function pills(key: string, sc: Science): string[] {
     merge: ['box ' + sc.box.toFixed(1) + ' nm', 'renumbered'], topology: ['CARB 1', 'Protein 1'], solvate: ['-cs', 'fast: SOL → TIP3F'],
     genion: [sc.salt + ' mol/l', sc.positive + ' / ' + sc.negative, '±' + sc.ionCharge + ' e'], hmr: Object.entries(sc.restraints).map(([n, v]) => n + ' ' + v),
     glucose: [sc.glucose.file, '-conc ' + sc.glucose.conc.toFixed(2), '-try ' + sc.glucose.tries],
-    'md:min': [sc.mdp.min, 'potential → xvg'], 'md:nvt': [sc.mdp.nvt], 'md:npt': [sc.mdp.npt], charge: ['grompp on 6.eqnpt.gro'],
-    awh: [sc.mdp.awh + ' · ' + sc.mdp.awhHmr + ' for hmr'], pull: [sc.mdp.pull, 'pullx.xvg'], walkers: [sc.walkers.length + ' walkers', ...sc.walkers.map(d => d.toFixed(1))],
-    us: [sc.mdp.us, sc.umbrella.windows.length + ' windows', ...[...sc.umbrella.windows].sort((a, b) => a.at - b.at).map(w => centreText(w.at)), 'k ' + [...new Set(sc.umbrella.windows.map(w => w.k))].join(' · ')],
+    'md:min': [...mdp('min'), 'potential → xvg'], 'md:nvt': mdp('nvt'), 'md:npt': mdp('npt'), charge: ['grompp on 6.eqnpt.gro'],
+    awh: mdp('awh'), pull: [...mdp('pull'), 'pullx.xvg'], walkers: [sc.walkers.length + ' walkers', ...sc.walkers.map(d => d.toFixed(1))],
+    us: [...mdp('us'), sc.umbrella.windows.length + ' windows', ...[...sc.umbrella.windows].sort((a, b) => a.at - b.at).map(w => centreText(w.at)), 'k ' + [...new Set(sc.umbrella.windows.map(w => w.k))].join(' · ')],
   }
   return p[key] ?? []
 }

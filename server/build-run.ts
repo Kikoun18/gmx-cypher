@@ -17,10 +17,10 @@ import { local, writeSummary } from './build-report';
 import { afterPull, alone, BASE, isVariant, nameAgainst, NAMES, nameProblem, NO_HMR_TILE, plannedWindows, planProblems, systemsOf, upgradePlan, variantName, variantOf, type BuildPlan, type Named, type Systems, type System, type Umbrella } from '../src/lib/build/plan';
 import { jobSystem } from '../src/lib/build/jobs';
 import { stageName } from '../src/lib/build/compare';
-import { continuedPlan, keptMdp, work } from '../src/lib/build/made';
-import { mdpSettings } from '../src/lib/build/mdp';
+import { continuedPlan, keptMdp, repartitioned, work } from '../src/lib/build/made';
+import { longRuns, longSteps, mdpSettings } from '../src/lib/build/mdp';
 import { freeRepeat, hint, needed, quarantineName, stepsLeft } from '../src/lib/build/retry';
-import { DEFAULT_QUEUE, PROFILES, qqScript, qqSubmit, type Profile } from '../src/lib/build/qq';
+import { DEFAULT_QUEUE, PROFILES, qqScript, qqSubmit, STEP_FOLDER, type Profile } from '../src/lib/build/qq';
 import type { StageId } from '../src/lib/build/plan';
 import { planSystem, readFrom, type Step } from '../src/lib/build/steps';
 import { carbGroup, gromppPull, hmrTopology, ionCounts, mergeGro, moleculetype, nearestWalker, netCharge, ownIncludes, pullx, renameWater, topologyText, walkerFrames, waters, windowFrames, windowMdp, xtcFrames } from '../src/lib/build/text';
@@ -272,6 +272,33 @@ export function undoReplacing(base: string, rec: BuildRecord, why: string): Buil
 }
 /** The plan a system was built with: its record's, with every stage that was done on, since the last plan it was continued with may have some off. */
 export const planThen = (rec: BuildRecord): BuildPlan => ({ ...rec.plan, stages: rec.plan.stages.map(s => ({ ...s, on: s.on || rec.steps.some(x => x.stage === s.id && x.status === 'done') })) });
+const textAt = (path: string) => { try { return readFileSync(path, 'utf8'); } catch { return null; } };
+/**
+ * The stages of a build whose time step is too long for its systems (8d R2a), in words, by the files as they are now. What
+ * a system there has done doesn't count, nor one that is left as it is. `text`: a file of the base folder.
+ */
+export function tooFast(base: string, plan: BuildPlan, systems: System[], ifExists: IfExists, text = (path: string) => textAt(join(base, path))): string[] {
+  const alike = new Map<string, { sys: System; rec: BuildRecord | null; done: string[]; methods: Set<string> }>();
+  for (const sys of systems) {
+    const there = ifExists !== 'repeat' && existsSync(join(base, sys.dir)), rec = there && ifExists === 'continue' ? readRecord(join(base, sys.dir)) : null;
+    if (there && (!rec || variantName(variantOf(rec.system)) !== variantName(sys.variant))) continue;
+    const done = [...new Set((rec?.steps ?? []).filter(s => s.status === 'done' && s.argv[0] === 'grompp').map(s => s.stage))], key = [variantName(sys.variant), !!rec && repartitioned(rec.steps), rec?.from ? sys.dir : '', ...done].join(' ');
+    const of = alike.get(key) ?? { sys, rec, done, methods: new Set() };
+    if (!sys.repeat || !of.methods.size) of.methods.add(sys.method);
+    alike.set(key, of);
+  }
+  return [...alike.values()].flatMap(({ sys, rec, done, methods }) => {
+    const steps = readFrom(planSystem(plan, sys), '', rec?.from);
+    return longSteps({ dir: sys.dir, method: [...methods].join(', ') }, steps.filter(s => !done.includes(s.stage)), repartitioned(rec?.steps ?? []) || steps.some(s => s.tile === 'hmr'), text);
+  });
+}
+/** What grompp wrote of each run input a built system has, its walkers' and windows' too, below its folder. */
+const processed = (root: string) => Object.values(STEP_FOLDER).filter(Boolean).flatMap(d => {
+  const parts = existsSync(join(root, d)) ? readdirSync(join(root, d)).filter(n => /^[1-9]\d*$/.test(n)).map(n => d + '/' + n) : [];
+  return [d, ...parts].map(x => x + '/' + d + '_mdout.mdp').filter(f => existsSync(join(root, f)));
+});
+/** A built system's run inputs whose time step is too long for it (T459), in words; `under`: only those below that folder of it. */
+export const longIn = (root: string, steps: StepRecord[], under = '') => longRuns(steps, processed(root).filter(f => f.startsWith(under)), f => textAt(join(root, f)));
 type ToDo = { steps: Step[]; left: number[] };
 /** The asked plan with the tiles of each finished stage as its own plan has them, and which of those it has off. */
 function ownTiles(prev: BuildRecord, asked: BuildPlan, now: ToDo, was: ToDo): { plan: BuildPlan; not: string[] } {
@@ -332,8 +359,9 @@ export class Builder extends EventEmitter {
   /** Starts a build of every system (one at a time); `done` resolves when it ends. Refused while one runs. `copies`: inputs a new system reads from the texts kept of them, each copied into its folder first (8c R4). `looked`: stages just set aside, where no job is, as was made sure before (8c R3). */
   start(plan: BuildPlan, systems: Systems, o: { base: string; ifExists: IfExists; onFailure: 'next' | 'stop'; copies?: Record<string, string>; looked?: StageId[] }): { run: BuildRun; done: Promise<BuildRun> } {
     this.alone();
+    const list = systemsOf(systems), fast = tooFast(o.base, plan, list, o.ifExists, p => textAt(join(o.base, o.copies?.[p] ?? p)));
+    if (fast.length) throw new Error(fast.join('\n'));
     const id = 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    const list = systemsOf(systems);
     const run: BuildRun = {
       id, created: now(), status: 'running', plan: plan.name, base: o.base, ifExists: o.ifExists, onFailure: o.onFailure, afterPull: afterPull(plan),
       systems: list.map(s => ({ dir: s.dir, method: s.method, saccharide: s.saccharide, sequence: s.sequence, status: 'waiting', step: 0, steps: 0, notes: [], submit: [] })),
@@ -391,6 +419,8 @@ export class Builder extends EventEmitter {
     let copies: Record<string, string> | undefined;
     if (how === 'rebuild') {
       if (!rec.folders.includes(dir)) throw new Error(dir + ' was not created by a gmx-cypher build: it is not moved');
+      const fast = tooFast(old.base, rec.plan, systemsOf(alone(rec.system)), 'repeat', p => textAt(join(old.base, rec.from?.[p] ?? p)));
+      if (fast.length) throw new Error(fast.join('\n'));
       const to = join(dirname(root), 'failed', quarantineName(rec.system.sequence, new Date()));
       mkdirSync(dirname(to), { recursive: true });
       renameSync(root, to);
@@ -561,7 +591,9 @@ export class Builder extends EventEmitter {
     if (kept) plan = kept.plan;
     const goes = prev && continuedPlan(prev, plan, left.map(i => steps[i]));
     if (goes) { plan = goes.plan; ({ steps, left } = toDo(plan)); }
-    const held = (sys.variant.hmr && left.some(i => steps[i].stage === 'sb') && !steps.some(x => x.tile === 'hmr') ? NO_HMR_TILE : null) ?? (prev && this.inTheWay(base, sys, steps, left, plan, prev));
+    const held = (sys.variant.hmr && left.some(i => steps[i].stage === 'sb') && !steps.some(x => x.tile === 'hmr') ? NO_HMR_TILE : null)
+      ?? (longSteps(sys, left.map(i => steps[i]), repartitioned(prev?.steps ?? []) || left.some(i => steps[i].tile === 'hmr'), p => textAt(resolve(base, p))).join('\n') || null)
+      ?? (prev && this.inTheWay(base, sys, steps, left, plan, prev));
     if (held) { s.status = 'failed'; s.error = held; s.ended = now(); this.save(run); return; }
     // A continued system keeps what its earlier builds noted and the submit lines they printed (the review's finding 9).
     if (prev) { s.notes.unshift(...prev.notes.filter(n => !/^(continued at|waits for|its own|not applied to) /.test(n))); s.submit = offered(prev.submit, sys, plan); }
@@ -778,6 +810,9 @@ export class Builder extends EventEmitter {
       if (existsSync(a) && !ours && !(inside(a, scripts) && scriptOf(step)))
         throw stop('failed', p + ' exists, and this build did not write it: nothing is ' + (step.replaces.includes(p) ? 'replaced' : 'overwritten'), true);
     }
+    // On the text it is about to read, and by the masses its topology has: a file edited since the build began counts (8d R2a).
+    const long = longSteps(sys, [step], repartitioned(record.steps), p => textAt(abs(p)))[0];
+    if (long) throw stop('failed', long, true);
     // Its folder and its outputs' folders (visualization/, 8.pull/), inside the system's folder, created by the build.
     for (const dir of [cwd, ...step.writes.filter(p => !p.startsWith('scripts/')).map(p => dirname(abs(p)))]) {
       if (existsSync(dir)) continue;
@@ -834,7 +869,7 @@ export class Builder extends EventEmitter {
         // T206: with the setting on, qq submit runs here, in the step's folder; the line printed names the same queue (T240).
         const script = scriptOf(step), sub = script && CLUSTER.includes(step.stage) ? this.o.submit?.() : null, who = script?.window ? 'window ' + script.window : step.stage;
         // Not where a run or its job already is (G1): a continued build writes every window's script again when one is added.
-        const ran = sub ? this.holds(base, sys, step, step.writes, record.files) : null;
+        const ran = sub ? this.holds(base, sys, step, step.writes, record.files) : null, long = sub ? longIn(root, record.steps, relative(sys.dir, runFolder(step)) + '/')[0] : null;
         if (script) {
           // R7a: the script in scripts/, created exclusively; one that exists is kept and used, as the notebook does.
           const s = qqScript(step.stage, sys, this.o.profiles?.()[step.stage] ?? PROFILES[0], plan.science.walkers.length, sub?.queue ?? this.o.queue?.() ?? DEFAULT_QUEUE, script.window)!;
@@ -852,6 +887,7 @@ export class Builder extends EventEmitter {
         if (existsSync(to)) { copyFileSync(from, to + '.part'); renameSync(to + '.part', to); }
         else copyFileSync(from, to, constants.COPYFILE_EXCL);
         if (ran) record.notes.push(who + ': not submitted again: ' + relative(sys.dir, runFolder(step)) + ' holds ' + ran);
+        else if (long) record.notes.push(who + ': not submitted for you: ' + long);
         else if (sub) {
           const job = this.o.exec({ title: sys.dir + ' · qq submit', file: sub.qq, args: qqSubmit(sub.queue, argv[1]), cwd, env: {}, meta: { build: run.id, system: sys.dir, step: i } });
           const r = await job.done, said = /Job '([^']+)' submitted successfully/.exec(r.log);

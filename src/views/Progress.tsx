@@ -86,12 +86,12 @@ export function ProgressView({ runs, plan, logs, loadLog, onCancel, onRetry }: {
   const mdrun = job && sel?.label?.startsWith('mdrun ') && logs[job] ? mdrunProgress(logs[job].text, logs[job].head ?? null) : null
   React.useEffect(() => { if (job && logs[job] == null) loadLog(job) }, [job, logs, loadLog])
   // Its umbrella windows' states (R4b), read again when a system of the build changes state; nothing runs on the cluster.
-  const [windows, setWindows] = React.useState<{ key: string; read: string | null; rows: UmbrellaRow[] } | null>(null), [turn, again] = React.useReducer((n: number) => n + 1, 0)
+  const [windows, setWindows] = React.useState<{ key: string; read: string | null; rows: UmbrellaRow[]; long?: Record<string, string[]> } | null>(null), [turn, again] = React.useReducer((n: number) => n + 1, 0)
   const key = run ? run.id + ' ' + run.status + ' ' + run.systems.map(s => s.status).join(',') : ''
   React.useEffect(() => {
     if (!run) return
     let alive = true
-    getJson<{ read: string | null; rows: UmbrellaRow[] }>('/api/build/runs/' + run.id + '/windows').then(w => alive && setWindows({ key, ...w }), () => {})
+    getJson<{ read: string | null; rows: UmbrellaRow[]; long: Record<string, string[]> }>('/api/build/runs/' + run.id + '/windows').then(w => alive && setWindows({ key, ...w }), () => {})
     return () => { alive = false }
   }, [key, turn]) // eslint-disable-line react-hooks/exhaustive-deps -- read again when the build's state changes, keyed by it, or a window is changed
   const umbrella = windows?.key === key ? windows.rows.find(r => r.dir === sel?.dir) : undefined
@@ -133,6 +133,7 @@ export function ProgressView({ runs, plan, logs, loadLog, onCancel, onRetry }: {
             {retryError && <Status level="error">{retryError}</Status>}
             {(sel.attempt ?? 1) > 1 && <span className="text-caption text-muted-foreground">try {sel.attempt}</span>}
             {sel.notes.map((n, i) => <Status key={i + ' ' + n} level="info" word="note">{n}</Status>)}
+            {(windows?.key === key ? windows.long?.[sel.dir] : undefined)?.map(t => <Status key={t} level="warning" word="check">{t}</Status>)}
             {plan && run.status !== 'running' && sel.step > 0 && <>
               <Button size="sm" variant="outline" className="w-fit" aria-expanded={compared === sel.dir} onClick={() => setCompared(o => (o === sel.dir ? null : sel.dir))}>what would change</Button>
               {compared === sel.dir && <WhatChanges key={sel.dir} name={sel.dir} folder={run.base + '/' + sel.dir} plan={plan} />}

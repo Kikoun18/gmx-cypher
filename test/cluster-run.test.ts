@@ -164,12 +164,12 @@ describe('a build\'s umbrella windows, for progress (R4b)', () => {
     await s.call('/api/config', { allow: [join(base, '..')], base, python: RUNNER + 'test/fake-python.mjs', buildWait: { every: 1, max: 5 } });
     s.ctx.config = { ...s.ctx.config, qq: QQ, gmxEta: ETA };
     await s.call('/api/build/start', { plan: DEFAULT_PLAN, systems: { methods: ['hmr+fast+6'], saccharides: ['o111'], sequences: ['hhhhhhhh'], repeats: 0 }, ifExists: 'continue', onFailure: 'next' });
-    let run: { id: string; status: string } | undefined;
+    let run: { id: string; status: string; systems: { dir: string }[] } | undefined;
     for (const end = Date.now() + 30_000; Date.now() < end && (!run || run.status === 'running'); await new Promise(r => setTimeout(r, 50))) [run] = (await s.call('/api/build/runs')).json;
-    expect((await s.call('/api/build/runs/' + run!.id + '/windows')).json).toEqual({ read: null, rows: [] });
+    expect((await s.call('/api/build/runs/' + run!.id + '/windows')).json).toEqual({ read: null, rows: [], long: { [run!.systems[0].dir]: [] } });
     expect(calls()).toEqual([]);
     const read = (await s.call('/api/cluster', { finished: false, refresh: true })).json;
-    expect((await s.call('/api/build/runs/' + run!.id + '/windows')).json).toEqual({ read: read.at, rows: [] });
+    expect((await s.call('/api/build/runs/' + run!.id + '/windows')).json).toEqual({ read: read.at, rows: [], long: { [run!.systems[0].dir]: [] } });
     expect(calls().map(c => c.args)).toEqual([['jobs', '-e']]);
     expect((await s.call('/api/build/runs/nothing/windows')).status).toBe(404);
     await s.close();

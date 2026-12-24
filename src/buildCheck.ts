@@ -11,7 +11,7 @@ import type { UmbrellaCheck } from './lib/build/windows'
 
 /**
  * `pdb2gmx`: each sequence's answers against the force field's menus (T230), null when they can't be read; `timestep`:
- * methods without hmr whose stages grompp an mdp with dt over 2 fs (T231); `umbrella`: the windows' template and boxes,
+ * the stages whose time step needs hydrogen masses that their methods don't have, which stops the build (8d R2a); `umbrella`: the windows' template and boxes,
  * and the temperature their widths are worked out at, when the stage is on (R2b); `mdps`: each mdp the build grompps, the
  * stages that use it and what it sets, null when it is missing or unread (R6).
  */
@@ -23,10 +23,10 @@ export function useBuildCheck(draft: BuildDraft, base: string | null | undefined
   React.useEffect(() => {
     if (!base) return
     let alive = true
-    const t = setTimeout(() => postJson<BuildCheck>('/api/build/check', { plan: draft.plan, systems: draft.systems })
+    const t = setTimeout(() => postJson<BuildCheck>('/api/build/check', { plan: draft.plan, systems: draft.systems, ifExists: draft.ifExists })
       .then(c => alive && setRead({ base, check: c, error: '' }), e => alive && setRead({ base, check: null, error: (e as Error).message })), 300)
     return () => { alive = false; clearTimeout(t) }
-  }, [draft.plan, draft.systems, base])
+  }, [draft.plan, draft.systems, draft.ifExists, base])
   return base && read?.base === base ? { check: read.check, error: read.error } : { check: null, error: '' }
 }
 

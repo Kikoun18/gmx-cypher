@@ -500,7 +500,7 @@ From [`batch-8d.md`](batch-8d.md) (session 10 of 11): the four variants (origina
 
 ### Phase 1: The variant (R1, R2a)
 - [x] R1 The variant is a choice (T460–T463)
-- [ ] R2a mdp files per variant, and the build's check — **stop**
+- [x] R2a mdp files per variant, and the build's check (T464–T470) — **stop**
 
 ### Phase 2: Complete to the PMF (R3, R2b)
 - [ ] R3 mdp files for 2 fs

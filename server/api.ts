@@ -22,7 +22,7 @@ import { readPmf } from './pmf';
 import { listRecipes, readRecipe, saveRecipe } from './recipes';
 import { listPlans, readPlan, savePlan } from './builds';
 import { baseFolder, checkBuild, checkInputs as checkBuildInputs, checkLanding, readText } from './build-check';
-import { Builder, jobsExec, readRecord } from './build-run';
+import { Builder, jobsExec, longIn, readRecord, type IfExists } from './build-run';
 import { reportOf, umbrellaRows } from './build-report';
 import { buildAgain, buildBeside, changeHere, previewAgain, previewChange, rebuild } from './change-system';
 import { baseOf, planWord } from './compare-plan';
@@ -288,7 +288,7 @@ export function makeApi(ctx: Ctx): Api {
       if (!ctx.config.vault) throw new HttpError(409, 'no vault set');
       return { body: await sendAll(ctx, b, (await readJson<{ project: string }>(req)).project) };
     }
-    if (is(req, 'POST', url, '/api/build/check')) { const b = await readJson<{ plan: unknown; systems: Systems }>(req); return { body: checkBuildInputs(baseFolder(ctx.config.base, ctx.config.allow), b.plan, b.systems) }; }
+    if (is(req, 'POST', url, '/api/build/check')) { const b = await readJson<{ plan: unknown; systems: Systems; ifExists?: IfExists }>(req); return { body: checkBuildInputs(baseFolder(ctx.config.base, ctx.config.allow), b.plan, b.systems, b.ifExists) }; }
     if (is(req, 'POST', url, '/api/build/landing')) {
       if (!ctx.config.vault || !ctx.config.project) throw new HttpError(409, 'connect a project in settings → vault to see where each system lands');
       const v = await openVault(ctx.config.vault), b = await readJson<{ plan: unknown; systems: Systems }>(req);
@@ -390,7 +390,8 @@ export function makeApi(ctx: Ctx): Api {
       const r = builder.get(buildWindows[1]);
       if (!r) throw new HttpError(404, 'no build ' + buildWindows[1]);
       const read = cluster.jobsRead;
-      return { body: { read: read?.at ?? null, rows: umbrellaRows(r, read) } };
+      const long = Object.fromEntries(r.systems.flatMap(s => { const root = join(r.base, s.dir), rec = readRecord(root); return rec ? [[s.dir, longIn(root, rec.steps)]] : []; }));
+      return { body: { read: read?.at ?? null, rows: umbrellaRows(r, read), long } };
     }
     // One system's windows, by its folder (the overview's rows, 8b R2): the build that made it last, as this gmx-cypher knows it.
     if (is(req, 'GET', url, '/api/build/windows')) {

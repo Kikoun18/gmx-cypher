@@ -25,6 +25,8 @@ export interface ListedFolder {
   plan: StageId[] | null
   /** The umbrella windows' numbers in that plan; null without a build.json of gmx-cypher's or with the stage off. */
   windows: number[] | null
+  /** Its run inputs whose time step is too long for it, in words (T459). */
+  long?: string[]
   /** The file names in the folder itself. */
   files: string[]
   /** Each stage folder there (4.minim … 9.us): its file names. */
@@ -64,6 +66,7 @@ export interface OverviewRow {
   origin: 'built here' | 'found'
   stages: StageMark[]
   findings: string[]
+  long: string[]
   /** The windows' folders its build plan doesn't have (9.us/4): not counted, and named (T356). */
   notInPlan: string[]
   jobs: (OverviewJob & { stage: StageId; window?: number })[]
@@ -125,7 +128,7 @@ export function overviewRows(l: OverviewListing, jobs: OverviewJob[] = []): { ro
     const stages = STAGES.map(s => stageMark(f, s.id)), dir = l.at + '/' + f.rel
     return {
       rel: f.rel, method: f.method, saccharide: f.saccharide, sequence: f.sequence, ...repeatOf(f.method, methods),
-      origin: f.plan ? 'built here' : 'found', stages, findings: findingsOf(stages), notInPlan: numbered(f.parts[NAMES.us]).filter(n => !inPlan(f, n)).map(n => NAMES.us + '/' + n),
+      origin: f.plan ? 'built here' : 'found', stages, findings: findingsOf(stages), long: f.long ?? [], notInPlan: numbered(f.parts[NAMES.us]).filter(n => !inPlan(f, n)).map(n => NAMES.us + '/' + n),
       jobs: jobs.flatMap(j => { const s = jobSystem(j.inputDir, [{ dir }]); return s ? [{ ...j, stage: s.stage, ...(s.window ? { window: s.window } : {}) }] : [] }),
       pmfs: f.pmfs,
     }

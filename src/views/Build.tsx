@@ -2,7 +2,7 @@ import * as React from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, GripVertical, Plus, X } from 'lucide-react'
 import { getJson, postJson } from '../api'
 import type { BuildDraft } from '../buildDraft'
-import { planProblems, STAGES, systemsOf, upgradePlan, type BuildPlan, type Science, type StageId, type System } from '../lib/build/plan'
+import { ownMdps, planProblems, STAGES, systemsOf, upgradePlan, type BuildPlan, type MdpStage, type Science, type StageId, type System } from '../lib/build/plan'
 import { orderProblems, planSystem } from '../lib/build/steps'
 import { CATS, firstSystem, keyOf, KINDS, pills, stepLine, tileSteps, toneOf, where } from '../lib/build/tiles'
 import { toneSoft, toneSolid, toneText } from '../lib/tones'
@@ -173,7 +173,7 @@ function PlanBar({ draft, setPlan }: { draft: BuildDraft; setPlan: (p: BuildPlan
 /** Which science values a tile's options are. */
 const OPTIONS: Partial<Record<string, (keyof Science | `mdp.${keyof Science['mdp']}`)[]>> = {
   pdb2gmx: ['forcefield', 'answers'], 'editconf:saccharide': ['shift'], merge: ['box'], genion: ['salt', 'ionCharge', 'positive', 'negative', 'waterMolarity'],
-  'md:min': ['mdp.min', 'maxwarn'], 'md:nvt': ['mdp.nvt', 'maxwarn'], 'md:npt': ['mdp.npt', 'maxwarn'], awh: ['mdp.awh', 'mdp.awhHmr'], pull: ['mdp.pull'], walkers: ['walkers', 'mdp.walkers'], us: ['mdp.us'],
+  'md:min': ['mdp.min', 'maxwarn'], 'md:nvt': ['mdp.nvt', 'maxwarn'], 'md:npt': ['mdp.npt', 'maxwarn'], awh: ['mdp.awh'], pull: ['mdp.pull'], walkers: ['walkers', 'mdp.walkers'], us: ['mdp.us'],
 }
 const read = (sc: Science, k: string) => { const v = k.startsWith('mdp.') ? sc.mdp[k.slice(4) as keyof Science['mdp']] : sc[k as keyof Science]; return Array.isArray(v) ? v.join(' ') : String(v) }
 function write(sc: Science, k: string, text: string): Science {
@@ -211,6 +211,7 @@ function Inspector({ plan, setPlan, si, ti, sys, gmx, umbrella }: { plan: BuildP
               <Input size="sm" defaultValue={read(plan.science, o)} key={key + o + read(plan.science, o)} onBlur={e => setPlan({ ...plan, science: write(plan.science, o, e.target.value) })} className="normal-case" /></label>
           ))}
         </div>
+        {OPTIONS[key]!.some(o => o.startsWith('mdp.')) && <span className="text-caption text-muted-foreground">{[...ownMdps(plan.science, stage.id as MdpStage), 'another mdp for one variant is chosen in files'].join(' · ')}</span>}
       </>}
       {key === 'us' && <>
         <div className="flex items-center gap-2"><span className="text-label uppercase text-muted-foreground">windows · the whole build plan</span><span className="h-px flex-1 bg-border" /><span className="text-control">{String(plan.science.umbrella.windows.length).padStart(2, '0')}</span></div>

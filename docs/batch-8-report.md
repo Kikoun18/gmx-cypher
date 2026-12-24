@@ -156,3 +156,38 @@ R3: +491 −149 lines, of a budget of 320, so 53 % over by the lines added and 3
 - A qq script already in `scripts/` is kept and used, also when the profile changed since; the panel says which.
 - A result is looked at when you open *results* or its page, not while the page stays open. A trajectory that is still being written makes its results out of date again and again.
 - With `hashTrajectories` on, opening a result whose trajectory has another time reads all of it, once.
+
+## 7. Batch 8d
+
+The spec is [`batch-8d.md`](batch-8d.md), the plan and questions are in [`batch-8d-phase0.md`](batch-8d-phase0.md), and the decisions start at T452. **Phase 1 is done (R1, R2a); R2b, R3 and R4 are still to do.**
+
+| Item | Status | Commit | Code lines (src, server) | Test lines (test, e2e) | Tests passing after it | Decisions |
+|---|---|---|---|---|---|---|
+| Phase 0 | done; answered on 2026-12-24 | `fc00bac` | 0 | 0 | the same as 8c's | T452–T459 |
+| R1 The variant is a choice | done | `2016089` | +140 −75 | +2383 −15, most of it a plan, a `build.json` and every step's command kept as they were before 8d | Vitest 2169, 1 skipped; Playwright 37 | T460–T463 |
+| R2a mdp files per variant, and the build's check | done | the commit "8d R2a" | +293 −158 | +272 −70 | Vitest 2185, 1 skipped; Playwright 38 | T464–T470 |
+
+R1's budget was 160 lines and R2a's 210. R2a is 40 % over by the lines added: the check stands at every place that prepares a run input (T466), and a system from before the check had to be told apart from one that is being built (T459, T467).
+
+**What R2a changes for you:** a method without hydrogen masses can't be built with your `pull.mdp`, `awh_multi.mdp` or `10.us.1.mdp` as they are, since each sets 4 fs. Until R3 makes the 2 fs files, that needs a 2 fs file of your own, chosen for the variant in *files*. Nothing changes for `hmr+6` and `hmr+fast+6`.
+
+**Found while reviewing R2a, and fixed before its commit:**
+
+| # | Found | Now |
+|---|---|---|
+| 1 | A system that had stopped at its *hydrogen masses* step couldn't be continued: it was refused for lacking the masses that were still to come | goes on (T467) |
+| 2 | *progress* said of a folder that gmx-cypher has no record of that it had no hydrogen masses | says nothing: it isn't known (T469) |
+| 3 | A system left as it is, or one that reads its own kept copy, could stop a build for a file it doesn't read | doesn't count (T467) |
+| 4 | *files* marked a 4 fs file in red when no method in *systems* used the variant | red only where it stops this build |
+
+**Two browser tests fixed** (`311c14e`, `fccd48b`): three of the accessibility checks ran while a list was still closing or a button's colour was still changing. Two of them failed on the last pushed commit too. No code of the page changed for it.
+
+**Checked:** *build*, *systems*, *files*, *progress* and the *overview* in Chromium, light and dark, at 1280 and 1024 px, with nothing in the console. The commands and files of the four methods are compared, step by step, with those from before 8d.
+
+**Not run:** your GROMACS, the cluster, qq and your data. The 2 fs rule was tried on your `10.us.1.mdp` and on lines written for the tests, not on your other mdp files.
+
+**To know when using it:**
+
+- Only `dt` is read. An mdp without one counts as GROMACS's own 1 fs.
+- The check knows the masses from gmx-cypher's own step, so `mass-repartition-factor` in an mdp doesn't count (T470).
+- A plan saved from now on is version 4. A gmx-cypher from before 8d refuses it, in words.

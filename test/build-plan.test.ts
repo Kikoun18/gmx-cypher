@@ -11,7 +11,7 @@ describe('build plan format', () => {
     expect(upgradePlan(V1)).toEqual(DEFAULT_PLAN);
   });
   it('refuses a newer version in words, and anything that is not a build plan', () => {
-    expect(planProblems({ ...V1, version: 4 })).toEqual(['this build plan was made by a newer gmx-cypher (version 4); this one reads version 3']);
+    expect(planProblems({ ...V1, version: 5 })).toEqual(['this build plan was made by a newer gmx-cypher (version 5); this one reads version 4']);
     expect(planProblems({ ...V1, format: 'gmx-cypher run' })[0]).toMatch(/^not a build plan/);
     expect(planProblems(null)).toEqual(['not a build plan: no JSON object']);
     expect(planProblems({ ...V1, stages: V1.stages.slice(1) })[0]).toMatch(/^its stages are not solution builder/);
@@ -22,7 +22,7 @@ describe('build plan format', () => {
   const sc = (patch: object) => planProblems({ ...V1, science: { ...V1.science, ...patch } });
   it.each([
     ['an mdp file outside inputs/', { mdp: { ...V1.science.mdp, min: '../../../../etc/passwd' } }, 'science value mdp.min is not an mdp file name in inputs/: "../../../../etc/passwd"'],
-    ['an mdp file that is not .mdp', { mdp: { ...V1.science.mdp, awh: 'awh.txt' } }, 'science value mdp.awh is not an mdp file name in inputs/: "awh.txt"'],
+    ['an mdp file that is not .mdp', { mdp: { ...V1.science.mdp, awhHmr: 'awh.txt' } }, 'science value mdp.awh is not an mdp file name in inputs/: "awh.txt"'],
     ['mdp files missing', { mdp: null }, 'science value mdp is missing or of another kind'],
     ['a force field outside ff/', { forcefield: '../../root/.ssh/x' }, 'science value forcefield is not a folder name in ff/: "../../root/.ssh/x"'],
     ['a glucose file outside molecules/', { glucose: { ...V1.science.glucose, file: '/etc/hosts' } }, 'science value glucose.file is not a file name in molecules/: "/etc/hosts"'],

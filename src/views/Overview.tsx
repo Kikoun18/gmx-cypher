@@ -59,7 +59,7 @@ function StageMarks({ row }: { row: OverviewRow }) {
 
 /** A row's findings in words: what is missing (the overview's), then the check's when it has run (R2b); last, the windows' folders its plan doesn't have (T356). */
 function Findings({ row, checked }: { row: OverviewRow; checked: string[] | null }) {
-  const all = checked ?? row.findings, extra = row.notInPlan.length > 0 && <Status inline level="info" word="not in the plan">{row.notInPlan.join(', ')}</Status>
+  const all = [...row.long, ...(checked ?? row.findings)], extra = row.notInPlan.length > 0 && <Status inline level="info" word="not in the plan">{row.notInPlan.join(', ')}</Status>
   if (!all.length && !extra) return checked ? <Status inline level="ok" word="checked">nothing found</Status> : <span className="text-muted-foreground">–</span>
   return <span className="flex flex-col gap-0.5">{all.map(f => <Status key={f} inline level="warning" word={row.findings.includes(f) ? 'missing' : 'check'}>{f}</Status>)}{extra}</span>
 }

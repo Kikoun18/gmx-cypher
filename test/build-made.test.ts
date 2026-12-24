@@ -55,15 +55,17 @@ describe('the table of what each step uses, against the planner and the texts', 
   const values: [string, Partial<Science>][] = [
     ['forcefield', { forcefield: 'other' }], ['answers', { answers: '1 8 1 1' }], ['shift', { shift: [0, 2, 0] }], ['box', { box: 8 }], ['ionCharge', { ionCharge: 1 }], ['salt', { salt: 0.3 }], ['waterMolarity', { waterMolarity: 50 }],
     ['positive', { positive: 'K_s' }], ['negative', { negative: 'BR' }], ['restraints', { restraints: { POSRES_FC_BB: 1 } }], ['maxwarn', { maxwarn: 9 }], ['walkers.1', { walkers: W.science.walkers.map((x, i) => (i === 1 ? 0.65 : x)) }],
-    ...(['min', 'nvt', 'npt', 'awh', 'awhHmr', 'pull', 'walkers', 'us'] as const).map((k): [string, Partial<Science>] => ['mdp.' + k, { mdp: { ...W.science.mdp, [k]: 'other.mdp' } }]),
+    // awh's file of a variant without hydrogen masses is its own, so the stage's isn't read there; another variant's own is no concern of this one (8d R2).
+    ...(['min', 'nvt', 'npt', 'pull', 'walkers', 'us'] as const).map((k): [string, Partial<Science>] => ['mdp.' + k, { mdp: { ...W.science.mdp, [k]: 'other.mdp' } }]),
+    ['mdp.awh', { mdp: { ...W.science.mdp, awh: 'other.mdp' }, mdpOwn: {} }], ['', { mdpOwn: { ...W.science.mdpOwn, fast: { awh: 'awh.mdp', pull: 'other.mdp' } } }],
     ['', { strict: true }], ['', { glucose: { file: 'x.gro', conc: 2, tries: 3 } }],
   ];
   it.each(['hmr+fast+6', 'original'])('%s: a value changed changes these steps, and no other', method => {
-    const was = given(all, method), hmr = method.includes('hmr');
+    const was = given(all, method);
     for (const [key, x] of values) {
       const now = given(sci(all, x), method), changes = [...was].filter(([k, v]) => now.get(k)?.all !== v.all).map(([k]) => k);
       // grompp of a walker is given its start frame, not its distance.
-      expect([key, changes]).toEqual([key, key ? [...was].filter(([k, v]) => uses(v.x, hmr).includes(key) && !(key.startsWith('walkers') && k.endsWith('grompp'))).map(([k]) => k) : []]);
+      expect([key, changes]).toEqual([key, key ? [...was].filter(([k, v]) => uses(v.x).includes(key) && !(key.startsWith('walkers') && k.endsWith('grompp'))).map(([k]) => k) : []]);
     }
   });
 });
