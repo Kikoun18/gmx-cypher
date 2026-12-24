@@ -10,7 +10,7 @@ import { parsePath } from '../../matrix/src/lib/seq';
 import { longRuns } from '../src/lib/build/mdp';
 import { lastFrame } from '../src/lib/build/pmf';
 import { OVERVIEW_MAX, overviewTemplateProblem, type FoundPmf, type ListedFolder, type OverviewListing } from '../src/lib/build/overview';
-import { NAMES, plannedWindows } from '../src/lib/build/plan';
+import { NAMES, plannedWindows, variantKey, variantOf } from '../src/lib/build/plan';
 import { methodKind } from '../src/lib/displayName';
 import { STEP_FOLDER } from '../src/lib/build/qq';
 import { recordOf } from './build-run';
@@ -95,7 +95,7 @@ export function listOverview(rootPath: string, template: string, roots: string[]
     const own = here.find(e => e.name === 'build.json' && e.file), body = own ? text(own) : null, rec = body != null ? recordOf(body, d) : null;
     const written = [...Object.entries(stages), ...Object.entries(parts).flatMap(([p, of]) => Object.entries(of).map(([n, f]) => [p + '/' + n, f] as const))].flatMap(([at, f]) => f.map(n => at + '/' + n));
     return {
-      rel, method, saccharide, sequence, long: rec ? longRuns(rec.steps, written, f => text({ name: '', path: join(d, f), dir: false, file: true })) : [], plan: rec ? rec.plan.stages.filter(s => s.on).map(s => s.id) : null, windows: rec ? plannedWindows(rec.plan) : null,
+      rel, method, saccharide, sequence, long: rec ? longRuns(rec.steps, written, f => text({ name: '', path: join(d, f), dir: false, file: true })) : [], plan: rec ? rec.plan.stages.filter(s => s.on).map(s => s.id) : null, windows: rec ? plannedWindows(rec.plan) : null, variant: rec && variantKey(variantOf(rec.system)),
       files: here.filter(e => e.file).map(e => e.name), stages, parts, pmfs: pmfs.sort((a, b) => a.path.localeCompare(b.path)),
     };
   };

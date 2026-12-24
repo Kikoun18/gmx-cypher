@@ -572,13 +572,25 @@ describe('symbuilder · overview (R2a, T271)', () => {
   const rows = [...html.matchAll(/<tr class="border-b border-border\/60[^"]*">(.*?)<\/tr>/g)].map(m => m[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
   it('a row per system shown: built here or found, its repeat, stages in words, cluster jobs, PMFs and what is missing', () => {
     expect(rows).toEqual([
-      'm / ha / aa – built here 2 of 3 stages done running 1374603 walkers multiwalker AWH 2 free energy missing 9.multiwalker: 1 of 2 walkers done',
-      'm / ha / aa r found 1 stage done failed 1374604 · pull – missing 4.minim: no .gro missing 8.pull: no .gro',
+      'm variant not known – built here 2 of 3 stages done running 1374603 walkers multiwalker AWH 2 free energy missing 9.multiwalker: 1 of 2 walkers done',
+      'm variant not known r found 1 stage done failed 1374604 · pull – missing 4.minim: no .gro missing 8.pull: no .gro',
     ]);
     expect(html).toContain('aria-label="9.multiwalker: started, no .gro yet (1 of 2)"');
     expect(html).toContain('aria-label="7.awh: not in its plan"');
     // Its free-energy card (R5a), closed until pressed: nothing is read before.
     expect(html).toMatch(/aria-expanded="false"[^>]*aria-label="free energy of m\/ha\/aa"|aria-label="free energy of m\/ha\/aa"[^>]*aria-expanded="false"/);
+  });
+  it('one system in several variants (8d R4): together under one heading, with what else differs, and one press for all of them', () => {
+    const pmfs = [{ kind: 'awh' as const, path: '7.awh/awh/a.xvg', record: '7.awh/awh/a.run.json', job: 'j', ended: null }], of = (m: string, o: object) => sys(m + '/ha/aa', { plan: ['sb'], pmfs, ...o });
+    const folders = [of('hmr+6', { variant: 'hmr' }), of('orig+6', { variant: 'original' }), of('fast+6', { variant: 'fast' }), sys('hmr+fast+6/ha/aa')];
+    const text = (b?: object) => renderToStaticMarkup(createElement(OverviewBody, { answer: { ...answer, folders }, hidden: new Set<string>(), onTick: noop, onOpen: noop, against: { plan: EMPTY_BUILD.plan, words: {}, error: '', besides: b as never } })).split('aria-label="systems"')[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    const none = { from: 'orig+6', differs: [], unknown: [], todo: false };
+    expect(text()).toMatch(/ha \/ aa 4 variants analyse these 4 free energy of these 4 orig\+6 original – built here .* fast\+6 fast water .* hmr\+6 hmr .* hmr\+fast\+6 hmr \+ fast water, by its name – found/);
+    expect(text()).not.toContain('also different');
+    const said = (hmr: object, fast: object = none) => text({ 'fast+6/ha/aa': fast, 'hmr+6/ha/aa': hmr });
+    expect(said(none)).toContain('4 variants · nothing else differs between those built here analyse');
+    expect(said({ ...none, todo: true })).toContain('· nothing else differs so far between those built here');
+    expect(said({ ...none, differs: ['salt 0.15 M → 0.3 M'], unknown: ['the box beyond 0.1 nm'] })).toMatch(/4 variants · compared with orig\+6 .* hmr – built here salt 0\.15 M → 0\.3 M not known: the box beyond 0\.1 nm .* found not known/);
   });
   it('a window\'s folder its build plan doesn\'t have: named, not called missing (8b R1)', () => {
     const folders = [sys('m/ha/aa', { plan: ['sb', 'us'], windows: [1, 9], stages: { '9.us': [] }, parts: { '9.us': { 1: ['9.us.gro'], 4: ['9.us.gro'], 9: ['9.us.gro'], 12: [] } } })];

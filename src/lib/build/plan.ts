@@ -239,6 +239,12 @@ export function tickFour(s: Systems, { end, ticked }: Four, was = end): Systems 
   return cellsOf(s).length ? withTicked(next, new Set([...cells, ...fresh.flatMap(m => cells.map(c => m + c.slice(c.indexOf('/'))))])) : withoutOnly(next)
 }
 
+/** Every system ticked for one method ticked for all four variants; without a method yet, every system of the lists (8d R4). */
+export function allFour(s: Systems, end: string): Systems {
+  const four = VARIANTS.map(variantKey), next = tickFour(s, { end, ticked: four })
+  return cellsOf(next).length ? withTicked(next, new Set([...tickedCells(next)].flatMap(c => [c, ...four.map(k => fourName(k, end) + c.slice(c.indexOf('/')))]))) : next
+}
+
 /** Every cell of the lists, methods × saccharides × sequences, in build order (T270). */
 export const cellsOf = (s: Pick<Systems, 'methods' | 'saccharides' | 'sequences'>) => s.methods.flatMap(m => s.saccharides.flatMap(c => s.sequences.map(q => cellKey(m, c, q))))
 /** The cells ticked in the grid: `only`, or every cell without it. */

@@ -111,15 +111,19 @@ const newestFirst = (a: FoundPmf, b: FoundPmf) => (b.ended ?? '').localeCompare(
 
 /**
  * A system's free energies (R5a, T284): the newest PMF of each method, older ones a press away, each with its numbers
- * by one rule (correct.ts). `folder`: the system's; `onGraph`: the chosen ones on compare's one graph. Read when the card is opened, one file after another; nothing is written.
+ * by one rule (correct.ts). `systems`: several systems' instead, by their methods' names, one kind of PMF at a time, each
+ * of `found` with its `system` (8d R4). `folder`: the system's, or the one their paths are below; `onGraph`: the chosen ones on compare's one graph. Read when the card is opened, one file after another; nothing is written.
  */
-export function FreeEnergyCard({ name, folder, found, onGraph }: { name: string; folder: string; found: FoundPmf[]; onGraph?: OnGraph }) {
+export function FreeEnergyCard({ name, folder, found, systems, onGraph }: { name: string; folder: string; found: (FoundPmf & { system?: string })[]; systems?: string[]; onGraph?: OnGraph }) {
   const [{ pmf: set, limits }] = useChartPrefs()
-  const [files, setFiles] = React.useState<Record<string, PmfFiles | { error: string }>>({}), [older, setOlder] = React.useState<Set<PmfKind>>(new Set())
+  const [files, setFiles] = React.useState<Record<string, PmfFiles | { error: string }>>({}), [older, setOlder] = React.useState<Set<string>>(new Set())
   const [ticks, setTicks] = React.useState<Record<string, boolean>>({}), [temps, setTemps] = React.useState<Record<string, number>>({})
   const [shared, setShared] = React.useState(false), [picked, setPicked] = React.useState<Correction | null>(null)
-  const kinds = (Object.keys(METHODS) as PmfKind[]).map(kind => ({ kind, all: found.filter(p => p.kind === kind).sort(newestFirst) })).filter(k => k.all.length)
-  const shown = kinds.flatMap(k => (older.has(k.kind) ? k.all : k.all.slice(0, 1))), wanted = shown.map(p => p.record).join('\n')
+  const kinds = (Object.keys(METHODS) as PmfKind[]).filter(k => found.some(p => p.kind === k)), having = (k: PmfKind) => new Set(found.filter(p => p.kind === k).map(p => p.system)).size
+  // Several systems start with the kind most of them have.
+  const [asOf, setAsOf] = React.useState<PmfKind | null>(null), one = asOf ?? kinds.reduce((a, k) => (having(k) > having(a) ? k : a), kinds[0])
+  const every = (systems ?? kinds).map(key => ({ key, name: systems ? key : METHODS[key as PmfKind], all: found.filter(p => (systems ? p.system === key && p.kind === one : p.kind === key)).sort(newestFirst) })), sets = every.filter(k => k.all.length), none = every.filter(k => !k.all.length)
+  const shown = sets.flatMap(k => (older.has(k.key) ? k.all : k.all.slice(0, 1))), wanted = shown.map(p => p.record).join('\n')
   // One request after another: each may read a run input with gmx dump.
   const asked = React.useRef(new Set<string>()), last = React.useRef(Promise.resolve())
   React.useEffect(() => {
@@ -128,7 +132,7 @@ export function FreeEnergyCard({ name, folder, found, onGraph }: { name: string;
       last.current = last.current.then(() => postJson<PmfFiles>('/api/pmf', { record: folder + '/' + record }).then(f => setFiles(s => ({ ...s, [record]: f })), e => setFiles(s => ({ ...s, [record]: { error: (e as Error).message } }))))
     }
   }, [wanted, folder])
-  const read = shown.flatMap(p => { const f = files[p.record]; return f && !('error' in f) ? [{ p: pmfOf(f, limits), at: folder + '/' + p.record, newest: kinds.some(k => k.all[0] === p) }] : [] })
+  const read = shown.flatMap(p => { const f = files[p.record]; return f && !('error' in f) ? [{ p: { ...pmfOf(f, limits), ...(p.system && { method: p.system }) }, at: folder + '/' + p.record, newest: sets.some(k => k.all[0] === p) }] : [] })
   const failed = shown.flatMap(p => { const f = files[p.record]; return f && 'error' in f ? [p.path + ': ' + f.error] : [] }), waiting = shown.filter(p => !files[p.record]).length
   const isChosen = (r: { p: Pmf; newest: boolean }) => ticks[r.p.id] ?? r.newest, picks = read.filter(isChosen), chosen = picks.map(r => r.p)
   // It starts with +2kT ln r unless a chosen PMF's coordinate has another correction, or none (T325).
@@ -140,6 +144,7 @@ export function FreeEnergyCard({ name, folder, found, onGraph }: { name: string;
     <section aria-label={'free energy of ' + name} className="flex flex-col gap-3 text-caption">
       <Section label="free energy"><span className="text-control">{name}</span></Section>
       <div className="flex flex-wrap items-end gap-x-5 gap-y-2">
+        {systems && <Choice label="PMF" value={one} options={Object.fromEntries(kinds.map(k => [k, METHODS[k]])) as Record<PmfKind, string>} onChange={setAsOf} />}
         <Choice label="numbers over" value={shared ? 'shared' : 'own'} options={{ own: 'its own range', shared: 'the range they share' }} onChange={v => setShared(v === 'shared')} />
         <Choice label="correction" value={how} options={CORRECTIONS} onChange={setPicked} />
         {why.length > 0 && <FieldHint className="pb-1">it starts with {CORRECTIONS[start]}: {why.join('; ')}{chosen.some(p => p.correction.how === 'kT') ? ' · suggested in a plane: +kT ln r' : ''}</FieldHint>}
@@ -148,10 +153,11 @@ export function FreeEnergyCard({ name, folder, found, onGraph }: { name: string;
       {rows.length > 0 && <FreeEnergyTable rows={rows} chosen={chosen.map(p => p.id)} onChoose={(id, on) => setTicks(t => ({ ...t, [id]: on }))}
         said={(how === 'none' ? 'no correction' : 'corrected: ' + CORRECTIONS[how] + ', each at its own temperature') + ' · the mean of the last tenth of the points at zero, ' + (shared ? 'of the range they share' : 'each over its own range')}
         onTemp={(id, t) => setTemps(s => { const { [id]: _, ...rest } = s; return t == null ? rest : { ...rest, [id]: t } })} />}
+      {none.length > 0 && <Status level="info" word="none yet">no {METHODS[one]} PMF found: {none.map(k => k.name).join(', ')}</Status>}
       {failed.map(f => <Status key={f} level="warning" word="not read">{f}</Status>)}
       {waiting > 0 && <span className="text-muted-foreground" aria-live="polite">reading {waiting} PMF{waiting === 1 ? '' : 's'}…</span>}
       <div className="flex flex-wrap items-center gap-2">
-        {kinds.filter(k => k.all.length > 1).map(k => <Button key={k.kind} size="sm" variant="outline" aria-pressed={older.has(k.kind)} onClick={() => setOlder(s => { const n = new Set(s); if (!n.delete(k.kind)) n.add(k.kind); return n })}>{(older.has(k.kind) ? 'hide ' : 'show ') + (k.all.length - 1) + ' older ' + METHODS[k.kind]}</Button>)}
+        {sets.filter(k => k.all.length > 1).map(k => <Button key={k.key} size="sm" variant="outline" aria-pressed={older.has(k.key)} onClick={() => setOlder(s => { const n = new Set(s); if (!n.delete(k.key)) n.add(k.key); return n })}>{(older.has(k.key) ? 'hide ' : 'show ') + (k.all.length - 1) + (systems ? ' older of ' : ' older ') + k.name}</Button>)}
         {onGraph && picks.length > 0 && <Button size="sm" onClick={() => onGraph(picks.map(r => r.at), how, Object.fromEntries(picks.flatMap(r => (temps[r.p.id] ? [[r.at, temps[r.p.id]]] : []))))}>one graph in compare</Button>}
         <span className="text-muted-foreground">an umbrella PMF&apos;s range: settings → charts</span>
       </div>

@@ -25,7 +25,7 @@ import { baseFolder, checkBuild, checkInputs as checkBuildInputs, checkLanding, 
 import { Builder, jobsExec, longIn, readRecord, type IfExists } from './build-run';
 import { reportOf, umbrellaRows } from './build-report';
 import { buildAgain, buildBeside, changeHere, previewAgain, previewChange, rebuild } from './change-system';
-import { baseOf, planWord } from './compare-plan';
+import { baseOf, besides, planWord } from './compare-plan';
 import { listOverview } from './overview';
 import { Looks, staleOf } from './stale';
 import { add, leaveOut, previewAdd, previewRerun, putBack, rerun, takeOut, Unanswered, type At } from './window-actions';
@@ -336,11 +336,14 @@ export function makeApi(ctx: Ctx): Api {
     const openPlan = (raw: unknown) => { const wrong = planProblems(raw); if (wrong.length) throw new HttpError(400, wrong.join('\n')); return upgradePlan(raw) as BuildPlan; };
     const changeOf = (b: ChangeBody) => { const from = STAGES.find(s => s.id === b.from)?.id; if (b.from != null && !from) throw new HttpError(400, 'no stage ' + b.from); return { folder: inside(String(b.folder ?? ''), roots()), plan: openPlan(b.plan), from, method: String(b.method ?? ''), seen: b.seen }; };
     if (is(req, 'POST', url, '/api/build/compare')) {
-      const b = await readJson<{ root?: string; rels?: unknown; plan?: unknown }>(req), plan = openPlan(b.plan), rels = Array.isArray(b.rels) ? b.rels.slice(0, OVERVIEW_MAX).map(String) : [], root = String(b.root ?? '');
+      const b = await readJson<{ root?: string; rels?: unknown; plan?: unknown; first?: Record<string, unknown> }>(req), plan = openPlan(b.plan), rels = Array.isArray(b.rels) ? b.rels.slice(0, OVERVIEW_MAX).map(String) : [], root = String(b.root ?? '');
       const sums = new Map<string, string | null>(), systems: Record<string, ReturnType<typeof planWord>> = {};
       // A pause now and then, so that 2,000 systems don't hold up the other tabs.
       for (const [i, rel] of rels.entries()) { if (i % 10 === 9) await new Promise(r => setImmediate(r)); systems[rel] = planWord(inside(join(root, rel), roots()), plan, sums, roots()); }
-      return { body: { systems } };
+      // Each against the first of its group (8d R4).
+      const beside: Record<string, ReturnType<typeof besides>> = {}, at = (rel: unknown) => inside(join(root, String(rel)), roots());
+      for (const [i, [rel, first]] of Object.entries(b.first ?? {}).slice(0, OVERVIEW_MAX).entries()) { if (i % 10 === 9) await new Promise(r => setImmediate(r)); beside[rel] = besides(at(first), at(rel), sums, roots()); }
+      return { body: { systems, besides: beside } };
     }
     if (is(req, 'POST', url, '/api/build/compare/system')) {
       const b = await readJson<ChangeBody>(req);

@@ -54,7 +54,7 @@ test('build a system from systems, follow it on progress until it waits for the 
   const marks = panel.getByRole('table', { name: 'stage by stage' }).locator('tbody tr td:nth-child(2)')
   await expect(marks).toHaveText(['stays', 'stays', 'again, here', 'again, here', 'prepared, then yours to submit', 'prepared, then yours to submit'])
   await page.getByRole('tab', { name: 'overview' }).click()
-  const system = page.getByRole('table', { name: 'systems' }).locator('tbody tr').first()
+  const system = page.getByRole('table', { name: 'systems' }).locator('tbody tr:has(td)').first()
   await expect(system.getByRole('cell').nth(3)).toHaveText(/^differseq_nvt\.mdp/)
   await change.click()
   await expect(marks).toHaveCount(6)
@@ -226,5 +226,49 @@ test('the four variants in build: ticked, their names\' end typed once, saved un
   for (const m of ['hmr+fast+7', 'mine', 'original+7']) await expect(page.getByLabel('leave out ' + m)).toBeVisible()
   await expect(page.getByRole('button', { name: /^leave out / })).toHaveCount(5)
   writeFileSync(pull, was)
+  expect(errors).toEqual([])
+})
+
+test('one system in four variants: ticked in one press, built together, together in the overview with what else differs, and their PMFs on one graph by name (8d R4)', async ({ page }) => {
+  const errors: string[] = []
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
+  page.on('pageerror', e => errors.push(e.message))
+  const FOUR = ['original+6', 'fast+6', 'hmr+6', 'hmr+fast+6'], Q = 'gggggggg', FIX = join(RUNNER, 'test/fixtures/awh')
+  writeFileSync(join(base, 'ff/charmm36s-jul2022-prosECCo75.ff/tip3p.itp'), '; yours\n')
+  await page.goto(url + '#symbuilder/systems')
+  for (const [what, v] of [['saccharide', 'o111'], ['sequence', Q]]) { await page.getByLabel('add a ' + what).fill(v); await page.keyboard.press('Enter') }
+  const four = page.getByRole('button', { name: 'all four variants of these systems' })
+  await expect(page.getByText('original+6, fast+6, hmr+6, hmr+fast+6: a system ticked in one is ticked in all four')).toBeVisible()
+  await four.click()
+  await expect(four).toBeDisabled()
+  for (const m of FOUR) await expect(page.getByLabel('build ' + m + '/o111/' + Q)).toBeChecked()
+  await page.getByRole('button', { name: 'build 4 systems' }).click()
+  await expect(page).toHaveURL(/#symbuilder\/progress$/)
+  for (const m of FOUR) await expect(page.getByRole('button', { name: m + ' / o111 / ' + Q }).getByText('cluster', { exact: true })).toBeVisible({ timeout: 60_000 })
+  // Their PMFs, by set-up's own jobs, from the real AWH files put in place of a cluster's.
+  const post = (path: string, b?: object) => page.evaluate(async ([p, d]) => (await fetch(p as string, d ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(d) } : {})).json(), [path, b ?? null] as const)
+  for (const m of FOUR.slice(0, 3)) {
+    const at = (ext: string) => join(base, 'solutions', m, 'o111', Q, '7.awh/7.awh.' + ext)
+    copyFileSync(join(FIX, 'awh.edr'), at('edr')); copyFileSync(join(FIX, 'topol.tpr'), at('tpr'))
+    const { id } = await post('/api/runs', { tool: 'awh', inputs: { edr: at('edr'), runInput: at('tpr') }, groups: [], options: { b: '20' } }) as { id: string }
+    await expect.poll(async () => (await post('/api/jobs') as { id: string; status: string }[]).find(j => j.id === id)?.status).toBe('done')
+  }
+  await page.getByRole('tab', { name: 'overview' }).click()
+  const systems = page.getByRole('table', { name: 'systems' }), group = systems.locator('tbody').filter({ hasText: 'o111 / ' + Q }), heading = group.locator('th')
+  await expect(heading).toContainText('4 variants · nothing else differs')
+  await expect(group.locator('tr:has(td) > td:first-child')).toHaveText(['original+6original', 'fast+6fast water', 'hmr+6hmr', 'hmr+fast+6hmr + fast water'])
+  const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).disableRules(['region']).analyze()
+  expect(axe.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => v.id + ' ' + v.nodes[0].target.join(' '))).toEqual([])
+  await group.getByRole('button', { name: /^free energy of these 4/ }).click()
+  const card = page.getByRole('region', { name: 'free energy of o111 / ' + Q + ', 4 variants' })
+  for (const m of FOUR.slice(0, 3)) await expect(card.getByRole('checkbox', { name: new RegExp('^choose ' + m.replace('+', '\\+') + ',') })).toBeChecked()
+  await expect(card.getByText('no AWH PMF found: hmr+fast+6')).toBeVisible()
+  await card.getByRole('button', { name: 'one graph in compare' }).click()
+  const one = page.getByRole('region', { name: 'one graph', exact: true })
+  await expect(one.getByRole('table', { name: 'free energies' }).locator('tbody td:first-child b')).toHaveText(FOUR.slice(0, 3).map(m => 'awh_7.awh · ' + m))
+  // The four in batch, nothing run.
+  await page.goBack()
+  await group.getByRole('button', { name: /^analyse these 4/ }).click()
+  await expect(page.getByText('only the matches in the 4 systems chosen in the overview are ticked')).toBeVisible()
   expect(errors).toEqual([])
 })

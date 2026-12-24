@@ -5,10 +5,10 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { comparePlans, everyStep, planLine, setAside, stageName, type FilesNow, type StageRow, type SystemComparison } from '../src/lib/build/compare';
-import { keptMdp } from '../src/lib/build/made';
+import { besidesText, comparePlans, everyStep, planLine, setAside, stageName, type Besides, type FilesNow, type StageRow, type SystemComparison } from '../src/lib/build/compare';
+import { keptMdp, newest } from '../src/lib/build/made';
 import { mdpSummary } from '../src/lib/build/mdp';
-import { alone, systemsOf, type BuildPlan, type StageId } from '../src/lib/build/plan';
+import { alone, FOR_2FS, MADE, madeFor2fs, mdpAsked, systemsOf, variantOf, withMdp, type BuildPlan, type MdpStage, type StageId } from '../src/lib/build/plan';
 import { PROFILES, qqScript, STEP_FOLDER, walkersScript, type Profile } from '../src/lib/build/qq';
 import { LOG_TAIL, logEnd } from '../src/lib/build/syscheck';
 import { tail } from './build-check';
@@ -80,4 +80,23 @@ export function comparePlan(root: string, plan: BuildPlan, profiles: Profiles = 
 export function planWord(root: string, plan: BuildPlan, sums = new Map<string, string | null>(), allowed?: string[]) {
   const rec = readRecord(root);
   return rec && planLine(comparePlans(rec, plan, filesOf(root, rec, sums, allowed)));
+}
+
+/**
+ * What differs between two systems apart from their variant (8d R4): the first against the plan the other was built
+ * with and the files it read. Where only the first is without hydrogen masses, a stage's file of the other's counts as
+ * made for 2 fs. Null where one of them has no build.json of gmx-cypher's.
+ */
+export function besides(first: string, second: string, sums = new Map<string, string | null>(), allowed?: string[]): Besides | null {
+  const rec = readRecord(first), other = readRecord(second);
+  if (!rec || !other) return null;
+  const v = variantOf(rec.system), w = variantOf(other.system), done = [...newest(other.steps).values()], now = filesOf(second, other, sums, allowed);
+  const science = (Object.keys(other.plan.science.mdp) as MdpStage[]).reduce((sc, stage) => {
+    const had = mdpAsked(rec.plan.science, stage, v), has = mdpAsked(other.plan.science, stage, w);
+    return withMdp(sc, stage, v, w.hmr && !v.hmr && MADE.includes(stage) && had !== has && !madeFor2fs(has) ? has + FOR_2FS : has);
+  }, other.plan.science);
+  // What the other read; a file it hasn't read yet, as it is now.
+  const read: Record<string, string | null> = Object.assign({}, ...done.map(s => s.reads)), sha = (p: string) => read[p] ?? read[other.system.dir + '/' + p] ?? now.sha(p);
+  const c = comparePlans({ ...rec, windowsChanged: undefined }, { ...other.plan, science }, { ...filesOf(first, rec, sums, allowed), sha, text: p => { const is = sha(p); return is == null || is === now.sha(p) ? now.text(p) : now.kept(p, is); } });
+  return { from: rec.system.method, differs: besidesText(c), unknown: [...new Set([...c.unknown, ...(done.some(s => !s.reads) ? ['what its steps read'] : [])])], todo: c.stages.some(s => s.fate === 'todo') };
 }

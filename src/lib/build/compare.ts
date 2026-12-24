@@ -223,6 +223,10 @@ export function comparePlans(rec: ComparedRecord, asked: BuildPlan, now: FilesNo
 }
 const ionText = (a: string[]) => { const of = (f: string) => a[a.indexOf(f) + 1]; return of('-np') + ' ' + of('-pname') + ' and ' + of('-nn') + ' ' + of('-nname') }
 
+/** What differs between two built systems of one saccharide and sequence apart from their variant (8d R4): the method of the first, `from`; in lines; what isn't known; whether the first has stages still to do, which nothing is said of. */
+export interface Besides { from: string; differs: string[]; unknown: string[]; todo: boolean }
+export const besidesText = (c: PlanComparison): string[] => c.differs.map(d => differText({ ...d, was: d.was.replace(/ · [\w ]+ added$/, ''), now: d.now.replace(/^edited since/, 'another text') }))
+
 /** The overview's line for a system: its word, and what differs or isn't known. */
 export function planLine(c: PlanComparison): { word: PlanWord; text: string } {
   const todo = c.stages.filter(s => s.fate === 'todo').map(s => stageName(s.stage))

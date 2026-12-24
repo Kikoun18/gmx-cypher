@@ -52,10 +52,10 @@ describe('overviewRows (R2a, T271)', () => {
     ];
     const { rows, skipped } = overviewRows(l, jobs);
     expect(table(rows)).toEqual([
-      'charmm+4/o111/MMMMMMMM | charmm+4 | 0 | found | d d d s - - - s1/3 | 3 stages done | 6.eqnpt: no .gro; 9.us: 1 of 3 windows done | 1374604 Q us/2 | —',
+      'm/ha/aa | m | 0 | found | s - - - - - - - | 0 stages done | no 3.salted.gro | — | —',
       'hmr+fast+6/ha/WRWYCR | hmr+fast+6 | 0 | built here | d d d d . d s1/2 . | 5 of 6 stages done | 9.multiwalker: 1 of 2 walkers done | 1374603 R walkers | multiwalker awh',
       'hmr+fast+6r/ha/WRWYCR | hmr+fast+6 | 1 | found | d d s - - - - - | 2 stages done | 5.eqnvt: no .gro | — | —',
-      'm/ha/aa | m | 0 | found | s - - - - - - - | 0 stages done | no 3.salted.gro | — | —',
+      'charmm+4/o111/MMMMMMMM | charmm+4 | 0 | found | d d d s - - - s1/3 | 3 stages done | 6.eqnpt: no .gro; 9.us: 1 of 3 windows done | 1374604 Q us/2 | —',
     ]);
     expect(skipped).toEqual([{ rel: 'notes/ha/old', why: 'not a system: no build.json, no 3.salted.gro, no stage folder' }]);
   });

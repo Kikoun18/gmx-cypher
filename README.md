@@ -104,7 +104,9 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   else, are said in words before anything is built. With the umbrella stage on, the windows' table is under the
   preview, with the checks below. **The grid** (one per saccharide: methods down, sequences across) says which
   systems are built: a box per cell, per row and per column (a minus when only some of its cells are ticked), and a
-  count with the repeats. The first lists tick every combination; after that a name added adds its cells unticked and
+  count with the repeats. **all four variants of these systems** makes the four variants methods (`original+6`,
+  `fast+6`, `hmr+6`, `hmr+fast+6`; the end is typed in *build*) and ticks every system ticked in one method in all
+  four. Other methods and their ticks stay. The first lists tick every combination; after that a name added adds its cells unticked and
   keeps the other ticks, and a cell whose name was taken out is dropped, in words. Every cell ticked saves no `only`
   in the plan, so such a plan is the same file as before.
 - **files**: what a build reads from the **base folder** (*settings → SymBuilder*; it must be inside an allowed
@@ -164,7 +166,13 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
 - **overview**: every system under the base folder's `solutions/{method}/{saccharide}/{sequence}`, repeats included,
   or under another root inside the allowed folders with a path template a fixed number of folders down (`{method}`,
   `{column}`, `{seq}`, `{*}`). Each is *built here* (its `build.json` is gmx-cypher's) or *found* (built elsewhere;
-  shown, never claimed). The table has a mark per stage (*done*: its `.gro`; *started*: its folder; dashed: not in its
+  shown, never claimed). **Systems of one saccharide and sequence stand together**, each with its variant: by its record
+  for one built here, *by its name* for one found, *variant not known* where the name says none. *also different* says
+  what else sets each apart from the first one built here: box, salt, distances, windows, tiles, and each input file by
+  its settings, as in "salt 0.15 M → 0.3 M". A 4 fs mdp file counts as made for 2 fs where the first system has a 2 fs
+  file for that stage, so only what differs besides the time step is named. The heading names the system the others
+  are compared with, or says *nothing else differs* when nothing did. *analyse these N* opens batch with them, and *free energy of
+  these N* their PMFs together. The table has a mark per stage (*done*: its `.gro`; *started*: its folder; dashed: not in its
   plan), the walkers and windows done of all, the cluster's jobs as the cluster tab last read them, the PMFs set-up's
   finished awh and WHAM jobs left in the system's folders, and what is missing. A grid like the systems one chooses
   which systems to show. The listing goes by names: it reads only `build.json` and set-up's run records (each a file of
@@ -218,6 +226,9 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   - **analyse** opens set-up's batch mode with the overview's root, its template followed by the walkers', AWH's or
     the windows' trajectories (`9.multiwalker/{run}/9.multiwalker.xtc`, `7.awh/7.awh.xtc`, `9.us/{run}/9.us.xtc`),
     and only the matches in the systems shown ticked. You choose the recipe there, preview, and press run.
+  - **free energy of these N** (in a group's heading) opens that card for all of them: one kind of PMF at a time, starting
+    with the kind most of them have, the newest of each system under its method's name, and which have none yet. *one
+    graph in compare* draws them together, for example one method in its four variants.
   - **free energy** (under *PMFs*) opens a system's card: the newest PMF of each method (*AWH*, *multiwalker AWH*,
     *umbrella*, the names used on every page and in every export), the older ones a press away. Each has when it was
     made, its temperature and where that comes from, its range, minimum, where the minimum is, its area and what its
@@ -523,7 +534,8 @@ open).
 - **Names**: a graph of several results is titled by what they share, and its legend names the rest: "MMMMMMMM" and
   "PPPPPPPP" for two sequences of one saccharide, "o111/MMMMMMMM" and "pg/PPPPPPPP" for two saccharides. The legend
   has the fewest names that tell the curves apart, and always the saccharide, the sequence and how a free energy was
-  computed where they differ.
+  computed where they differ. Without a connected project, records of the same name are told apart by the folder that
+  differs, as jobs are: "awh_7.awh · original+6" and "awh_7.awh · hmr+6".
 - **Free energies on one graph**: AWH, multiwalker AWH and umbrella together, each named by its method. An RDF, or a
   file not known to be a PMF, is left out with the reason. One line under the graph, in the figures, the CSV and the
   HTML page says the correction, the temperature, the zero and the points; a table gives each PMF's range, minimum, where

@@ -2,7 +2,7 @@ import * as React from 'react'
 import { RefreshCw, TriangleAlert, X } from 'lucide-react'
 import { postJson } from '../api'
 import type { JobState } from '../lib/cluster'
-import { OVERVIEW_TEMPLATE, overviewRows, rowCell, stagesText, type OverviewJob, type OverviewListing, type OverviewRow, type StageMark } from '../lib/build/overview'
+import { firstOf, groupsOf, groupText, OVERVIEW_TEMPLATE, overviewRows, rowCell, stagesText, type OverviewJob, type OverviewListing, type OverviewRow, type StageMark } from '../lib/build/overview'
 import { METHODS, type PmfKind } from '../lib/displayName'
 import { cn } from '../lib/utils'
 import { Alert, AlertDescription, AlertTitle } from '../ui/alert'
@@ -19,8 +19,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { CellGrid } from './CellGrid'
 import { FreeEnergyCard, type OnGraph } from './FreeEnergy'
 import type { OnWham } from './Summary'
-import type { PlanWord } from '../lib/build/compare'
-import type { BuildPlan } from '../lib/build/plan'
+import type { Besides, PlanWord } from '../lib/build/compare'
+import { VARIANTS, variantKey, variantName, type BuildPlan } from '../lib/build/plan'
 import { PlanMark, WhatChanges } from './WhatChanges'
 import { SystemWindowsCard } from './WindowCard'
 
@@ -29,7 +29,7 @@ export interface OverviewAnswer extends OverviewListing { read: string | null; j
 /** What POST /api/build/overview/check answers (server/syscheck.ts): its report's place in the base folder and each system's findings. */
 export interface CheckAnswer { log: string; systems: { rel: string; findings: string[] }[] }
 /** Each built system against the build plan open now (8c R2), by its path below the root; why there is none. */
-export interface AgainstPlan { plan: BuildPlan; words: Record<string, { word: PlanWord; text: string } | null>; error: string }
+export interface AgainstPlan { plan: BuildPlan; words: Record<string, { word: PlanWord; text: string } | null>; /** Against the first built here of its group (8d R4). */ besides?: Record<string, Besides | null>; error: string }
 /** The check as the page holds it: running, its answer, or why it gave none. */
 export interface CheckState { busy: boolean; answer: CheckAnswer | null; error: string; run: (rels: string[]) => void }
 
@@ -64,8 +64,26 @@ function Findings({ row, checked }: { row: OverviewRow; checked: string[] | null
   return <span className="flex flex-col gap-0.5">{all.map(f => <Status key={f} inline level="warning" word={row.findings.includes(f) ? 'missing' : 'check'}>{f}</Status>)}{extra}</span>
 }
 
-/** The rows the grid shows, in a table: system, repeat, origin, stages, cluster jobs, PMFs found, what is missing. */
-export function OverviewTable({ rows, root, read, checked = null, against = null, onGraph, onWham, onBuild }: { rows: OverviewRow[]; against?: AgainstPlan | null; onBuild?: () => void; onGraph?: OnGraph; onWham?: OnWham; /** The folder the rows' paths are below. */ root: string; read: string | null
+/** A row's variant, by its record; of a system found, what its name says of it. */
+function VariantMark({ of }: { of: OverviewRow['variant'] }) {
+  if (!of) return <span className="text-muted-foreground">variant not known</span>
+  const v = VARIANTS.find(x => variantKey(x) === of.key)!, name = variantName(v)
+  return of.by === 'record' ? <Badge tone={v.hmr ? 'sky' : undefined}>{name}</Badge> : <span className="text-muted-foreground">{name}, by its name</span>
+}
+/** What else differs from the first of its group, or that nothing else does; what isn't known is said. */
+const Also = ({ of, found }: { of?: Besides | null; found: boolean }) => (!of || (!of.differs.length && !of.unknown.length) ? <span className="text-muted-foreground">{found ? 'not known' : '–'}</span>
+  : <span className="flex flex-col gap-0.5">{of.differs.map(d => <span key={d} className="break-words">{d}</span>)}{of.unknown.length > 0 && <span className="text-muted-foreground">not known: {of.unknown.join(', ')}</span>}</span>)
+
+/** What a group's heading says of it: that nothing else differs, only when that is known of each, or which one the rows are compared with. */
+function groupSaid(rows: OverviewRow[], besides: Record<string, Besides | null>): string {
+  const of = rows.flatMap(r => besides[r.rel] ?? [])
+  if (!of.length) return ''
+  if (of.some(b => b.differs.length || b.unknown.length)) return ' · compared with ' + of[0].from
+  return ' · nothing else differs' + (of.some(b => b.todo) ? ' so far' : '') + (rows.some(r => r.origin === 'found') ? ' between those built here' : '')
+}
+
+/** The rows the grid shows, in a table, a system's variants together: system, repeat, origin, stages, cluster jobs, PMFs found, what is missing. */
+export function OverviewTable({ rows, root, read, checked = null, against = null, onGraph, onWham, onBuild, onAnalyse }: { rows: OverviewRow[]; /** These systems in batch (8d R4). */ onAnalyse?: (rels: string[]) => void; against?: AgainstPlan | null; onBuild?: () => void; onGraph?: OnGraph; onWham?: OnWham; /** The folder the rows' paths are below. */ root: string; read: string | null
   /** The check's findings by system (R2b): the overview's, then the run inputs'; a system checked shows them in place of the overview's. */
   checked?: Map<string, string[]> | null }) {
   // One system's free-energy card (R5a), under its row.
@@ -74,17 +92,32 @@ export function OverviewTable({ rows, root, read, checked = null, against = null
   const [windows, setWindows] = React.useState<string | null>(null)
   // What would change in one built system (8c R2), under its row too.
   const [changes, setChanges] = React.useState<string | null>(null)
+  // One group's free energies, a method each, under its heading (8d R4).
+  const [several, setSeveral] = React.useState<string | null>(null)
+  // By its method, or its path where two have one.
+  const groups = groupsOf(rows).map(g => ({ ...g, name: (r: OverviewRow) => (g.rows.some(x => x !== r && x.method === r.method) ? r.rel : r.method) })), besides = against?.besides ?? {}, also = rows.some(r => besides[r.rel])
+  const columns = ['system', 'repeat', 'origin', ...(also ? ['also different'] : []), ...(against ? ['plan'] : []), 'stages', 'cluster', 'PMFs', 'findings'], wide = columns.length
   return (
     <div className="flex flex-col gap-2">
       <div className="overflow-x-auto rounded-2xl border border-border bg-card">
         <table aria-label="systems" className="w-full text-caption">
-          <thead><tr className="border-b border-border text-left text-label uppercase text-muted-foreground">{['system', 'repeat', 'origin', ...(against ? ['plan'] : []), 'stages', 'cluster', 'PMFs', 'findings'].map(h => <th key={h} scope="col" className="px-2.5 py-1.5 font-normal">{h}</th>)}</tr></thead>
-          <tbody>{rows.map(r => (<React.Fragment key={r.rel}>
+          <thead><tr className="border-b border-border text-left text-label uppercase text-muted-foreground">{columns.map(h => <th key={h} scope="col" className="px-2.5 py-1.5 font-normal">{h}</th>)}</tr></thead>
+          {groups.map(({ key, rows, name }) => <tbody key={key} className="border-t border-border first-of-type:border-t-0">
+            <tr className="border-b border-border bg-muted/40"><th scope="rowgroup" colSpan={wide} className="px-2.5 py-1.5 text-left font-normal">
+              <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1"><b>{key}</b><span className="text-muted-foreground">{groupText(rows)}{groupSaid(rows, besides)}</span>
+                {rows.length > 1 && <span className="flex flex-wrap gap-2">
+                  {onAnalyse && <Button size="sm" variant="outline" aria-label={'analyse these ' + rows.length + ' of ' + key} onClick={() => onAnalyse(rows.map(r => r.rel))}>analyse these {rows.length}</Button>}
+                  {rows.filter(r => r.pmfs.length).length > 1 && <Button size="sm" variant="outline" aria-expanded={several === key} aria-label={'free energy of these ' + rows.length + ' of ' + key} onClick={() => setSeveral(o => (o === key ? null : key))}>free energy of these {rows.length}</Button>}
+                </span>}</span></th></tr>
+            {several === key && <tr className="border-b border-border bg-muted/40"><td colSpan={wide} className="px-3 py-3"><FreeEnergyCard key={root + '/' + key} name={key + ', ' + groupText(rows)} folder={root} systems={rows.map(name)} onGraph={onGraph}
+              found={rows.flatMap(r => r.pmfs.map(p => ({ ...p, system: name(r), path: r.rel + '/' + p.path, record: r.rel + '/' + p.record })))} /></td></tr>}
+            {rows.map(r => (<React.Fragment key={r.rel}>
             <tr className="border-b border-border/60 align-top last:border-0">
-              <td className="whitespace-nowrap px-2.5 py-1.5"><b>{r.base}</b> / {r.saccharide} / {r.sequence}</td>
+              <td className="whitespace-nowrap py-1.5 pl-5 pr-2.5"><b>{r.base}</b><br /><VariantMark of={r.variant} /></td>
               <td className="px-2.5 py-1.5 tabular-nums">{r.repeat ? r.method.slice(r.base.length) : '–'}</td>
               <td className="px-2.5 py-1.5">{r.origin === 'built here' ? <Badge variant="secondary">built here</Badge> : <Badge>found</Badge>}</td>
-              {against && <td className="min-w-[150px] px-2.5 py-1.5">{against.words[r.rel] ? <span className="flex flex-col items-start gap-0.5"><PlanMark word={against.words[r.rel]!.word} />{against.words[r.rel]!.text && <span className="text-muted-foreground">{against.words[r.rel]!.text}</span>}
+              {also && <td className="min-w-[110px] px-2.5 py-1.5"><Also of={besides[r.rel]} found={r.origin === 'found'} /></td>}
+              {against && <td className="min-w-[130px] px-2.5 py-1.5">{against.words[r.rel] ? <span className="flex flex-col items-start gap-0.5"><PlanMark word={against.words[r.rel]!.word} />{against.words[r.rel]!.text && <span className="text-muted-foreground">{against.words[r.rel]!.text}</span>}
                 <Button size="sm" variant="outline" className="mt-0.5" aria-expanded={changes === r.rel} aria-label={'what would change in ' + r.rel} onClick={() => setChanges(o => (o === r.rel ? null : r.rel))}>what would change</Button></span> : <span className="text-muted-foreground">–</span>}</td>}
               <td className="px-2.5 py-1.5"><StageMarks row={r} />{r.origin === 'built here' && r.stages.some(s => s.id === 'us' && s.of) && <Button size="sm" variant="outline" className="mt-1" aria-expanded={windows === r.rel} aria-label={'windows of ' + r.rel} onClick={() => setWindows(o => (o === r.rel ? null : r.rel))}>windows</Button>}</td>
               <td className="px-2.5 py-1.5">{r.jobs.length ? <span className="flex flex-col gap-1">{r.jobs.map(j => <JobMark key={j.id} id={j.id} state={j.state} where={j.window ? 'window ' + j.window : j.stage} />)}</span> : <span className="text-muted-foreground">–</span>}</td>
@@ -94,10 +127,10 @@ export function OverviewTable({ rows, root, read, checked = null, against = null
               </span> : <span className="text-muted-foreground">–</span>}</td>
               <td className="min-w-[200px] px-2.5 py-1.5"><Findings row={r} checked={checked?.get(r.rel) ?? null} /></td>
             </tr>
-            {against && changes === r.rel && <tr className="border-b border-border bg-muted/40 last:border-0"><td colSpan={8} className="px-3 py-3"><WhatChanges key={root + '/' + r.rel} name={r.rel} folder={root + '/' + r.rel} plan={against.plan} onStarted={onBuild} /></td></tr>}
-            {windows === r.rel && <tr className="border-b border-border bg-muted/40 last:border-0"><td colSpan={8} className="px-3 py-3"><SystemWindowsCard key={root + '/' + r.rel} folder={root + '/' + r.rel} onWham={onWham} onGraph={onGraph} /></td></tr>}
-            {open === r.rel && <tr className="border-b border-border bg-muted/40 last:border-0"><td colSpan={8} className="px-3 py-3"><FreeEnergyCard key={root + '/' + r.rel} name={r.rel} folder={root + '/' + r.rel} found={r.pmfs} onGraph={onGraph} /></td></tr>}
-          </React.Fragment>))}</tbody>
+            {against && changes === r.rel && <tr className="border-b border-border bg-muted/40 last:border-0"><td colSpan={wide} className="px-3 py-3"><WhatChanges key={root + '/' + r.rel} name={r.rel} folder={root + '/' + r.rel} plan={against.plan} onStarted={onBuild} /></td></tr>}
+            {windows === r.rel && <tr className="border-b border-border bg-muted/40 last:border-0"><td colSpan={wide} className="px-3 py-3"><SystemWindowsCard key={root + '/' + r.rel} folder={root + '/' + r.rel} onWham={onWham} onGraph={onGraph} /></td></tr>}
+            {open === r.rel && <tr className="border-b border-border bg-muted/40 last:border-0"><td colSpan={wide} className="px-3 py-3"><FreeEnergyCard key={root + '/' + r.rel} name={r.rel} folder={root + '/' + r.rel} found={r.pmfs} onGraph={onGraph} /></td></tr>}
+          </React.Fragment>))}</tbody>)}
         </table>
       </div>
       <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-muted-foreground">
@@ -107,6 +140,7 @@ export function OverviewTable({ rows, root, read, checked = null, against = null
         <span className="flex items-center gap-1"><span className={cn('size-3 rounded-[3px]', MARK.none)} />no folder, or none of its files</span>
         <span className="flex items-center gap-1"><span className={cn('size-3 rounded-[3px]', UNPLANNED)} />not in its plan</span>
         <span>· cluster: {read ? 'qq jobs -e as the cluster tab last read it, at ' + hm(read) : 'no qq jobs read since gmx-cypher started: open the cluster tab'}</span>
+        {also && <span>· also different: apart from the variant, from the first built here of the same saccharide and sequence, by what each one&apos;s steps ran with and read</span>}
         {against && <span>· plan: a system built here, against the build plan open now, <b>{against.plan.name}</b>: every value and every input file, by SHA-256, the force field by its name only{against.error && ' · not compared: ' + against.error}</span>}
         <span>· PMFs: set-up&apos;s finished awh and WHAM jobs in the system&apos;s folders</span>
       </span>
@@ -146,7 +180,7 @@ export function OverviewBody({ answer, hidden, onTick, check = null, against = n
         {check && <span className="text-caption text-muted-foreground">check: each stage&apos;s run input read by gmx dump -s (its temperature, its pull coordinate, its planned length), the report written once to the base folder&apos;s logs/ · {LENGTHS}</span>}
         {check?.error && <Status level="error" word="not checked">{check.error}</Status>}
         {check?.answer && <Status level="ok" word="checked">{check.answer.systems.length} system{check.answer.systems.length === 1 ? '' : 's'} · the report: {check.answer.log} in the base folder</Status>}
-        {shown.length ? <OverviewTable rows={shown} root={answer.root} read={answer.read} checked={checked} against={against} onBuild={onBuild} onGraph={onGraph} onWham={onWham} /> : <p className="m-0 text-control text-muted-foreground">no cell is ticked in the grid</p>}
+        {shown.length ? <OverviewTable rows={shown} root={answer.root} read={answer.read} checked={checked} against={against} onBuild={onBuild} onGraph={onGraph} onWham={onWham} onAnalyse={onOpen && (rels => onOpen(what, rels))} /> : <p className="m-0 text-control text-muted-foreground">no cell is ticked in the grid</p>}
         {onOpen && <>
           <Section label="analyse" />
           <div className="flex flex-wrap items-end gap-3">
@@ -205,8 +239,8 @@ export function OverviewView({ base, plan, onAnalyse, onGraph, onWham, onBuild }
     const rels = answer?.folders.filter(f => f.plan).map(f => f.rel) ?? []
     if (!answer || !plan || !rels.length) return
     let alive = true
-    postJson<{ systems: AgainstPlan['words'] }>('/api/build/compare', { root: answer.root, rels, plan }).then(
-      a => alive && setAgainst({ of: answer, plan, words: a.systems, error: '' }), e => alive && setAgainst({ of: answer, plan, words: {}, error: (e as Error).message }))
+    postJson<{ systems: AgainstPlan['words']; besides: AgainstPlan['besides'] }>('/api/build/compare', { root: answer.root, rels, plan, first: firstOf(overviewRows(answer).rows) }).then(
+      a => alive && setAgainst({ of: answer, plan, words: a.systems, besides: a.besides, error: '' }), e => alive && setAgainst({ of: answer, plan, words: {}, error: (e as Error).message }))
     return () => { alive = false }
   }, [answer, plan])
   const tick = (cells: string[], on: boolean) => setHidden(h => { const n = new Set(h); for (const c of cells) if (on) n.delete(c); else n.add(c); return n })

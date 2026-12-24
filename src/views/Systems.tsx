@@ -4,7 +4,7 @@ import type { BuildLanding } from '../buildCheck'
 import type { BuildDraft, IfExists } from '../buildDraft'
 import type { PmfLanding } from '../lib/build/landing'
 import type { AnswersCheck } from '../lib/build/pdb2gmx'
-import { cellsOf, cleanOnly, keepCells, methodVariant, nameAgainst, nameProblem, repeatClashes, repeatName, STAGES, systemsOf, tickCells, tickedCells, variantName, variantProblems, type Systems, type Variant } from '../lib/build/plan'
+import { allFour, cellsOf, cleanOnly, END, endProblem, fourName, keepCells, methodVariant, nameAgainst, nameProblem, repeatClashes, repeatName, STAGES, systemsOf, tickCells, tickedCells, variantKey, variantName, variantProblems, VARIANTS, type Systems, type Variant } from '../lib/build/plan'
 import { systemsFromProject, type ProjectLike } from '../lib/build/project'
 import { orderProblems, planSystem } from '../lib/build/steps'
 import { toneSolid, toneSoft, toneText, type Tone } from '../lib/tones'
@@ -113,7 +113,7 @@ export function SystemsView({ draft, setDraft, missing = null, answers = null, t
   React.useEffect(() => { if (dropped.length) setDraft(d => ({ ...d, systems: cleanOnly(d.systems).systems })) }, [dropped, setDraft])
   const cells = cellsOf(s), inGrid = tickedCells(s), ticked = cells.filter(c => inGrid.has(c)).length
   const sacTone = (c: string) => TONES[Math.max(0, s.saccharides.indexOf(c)) % TONES.length]
-  const plan = draft.plan
+  const plan = draft.plan, end = draft.end ?? END, four = allFour(s, end), endWrong = endProblem(end)
   const rows = React.useMemo(() => all.slice(0, 200).map(sys => { const steps = planSystem(plan, sys, { base: '{base}' }); return { sys, steps, problems: orderProblems(steps) } }), [all, plan])
   const here = rows[0]?.steps.filter(x => x.where === 'here').length ?? 0, scripts = rows[0]?.steps.filter(x => x.where === 'cluster').length ?? 0
   const inProject = !!(project || landing)
@@ -154,6 +154,10 @@ export function SystemsView({ draft, setDraft, missing = null, answers = null, t
         <Chips label="{saccharide}" kind="saccharide" items={s.saccharides} tones={i => TONES[i % TONES.length]} onChange={v => set({ saccharides: v })} />
         <Chips label="{sequence}" kind="sequence" items={s.sequences} tones={() => 'coral'} onChange={v => set({ sequences: v })} />
         <span className="text-caption text-muted-foreground">a new method starts with what its name says: hmr · hydrogen masses by gromologist, fast · TIP3PF water · a method's repeats have its variant · sequences keep your spelling in folder names, upper-case for PyMOL</span>
+        <div className="flex flex-wrap items-center gap-2 text-caption">
+          <Button size="sm" disabled={!!endWrong || JSON.stringify(four) === JSON.stringify(s)} aria-describedby="four-names" onClick={() => setDraft(d => ({ ...d, systems: allFour(d.systems, end) }))}>all four variants of these systems</Button>
+          <span id="four-names" className="text-muted-foreground">{endWrong ?? VARIANTS.map(v => fourName(variantKey(v), end)).join(', ') + ': a system ticked in one is ticked in all four · the end of the four names is in build'}</span>
+        </div>
         {dropped.length > 0 && <Status inline level="warning" word="check">dropped {dropped.slice(0, 3).join(', ')}{dropped.length > 3 ? ' and ' + (dropped.length - 3) + ' more' : ''}: no longer in the lists</Status>}
         {cells.length > 0 && <>
           <Head label="which systems to build" />

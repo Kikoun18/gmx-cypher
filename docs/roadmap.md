@@ -507,7 +507,7 @@ From [`batch-8d.md`](batch-8d.md) (session 10 of 11): the four variants (origina
 - [x] R2b The four templates (T476–T480) — **stop**
 
 ### Phase 3: Several variants, and finish (R4)
-- [ ] R4 One system in several variants, built and compared
+- [x] R4 One system in several variants, built and compared (T481–T486)
 - [ ] README, contract, a fresh-context review told to look first for a stage that could run at 4 fs without hydrogen masses, the final report of batch 8, the steps to merge — **stop**
 
 ### Backlog (Batch 8d: add to it, don't do it)
