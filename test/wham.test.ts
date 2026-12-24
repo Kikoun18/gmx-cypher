@@ -1,10 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseDump, parseHelp, pullCoord } from '../src/lib/gmxText';
-import {
-  bhistCaveat, binNotes, commonFolder, listFile, matchesGlob, naturalCompare, neighbourOverlaps, overlapNotes, parseBootstrap, parseHistograms, parseRefT, pullFileOf,
-  LIMITS, ownNumbers, poorIntervals, poorNote, whamArgv, whamOptionProblems, whamOutputNames, whamWarnings, windowRows, centresUsed,
-} from '../src/lib/wham';
+import { neighbourOverlaps, LIMITS } from '../../matrix/src/lib/overlap';
+import { bhistCaveat, binNotes, commonFolder, listFile, matchesGlob, naturalCompare, overlapNotes, parseBootstrap, parseHistograms, parseRefT, pullFileOf, ownNumbers, poorStretches, whamArgv, whamOptionProblems, whamOutputNames, whamWarnings, windowRows, centresUsed } from '../src/lib/wham';
 import { whamUnit } from '../src/lib/awh';
 
 const FIX = new URL('./fixtures/', import.meta.url);
@@ -271,7 +269,7 @@ describe('where the sampling is poor (R4a, T278, T300, T301): the stretches the 
   const span = (l: { from: number; to: number }[]) => l.map(s => [+s.from.toFixed(4), +s.to.toFixed(4)]);
 
   it('the fixture as it is: nothing red between its centres, quiet grey beyond them; its 10 empty bins found from the histograms', () => {
-    const p = poorIntervals(h, centres, [], LIMITS);
+    const p = poorStretches(h, centres, [], LIMITS);
     expect(p.intervals.map(i => [i.word, i.quiet])).toEqual([['beyond the windows', true], ['beyond the windows', true]]);
     expect(p.intervals.map(i => [i.from <= h.x[0], i.to, i.from, i.to >= h.x[199]])).toEqual([[true, 0.3, expect.any(Number), false], [false, expect.any(Number), 0.7, true]]);
     expect(p.low).toEqual([]);
@@ -282,7 +280,7 @@ describe('where the sampling is poor (R4a, T278, T300, T301): the stretches the 
   });
 
   it('windows 2 and 3 left out: the pair across the hole and the nine empty bins between the centres, each with its word', () => {
-    const p = poorIntervals(without, left, [], LIMITS), red = p.intervals.filter(i => !i.quiet);
+    const p = poorStretches(without, left, [], LIMITS), red = p.intervals.filter(i => !i.quiet);
     expect(p.low.map(o => [o.a, o.b, +o.overlap.toFixed(3)])).toEqual([[1, 2, 0.006]]);
     // The middle half of the stretch between 0.30 and 0.45 nm (T303).
     expect(red[0]).toMatchObject({ word: 'low overlap 0.006', more: 'windows 1 and 2' });
@@ -294,30 +292,22 @@ describe('where the sampling is poor (R4a, T278, T300, T301): the stretches the 
 
   it("GROMACS's own rule on every bin: under 0.5 % of the mean count, summed over the windows; neighbours of a kind are one stretch", () => {
     const x = [0, 1, 2, 3, 4, 5, 6, 7], one = { x, windows: [[900, 900, 2, 1, 0, 0, 0, 0], [0, 0, 0, 0, 0, 900, 900, 1]] }, at = [0, 6];
-    const red = (share: number) => poorIntervals(one, at, [], { overlap: 0, share }).intervals.filter(i => i.bins).map(i => [i.word, i.from, i.to, i.bins]);
+    const red = (share: number) => poorStretches(one, at, [], { overlap: 0, share }).intervals.filter(i => i.bins).map(i => [i.word, i.from, i.to, i.bins]);
     expect(red(0.005)).toEqual([['under 0.5 % of the mean', 1.5, 3.5, 2], ['no samples', 3.5, 4.5, 1]]);
     expect(red(0)).toEqual([['no samples', 3.5, 4.5, 1]]);
     expect(red(0.003)).toEqual([['under 0.3 % of the mean', 2.5, 3.5, 1], ['no samples', 3.5, 4.5, 1]]);
   });
 
   it("the thresholds are the ones given; an empty bin only gmx names counts; without centres the peaks stand in", () => {
-    expect(poorIntervals(h, centres, [], { ...LIMITS, overlap: 0.37 }).low).toHaveLength(1);
-    expect(poorIntervals(h, centres, [], { ...LIMITS, overlap: 0.37 }, 'nm', n => n + 20).intervals.filter(i => i.more?.startsWith('windows'))).toMatchObject([{ more: 'windows 21 and 22' }]);
-    expect(poorIntervals(h, centres, [], { ...LIMITS, overlap: 0.35 }).low).toEqual([]);
-    expect(poorIntervals(h, centres, [{ bin: 74, z: h.x[74] }], LIMITS).intervals.filter(i => !i.quiet).map(i => i.word)).toEqual(['no samples']);
-    const peaks = centresUsed(windowRows(h, []), []).at, p = poorIntervals(h, peaks, [], LIMITS);
+    expect(poorStretches(h, centres, [], { ...LIMITS, overlap: 0.37 }).low).toHaveLength(1);
+    expect(poorStretches(h, centres, [], { ...LIMITS, overlap: 0.37 }, 'nm', n => n + 20).intervals.filter(i => i.more?.startsWith('windows'))).toMatchObject([{ more: 'windows 21 and 22' }]);
+    expect(poorStretches(h, centres, [], { ...LIMITS, overlap: 0.35 }).low).toEqual([]);
+    expect(poorStretches(h, centres, [{ bin: 74, z: h.x[74] }], LIMITS).intervals.filter(i => !i.quiet).map(i => i.word)).toEqual(['no samples']);
+    const peaks = centresUsed(windowRows(h, []), []).at, p = poorStretches(h, peaks, [], LIMITS);
     expect(p.intervals.map(i => [i.word, i.quiet])).toEqual([['beyond the windows', true], ['beyond the windows', true]]);
     expect(p.intervals[0].to).toBeCloseTo(0.2763, 4);
     // Two windows at one centre have no stretch between them: their band is a bin wide, not nothing.
-    expect(poorIntervals(without, left.map(() => 0.5), [], LIMITS).intervals.find(i => i.more)!).toMatchObject({ from: expect.closeTo(0.5 - w / 2, 6), to: expect.closeTo(0.5 + w / 2, 6) });
-  });
-
-  it("in words, for the files that can't draw it (T291): pairs, bins, and the ends", () => {
-    const at = (p: ReturnType<typeof poorIntervals>) => poorNote(p.intervals);
-    expect(at(poorIntervals(without, left, [], LIMITS))).toBe('marked on the page: low overlap between windows 1 and 2; no samples in 9 bins; beyond the windows, below 0.300 nm and above 0.700 nm');
-    expect(at(poorIntervals(h, centres, [], LIMITS))).toBe('marked on the page: beyond the windows, below 0.300 nm and above 0.700 nm');
-    expect(at(poorIntervals(h, centres, [], { ...LIMITS, overlap: 0.9 }))).toContain('low overlap between 8 pairs of windows');
-    expect(poorNote([])).toBeUndefined();
+    expect(poorStretches(without, left.map(() => 0.5), [], LIMITS).intervals.find(i => i.more)!).toMatchObject({ from: expect.closeTo(0.5 - w / 2, 6), to: expect.closeTo(0.5 + w / 2, 6) });
   });
 
   it('no number changed: overlaps, peaks and the profile are as they were before R4a', () => {

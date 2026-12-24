@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
 import { KIT_DATA, kit, parseStructure } from '../src/core/index'
 import { decypherKit, type Analysis, type SceneState, type VNode } from '../src/core/kit'
+import { sharedSource } from '../src/core/shared'
 import { fromFiles, fromRecord, fromVault, parseXvg, peakOf, shortLabels, type RecordLike } from '../src/decypher/parse'
 import { cellRing } from '../src/decypher/cell'
 import { themeTokens } from '../src/core/tokens'
@@ -157,7 +158,7 @@ describe('(de)Cypher reads your runs as the RDF Explorer design does', () => {
   it('is self-contained: its source text alone makes the same kit (the HTML export carries it)', () => {
     const src = decypherKit.toString()
     expect(src).not.toMatch(/<\/script/i)
-    const again = new Function('return (' + src + ')(' + JSON.stringify(KIT_DATA) + ')')() as typeof kit
+    const again = new Function('return (' + src + ')(' + JSON.stringify(KIT_DATA) + ', ' + sharedSource() + ')')() as typeof kit
     const g = parseStructure(read('9.multiwalker.gro'), 'gro')
     expect(again.fromRanges('43-49:3, 5')).toEqual([5, 43, 46, 49])
     expect(again.DASH).toEqual(kit.DASH)
@@ -165,7 +166,11 @@ describe('(de)Cypher reads your runs as the RDF Explorer design does', () => {
     expect(Array.from(a.local)).toEqual(Array.from(b.local))
     const [h] = files().analyses as Analysis[]
     const c = again.buildCurves({ focus: h, plotted: [h], selected: ['CH...S'], colorBy: 'group', pal: again.palette(false, tokens(false)), tones: {} })
-    expect(again.chart({ W: 400, H: 300, curves: c, grid: h.x, xlabel: '', ylabel: '', hover: null, marks: 'maximum', pal: again.palette(false, tokens(false)) }).tree[0]).toBe('svg')
+    // The Matrix's functions too (8a R1): the ticks with a step set, the legend's names, the words of marked stretches.
+    const draw = (k: typeof kit) => k.chart({ W: 400, H: 300, curves: c, grid: h.x, xlabel: 'r (nm)', ylabel: 'g(r)', hover: null, marks: 'maximum', pal, steps: { nm: 0.25 }, bands: [{ from: 0.2, to: 0.4, word: 'no samples' }] }).tree
+    expect(draw(again)).toEqual(draw(kit))
+    expect(JSON.stringify(draw(again))).toContain('no samples')
+    expect(again.legendNames([{ name: 'SOL', source: 'a' }, { name: 'SOL', source: 'b' }])).toEqual(['a', 'b'])
   })
 })
 

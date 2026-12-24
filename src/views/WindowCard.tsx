@@ -3,9 +3,9 @@
 // from the files; the press arms it and a second one does it.
 import * as React from 'react'
 import { ChevronDown } from 'lucide-react'
+import { isLow, LIMITS } from '../../../matrix/src/lib/overlap'
 import { getJson, postJson } from '../api'
 import { useChartPrefs } from '../core/chartPrefs'
-import { isLow, LIMITS } from '../lib/wham'
 import { useArmed } from '../lib/armed'
 import { centreText, countText, neighbours, offers, overlapIn, overlapText, readText, type AddAsk, type AddPreview, type RerunAsk, type RerunPreview, type UmbrellaRow } from '../lib/build/windows'
 import { cn, sizeText } from '../lib/utils'

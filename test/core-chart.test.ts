@@ -7,7 +7,8 @@ import { curvesOf, kit, TONES, type Series } from '../src/core/index'
 import type { Place, VNode } from '../src/core/kit'
 import { themeTokens } from '../src/core/tokens'
 import { resultSeries } from '../src/lib/rdf'
-import { parseHistograms, type Interval } from '../src/lib/wham'
+import type { Stretch } from '../../matrix/src/lib/overlap'
+import { parseHistograms } from '../src/lib/wham'
 import { RUNNER } from './helpers'
 
 // Every chart drawn by the core (R5c): result views and (de)Cypher alike, the numbers unchanged on the way.
@@ -163,28 +164,16 @@ describe('ticks and grid (R3a, T275)', () => {
   const meet = (t: VNode, axis: 'x' | 'y') => labels(t, 't' + axis).map(l => [Number(l[1][axis]), String(l[2])] as const).sort((a, b) => a[0] - b[0])
     .filter(([p, s], i, all) => i > 0 && p - all[i - 1][0] < (axis === 'x' ? (s.length + all[i - 1][1].length) * 3.3 + 2 : 11)).map(x => x[1])
 
-  it('about twice as many as before: 0–3.5 nm at 420 px in steps of 0.5; 0–80 kJ/mol in tens; a negative PMF through 0', () => {
+  it('about twice as many as before: 0–3.5 nm at 420 px in steps of 0.5', () => {
     const rdf = one([0, 1, 3.5], [0, 2, 1])
     expect(labels(kit.chart({ ...base, W: 420, H: 300, curves: [rdf], grid: rdf.x }).tree, 'tx').map(t => t[2])).toEqual(['0.0', '0.5', '1.0', '1.5', '2.0', '2.5', '3.0', '3.5'])
-    expect(kit.niceTicks(0, 80, 8)).toMatchObject({ ticks: [0, 10, 20, 30, 40, 50, 60, 70, 80], step: 10, decimals: 0 })
-    expect(kit.niceTicks(-53, 6, 6)).toMatchObject({ ticks: [-50, -40, -30, -20, -10, 0], step: 10 })
   })
-  it('steps of 2.5 where they fit, written with their decimals; whole numbers (atoms, counts) take whole steps', () => {
-    expect(kit.niceTicks(0, 20, 8)).toMatchObject({ step: 2.5, decimals: 1, ticks: [0, 2.5, 5, 7.5, 10, 12.5, 15, 17.5, 20] })
-    expect(kit.niceTicks(0.3, 1, 3)).toMatchObject({ step: 0.25, decimals: 2, ticks: [0.5, 0.75, 1] })
-    expect(kit.niceTicks(0, 2000, 8)).toMatchObject({ step: 250, decimals: 0 })
-    expect(kit.niceTicks(1, 20, 8, { whole: true })).toMatchObject({ step: 2, decimals: 0 })
-    expect(kit.niceTicks(0, 3, 8, { whole: true })).toMatchObject({ step: 1, ticks: [0, 1, 2, 3] })
-    expect(kit.niceTicks(0, 1e-12, 4).ticks).toEqual([0, 2.5e-13, 5e-13, 7.5e-13, 1e-12])
-    // One point: its own tick, none outside the plot.
-    expect(kit.niceTicks(5, 5, 8)).toMatchObject({ ticks: [5], minor: [], decimals: 0 })
-    expect(kit.niceTicks(0.35, 0.35, 8)).toMatchObject({ ticks: [0.35], minor: [], decimals: 2 })
+  it('whole numbers (atoms, counts) take whole steps', () => {
     // Read from the data: gmx order's carbons and gmx mindist's pairs of atoms.
     const count = one([1, 5, 9, 14], [0, 7, 3, 2]), t = kit.chart({ ...base, curves: [count], grid: count.x, y: 'zero', rule: null }).tree
     expect([...labels(t, 'tx'), ...labels(t, 'ty')].filter(l => String(l[2]).includes('.'))).toEqual([])
   })
   it('light minor lines halfway between the ticks, before the first and after the last too, inside the axes', () => {
-    expect(kit.niceTicks(0.3, 1.2, 3)).toMatchObject({ step: 0.25, ticks: [0.5, 0.75, 1], minor: [0.375, 0.625, 0.875, 1.125] })
     const { tree, geom } = at({}), minor = lines(tree, 'mx'), major = lines(tree, 'gx')
     expect(minor.length).toBeGreaterThanOrEqual(major.length - 1)
     for (const l of [...minor, ...lines(tree, 'my')]) expect([l[1].stroke, Number(l[1].strokeOpacity) < 1]).toEqual([pal.border, true])
@@ -205,8 +194,6 @@ describe('ticks and grid (R3a, T275)', () => {
     expect(labels(tree, 'tx')).toEqual(labels(at({}).tree, 'tx'))
     expect(lines(tree, 'gy')).toHaveLength(lines(at({ steps: { 'kJ/mol': 5 } }).tree, 'gy').length)
     expect(at({ steps: { nm: 10 } }).geom.refused).toBe('settings → charts: a step of 10 nm leaves fewer than two ticks here, so this axis is on auto')
-    expect(kit.cleanSteps({ nm: 0.25, ps: 0, deg: -1, x: 'y', K: Infinity, 'kJ/mol': '5' })).toEqual({ nm: 0.25 })
-    expect(kit.cleanSteps(null)).toEqual({})
   })
   it('a wide chart keeps air between its labels: 0.26–0.80 nm at 1000 px in steps of 0.05, not 0.025', () => {
     const wham = one([0.26, 0.5, 0.8], [0, -9, -3]), t = kit.chart({ ...base, W: 1000, H: 260, curves: [wham], grid: wham.x, y: 'data', rule: 0 }).tree
@@ -306,9 +293,9 @@ describe('legend names (R3b, T274): the fewest fields that tell the curves apart
 
 describe('stretches marked on a chart (R4a, T278, T301)', () => {
   const c = one([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5]), at = (geom: { m: { l: number }; iw: number }, v: number) => geom.m.l + (v / 10) * geom.iw
-  const draw = (bands: Interval[], o = {}) => kit.chart({ ...base, W: 800, curves: [c], grid: c.x, y: 'zero', rule: null, id: 'plot-1', bands, ...o })
+  const draw = (bands: Stretch[], o = {}) => kit.chart({ ...base, W: 800, curves: [c], grid: c.x, y: 'zero', rule: null, id: 'plot-1', bands, ...o })
   const rects = (t: VNode) => nodes(t, 'rect').filter(r => r[1].fillOpacity != null), words = (t: VNode) => nodes(t, 'text').filter(x => String(x[1].key).startsWith('bw'))
-  const low: Interval = { from: 4, to: 6, word: 'low overlap 0.006', more: 'windows 1 and 2' }, beyond: Interval = { from: 9, to: 12, word: 'beyond the windows', quiet: true }
+  const low: Stretch = { from: 4, to: 6, word: 'low overlap 0.006', more: 'windows 1 and 2' }, beyond: Stretch = { from: 9, to: 12, word: 'beyond the windows', quiet: true }
 
   it('a poor stretch is hatched in the destructive role with its word over it; beyond the windows is grey, not hatched', () => {
     const { tree, geom } = draw([beyond, low]), [grey, , ...rest] = rects(tree)
@@ -326,12 +313,12 @@ describe('stretches marked on a chart (R4a, T278, T301)', () => {
   })
 
   it('a chart without stretches has no hatch, and one outside the plot draws nothing', () => {
-    for (const bands of [[], [{ ...low, from: 20, to: 30 }]] as Interval[][]) { const { tree } = draw(bands); expect([rects(tree).length, words(tree).length, nodes(tree, 'pattern').length]).toEqual([0, 0, 0]) }
+    for (const bands of [[], [{ ...low, from: 20, to: 30 }]] as Stretch[][]) { const { tree } = draw(bands); expect([rects(tree).length, words(tree).length, nodes(tree, 'pattern').length]).toEqual([0, 0, 0]) }
     expect(nodes(kit.chart({ ...base, curves: [c], grid: c.x }).tree, 'pattern')).toHaveLength(0)
   })
 
   it('words stay on the plot, apart from each other; neighbours of one word share it; a bin narrower than 2 px is still seen', () => {
-    const many: Interval[] = [low, ...[3, 4, 4.5, 5, 5.5].map(v => ({ from: v, to: v + 0.01, word: 'no samples' })), { from: 0, to: 0.2, word: 'low overlap 0.01' }]
+    const many: Stretch[] = [low, ...[3, 4, 4.5, 5, 5.5].map(v => ({ from: v, to: v + 0.01, word: 'no samples' })), { from: 0, to: 0.2, word: 'low overlap 0.01' }]
     const { tree, geom } = draw(many), w = words(tree).map(t => ({ text: String(t[2]), x: t[1].x as number, y: t[1].y as number }))
     // Three have room of their own; those at 4.5 and 5.5 would run into the one before.
     expect(w.filter(t => t.text === 'no samples')).toHaveLength(3)

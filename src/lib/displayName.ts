@@ -2,6 +2,7 @@
 // path pattern (the Matrix's own parsePath), as "row · column · run · command". Today's title when there is no
 // project or nothing matches. A label only: records, files and sends keep the job's own title and names.
 
+import { fillTitle } from '../../../matrix/src/lib/exportPrefs'
 import { parsePath } from '../../../matrix/src/lib/seq'
 import type { Place } from '../core/kit'
 
@@ -101,18 +102,15 @@ export const TITLE_FIELDS = ['analysis', 'project', 'method', 'column', 'sequenc
 
 /**
  * A chart's title from the template (R3b, T273): `places` are those of the results it draws, one or several, and only
- * what they share is written (T303). An empty field takes the words before it with it; `{a}/{b}` is one path, its empty
- * parts left out. A result whose folder names no row of the project keeps the title it has today.
+ * what they share is written (T303). The Matrix fills it (8a R1): an empty field takes the separators before it with
+ * it, a word stays (T501); `{a}/{b}` is one path, its empty parts left out. A result whose folder names no row of the
+ * project keeps the title it has today.
  */
 export function chartTitle(template: string, places: (Place | undefined)[], today: string): string {
   if (!places.length || places.some(p => !p?.sequence)) return today
-  const shared = (k: keyof Place) => (places.every(p => p![k] === places[0]![k]) ? places[0]![k] : '')
-  const value = (k: string) => (k === 'analysis' ? [shared('analysis'), shared('by')].filter(Boolean).join(' – ') : (TITLE_FIELDS as readonly string[]).includes(k) ? shared(k as keyof Place) : '{' + k + '}')
-  let out = '', end = 0, last = ''
-  for (const m of template.matchAll(/([^{}]*)(\{\w+\}(?:\/\{\w+\})*)/g)) {
-    last = m[2].slice(1, -1).split('}/{').map(value).filter(Boolean).join('/')
-    if (last) out += (out || !m.index ? m[1] : '') + last
-    end = m.index + m[0].length
-  }
-  return (out + (last || !end ? template.slice(end) : '')).trim()
+  const shared = (k: keyof Place) => (places.every(p => p![k] === places[0]![k]) ? places[0]![k] : ''), fields: Record<string, string> = Object.fromEntries(TITLE_FIELDS.map(k => [k, shared(k)]))
+  fields.analysis = [fields.analysis, shared('by')].filter(Boolean).join(' – ')
+  // A path is one field to the Matrix, which writes the title: empty where all its parts are.
+  const paths = template.replace(/\{\w+\}(?:\/\{\w+\})+/g, (all, at: number) => { fields['path' + at] = all.slice(1, -1).split('}/{').map(k => fields[k] ?? '{' + k + '}').filter(Boolean).join('/'); return '{path' + at + '}' })
+  return fillTitle(paths, fields) ?? ''
 }

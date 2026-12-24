@@ -185,8 +185,8 @@ export const whamCommand: CommandDef = {
   outputNames: stem => whamOutputNames(stem, false),
   suffixes: WHAM_SUFFIXES,
   outputs: [
-    { file: 'xvg', type: 'hist', vault: true, why: 'the histograms, typed Histogram by their title; sent by default' },
-    { file: 'profile', type: null, vault: false, why: 'not sent: the Matrix would read it as a Histogram (its title "Umbrella potential" has that keyword), and as a PMF it would get the AWH correction (+2kT ln r, tail at 0)' },
+    { file: 'xvg', type: 'hist', vault: true, why: 'the histograms, typed Histogram by their title' },
+    { file: 'profile', type: 'pmf', vault: true, why: 'with its error, the histograms and the mdp files, as one set (8a R3)' },
   ],
   io: (_p, outDir, stem) => {
     const cwd = outDir.slice(0, outDir.lastIndexOf('/')) || '/', out = (f: string) => relPath(cwd, outDir + '/' + stem + f);

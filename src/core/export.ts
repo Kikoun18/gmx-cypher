@@ -3,21 +3,23 @@
 
 import { graphScene, grey, gridScene, textW, toPDF, toPNG, toSVG, type GraphData, type Scene } from '../../../matrix/src/lib/export'
 import { exportLayout, type ExportPrefs, type SceneOpts } from '../../../matrix/src/lib/exportPrefs'
+import type { Stretch } from '../../../matrix/src/lib/overlap'
 import { fmtValue } from '../../../matrix/src/lib/seq'
 import { kit, type Series } from './index'
 import type { Analysis, Curve, Marks, Matrix, Palette, Pins, Plot, Prints, Rule } from './kit'
-import { poorNote, poorWords, type Interval } from '../lib/wham'
 
 /** A chart as a figure: its title and file name, axes, curves (in the export theme's palette) and how it is drawn. */
 export interface Figure { title: string; sub?: string; /** What its numbers rest on (R5a: a PMF's correction, zero and range): in place of `sub`, or in rows under the figure where there is no title or it is too long for one line. */ said?: string; /** More rows under the figure: each PMF's range, an integral (R5c). */ also?: string[]; file: string; xlabel: string; ylabel: string; curves: Curve[]; y?: 'zero' | 'data'; rule?: number | null; marks?: Marks; xDigits?: number
-  /** The y range shared with other charts (R11a); the Matrix's figures take no x range, so a shared x stays on the page. */
+  /** The ranges shared with other charts (R11a). */
   share?: { x?: [number, number]; y?: [number, number] }
   /** Marks and lines put on the chart (R11c), as the Matrix's pins: on their curve, named in the legend. */
   pins?: Pins
-  /** The steps between the ticks of its chart on the page; one not drawn there: those set in settings, if any. */
-  steps?: { x?: number; y?: number }
-  /** The stretches marked on the page (R4a): the Matrix draws none, so the note says them. */
-  bands?: Interval[] }
+  /** The steps between ticks set in settings, by the axis's unit; an axis without one has as many ticks as suit its size (T511). */
+  steps?: Record<string, number>
+  /** The stretches marked on the page (R4a). */
+  bands?: Stretch[]
+  /** A chart drawn under this one on the same x axis, with the same stretches marked: the histograms a PMF is made from (T509). */
+  under?: { head: string; ylabel: string; curves: Curve[] } }
 
 /** A sentence in rows of `max` px, at its spaces; a word longer than a row, as a formula typed without them, is broken after its signs, and a number longer than a row where the row ends. */
 export function rowsOf(s: string, max: number): string[] {
@@ -35,25 +37,22 @@ export function rowsOf(s: string, max: number): string[] {
 /** What stands in place of the line under the title: `said`, where there is a title and it fits one line at 11 px, 28 px in on both sides. */
 const underTitle = (f: Figure, layout: SceneOpts) => (f.said && layout.title !== false && textW(f.said, 11) <= (layout.w ?? 820) - 56 ? f.said : undefined)
 
+/** What a chart's error bands are, for the line under its title; '' without one. */
+export const bandWords = (curves: { err?: number[]; errFrom?: string }[]) => { const of = curves.filter(c => c.err), from = [...new Set(of.flatMap(c => c.errFrom ?? []))]; return of.length ? 'the band: ± σ' + (from.length ? ' from ' + from.join(', ') : '') : '' }
+
 /**
- * A figure as the Matrix's graph: each curve a series in its colour (grey for print) and dash; the peaks pinned as
- * marks; g = 1 a reference line (the Matrix draws 0 itself); from 0 when asked; the page's ticks (T293). The Matrix
- * draws no band: an error band and the marked stretches (R4a) are left out, and the note says so (T291); with both, σ's
- * sentence goes under the title. A sentence the figure would cut, or that has no title to go under, is said shorter.
- * `layout`: the size it will be drawn at.
+ * A figure as the Matrix's graph: each curve a series in its colour (grey for print) and dash, with its error band; the
+ * peaks pinned as marks; g = 1 a reference line (the Matrix draws 0 itself); from 0 when asked; the page's
+ * ranges and marked stretches. One curve has no legend: its name stands under the title. `layout`: how it will be drawn.
  */
 export function graphData(f: Figure, theme: ExportPrefs['theme'], layout: SceneOpts = {}): GraphData {
   // Print: a curve's own grey (an ordered curve's, R7a), else the Matrix's grey of its colour.
   const ink = (c: Curve) => (theme === 'print' ? c.print ?? grey(c.color) : c.color), rule = f.rule === undefined ? 1 : f.rule, marks = f.marks ?? 'none'
   const name = (c: Curve) => { const n = kit.curveName(c); return n.name + (n.source ? ' · ' + n.source : '') }, digits = f.xDigits ?? kit.xDigitsOf(f.curves[0]?.x ?? [])
   // Its own width (R11b); in print, half a pixel heavier.
-  const series = f.curves.map(c => ({ x: c.x, y: c.y, label: name(c), color: ink(c), width: (c.width ?? 2) + (theme === 'print' ? 0.5 : 0), dash: c.dash === 'none' ? undefined : c.dash }))
-  const band = f.curves.find(c => c.err), sigma = band && '± σ' + (band.errFrom ? ' from ' + band.errFrom : '') + ': not drawn in this format', marked = poorNote(f.bands ?? [])
-  // One line each, 28 px in on both sides, as graphScene draws them: the note at 9 px, the line under the title at 11.
-  const fits = (s: string, size: number) => textW(s, size) <= (layout.w ?? 820) - 56, titled = layout.title !== false, own = f.said ? underTitle(f, layout) : f.sub, both = [own, sigma].filter(Boolean).join(' · ')
-  const under = !!marked && !!sigma && titled && fits(both, 11), sub = under ? both : own, inNote = under ? undefined : sigma
-  const short = (marks: string[]) => 'not drawn here: ' + [...(marked ? marks : []), ...(inNote ? ['± σ'] : [])].join(', ')
-  const note = marked || inNote ? [[marked, inNote].filter(Boolean).join(' · '), short(poorWords(f.bands ?? []))].find(s => fits(s, 9)) ?? short(['marks']) : undefined
+  const series = f.curves.map(c => ({ x: c.x, y: c.y, ...(c.err ? { err: c.err, errFrom: c.errFrom } : {}), label: name(c), color: ink(c), width: (c.width ?? 2) + (theme === 'print' ? 0.5 : 0), dash: c.dash === 'none' ? undefined : c.dash }))
+  // What the bands are goes under the title; without a title, in the note.
+  const band = bandWords(f.curves), titled = layout.title !== false, sub = [f.said ? underTitle(f, layout) : f.sub, titled && band].filter(Boolean).join(' · ')
   // Each peak rule a pin, as the Matrix writes them: its y value on the plot, and in the legend `curve · rule: y at x = r`;
   // one pin when both rules fall on the same point.
   const pins = f.curves.flatMap(c => {
@@ -62,27 +61,20 @@ export function graphData(f: Figure, theme: ExportPrefs['theme'], layout: SceneO
     if (max && shell && max.r.toFixed(digits) === shell.r.toFixed(digits)) return [pin(max, 'maximum = ' + kit.ruleName('shell', c.shellIn))]
     return [...(max ? [pin(max, 'maximum')] : []), ...(shell ? [pin(shell, kit.ruleName('shell', c.shellIn))] : [])]
   })
-  let x0 = Infinity, x1 = -Infinity, lo = Infinity, hi = -Infinity, whole = true
-  for (const c of f.curves) c.y.forEach((v, i) => { if (v % 1) whole = false; x0 = Math.min(x0, c.x[i]); x1 = Math.max(x1, c.x[i]); lo = Math.min(lo, v); hi = Math.max(hi, v) })
-  const zero = (f.y ?? 'zero') === 'zero', sy = f.share?.y, pad = sy ? (sy[1] - sy[0]) * 0.06 || Math.abs(sy[1]) * 0.06 || 1 : 0
+  let hi = -Infinity
+  for (const c of f.curves) c.y.forEach((v, i) => { hi = Math.max(hi, v + (c.err?.[i] || 0)) })
+  const zero = (f.y ?? 'zero') === 'zero', sx = f.share?.x, sy = f.share?.y, pad = sy ? (sy[1] - sy[0]) * 0.06 || Math.abs(sy[1]) * 0.06 || 1 : 0
   if (sy) hi = sy[1]
-  const g: GraphData = {
-    file: f.file, title: f.title, ...(sub ? { sub } : {}), xLabel: f.xlabel, yLabel: f.ylabel, series, ...(note ? { note } : {}),
+  return {
+    file: f.file, title: f.title, ...(sub ? { sub } : {}), xLabel: f.xlabel, yLabel: f.ylabel, series, ...(band && !titled ? { note: band } : {}),
+    axes: { steps: f.steps }, intervals: f.bands, ...(sx ? { xDomain: { lo: sx[0], hi: sx[1] } } : {}), ...(series.length === 1 ? { same: series[0].label } : {}),
+    ...(f.under ? { sampling: [{ head: f.under.head, yLabel: f.under.ylabel, intervals: f.bands, series: f.under.curves.map(c => ({ x: c.x, y: c.y, label: name(c), color: ink(c) })) }] } : {}),
     ...(zero ? { domain: { lo: 0, hi: Math.max(Number.isFinite(hi) ? hi : 0, rule != null && rule > 0 ? rule : 0) * 1.12 || 1 } } : sy ? { domain: { lo: sy[0] - pad, hi: sy[1] + pad } } : {}),
     pins: {
       marks: [...pins, ...(f.pins?.points ?? []).flatMap(p => { const c = f.curves.find(x => x.key === p.key); return c && p.i < c.x.length ? [{ x: c.x[p.i], y: c.y[p.i], color: ink(c), label: p.label ?? fmtValue(c.y[p.i]), curve: name(c) }] : [] })],
       lines: [...(rule != null && rule !== 0 ? [{ axis: 'y' as const, v: rule, label: rule === 1 ? 'g = 1' : 'y = ' + rule }] : []), ...(f.pins?.lines ?? []).map(l => ({ axis: l.axis, v: l.v, label: l.label ?? (l.axis === 'x' ? 'x = ' : 'y = ') + l.v }))],
     },
   }
-  if (!Number.isFinite(x0) || !Number.isFinite(lo)) return g
-  // The ticks on the figure's own ranges and size, as graphScene lays it out: 102 px beside the plot, up to 260 more for a
-  // legend at its right; 420 px high, or what a height asked for leaves; a y range of its own is the data's and 8 % on each side.
-  const w = (layout.w ?? 820) - 102 - (layout.legend?.at === 'right' ? 260 : 0), h = layout.h ? Math.max(80, 420 + layout.h - graphScene(g, { ...layout, h: 0 }).h) : 420
-  const room = (hi - lo) * 0.08 || 1, [y0, y1] = g.domain ? [g.domain.lo, g.domain.hi] : [lo - room, hi + room]
-  const set = (label: string, whole: boolean, step?: number) => ({ label, whole, steps: step ? { [kit.unitOf(label)]: step } : {} })
-  const xt = kit.axisOf(x0, x1, w, { ...kit.X_AXIS, ...set(f.xlabel, kit.xDigitsOf(f.curves[0].x) === 0, f.steps?.x) }), yt = kit.axisOf(y0, y1, h, { ...kit.Y_AXIS, ...set(f.ylabel, whole, f.steps?.y) })
-  // The Matrix writes every y label, so its step is that of the labels.
-  return { ...g, xTicks: xt.ticks.map(v => ({ v, label: xt.shown.includes(v) ? v.toFixed(xt.decimals) : '' })), yStep: +(yt.step * yt.every).toPrecision(12) }
 }
 
 /** The interaction matrix as a figure (R6a), in the export theme's palette; its fingerprints each by itself, or one less another (R6c). */
@@ -160,7 +152,7 @@ export function resultPins(pins: Pins, series: Series[]): Record<string, Pins> {
   return { result: { points: pins.points.flatMap(p => { const k = key(p.key); return k ? [{ ...p, key: k }] : [] }), lines: pins.lines } }
 }
 
-export function resultAnalysis(o: { id: string; title: string; sub: string; xlabel: string; ylabel: string; series: Series[]; y?: Plot['y']; rule?: number | null; xDigits?: number; bands?: Interval[] }): Analysis | null {
+export function resultAnalysis(o: { id: string; title: string; sub: string; xlabel: string; ylabel: string; series: Series[]; y?: Plot['y']; rule?: number | null; xDigits?: number; bands?: Stretch[] }): Analysis | null {
   const x = o.series[0]?.points.map(p => p[0]) ?? []
   if (!o.series.length || o.series.some(s => s.points.length !== x.length || s.points.some((p, i) => p[0] !== x[i]))) return null
   const plot: Plot | undefined = o.y || o.rule !== undefined ? { y: o.y ?? 'zero', rule: o.rule === undefined ? 1 : o.rule, ...(o.xDigits != null ? { xDigits: o.xDigits } : {}), ...(o.bands?.length ? { bands: o.bands } : {}) } : undefined

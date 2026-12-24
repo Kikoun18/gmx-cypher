@@ -231,6 +231,11 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   - **free energy of these N** (in a group's heading) opens that card for all of them: one kind of PMF at a time, starting
     with the kind most of them have, the newest of each system under its method's name, and which have none yet. *one
     graph in compare* draws them together, for example one method in its four variants.
+  - **send PMFs…** (with a vault set) opens one table before anything is written: the newest PMF of each method of the
+    systems shown, what its set holds, the row, column and run where the Matrix will put it, and whether the project has
+    it already, or why it can't be sent. Untick what should stay here; what is already there, out of date or waiting in
+    the inbox starts unticked. *send N sets* then sends each into a folder of its own (*Where files go*); one that fails
+    doesn't stop the others. Afterwards it says how many were sent and what to press in the Matrix.
   - **free energy** (under *PMFs*) opens a system's card: the newest PMF of each method (*AWH*, *multiwalker AWH*,
     *umbrella*, the names used on every page and in every export), the older ones a press away. Each has when it was
     made, its temperature and where that comes from, its range, minimum, where the minimum is, its area and what its
@@ -238,7 +243,8 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
     share; +2kT ln r is on for a distance in space and can be switched off, or changed to +kT ln r; any other pull starts
     with no correction, and the card says why; the mean of the last tenth of the points is at zero either way. The card says when a minimum lies at the edge of its range, below the first window or in a
     stretch the WHAM result marks, and when the temperatures differ. *One graph in compare* draws the chosen ones
-    together, with the card's correction and temperatures; what compare holds already stays there, hidden.
+    together, with the card's correction and temperatures; what compare holds already stays there, hidden. *send all
+    methods…* opens the table of *send PMFs…* for this system alone.
 
     A PMF's files are read when the card opens, each checked against its job's record. An AWH record made before batch
     7c has no temperature and an umbrella record no `dim`: `gmx dump -s` reads them from that job's own run input, if
@@ -396,7 +402,8 @@ trajectory of the same system, export or import them as JSON.
 it, each group's atom count there, and any problem; nothing runs until you press *run*. A template with two tokens that
 touch (`{method}{column}`), with `**` beside a token in one name, or with more than three in one folder or file name, is
 refused: matching it could take minutes. The queue runs a few at a time
-(2 by default); *cancel all* stops them; *send all to vault* sends each by the same rule as a single send.
+(2 by default); *cancel all* stops them; *send all to vault* sends each by the same rule as a single send. A PMF among
+results rerun together is listed and not sent: it goes as a set, from its own page or with *send PMFs…*.
 
 ## Results
 
@@ -480,8 +487,8 @@ greys out the one your gmx doesn't have, with the reason. Times are in ps and fi
 - **`gmx awh`**: the PMF of each stored frame (the last, every N-th, or all), drawn along a ramp from the oldest to the
   newest, with its **convergence**: how far each frame moved from the one before and from the final one (frames aligned
   by their mean; no threshold). The axis unit is read from the run input with `gmx dump -s` when the job starts, or the
-  page says why it keeps gmx's label. A **correction** can be put on every frame, as below. Vault: the last frame, typed
-  PMF, in kJ/mol, as gmx wrote it.
+  page says why it keeps gmx's label. A **correction** can be put on every frame, as below. Vault: the last frame,
+  in kJ/mol, as gmx wrote it, in a *set* (*Where files go*).
 
 **Window lists:**
 
@@ -490,8 +497,8 @@ greys out the one your gmx doesn't have, with the reason. Times are in ps and fi
   neighbouring windows; the two charts share one x range and one pointer. **Hatched red, with its word**, on both: two
   neighbouring windows that overlap less than 0.05, and bins between the windows with no samples or with under 0.5 % of
   the mean count (GROMACS's own rule, which gmx wham applies to the last 5 % of the bins alone). Both thresholds are in
-  *settings → charts*. What lies beyond the first and last window is grey. The marks change no number. Vault: the histograms, typed Histogram; the profile stays here until the Matrix
-  has a PMF type for it (asked in `docs/batch-7-report.md`, *For the Matrix*). Each window's
+  *settings → charts*. What lies beyond the first and last window is grey. The marks change no number. Vault: the
+  profile, its error and the histograms, in a *set*. Each window's
   centre and k, read from its run input (`gmx dump -s`, pull-coord 0), stand beside its histogram's peak. A built
   system's windows are named by their own numbers, others by their place in the lists with their folder; a window
   whose centre could not be read is named, and its histogram's peak stands in for it. The marked bins between the
@@ -511,8 +518,8 @@ is gone or empty, or for which a formula gives no numbers, is not drawn and is n
 
 `#compare?jobs=…`: the results of any command, side by side (*each result*) or on one graph (*one graph*, like
 quantities only: the same x and the same y unit, else the reason in words). Sources: *jobs* (the list's selection),
-*on disk* (records found under a folder of the allowed ones), *vault* (the Matrix vault's RDFs, each with its row's
-structure) and *files* (dropped or picked, never kept; a table in a `.dat` or `.txt` too, dropped while compare is
+*on disk* (records found under a folder of the allowed ones), *vault* (the Matrix vault's PMFs, and its RDFs, each
+with its row's structure) and *files* (dropped or picked, never kept; a table in a `.dat` or `.txt` too, dropped while compare is
 open).
 
 - **Interaction matrix**: above everything else whenever an RDF is shown. A row is an RDF's reference, a column a
@@ -581,6 +588,12 @@ open).
   browser only.
 - **A vault RDF** gets its groups' atoms from the job that wrote it: one of this gmx-cypher's, found by the file's
   SHA-256, else the record copy the sending gmx-cypher kept in the vault (*groups from … (its record in the vault)*).
+- **A vault PMF** comes with what the Matrix has of it: its method, its temperature and its error, drawn as the band
+  (± σ, with the number of bootstraps). It is read by the Matrix's own code, whatever its units, and each point is as
+  its file has it. An umbrella PMF whose set gave the windows' centres has its numbers over the same range as its job
+  here. The vault doesn't say what the pull coordinate was, nor where windows overlap too little, so no stretch is
+  marked; when a range was typed in the Matrix, the card says so and compare keeps its own. One of this gmx-cypher's
+  jobs is drawn without a band in compare.
 
 ## Exports
 
@@ -594,13 +607,13 @@ each cell with both values and their r. In SVG, PDF and PNG its column names sta
 these formats' writer can't turn text. The export takes the view shown: all fingerprints in one, side by side (one below
 another), or the difference, whose CSV has both values, each with its r, and the difference.
 
-A file has its chart's title and tick steps. The HTML page draws what the page does, except that an RDF there always
-has both its marks, the maximum and the first shell, whatever compare's *marks* says. SVG, PDF and PNG can't draw an
-error band or the red marks yet, so they say them in words, under the title or below the plot: "± σ from 10 bootstraps:
-not drawn in this format", "marked on the page: low overlap between windows 1 and 2; no samples in 9 bins"; in a narrow
-figure shorter, "not drawn here: low overlap, no samples, ± σ". What a free energy's numbers rest on (its correction,
-temperature, zero and range) and an integral stand below the figure over its whole width, wherever the legend is. They also keep a legend for one curve and have no light
-lines between the ticks.
+A file has its chart's title. Its ticks suit its size, by the page's rule; a step set in settings → charts counts
+everywhere. The HTML page draws what the page does, except that an RDF there always has both its marks, the maximum and
+the first shell, whatever compare's *marks* says. SVG, PDF and PNG draw the page's chart too, with its error band, its
+marked stretches and its light lines; the words of marks that have no room in a narrow figure stand below the plot. One
+curve has no legend: its name is under the title. A WHAM profile's figure has the histograms under it, on one x axis;
+the histograms' own *export* gives them alone. What a free energy's numbers rest on (its correction, temperature, zero
+and range) and an integral stand below the figure over its whole width, wherever the legend is.
 
 *Settings → export* (the Matrix's own export preferences): the default format, the size and text size, the theme (light,
 dark or print), where the legend goes, the PNG resolution, several charts as one PDF of pages, a file each or one grid,
@@ -677,6 +690,7 @@ words when it needs more than its walltime left.
 | A build's summary | `<base>/logs/build_summary_<YYYYMMDD_HHMM>.log`, a new file each build (`_2` if the minute's is taken) |
 | The overview's check report | `<base>/logs/check_<YYYYMMDD_HHMM>.log`, a new file each check (`_2` if the minute's is taken) |
 | A sent result | `<vault>/<project folder>/_inbox/<name>` |
+| A sent PMF, one *set* | `<vault>/<project folder>/_inbox/<group>_<column>_<sequence>_<method>/`: the PMF, WHAM's error and histograms, `mdp/`, and `set.json` (the Matrix's format, `matrix/docs/set-format.md` in the-matrix). It is `<name>.part/` until all of it is there; a send that stops leaves that folder, yours to delete |
 | Its record's copy | `<vault>/gmx-cypher/records/<sha256 of the sent file>.run.json` |
 | Saved compare views | `<vault>/gmx-cypher/projects/<project id>/views/<name>.json` |
 
@@ -696,7 +710,7 @@ window's number, centre and k), and the **saved compare
 views** of each project. A send whose copy can't be kept still lands, and says why there is no copy. Every file there is created once and never changed or
 deleted; a folder of that name that isn't gmx-cypher's (no `space.json`) is refused, in words.
 
-With a project's `_inbox/`, that is all gmx-cypher ever writes in a vault. It never writes in `.matrix/` or anywhere
+With a project's `_inbox/` (refused when it is a link), that is all gmx-cypher ever writes in a vault. It never writes in `.matrix/` or anywhere
 else in a project folder.
 
 After a send, the dialog says what to do in the Matrix (open the project, *Vault → Check folder now*, then *Untracked
@@ -749,11 +763,15 @@ gmx-cypher can:
   a time, at most 2,000 in one check, one check at a time); and, for a *free energy* card, read a PMF's record and
   files, and start `gmx dump -s` on the run input that record names, when the record lacks its temperature or its
   coordinate's directions (one from before batch 7c) and that file still has the SHA-256 the record gives;
+- *send to vault* of a PMF: start `gmx dump -s` on the run inputs of its windows or walkers, four at a time, when the
+  dialog opens; with *send PMFs* and *send all methods*, only when each set is sent, but for a record that lacks its
+  temperature or directions, which the table needs as the *free energy* card does;
 - build: start the configured gmx (`pdb2gmx editconf trjconv solvate genion make_ndx grompp mdrun energy`) and the
   configured python with its two shipped scripts (`server/python/build_peptide.py`, PyMOL; `hmr.py`, gromologist),
   each argument from the build plan, never through a shell;
 - write new files: a job's outputs, under names that are free; files in its own state folder; a result you send, into
-  the project's `_inbox`; its own vault space; a saved build plan in its state folder; and a system's folder, which a
+  the project's `_inbox` (a PMF as a new folder there, renamed once, from `<name>.part` to `<name>`, when it is whole;
+  no file of it but the xvg headers names your user, host or folders); its own vault space; a saved build plan in its state folder; and a system's folder, which a
   build creates (one that exists is left as it is), with every file in it new or written by that build, and its qq
   scripts in `<base>/scripts/`, created only where none is; a build that continues puts no run input, start
   frame or mdp file into a folder that holds a cluster job's files, or whose job waited or ran when the cluster tab last

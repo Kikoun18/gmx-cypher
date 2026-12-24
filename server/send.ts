@@ -2,7 +2,7 @@
 // name free there (the Matrix's uniqueName); the Matrix lists it under Vault → Untracked files, and attaching it
 // opens the upload dialog. The job's record goes beside it in gmx-cypher's own space (R14a), the only other write.
 
-import { constants, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { safeFileName, uniqueName } from '../../matrix/src/lib/storage/path';
@@ -15,24 +15,27 @@ import type { VaultView } from './vault';
 /** No `--` (the Matrix finds `slug--id` folders by ID) and none of its own `_sequences`, `_imports`, `_restored`. */
 export const INBOX = '_inbox';
 
+export const cannotWrite = (project: { name: string }, e: unknown) => new HttpError(409, INBOX + ' of ' + project.name + ' can\'t be written: ' + (e as Error).message);
+/** The project's inbox, made when it isn't there; one that is a link is refused (T532). */
+export function inboxOf(v: VaultView, project: { name: string; dir: string }): string {
+  const projectDir = join(v.path, project.dir), inbox = join(projectDir, INBOX);
+  if (!existsSync(projectDir)) throw new HttpError(409, 'the folder of ' + project.name + ' is missing: ' + projectDir);
+  if (lstatSync(inbox, { throwIfNoEntry: false })?.isSymbolicLink()) throw new HttpError(409, INBOX + ' of ' + project.name + ' is a link: nothing is written through it, since it can lead out of the vault');
+  try { mkdirSync(inbox, { recursive: true }); } catch (e) { throw cannotWrite(project, e); }
+  return inbox;
+}
+
 export function sendToInbox(v: VaultView, project: { id: string; name: string; dir: string }, xvg: string, name: string, pmfUrl: string | null) {
   if (!name || safeFileName(name) !== name) throw new HttpError(400, name + ' is not a plain file name (as the Matrix would save it: ' + safeFileName(name) + ')');
-  const projectDir = join(v.path, project.dir);
-  if (!existsSync(projectDir)) throw new HttpError(409, 'the folder of ' + project.name + ' is missing: ' + projectDir);
-  const inbox = join(projectDir, INBOX);
-  if (!existsSync(inbox)) mkdirSync(inbox);
-  const final = uniqueName(name, readdirSync(inbox));
+  const inbox = inboxOf(v, project), final = uniqueName(name, readdirSync(inbox));
   copyFileSync(xvg, join(inbox, final), constants.COPYFILE_EXCL);
-  return {
-    path: project.dir + '/' + INBOX + '/' + final, name: final, renamed: final !== name,
-    next: [
-      'open ' + project.name + ' in the Matrix',
-      'Vault → Check folder now (or reload the page): the Matrix rescans the folder only then',
-      'Vault → Untracked files → attach ' + final + ': the upload dialog shows where it lands',
-    ],
-    ...(pmfUrl ? { link: pmfUrl.replace(/#.*$/, '') + '#/p/' + project.id + '/all' } : {}),
-  };
+  return { path: project.dir + '/' + INBOX + '/' + final, name: final, renamed: final !== name, ...inTheMatrix(project, 'attach ' + final + ': the upload dialog shows where it lands', pmfUrl) };
 }
+/** What to do next, and the project's address there. */
+export const inTheMatrix = (project: { id: string; name: string }, attach: string, pmfUrl: string | null) => ({
+  next: ['open ' + project.name + ' in the Matrix', 'Vault → Check folder now (or reload the page): the Matrix rescans the folder only then', 'Vault → Untracked files → ' + attach],
+  ...(pmfUrl ? { link: pmfUrl.replace(/#.*$/, '') + '#/p/' + project.id + '/all' } : {}),
+});
 
 /**
  * A sent result's record, kept in the space under the sent file's SHA-256 (R14a, T158): the output that is the sent file

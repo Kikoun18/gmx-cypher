@@ -22,6 +22,7 @@ Morpheus is the brief; the Matrix is the neighbour. Where gmx-cypher and the Mat
 | **H-bond occupancy** | the share of frames with at least one H-bond between a cell's two groups | the number of H-bonds; an occupancy per donor–acceptor pair |
 | **compare** | the view of several results side by side, `#compare` | — ((de)Cypher stays the name of the HTML export,) |
 | **send** → **sent** | copy a result into the vault's inbox | — |
+| **set** (of a PMF) | what *send to vault* sends of an AWH, multiwalker or umbrella result: its PMF, error, histograms, mdp files and windows or walkers, in one folder with a `set.json` (8a R3, the Matrix's own format). Several go by *send PMFs…*, the newest of each method, one set each (8a R4) | a recipe; a group's atoms; a build's systems |
 | **archive** → **archived** | move a finished job's log aside; never delete | delete, hide |
 | **on disk** | records found in a folder | the vault |
 | **recipe** | a saved analysis: its groups, command and options | a build plan |
@@ -101,17 +102,17 @@ Morpheus is the brief; the Matrix is the neighbour. Where gmx-cypher and the Mat
 
 ## 2b. Charts
 
-Every chart is drawn by `kit.chart` (`src/core/kit.ts`), on the page and in the HTML export.
+Every chart is drawn by `kit.chart` (`src/core/kit.ts`), on the page and in the HTML export. Its ticks, what tells its curves apart and where a marked stretch's word stands are the Matrix's functions (`src/core/shared.ts`, T504), as are the arithmetic of a PMF, the overlaps and the filling of a title: what the Matrix has is imported, never written again (`test/core.test.ts`).
 
-- **Ticks:** about one per 45 px along x and per 28 px along y, in steps of 1, 2, 2.5 or 5 × 10ⁿ (`niceTicks`), or in the step settings → charts gives the axis's unit (T275, T308). Labels never meet. Whole numbers take whole steps.
+- **Ticks:** about one per 45 px along x and per 28 px along y, in steps of 1, 2, 2.5 or 5 × 10ⁿ (the Matrix's `axisOf`), or in the step settings → charts gives the axis's unit (T275, T308). Labels never meet. Whole numbers take whole steps.
 - **Grid:** a line in `border` at each tick, and a light one (40 % of it) halfway between.
 - **Names:** the title over the plot at its left edge, the x name centred under its axis, the y name centred beside its axis and turned to read upwards: mononoki, body size (13 px), foreground (T276). A peak label never sits on the title.
-- **Title:** from settings → export's template, `{analysis} – {column}/{sequence}` by default, a free energy with its method: "PMF – AWH – o111/MMMMMMMM" (T273, T302, T309). Several results: what they share (T303).
+- **Title:** from settings → export's template, `{analysis} – {column}/{sequence}` by default, a free energy with its method: "PMF – AWH – o111/MMMMMMMM" (T273, T302, T309). An empty field takes the separators before it with it; a word typed there stays (T501). Several results: what they share (T303).
 - **Poor sampling:** a stretch hatched in `destructive`, its word at the top of the plot: a low overlap over the middle half between its two windows, a run of bins with "no samples", or one "under 0.5 % of the mean". What lies beyond the first and last window is a quiet grey, "beyond the windows". The readout says them too, so colour is never alone. The thresholds are in settings → charts (T278, T300, T301, T303, T315). The predicted overlap of a plan's windows is drawn and marked the same way, always with *predicted* (T316).
 - **A PMF's numbers** (minimum, area, zero) never stand without their range, temperature and correction. An umbrella PMF counts from 0.25 nm to the last window's centre, or as settings → charts says; one setting for every place (T320, T326). The card and the summary start with one rule: +2kT ln r for a distance in space, none for any other pull, and why (T325, T331). Compare and the result pages start with none and suggest one (T279, T332). On one graph of several, one line says the correction, the zero and the points, under the graph, in SVG, PDF and PNG, in the CSV's `#` lines and on the HTML page; the sentence is never cut: where it doesn't fit under a figure's title, it stands below the figure over its whole width, never in the legend, and a figure lists each PMF's range there (T332, T335); a point without a number is left out and counted, never drawn at 0 (T336); a difference also names its reference, its points and its range (T321, T328).
 - **Charts one above the other** of one x (WHAM's profile and histograms) share the x range, the left edge and the pointer (T278).
 - **Legend:** for more than one curve only; each named by the fewest fields that tell them apart, the system and how it was computed always where they differ (`legendNames`: T274, T310, T317). An error band is never in it.
-- **Exports:** the HTML export draws the same chart. SVG, PDF and PNG are the Matrix's figures: they get the title, the page's ticks, and a note in words for what they can't show: an error band, the marked stretches (T277, T291–T293, T313); shorter where the figure is narrow (T318). No export draws together what the page refuses to.
+- **Exports:** the HTML export draws the same chart. SVG, PDF and PNG are the Matrix's figures of it: the title, its shared ranges, the error band and the marked stretches with their words (T277, T508); ticks and light lines by the same rule for the figure's own size, or the step set in settings → charts (T511). One curve has no legend; its name, and what a band is, stand under the title. A WHAM profile's figure has the histograms under it on one x axis (T509). No export draws together what the page refuses to.
 
 ## 3. Gestures and keys
 
@@ -188,13 +189,13 @@ A compare card follows the same order (`RESULT_ORDER` in `contract.ts`). The act
 | Every role has a token; no UI-state token is a data tone; `destructive` apart from every tone, `ring` and `primary` | `tokens.test.ts`, `contrast.test.ts` (R4a) |
 | No hex outside `tokens.json` and the role layer | source scan (R4b) |
 | `destructive` classes only in the status component and destructive buttons; on charts, only in the kit's marks for poor sampling | source scan (R4a) |
-| Poor stretches: where, their words, never overlapping, ≥ 3:1 in both themes; the same in the HTML export, in words in SVG, PDF and PNG (§2b) | `wham.test.ts`, `core-chart.test.ts`, `export.test.ts`, `e2e/export-html.spec.ts` (7b R4a) |
+| Poor stretches: where, their words, never overlapping, ≥ 3:1 in both themes; the same in the HTML export and in SVG, PDF and PNG (§2b) | `wham.test.ts`, `core-chart.test.ts`, `export.test.ts`, `e2e/export-html.spec.ts` (7b R4a) |
 | The predicted curves share the area the table says; the card small and open, with its low pairs | `build-windows.test.ts`, `symbuilder-views.test.ts`, `e2e/symbuilder.spec.ts` (7b R4b) |
 | WHAM's two charts share x, left edge and pointer (§2b) | `e2e/umbrella.spec.ts` (7b R4a) |
 | The reference drawn in ink | Playwright, computed style (R4a) |
 | Ticks: their steps, whole numbers, labels that never meet, a refused step (§2b) | `core-chart.test.ts` (R3a) |
 | Titles, axis names and legend names (§2b), and the same in the HTML export opened from disk | `display-name.test.ts`, `core-chart.test.ts`, `e2e/export-html.spec.ts` (R3b) |
-| A figure's ticks are the page's; an error band is a note there and a band in the HTML export (§2b) | `export.test.ts`, `e2e/export-html.spec.ts` (R3c) |
+| A figure draws what the page does: light lines, shared x, error band and marked stretches; no legend for one curve; WHAM's profile over its histograms; its ticks suit its size (§2b) | `export.test.ts`, `e2e/export-html.spec.ts`, `e2e/free-energy.spec.ts` (R3c, 8a R2) |
 | One copy of tones, dashes, ticks, ranges, structure parsing | `core.test.ts`, TypeScript scanner (R5a, R5b) |
 | No two curves identical, 1 to 14 curves | `core.test.ts` (R5) |
 | Ramps monotonic and ≥ 3:1, n = 2…50, both themes | `core.test.ts` (R7a) |

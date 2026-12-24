@@ -3,7 +3,8 @@
 // rows: which stages are done, what is missing in words, the system's cluster jobs and the PMFs found in it.
 
 import type { JobState } from '../cluster'
-import type { PmfKind } from '../displayName'
+import { METHODS, type PmfKind } from '../displayName'
+import type { SetFields } from '../feSet'
 import { jobSystem } from './jobs'
 import { NAMES, STAGES, switches, variantKey, VARIANTS, type StageId, type VariantKey } from './plan'
 import { STEP_FOLDER } from './qq'
@@ -15,6 +16,10 @@ export const OVERVIEW_MAX = 2000
 
 /** A PMF a gmx-cypher job wrote in a system's folder (its run record, finished): awh in 7.awh, the walkers' awh, or WHAM over the windows. */
 export interface FoundPmf { kind: PmfKind; path: string; /** Its job's record, as `path` below the system's folder. */ record: string; job: string; ended: string | null }
+
+export const newestFirst = (a: FoundPmf, b: FoundPmf) => (b.ended ?? '').localeCompare(a.ended ?? '') || b.path.localeCompare(a.path)
+/** The newest PMF of each method. */
+export const newestOf = (found: FoundPmf[]) => (Object.keys(METHODS) as PmfKind[]).flatMap(k => found.filter(p => p.kind === k).sort(newestFirst).slice(0, 1))
 
 /** One folder the template takes, as the server lists it: names only. */
 export interface ListedFolder {
@@ -76,6 +81,12 @@ export interface OverviewRow {
   jobs: (OverviewJob & { stage: StageId; window?: number })[]
   pmfs: FoundPmf[]
 }
+/** The newest PMF of each method of these systems, for *send PMFs* (8a R4); a system without one is a row that says so. */
+export interface ToSend { known: SetFields; kind?: PmfKind; record?: string }
+export const toSend = (rows: OverviewRow[], root: string): ToSend[] => rows.flatMap((r): ToSend[] => {
+  const at = { known: { group: r.method, column: r.saccharide, sequence: r.sequence } }, of = newestOf(r.pmfs)
+  return of.length ? of.map(p => ({ ...at, kind: p.kind, record: root + '/' + r.rel + '/' + p.record })) : [at]
+})
 
 /** The file a stage leaves when it is done: <folder>/<folder>.gro, the solution builder's 3.salted.gro. */
 const doneFile = (folder: string) => folder + '.gro'

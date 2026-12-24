@@ -7,13 +7,13 @@ import { Input } from '../ui/input'
 import { Field, FieldHint, Label } from '../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
 import { Section } from '../ui/separator'
-import { getJson, postJson } from '../api'
+import { postJson } from '../api'
 import type { Job } from '../jobs'
 import { typeSource, type Fields, type Landing, type Source } from '../lib/landing'
 import { Status } from '../ui/status'
+import { useVault, type VaultInfo } from './useVault'
 
-interface VaultInfo { path: string; project?: string | null; projects: { id: string; name: string; dir: string }[]; error?: string }
-interface Sent { path: string; name: string; renamed: boolean; next: string[]; link?: string }
+export interface Sent { path: string; name: string; renamed: boolean; next: string[]; link?: string; recordError?: string }
 interface Preview {
   project: { id: string; name: string; dir: string }; pattern: string; pathPattern: string
   fields: Fields; from: Partial<Record<string, Source>>; name: string; missing: string[]; preview: Landing; reasons: string[]
@@ -22,10 +22,47 @@ interface Preview {
 const FROM: Record<Source, string> = { path: 'from the folder pattern', header: 'from the folder pattern', name: 'from the file name' }
 const FIELD_KEY: Record<keyof Fields, string> = { name: 'name', col: 'col', group: 'group', run: 'run', time: 'time' }
 
+export const PickProject = ({ vault, project, onPick }: { vault: VaultInfo | null; project: string | null; onPick: (id: string) => void }) => <>
+  {vault?.error && <Status level="error">{vault.error}</Status>}
+  {vault && vault.projects.length > 1 && (
+    <Field>
+      <Label htmlFor="project">project</Label>
+      <Select value={project ?? undefined} onValueChange={onPick}>
+        <SelectTrigger id="project" size="sm" className="w-72"><SelectValue /></SelectTrigger>
+        <SelectContent>{vault.projects.map(x => <SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>)}</SelectContent>
+      </Select>
+    </Field>
+  )}
+</>
+/** What to do in the Matrix once it is sent. */
+export const InTheMatrix = ({ next, link, project }: Pick<Sent, 'next' | 'link'> & { project?: string }) => <>
+  <Section label="In the Matrix" />
+  <ol className="m-0 flex list-decimal flex-col gap-1 pl-5 text-control">{next.map(x => <li key={x}>{x}</li>)}</ol>
+  {link && <a className="self-start text-control text-foreground underline underline-offset-[3px] hover:decoration-2" href={link} target="_blank" rel="noopener noreferrer">open {project} in the Matrix ↗</a>}
+</>
+/** What was written, and what to do in the Matrix. */
+export const SentBody = ({ sent, project }: { sent: Sent; project?: string }) => (
+  <DialogBody>
+    <Alert variant="success"><Check /><AlertTitle>sent: {sent.path}</AlertTitle>
+      <AlertDescription>{sent.renamed && <p>That name was already in the inbox, so this one is {sent.name}.</p>}<p>Nothing else in the vault changed{sent.recordError ? ', and its record was not kept there: ' + sent.recordError : ' but gmx-cypher/, which keeps its record'}. The job's own files stay where they are.</p></AlertDescription>
+    </Alert>
+    <InTheMatrix next={sent.next} link={sent.link} project={project} />
+  </DialogBody>
+)
+
+type Lands = Pick<Landing, 'row' | 'rowNew' | 'twin' | 'seq' | 'group' | 'col' | 'run'>
+/** Where the Matrix puts it, in one line. */
+export const Place = ({ l }: { l: Lands }) => (l.row ? <>The Matrix will put it at <b>{l.row} × {l.col.label}</b> · run {l.run}{l.rowNew && ' · new row'}{l.col.isNew && ' · new column'}</> : <>The Matrix would not know where to put it</>)
+/** A row of that name which isn't the one: the Matrix would start a second. */
+export const Twin = ({ l, gives, advice }: { l: Lands; gives: string; advice: string }) => (!l.twin ? null : (
+  <Alert variant="warning"><Info /><AlertTitle>The Matrix would start a second row {l.row}</AlertTitle>
+    <AlertDescription><p>It matches a row by group, name and sequence together. The row {l.row} there has {l.twin.seq ? 'sequence ' + l.twin.seq : 'no sequence'}{l.twin.group ? ' and group ' + l.twin.group : ''}; {gives} gives {l.seq ? 'sequence ' + l.seq : 'no sequence'}{l.group ? ' and group ' + l.group : ''}. {advice.replace('{it}', l.twin.seq && l.twin.seq !== l.seq ? 'the sequence ' + l.twin.seq : 'the group ' + l.twin.group)}</p></AlertDescription>
+  </Alert>
+))
+
 /** The send dialog (R6b): where the result belongs, its file name by the project's pattern, and the Matrix's own landing preview. */
 export function SendDialog({ job, open, onOpenChange, returnFocus }: { job: Job; open: boolean; onOpenChange: (o: boolean) => void; returnFocus?: React.RefObject<HTMLElement | null> }) {
-  const [vault, setVault] = React.useState<VaultInfo | null>(null)
-  const [project, setProject] = React.useState<string | null>(null)
+  const { vault, project, setProject } = useVault(open)
   const [fields, setFields] = React.useState<Fields | null>(null)
   const [typed, setTyped] = React.useState<Set<keyof Fields>>(new Set())
   const [name, setName] = React.useState<string | null>(null)
@@ -33,10 +70,6 @@ export function SendDialog({ job, open, onOpenChange, returnFocus }: { job: Job;
   const [sent, setSent] = React.useState<Sent | null>(null)
   const [sending, setSending] = React.useState(false)
   const [sendError, setSendError] = React.useState('')
-  React.useEffect(() => {
-    if (!open) return
-    getJson<VaultInfo>('/api/vault').then(v => { setVault(v); setProject(id => id ?? v.project ?? v.projects?.[0]?.id ?? null) }, e => setVault({ path: '', projects: [], error: (e as Error).message }))
-  }, [open])
   const body = { job: job.id, project, ...(fields ? { fields } : {}), ...(name != null ? { name } : {}) }, key = JSON.stringify(body)
   React.useEffect(() => {
     if (!open || !project) return
@@ -56,7 +89,7 @@ export function SendDialog({ job, open, onOpenChange, returnFocus }: { job: Job;
     setSending(true); setSendError('')
     try { setSent(await postJson<Sent>('/api/send', { job: job.id, project, name: fileName })) } catch (e) { setSendError((e as Error).message) } finally { setSending(false) }
   }
-  const close = (o: boolean) => { if (!o) { setSent(null); setSendError('') } onOpenChange(o) }
+  const close = (o: boolean) => { if (sending) return; if (!o) { setSent(null); setSendError('') } onOpenChange(o) }
 
   return (
     <Dialog open={open} onOpenChange={close}>
@@ -68,26 +101,10 @@ export function SendDialog({ job, open, onOpenChange, returnFocus }: { job: Job;
           </DialogHeading>
         </DialogHeader>
         {sent ? (
-          <DialogBody>
-            <Alert variant="success"><Check /><AlertTitle>sent: {sent.path}</AlertTitle>
-              <AlertDescription>{sent.renamed && <p>A file of that name was already in the inbox, so this one is {sent.name}.</p>}<p>Nothing else in the vault changed. The job's own files stay where they are.</p></AlertDescription>
-            </Alert>
-            <Section label="In the Matrix" />
-            <ol className="m-0 flex list-decimal flex-col gap-1 pl-5 text-control">{sent.next.map(x => <li key={x}>{x}</li>)}</ol>
-            {sent.link && <a className="self-start text-control text-foreground underline underline-offset-[3px] hover:decoration-2" href={sent.link} target="_blank" rel="noopener noreferrer">open {pv?.project.name} in the Matrix ↗</a>}
-          </DialogBody>
+          <SentBody sent={sent} project={pv?.project.name} />
         ) : (
         <DialogBody>
-          {vault?.error && <Status level="error">{vault.error}</Status>}
-          {vault && vault.projects.length > 1 && (
-            <Field>
-              <Label htmlFor="project">project</Label>
-              <Select value={project ?? undefined} onValueChange={v => { setProject(v); setFields(null); setTyped(new Set()); setName(null) }}>
-                <SelectTrigger id="project" size="sm" className="w-72"><SelectValue /></SelectTrigger>
-                <SelectContent>{vault.projects.map(x => <SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>)}</SelectContent>
-              </Select>
-            </Field>
-          )}
+          <PickProject vault={vault} project={project} onPick={v => { setProject(v); setFields(null); setTyped(new Set()); setName(null) }} />
           <Section label="Where it belongs" />
           {shown && (
             <div className="grid grid-cols-4 gap-3">
@@ -114,7 +131,7 @@ export function SendDialog({ job, open, onOpenChange, returnFocus }: { job: Job;
           {l && (
             <div className="flex flex-col gap-3" aria-live="polite">
               <p className="m-0 text-control">
-                {l.row ? <>The Matrix will put it at <b>{l.row} × {l.col.label}</b> · run {l.run} · {l.type.label} ({typeSource(l.type.how)}){l.rowNew && ' · new row'}{l.col.isNew && ' · new column'}{l.replaces && ' · replaces the RDF there'}</> : 'The Matrix would not know where to put it'}
+                <Place l={l} />{l.row && <> · {l.type.label} ({typeSource(l.type.how)}){l.replaces && ' · replaces the RDF there'}</>}
                 {' · '}{pv.reasons.length ? <Status inline level="warning" word="not what you chose">{pv.reasons.join(', ')}</Status> : <Status inline level="ok" word="matches what you chose" />}
               </p>
               {(l.problems.length > 0 || pv.reasons.length > 0) && (
@@ -125,11 +142,7 @@ export function SendDialog({ job, open, onOpenChange, returnFocus }: { job: Job;
                   </AlertDescription>
                 </Alert>
               )}
-              {l.twin && (
-                <Alert variant="warning"><Info /><AlertTitle>The Matrix would start a second row {l.row}</AlertTitle>
-                  <AlertDescription><p>It matches a row by group, name and sequence together. The row {l.row} there has {l.twin.seq ? 'sequence ' + l.twin.seq : 'no sequence'}{l.twin.group ? ' and group ' + l.twin.group : ''}; this file gives {l.seq ? 'sequence ' + l.seq : 'no sequence'}{l.group ? ' and group ' + l.group : ''}. When you attach it, type {l.twin.seq ? 'the sequence ' + l.twin.seq : 'the group ' + l.twin.group} in the Matrix's upload dialog, or add {'{seq}'} to the project's file pattern.</p></AlertDescription>
-                </Alert>
-              )}
+              <Twin l={l} gives="this file" advice="When you attach it, type {it} in the Matrix's upload dialog, or add {seq} to the project's file pattern." />
               {lost.length > 0 && (
                 <Alert variant="warning"><Info /><AlertTitle>{l.curves.inFile.length} curves in this file, {l.curves.imported.length} will be imported</AlertTitle>
                   <AlertDescription><p>The project's {l.type.label} reads {l.curves.imported.join(', ')} only. To keep {lost.join(', ')} too, set {l.type.label} y columns to all in the Matrix → Settings → Analyses.</p></AlertDescription>
@@ -137,13 +150,13 @@ export function SendDialog({ job, open, onOpenChange, returnFocus }: { job: Job;
               )}
             </div>
           )}
-          {pv && <FieldHint>copies to {pv.project.dir}/_inbox/{fileName} · only g(r), not the cumulative number · nothing else in the vault changes</FieldHint>}
+          {pv && <FieldHint>copies to {pv.project.dir}/_inbox/{fileName}{job.kind === 'rdf' && ' · only g(r), not the cumulative number'} · its record goes to gmx-cypher/ there · nothing else in the vault changes</FieldHint>}
           {sendError && <Status level="error">{sendError}</Status>}
         </DialogBody>
         )}
         <DialogFooter>
           {sent ? <Button variant="ghost" onClick={() => close(false)}>close</Button> : <>
-            <Button variant="ghost" onClick={() => close(false)}>cancel</Button>
+            <Button variant="ghost" disabled={sending} onClick={() => close(false)}>cancel</Button>
             <Button disabled={!ready || sending} onClick={send}>{sending ? 'sending…' : 'send to vault'}</Button>
           </>}
         </DialogFooter>

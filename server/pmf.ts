@@ -32,21 +32,21 @@ function oddPart(r: RunRecord): string | null {
   return bad ? 'its ' + bad[0] + (bad[0] === 'refT' ? ' is' : ' are') + ' not as gmx-cypher writes them' : null;
 }
 
+/** An output beside its record, as its job wrote it: a folder moved as a whole still opens. */
+export function outputOf(r: RunRecord, folder: string, name: string, roots: string[]): { text: string | null; problem: string | null } {
+  try {
+    const b = bytesIn(join(folder, name), roots);
+    return sha(b) === r.outputs.find(o => base(o.path) === name)?.sha256 ? { text: b.toString('utf8'), problem: null } : { text: null, problem: name + ' changed since its job wrote it' };
+  } catch (e) { return { text: null, problem: whyNot(e, name, folder) }; }
+}
+
 export async function readPmf(gmx: GmxState, path: string, roots: string[]): Promise<PmfFiles> {
   const { record: r } = readRun(path, roots, true), odd = oddPart(r);
   if (odd) throw new HttpError(400, path + ' is not a gmx-cypher run record: ' + odd);
   const at = inside(path, roots), folder = dirname(at), wham = r.analysis === 'wham';
   const main = r.status !== 'done' ? null : wham ? mainXvg(r.outputs, base(at).replace(/\.run\.json$/, '')) : lastFrame(r)?.name;
   if (!main) throw new HttpError(400, path + ' is not the record of a PMF');
-  // An output beside the record, as its job wrote it: a folder moved as a whole still opens.
-  const own = (name: string): { text: string | null; problem: string | null } => {
-    const said = r.outputs.find(o => base(o.path) === name)?.sha256;
-    try {
-      const b = bytesIn(join(folder, name), roots);
-      return sha(b) === said ? { text: b.toString('utf8'), problem: null } : { text: null, problem: name + ' changed since its job wrote it' };
-    } catch (e) { return { text: null, problem: whyNot(e, name, folder) }; }
-  };
-  const p = own(base(main)), histoName = wham ? r.outputs.map(o => base(o.path)).find(n => n.endsWith('_histo.xvg')) : undefined, h = histoName ? own(histoName) : null;
+  const own = (name: string) => outputOf(r, folder, name, roots), p = own(base(main)), histoName = wham ? r.outputs.map(o => base(o.path)).find(n => n.endsWith('_histo.xvg')) : undefined, h = histoName ? own(histoName) : null;
   const first = r.windows?.find(w => w.coord), lacks = wham ? !first?.coord?.dim : !r.refT?.length || !!r.awhUnits?.some(u => u.unit !== 'lambda state' && !u.dim) || !r.awhUnits;
   return {
     record: r, folder, name: base(main), xvg: p.text, problem: p.problem, histo: h?.text ?? null, ...(h?.problem ? { histoProblem: h.problem } : {}),

@@ -13,9 +13,9 @@ import { fromFiles, fromRecord, type RecordLike } from '../src/decypher/parse';
 import { asPmf, calledPmf, cleanPmfView, oneGraph, pinsBack, pinsOn, PMF_VIEW, WRITTEN, type PmfView } from '../src/decypher/pmfGraph';
 import { checkView, DEFAULT_VIEW, viewOf } from '../src/decypher/state';
 import { pmfNumbers } from '../src/lib/build/pmf';
-import { PMF_RANGE, umbrellaRange } from '../src/lib/correct';
+import { PMF_RANGE, umbrellaRange } from '../../matrix/src/lib/correct';
 import type { PmfFiles } from '../src/lib/freeEnergy';
-import { LIMITS } from '../src/lib/wham';
+import { LIMITS } from '../../matrix/src/lib/overlap';
 import { RUNNER } from './helpers';
 
 const text = (f: string) => readFileSync(RUNNER + 'test/fixtures/' + f, 'utf8'), W = [0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7];
@@ -45,6 +45,20 @@ describe('AWH and umbrella on one graph (R5a)', () => {
     // The curves are the kit's, keyed as before: a style or a mark set earlier stays on its curve.
     const curves = kit.withLegend(kit.buildCurves({ focus: g.focus, plotted: g.plotted, selected: g.selected, colorBy: 'job', pal: kit.palette(false, TOKENS.light), tones: {} }));
     expect(curves.map(c => [c.legend, c.key])).toEqual([['AWH', A.id + '|PMF|PMF'], ['umbrella', U.id + '|series 1|PMF']]);
+  });
+
+  it('an error band goes with the points drawn; a difference and a formula have none (8a)', () => {
+    const banded = { ...U, sels: [{ ...U.sels[0], err: U.x.map((_, i) => i / 1000) }] }, first = U.x.findIndex(x => x >= 0.25), of = (o: Partial<PmfView>, l = [A, banded]) => graph(o, null, l).plotted.map(a => a.sels[0].err);
+    expect(of({ how: '2kT' })).toEqual([undefined, Array.from({ length: 164 }, (_, i) => (first + i) / 1000)]);
+    expect(of({ points: 'whole' })[1]).toEqual(banded.sels[0].err);
+    expect([of({ minus: A.id }), of({ how: 'formula', formula: 'y*2' })]).toEqual([[undefined], [undefined, undefined]]);
+    expect(graph({}, null, [A, { ...banded, pmf: { ...banded.pmf!, band: '± σ, 10 bootstraps' } }]).pmf!.said[1]).toContain(' · band: ± σ, 10 bootstraps');
+    // Where none is drawn, none is named; and the HTML page draws the band the graph draws, on its own points.
+    const said = { ...banded, pmf: { ...banded.pmf!, band: '± σ, 10 bootstraps' } };
+    for (const o of [{ how: 'formula', formula: 'y' }, { minus: A.id }] as Partial<PmfView>[]) expect(graph(o, null, [A, said]).pmf!.said.join()).not.toContain('band:');
+    const html = (o: Partial<PmfView>) => data(o, [A, banded]).compare!.drawn!.map(d => d.sel.err);
+    expect(html({})).toEqual([null, of({})[1]!.map(e => +e.toFixed(4))]);
+    expect(html({ how: 'formula', formula: 'y' })).toEqual([null, null]);
   });
 
   it('with the correction the tail is at 0, over the range they share, unless another zero is chosen: the values of the reference script', () => {
@@ -139,7 +153,7 @@ describe('marks, saved views and dropped files (R5a, T321, T323)', () => {
 /** Every word a figure has, as drawn. */
 const words = (f: Figure, layout: SceneOpts = {}) => (toSVG(figureScene(f, 'light', layout)).match(/>[^<]*<\/text>/g) ?? []).map(t => t.slice(1, -7)).join(' ');
 const TOKENS = themeTokens(readFileSync(RUNNER + 'src/tokens.json', 'utf8'), readFileSync(RUNNER + 'src/roles.json', 'utf8')) as ThemeTokens;
-const data = (view: Partial<PmfView>) => exportData({ analyses: [A, U], structs: {}, selected: first, tones: {}, compare: { ids: [A.id, U.id], focus: A.id, selected: first(A), colorBy: 'job', pmf: { ...PMF_VIEW, ...view }, set: PMF_RANGE }, theme: 'light', tokens: TOKENS, structures: false, by: 'x',
+const data = (view: Partial<PmfView>, analyses = [A, U]) => exportData({ analyses, structs: {}, selected: first, tones: {}, compare: { ids: [A.id, U.id], focus: A.id, selected: first(A), colorBy: 'job', pmf: { ...PMF_VIEW, ...view }, set: PMF_RANGE }, theme: 'light', tokens: TOKENS, structures: false, by: 'x',
   view: { rep: 'sticks', rest: 'grey', labels: true, hydrogens: true, arrange: 'side by side', pins: { one: { points: [{ key: U.id + '|series 1|PMF', i: 20 }], lines: [] } } } });
 describe('every export says the correction, the zero and the range (R5a)', () => {
   it('the HTML page: the same curves as the page\'s, with the sentences; no path of this machine', () => {
@@ -159,10 +173,10 @@ describe('every export says the correction, the zero and the range (R5a)', () =>
   it('SVG, PDF and PNG: under the title; where it has none, or is too narrow, in rows under the figure, never cut', () => {
     const g = graph({ how: '2kT' }), curves = kit.withLegend(kit.buildCurves({ focus: g.focus, plotted: g.plotted, selected: g.selected, colorBy: 'job', pal: kit.palette(false, TOKENS.light), tones: {} }));
     const f = { title: 't', said: g.pmf!.brief, file: 'f', xlabel: g.focus.xlabel, ylabel: g.focus.ylabel, curves, y: 'data' as const, rule: 0, bands: g.focus.plot!.bands };
-    expect(graphData(f, 'light')).toMatchObject({ sub: g.pmf!.brief, note: expect.stringContaining('marked on the page') });
-    // 85 mm at the default text size is 241 wide. Read back from the drawing: every word of it, and the marks' sentence.
+    expect(graphData(f, 'light')).toMatchObject({ sub: g.pmf!.brief, intervals: f.bands });
+    // 85 mm at the default text size is 241 wide. Read back from the drawing: every word of it, and the stretch marked on the page.
     const drawn = (layout: SceneOpts) => words(f, layout);
-    for (const layout of [{}, { title: false }, { w: 241 }, { w: 241, title: false }]) { expect(drawn(layout)).toContain(g.pmf!.brief); expect(drawn(layout)).toMatch(/marked on the page|not drawn here/) }
+    for (const layout of [{}, { title: false }, { w: 241 }, { w: 241, title: false }]) { expect(drawn(layout)).toContain(g.pmf!.brief); expect(drawn(layout)).toContain('beyond the windows') }
   });
 });
 

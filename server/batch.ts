@@ -213,6 +213,8 @@ export async function sendAll(ctx: Ctx, b: Batch, project: string): Promise<{ re
   for (const i of b.items) {
     const j = i.job ? ctx.jobs.get(i.job) : undefined;
     if (!j || j.status !== 'done') { out.push({ rel: i.rel, skipped: i.error || 'not run to the end' }); continue; }
+    // Results rerun can be PMFs (8c R5), and what goes along with one is chosen in its own dialog (8a, T527).
+    if (['awh', 'wham'].includes(j.kind)) { out.push({ rel: i.rel, skipped: 'a PMF is sent as a set, with its error and mdp files: open its result and press send to vault' }); continue; }
     // Each item on its own (review finding 10): one that fails is listed, and the rest are still sent.
     try {
       const names = j.meta!.names as { xvg: string }, xvg = join(String(j.meta!.outDir), names.xvg), rec = JSON.parse(readFileSync(String(j.meta!.record), 'utf8')) as RunRecord;

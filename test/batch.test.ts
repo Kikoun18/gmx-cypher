@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { cpSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { batchSummary, matchTrajectory, presetTicks, sentSummary, vaultFields } from '../src/lib/batch';
@@ -151,6 +151,25 @@ describe('send all, item by item (review finding 10)', () => {
       { rel: b.items[0].rel, skipped: expect.stringMatching(/^could not be sent: ENOENT/) },
       { rel: b.items[1].rel, sent: expect.stringMatching(/\/_inbox\/hmr\+fast\+6_ha_WRWYCR_2\.xvg$/) },
     ]);
+    await s.close();
+  });
+});
+
+describe('send all, with PMFs among results rerun (8a)', () => {
+  it('a PMF isn\'t sent as a lone file: it is listed, with where to send it as a set', async () => {
+    const { apiServer } = await import('./helpers');
+    const { sendAll } = await import('../server/batch');
+    const { setVault } = await import('./set-vault');
+    const { startRun } = await import('../server/runs');
+    const t = await setVault(), fix = new URL('./fixtures/awh/', import.meta.url).pathname, dir = tmp('awh'), s = await apiServer();
+    for (const f of ['awh.edr', 'topol.tpr']) cpSync(fix + f, join(dir, f));
+    await s.call('/api/config', { allow: [dir], vault: t.dir });
+    const { job, record } = await startRun(s.ctx, { tool: 'awh', inputs: { edr: join(dir, 'awh.edr'), runInput: join(dir, 'topol.tpr') }, groups: [], options: {} } as never, [dir]);
+    expect((await record).status).toBe('done');
+    const b = { id: 'b1', recipe: 'rerun', root: dir, template: '', created: '', cancelled: false, concurrency: 1, items: [{ rel: 'awh', status: 'started', job: job.id }] } as never;
+    expect(await sendAll(s.ctx, b, (await t.project()).project.id)).toEqual([{ rel: 'awh', skipped: 'a PMF is sent as a set, with its error and mdp files: open its result and press send to vault' }]);
+    const inbox = join(t.dir, (await t.project()).project.dir, '_inbox');
+    expect(existsSync(inbox) ? readdirSync(inbox) : []).toEqual([]);
     await s.close();
   });
 });

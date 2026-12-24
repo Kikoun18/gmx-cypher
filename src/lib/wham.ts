@@ -1,6 +1,8 @@
-// `gmx wham` (R6): the window lists it reads, built from a folder template; the overlap of neighbouring windows'
-// histograms; its bootstrap result; and its argument list. Each behaviour was checked with GROMACS 2025.4 on a real
-// umbrella set made for the fixtures (test/fixtures/wham/) and on your 21-window histogram fixture.
+// `gmx wham` (R6): the window lists it reads, built from a folder template; what the overlap of neighbouring windows'
+// histograms says (measured by the Matrix's code); its bootstrap result; and its argument list. Each behaviour was
+// checked with GROMACS 2025.4 on a real umbrella set made for the fixtures (test/fixtures/wham/) and on your 21-window
+// histogram fixture.
+import { isLow, neighbourOverlaps, poorIntervals, type Histograms, type Limits, type Overlap } from '../../../matrix/src/lib/overlap';
 import type { HelpOption, PullCoord } from './gmxText';
 import { isDefault, type Options } from './rdf';
 
@@ -40,38 +42,12 @@ export function ownNumbers(windows: { n?: number }[] | undefined): (place: numbe
 /** A window list as gmx wham reads it: one path per line. */
 export const listFile = (paths: string[]) => paths.map(p => p + '\n').join('');
 
-export interface Histograms { x: number[]; windows: number[][] }
-
 /** gmx wham's -hist file: x, then one count column per window, in the order of the lists. */
 export function parseHistograms(xvg: string): Histograms {
   const rows = xvg.split('\n').filter(l => l.trim() && !'#@&'.includes(l.trim()[0])).map(l => l.trim().split(/\s+/).map(Number));
   const n = rows.length ? rows[0].length - 1 : 0;
   return { x: rows.map(r => r[0]), windows: Array.from({ length: n }, (_, j) => rows.map(r => r[j + 1] || 0)) };
 }
-
-export interface Overlap { a: number; b: number; overlap: number }
-
-/**
- * Each window's peak, and the overlap of each pair of neighbours once sorted by peak: the sum, bin by bin, of the
- * smaller of their two normalised histograms (0 = no shared bin, 1 = the same histogram). Windows are numbered from 1
- * in the order of the lists, as the file's columns are; that order need not be the pull order (Phase 0 §4.1).
- */
-export function neighbourOverlaps(h: Histograms): { order: number[]; peaks: number[]; pairs: Overlap[] } {
-  const peaks = h.windows.map(c => h.x[c.reduce((best, v, i) => (v > c[best] ? i : best), 0)]);
-  const order = h.windows.map((_, j) => j + 1).sort((a, b) => peaks[a - 1] - peaks[b - 1]);
-  const norm = h.windows.map(c => { const sum = c.reduce((s, v) => s + v, 0) || 1; return c.map(v => v / sum); });
-  const pairs = order.slice(1).map((b, k) => {
-    const a = order[k], p = norm[a - 1], q = norm[b - 1];
-    return { a, b, overlap: p.reduce((s, v, i) => s + Math.min(v, q[i]), 0) };
-  });
-  return { order, peaks, pairs };
-}
-
-/** Where sampling is called poor (T278, T300): a neighbouring pair's overlap below `overlap`; a bin's count below `share` of the mean count. */
-export interface Limits { overlap: number; share: number }
-export const LIMITS: Limits = { overlap: 0.05, share: 0.005 };
-/** Whether a pair is low: below the threshold, or a gap, whatever the threshold. */
-export const isLow = (overlap: number, limit: number) => overlap === 0 || overlap < limit;
 
 /** What the overlaps say in words: a gap by its windows; the pairs below the threshold (T278), more than two in one line; without any, the lowest. */
 export function overlapNotes(measured: Overlap[], limit: number, name = (place: number) => place): { low: boolean; text: string }[] {
@@ -87,50 +63,12 @@ export function overlapNotes(measured: Overlap[], limit: number, name = (place: 
   return [{ low: false, text: 'lowest overlap: windows ' + least.a + ' and ' + least.b + ', ' + least.overlap.toFixed(3) }];
 }
 
-/** A stretch of x a chart marks, with its word: red where the sampling is poor, or `quiet`, grey. `more`: which windows; `bins`: how many it holds. */
-export interface Interval { from: number; to: number; word: string; more?: string; bins?: number; quiet?: boolean }
-/** The stretch that marks a low pair, measured or predicted: the middle half between where its two windows stand (T303), at least `least` wide. */
-export const pairBand = (a: number, b: number, least = 0) => { const half = Math.max(Math.abs(b - a) / 4, least / 2); return { from: (a + b) / 2 - half, to: (a + b) / 2 + half }; };
-
-/**
- * Where a WHAM is poorly sampled (T278, T300, T301), for its charts, table, notes and exports alike: each low pair of
- * neighbours over the middle half between its two windows; each run of bins between the first and the last window with
- * no sample (in the histograms, or as gmx wham says), or under a share of the mean count, summed over all windows
- * (GROMACS's rule, which gmx wham applies to the last 5 % of the bins alone); and, quiet, what lies beyond the windows.
- * `at`: where each window stands, in order along ξ (its centre, else its histogram's peak: `centresUsed`).
- */
-export function poorIntervals(h: Histograms, at: number[], gmxEmpty: BinWarning[], limits: Limits, unit = 'nm', name = (place: number) => place): { intervals: Interval[]; low: Overlap[]; empty: BinWarning[]; poor: BinWarning[] } {
-  const n = h.x.length, w = n > 1 ? (h.x[n - 1] - h.x[0]) / (n - 1) : 0, lo = Math.min(...at), hi = Math.max(...at);
-  const count = h.x.map((_, i) => h.windows.reduce((s, c) => s + c[i], 0)), mean = count.reduce((s, v) => s + v, 0) / (n || 1), said = new Set(gmxEmpty.map(b => b.bin));
-  const bins = (is: (i: number) => boolean) => h.x.flatMap((z, bin) => (is(bin) ? [{ bin, z }] : []));
-  const none = (i: number) => count[i] === 0 || said.has(i), empty = bins(none), poor = bins(i => !none(i) && count[i] < limits.share * mean);
-  const { pairs } = neighbourOverlaps(h), low = pairs.filter(p => isLow(p.overlap, limits.overlap));
-  const between = low.map((p): Interval => {
-    const k = pairs.indexOf(p);
-    return { ...pairBand(at[k], at[k + 1], w), word: 'low overlap ' + p.overlap.toFixed(3), more: 'windows ' + name(p.a) + ' and ' + name(p.b) };
-  });
-  const runs = (list: BinWarning[], word: string) => list.filter(b => b.z >= lo && b.z <= hi).reduce<(Interval & { bins: number })[]>((l, { bin, z }, i, all) => {
-    const run = l[l.length - 1];
-    if (run && all[i - 1].bin === bin - 1) Object.assign(run, { to: z + w / 2, bins: run.bins + 1 }); else l.push({ from: z - w / 2, to: z + w / 2, word, bins: 1 });
-    return l;
-  }, []);
-  const beyond = [{ from: h.x[0] - w / 2, to: lo, more: 'below ' + lo.toFixed(3) + ' ' + unit }, { from: hi, to: h.x[n - 1] + w / 2, more: 'above ' + hi.toFixed(3) + ' ' + unit }].filter(b => b.to > b.from).map(b => ({ ...b, word: 'beyond the windows', quiet: true }));
-  return { intervals: [...between, ...[...runs(empty, 'no samples'), ...runs(poor, 'under ' + +(limits.share * 100).toPrecision(3) + ' % of the mean')].sort((a, b) => a.from - b.from), ...beyond], low, empty, poor };
+/** Where a WHAM is poorly sampled, by the Matrix's rule (T278, T300, T301), a low pair's windows by their own numbers. `at`: where each window stands (`centresUsed`). */
+export function poorStretches(h: Histograms, at: number[], gmxEmpty: BinWarning[], limits: Limits, unit = 'nm', name = (place: number) => place) {
+  const p = poorIntervals(h, at, gmxEmpty, limits, unit);
+  // The low pairs' stretches come first, one each.
+  return { ...p, intervals: p.intervals.map((s, i) => (i < p.low.length ? { ...s, more: 'windows ' + name(p.low[i].a) + ' and ' + name(p.low[i].b) } : s)) };
 }
-
-/** The marked stretches in words, for a figure that can't draw them (T291). Undefined for none. */
-export function poorNote(intervals: Interval[]): string | undefined {
-  const pairs = intervals.filter(i => !i.quiet && i.more), beyond = intervals.filter(i => i.quiet), counted = intervals.filter(i => i.bins);
-  const bins = (word: string) => { const n = counted.reduce((s, i) => s + (i.word === word ? i.bins! : 0), 0); return word + ' in ' + n + (n === 1 ? ' bin' : ' bins'); };
-  const said = [
-    ...(pairs.length ? ['low overlap between ' + (pairs.length > 2 ? pairs.length + ' pairs of windows' : pairs.map(i => i.more).join(', '))] : []),
-    ...[...new Set(counted.map(i => i.word))].map(bins), ...(beyond.length ? [beyond[0].word + ', ' + beyond.map(i => i.more).join(' and ')] : []),
-  ];
-  return said.length ? 'marked on the page: ' + said.join('; ') : undefined;
-}
-
-/** The kinds of mark on a chart in a word each, for a figure too narrow for the sentence: "low overlap", "no samples". */
-export const poorWords = (intervals: Interval[]) => [...new Set(intervals.map(i => i.word.replace(/ [\d.]+$/, '')))];
 
 /** gmx wham's -bsres file (xydy): each point of the profile with its standard deviation over the bootstraps. */
 export function parseBootstrap(xvg: string): [number, number, number][] {

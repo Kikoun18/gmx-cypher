@@ -57,6 +57,9 @@ describe('renamed groups and reference (R11d)', () => {
     expect(csv.split('\n').slice(0, 3)).toEqual(['# group His: gmx name H_Met (the reference)', '# group O5 to S: gmx name O5...S', 'r (nm),O5 to S,CH...S'])
     expect(graphData({ title: 't', file: 'f', xlabel: l.xlabel, ylabel: l.ylabel, curves }, 'light').series.map(s => s.label)).toEqual(['O5 to S · H', 'CH...S · H'])
   })
+  it('a curve\'s band is a column of its own in the CSV (8a)', () => {
+    expect(curvesCsv([{ name: 'umbrella', x: [0.3, 0.4], y: [1, 2], err: [0.1, 0.2] }, { name: 'AWH', x: [0.3, 0.4], y: [3, 4] }], 'ξ (nm)', 'PMF (kJ/mol)')).toBe('ξ (nm),umbrella (kJ/mol),σ of umbrella (kJ/mol),AWH (kJ/mol)\n0.3,1,0.1,3\n0.4,2,0.2,4\n');
+  })
   it('the HTML export carries each label beside its name', () => {
     const l = kit.withLabels(analysis(), { H_Met: 'His', 'O5...S': 'O5 to S' })
     const d = exportData({ analyses: [l], structs: {}, selected: () => ['O5...S'], tones: {}, compare: null, view: { rep: 'ball & stick', rest: 'grey', labels: true, hydrogens: true, arrange: 'side by side' }, theme: 'light', tokens: TOKENS, structures: false, by: 'x' })

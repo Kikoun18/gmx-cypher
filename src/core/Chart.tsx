@@ -7,16 +7,16 @@ import { Download } from 'lucide-react'
 import { download } from '../../../matrix/src/lib/export'
 import { formatHints } from '../../../matrix/src/lib/exportPrefs'
 import { nearestIndex, roundToAxis } from '../../../matrix/src/lib/interact'
+import type { Stretch } from '../../../matrix/src/lib/overlap'
 import { chartKey } from './gestures'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '../ui/select'
 import { Legend } from '../ui/legend'
 import { cn } from '../lib/utils'
-import { figureFile, figureFiles, resultAnalysis, resultPins, type Figure, type MatrixFigure } from './export'
+import { bandWords, figureFile, figureFiles, resultAnalysis, resultPins, type Figure, type MatrixFigure } from './export'
 import { charts, FiguresContext, LabelsContext, NO_PINS, type ChartExport, type PageFigure } from './chartState'
 import { chartPrefs, useChartPrefs } from './chartPrefs'
 import { fileName, useExportPrefs, type NameFields } from './exportPrefs'
 import { chartTitle } from '../lib/displayName'
-import type { Interval } from '../lib/wham'
 import { curvesOf, kit, type Series } from './index'
 import type { ChartGeom, Curve, Marks, Palette, Pins, VNode } from './kit'
 import { pinNotes, withNotes } from '../lib/csv'
@@ -49,7 +49,7 @@ export interface ChartOptions {
   /** Marks and lines put on the chart (R11c), drawn, listed under it, and carried into its exports. */
   pins?: Pins
   /** Stretches of x marked with a word (R4a): poor sampling, and beyond the windows. */
-  bands?: Interval[]
+  bands?: Stretch[]
 }
 
 /** Charts one above the other (R4a): one x under the pointer, and the left margin the widest of them needs. */
@@ -117,11 +117,9 @@ export function ChartPicture({ height, ...o }: { height: number } & Pick<Paramet
  * line, with Shift a horizontal one; focused, ← → step along a curve (Shift: ten), ↑ ↓ change curve, Enter marks,
  * Esc hides the cursor.
  */
-export function ChartPanel({ curves, grid, xlabel, ylabel, pal, marks, y, rule, xDigits, share, pins: held, onPins, height, className, empty, at = null, onAt, title, aside, ticksAs, bands, left, onLeft }: ChartOptions & {
+export function ChartPanel({ curves, grid, xlabel, ylabel, pal, marks, y, rule, xDigits, share, pins: held, onPins, height, className, empty, at = null, onAt, title, aside, bands, left, onLeft }: ChartOptions & {
   /** Its title (R3b), drawn over the plot; `aside`, the px its export menu takes at the title's right. */
   title?: string; aside?: number
-  /** The name its tick steps are kept under while it is drawn, for its figures (T293). */
-  ticksAs?: string
   curves: Curve[]; grid: number[]; xlabel: string; ylabel: string; pal: Palette; marks: Marks; height?: number; className?: string; empty?: { title: string; hint: string } | null
   /** An x pointed at elsewhere (a structure's atom, R10b), read out while the pointer is not on the chart; and the x under the pointer, told back. */
   at?: number | null; onAt?: (x: number | null) => void
@@ -142,7 +140,6 @@ export function ChartPanel({ curves, grid, xlabel, ylabel, pal, marks, y, rule, 
   const drawn = React.useMemo(() => (near && curves.length > 1 ? curves.map(c => (c.key === near ? { ...c, hot: true, dim: false } : { ...c, dim: true })) : curves), [curves, near])
   const out = React.useMemo(() => (size.w && size.h ? kit.chart({ W: size.w, H: size.h, curves: drawn, grid, xlabel, ylabel, hover, marks, pal, animate: true, y, rule, id, xDigits, share, pins, steps, title, aside, bands, left }) : null), [size, drawn, grid, xlabel, ylabel, hover, marks, pal, y, rule, id, xDigits, share, pins, steps, title, aside, bands, left])
   const geom: ChartGeom | null = out?.geom ?? null
-  React.useEffect(() => { if (ticksAs && geom && curves.length) { charts.steps.set(ticksAs, geom.steps); return () => { charts.steps.delete(ticksAs) } } }, [ticksAs, geom, curves.length])
   React.useEffect(() => { if (geom) onLeft?.(geom.m.l) }, [geom, onLeft])
   const xv = geom && hover != null ? geom.m.l + ((hover - geom.x0) / (geom.x1 - geom.x0 || 1)) * geom.iw : 0
   const read = geom && hover != null ? kit.hoverRows(curves, hover) : []
@@ -233,13 +230,15 @@ export function ChartPanel({ curves, grid, xlabel, ylabel, pal, marks, y, rule, 
  * A chart's export menu (R6a): SVG, PDF and PNG through the Matrix's figures, in the export theme's palette; CSV at
  * gmx's own precision; the interactive HTML page when the chart can be one (else why not).
  */
-export function ExportMenu({ exp, curves, xlabel, ylabel, marks, className, ticksAs, ...o }: ChartOptions & {
-  ticksAs: string; exp: ChartExport; curves: (pal: Palette) => Curve[]; xlabel: string; ylabel: string; marks: Marks; className?: string
+export function ExportMenu({ exp, curves, xlabel, ylabel, marks, className, ...o }: ChartOptions & {
+  exp: ChartExport; curves: (pal: Palette) => Curve[]; xlabel: string; ylabel: string; marks: Marks; className?: string
 }) {
   // The marks and lines (R11c) as comment lines above the CSV's own.
   const csv = async () => withNotes(await exp.csv(), o.pins ? pinNotes(o.pins, curves(PALETTES.light)) : [])
-  return <FigureMenu exp={{ ...exp, csv }} className={className} figure={pal => ({ title: exp.title, sub: exp.sub, said: exp.said, also: exp.also, file: exp.file, xlabel, ylabel, curves: curves(pal), marks, ...o, steps: charts.steps.get(ticksAs) })} />
+  return <FigureMenu exp={{ ...exp, csv }} className={className} figure={pal => ({ ...inFigure(exp, pal), xlabel, ylabel, curves: curves(pal), marks, ...o })} />
 }
+/** What a chart's figure has beside its own curves: its words, the steps set in settings, and the chart under it. */
+const inFigure = ({ title, sub, said, also, file, under }: ChartExport, pal: Palette) => ({ title, sub, said, also, file, steps: chartPrefs().steps, ...(under ? { under: { ...under, curves: curvesOf(under.series, pal) } } : {}) })
 /** The menu of anything drawn as a figure: a chart, or the interaction matrix (R6a). */
 export function FigureMenu({ exp, figure, className }: { exp: ChartExport; figure: (pal: Palette) => Figure | MatrixFigure; className?: string }) {
   const [busy, setBusy] = React.useState(false), [prefs] = useExportPrefs(), hints = formatHints(prefs, '')
@@ -276,7 +275,7 @@ export function FigureMenu({ exp, figure, className }: { exp: ChartExport; figur
 export function ExportAll({ figures, file, fields }: { figures: Map<string, PageFigure>; file: string; fields?: NameFields }) {
   const [busy, setBusy] = React.useState(false), [prefs] = useExportPrefs()
   const go = async (what: string) => {
-    const list = [...figures.values()]
+    const list = [...figures.values()].filter(f => what === 'csv' || !f.exp.within)
     if (!list.length) return
     setBusy(true)
     try {
@@ -303,7 +302,7 @@ export function ExportAll({ figures, file, fields }: { figures: Map<string, Page
 async function resultHtml(given: ChartExport, series: Series[], xlabel: string, ylabel: string, o: Pick<ChartOptions, 'y' | 'rule' | 'xDigits' | 'bands'>, pins: Pins, named: Record<string, string>) {
   const { exportData, exportHtml, fontData } = await import('../decypher/export')
   const { steps, title: template } = chartPrefs()
-  const from = series.find(s => s.err)?.errFrom, sub = [given.said ?? given.sub, from && 'the band: ± σ from ' + from].filter(Boolean).join(' · ')
+  const sub = [given.said ?? given.sub, bandWords(series)].filter(Boolean).join(' · ')
   const a = { ...kit.withLabels(resultAnalysis({ id: 'result', title: given.title, sub, xlabel, ylabel, series, y: o.y ?? 'zero', rule: o.rule === undefined ? 1 : o.rule, xDigits: o.xDigits, bands: o.bands })!, named), place: given.place }
   const theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
   const d = exportData({ analyses: [a], structs: {}, selected: () => a.sels.map(g => g.name), tones: {}, compare: null, view: { rep: 'ball & stick', rest: 'grey', labels: true, hydrogens: true, arrange: 'side by side', pins: resultPins(pins, series) }, theme, tokens: TOKENS_BY_THEME, structures: false, by: 'gmx-cypher', header: chartTitle(template, [given.place], given.title), steps, template })
@@ -330,7 +329,7 @@ export function SeriesChart({ series, xlabel, ylabel, marks = 'none', height = 2
   const figures = React.useContext(FiguresContext), fid = React.useId()
   React.useEffect(() => {
     if (!figures || !exp) return
-    figures.set(fid, { exp, figure: p => ({ title: exp.title, sub: exp.sub, said: exp.said, file: exp.file, xlabel, ylabel, curves: labelled(p), marks, ...o, pins, steps: charts.steps.get(fid) }) })
+    figures.set(fid, { exp, figure: p => ({ ...inFigure(exp, p), xlabel, ylabel, curves: labelled(p), marks, ...o, pins }) })
     return () => { figures.delete(fid) }
   })
   const { y, rule, xDigits, bands } = o, twins = React.useContext(TwinsContext)
@@ -338,8 +337,8 @@ export function SeriesChart({ series, xlabel, ylabel, marks = 'none', height = 2
     [given, exp, series, xlabel, ylabel, y, rule, xDigits, bands, pins, named])
   return (
     <figure className="relative m-0 flex flex-col gap-2">
-      {full && <ExportMenu className="absolute right-0 top-0 z-[1]" exp={full} ticksAs={fid} curves={labelled} xlabel={xlabel} ylabel={ylabel} marks={marks} {...o} pins={pins} />}
-      <ChartPanel curves={curves} grid={curves[0]?.x ?? []} xlabel={xlabel} ylabel={ylabel} pal={pal} marks={marks} height={height} {...o} {...twins} ticksAs={fid} pins={pins} onPins={setPins} title={exp && exp.title !== exp.heading ? exp.title : undefined} aside={exp ? 96 : 0} />
+      {full && <ExportMenu className="absolute right-0 top-0 z-[1]" exp={full} curves={labelled} xlabel={xlabel} ylabel={ylabel} marks={marks} {...o} pins={pins} />}
+      <ChartPanel curves={curves} grid={curves[0]?.x ?? []} xlabel={xlabel} ylabel={ylabel} pal={pal} marks={marks} height={height} {...o} {...twins} pins={pins} onPins={setPins} title={exp && exp.title !== exp.heading ? exp.title : undefined} aside={exp ? 96 : 0} />
       {ramp && curves.length > 1 && (
         <figcaption className="flex flex-wrap items-center gap-x-3 text-caption text-muted-foreground">
           <span>{ramp.first}</span>

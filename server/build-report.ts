@@ -12,7 +12,7 @@ import { jobSystem } from '../src/lib/build/jobs';
 import { afterPull, NAMES } from '../src/lib/build/plan';
 import { lastFrame, pmfNumbers, PMF_FROM, refT } from '../src/lib/build/pmf';
 import { GEOMETRY, type AwhUnit } from '../src/lib/awh';
-import { PMF_RANGE, umbrellaRange, type PmfNumbers, type PmfRange } from '../src/lib/correct';
+import { PMF_RANGE, umbrellaRange, type PmfNumbers, type PmfRange } from '../../matrix/src/lib/correct';
 import { molSections, pullReport, summaryText, TERMINI_HEAD, terminiFooter, terminiRow, termini, walkerMark, walkerReport, type SummaryRow, type WalkerMark } from '../src/lib/build/report';
 import { awhCorrection, startsWith, suggested } from '../src/lib/freeEnergy';
 import { pullx } from '../src/lib/build/text';
@@ -109,7 +109,7 @@ function whamJobs(base: string, dir: string) {
 type WhamJob = ReturnType<typeof whamJobs>[number];
 const begun = (job: Pick<WhamJob, 'r'>) => String(job.r.started ?? job.r.ended);
 /** Which of the system's windows each of that job's is, by its folder 9.us/<n> as its record names it; NaN for another's. */
-const numbersOf = (job: Pick<WhamJob, 'r'>, dir: string): number[] => (Array.isArray(job.r.windows) ? job.r.windows : []).map((w: { tpr?: { path?: string } }) => {
+export const numbersOf = (job: Pick<WhamJob, 'r'>, dir: string): number[] => (Array.isArray(job.r.windows) ? job.r.windows : []).map((w: { tpr?: { path?: string } }) => {
   const p = String(w?.tpr?.path), us = '/' + dir + '/' + NAMES.us + '/';
   return p.includes(us) ? Number(/^(\d+)\/[^/]+$/.exec(p.slice(p.lastIndexOf(us) + us.length))?.[1]) : NaN;
 });

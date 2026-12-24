@@ -2,6 +2,7 @@
 
 import { COMMANDS, commandOf, type OutputNames } from '../src/lib/commands';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { TOKENS } from '../../matrix/src/lib/seq';
@@ -18,6 +19,7 @@ import { HttpError, readJson, sendFile, type Api } from './http';
 import { Jobs, type Job } from './jobs';
 import { Batches, checkRunInputs, findTrajectories, sendAll } from './batch';
 import { Cluster } from './cluster';
+import { makeSet, viewOf, writeSet, type MadeSet, type SetAsk } from './feSet';
 import { readPmf } from './pmf';
 import { listRecipes, readRecipe, saveRecipe } from './recipes';
 import { listPlans, readPlan, savePlan } from './builds';
@@ -32,7 +34,7 @@ import { add, leaveOut, previewAdd, previewRerun, putBack, rerun, takeOut, Unans
 import type { AddAsk, RerunAsk } from '../src/lib/build/windows';
 import { checkSystems } from './syscheck';
 import { OVERVIEW_MAX, OVERVIEW_TEMPLATE } from '../src/lib/build/overview';
-import { cleanRange } from '../src/lib/correct';
+import { cleanRange } from '../../matrix/src/lib/correct';
 import { stateOf } from '../src/lib/cluster';
 import { mdrunHead } from '../src/lib/build/mdrun';
 import { DEFAULT_PROFILES, DEFAULT_QUEUE, profileOf, profileProblem, SCRIPTED_STAGES } from '../src/lib/build/qq';
@@ -42,10 +44,11 @@ import { recipeFileProblems, type Recipe } from '../src/lib/recipe';
 import type { Stale } from '../src/lib/stale';
 import { cpus } from 'node:os';
 import { planRun, recordWritten, startRun } from './runs';
-import { keepRecord, sendToInbox } from './send';
+import { inTheMatrix, keepRecord, sendToInbox } from './send';
 import { listRecords, listViews, readRecordCopy, readView, saveView } from './space';
-import { landingFor, listProjects, openVault, projectSummary, readProject } from './vault';
-import { findRuns, listVault, readRun, recordAt, vaultFile } from './decypher';
+import { landingFor, listProjects, openProject, openVault, projectSummary, readProject } from './vault';
+import { findRuns, listVault, readRun, recordAt, vaultFile, vaultPmf } from './decypher';
+import type { SetView } from '../src/lib/feSet';
 import type { Fields } from '../src/lib/landing';
 import type { RunRecord } from '../src/lib/record';
 import { saveConfig, type Config } from './state';
@@ -96,6 +99,8 @@ export function makeApi(ctx: Ctx): Api {
   // Uploaded inputs are used like picked ones, so the uploads folder counts as allowed.
   const roots = () => [...ctx.config.allow, join(ctx.home, 'uploads')];
   const batches = new Batches(ctx, roots), looks = new Looks();
+  // The sets the send dialog showed last, by their previews' ids: what is sent is what was shown.
+  const SHOWN = 4, shown = new Map<string, { vault: string; project: string; record: string; made: MadeSet; why: string | null }>();
   const cluster = ctx.cluster ??= new Cluster(() => ({ qq: ctx.config.qq ?? null, gmxEta: ctx.config.gmxEta ?? null }));
   // The overview's check (R2b) runs one at a time (the review of 7a).
   let checking = false;
@@ -213,9 +218,14 @@ export function makeApi(ctx: Ctx): Api {
       return { body: projectSummary(await readProject(v, id)) };
     }
     if (is(req, 'GET', url, '/api/decypher/vault')) {
-      // (de)Cypher: the vault's RDFs with their rows' structures, and the run that wrote each, read only.
+      // (de)Cypher: the vault's PMFs, and its RDFs with their rows' structures, and the run that wrote each, read only.
       if (!ctx.config.vault) throw new HttpError(409, 'no vault set: choose the Matrix vault in settings');
       return { body: await listVault(await openVault(ctx.config.vault), ctx.jobs, roots()) };
+    }
+    if (is(req, 'GET', url, '/api/decypher/vault/pmf')) {
+      if (!ctx.config.vault) throw new HttpError(409, 'no vault set: choose the Matrix vault in settings');
+      const [project, row, run] = ['project', 'row', 'run'].map(k => url.searchParams.get(k) || '');
+      return { body: await vaultPmf(await openVault(ctx.config.vault), project, row, run) };
     }
     if (is(req, 'GET', url, '/api/decypher/vault/file')) {
       if (!ctx.config.vault) throw new HttpError(409, 'no vault set: choose the Matrix vault in settings');
@@ -254,6 +264,32 @@ export function makeApi(ctx: Ctx): Api {
       // Only g(r): the cumulative-number file is titled "Cumulative Number RDF", which the Matrix would read as another RDF (T35).
       const file = join(String(j.meta!.outDir), (j.meta!.names as { xvg: string }).xvg), sent = sendToInbox(v, project, file, String(b.name ?? ''), ctx.config.pmfUrl);
       return { body: { ...sent, ...keepRecord(v, String(j.meta!.record), file, roots(), 'gmx-cypher ' + ctx.version) } };
+    }
+    // A PMF as one set (8a R3): the preview makes it and writes nothing; send writes what was shown.
+    if (is(req, 'POST', url, '/api/set')) {
+      const b = await readJson<SetAsk & { project: string }>(req);
+      if (!ctx.config.vault) throw new HttpError(409, 'no vault set');
+      const v = await openVault(ctx.config.vault), p = await openProject(v, String(b.project)), made = await makeSet(ctx, b, p, roots(), looks), view = await viewOf(v, p, randomUUID(), made);
+      shown.set(view.id, { vault: v.path, project: p.project.id, record: b.record, made, why: view.refused ?? view.lands!.problems[0] ?? null });
+      for (const id of [...shown.keys()].slice(0, -SHOWN)) shown.delete(id);
+      return { body: view };
+    }
+    // Several (R4): each as the table shows it, or why not. The page then sends the ticked ones one by one, as above.
+    if (is(req, 'POST', url, '/api/sets')) {
+      const b = await readJson<{ sets: Pick<SetAsk, 'record' | 'known'>[]; project: string; limits?: unknown }>(req);
+      if (!ctx.config.vault) throw new HttpError(409, 'no vault set');
+      const v = await openVault(ctx.config.vault), p = await openProject(v, String(b.project)), all: Record<string, { view: SetView } | { error: string }> = {};
+      for (const { record, known } of b.sets) all[record] = await makeSet(ctx, { record, known, limits: b.limits, quick: true }, p, roots(), looks).then(m => viewOf(v, p, '', m)).then(view => ({ view }), e => ({ error: (e as Error).message }));
+      return { body: all };
+    }
+    if (is(req, 'POST', url, '/api/set/send')) {
+      const { id } = await readJson<{ id: string }>(req), s = shown.get(id);
+      if (!s || !ctx.config.vault) throw new HttpError(409, 'what the dialog showed is no longer kept: open the dialog again');
+      if (s.why) throw new HttpError(409, s.why);
+      // One preview is one set, also when it is asked for twice at once; one that failed can be sent again.
+      shown.delete(id);
+      const { v, project, sent } = await (async () => { const v = await openVault(s.vault), { project } = await openProject(v, s.project); return { v, project, sent: writeSet(v, project, s.made) }; })().catch(e => { shown.set(id, s); throw e; });
+      return { body: { ...sent, ...inTheMatrix(project, 'attach set… beside ' + sent.name + ': the upload dialog shows where it lands', ctx.config.pmfUrl), ...keepRecord(v, s.record, s.made.set.files[0].path, roots(), 'gmx-cypher ' + ctx.version) } };
     }
     if (is(req, 'POST', url, '/api/batch/preview')) {
       const b = await readJson<{ root: string; template: string; recipe: unknown }>(req);

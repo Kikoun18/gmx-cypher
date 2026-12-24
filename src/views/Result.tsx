@@ -1,5 +1,7 @@
 import * as React from 'react'
 import { TriangleAlert } from 'lucide-react'
+import { neighbourOverlaps } from '../../../matrix/src/lib/overlap'
+import { parseTable } from '../../../matrix/src/lib/seq'
 import { Alert, AlertDescription, AlertTitle } from '../ui/alert'
 import { Button } from '../ui/button'
 import { Stat } from '../ui/card'
@@ -18,12 +20,11 @@ import { awhAxis, awhTargetError, whamUnit, type AwhConvergence } from '../lib/a
 import { PMF_VIEW, type PmfView } from '../decypher/pmfGraph'
 import { resultPmfs, type ResultPmfs } from '../decypher/pmfResult'
 import type { PmfFiles } from '../lib/freeEnergy'
-import { bhistCaveat, binNotes, centresUsed, neighbourOverlaps, overlapNotes, ownNumbers, parseBootstrap, parseHistograms, poorIntervals, whamWarnings, windowRows, windowsInOrder } from '../lib/wham'
+import { bhistCaveat, binNotes, centresUsed, overlapNotes, ownNumbers, parseBootstrap, parseHistograms, poorStretches, whamWarnings, windowRows, windowsInOrder } from '../lib/wham'
 import { COMMANDS } from '../lib/commands'
 import { driftLarger, type EnergyRow } from '../lib/energy'
 import { curveStats } from '../lib/curves'
 import { peaks, resultSeries, shellIn } from '../lib/rdf'
-import { parseTable } from '../../../matrix/src/lib/seq'
 import { csvMeta, curvesCsv, xvgCsv } from '../lib/csv'
 import { scdByCarbon } from '../lib/order'
 import type { RunRecord } from '../lib/record'
@@ -32,6 +33,7 @@ import { cn, sizeText } from '../lib/utils'
 import { modName } from '../lib/platform'
 import { ResultCorrection } from './FreeEnergy'
 import { SendDialog } from './SendDialog'
+import { SendSet } from './SendSet'
 import { Status } from '../ui/status'
 import { PathText, ResultPage } from '../ui/result-page'
 import { commandText } from '../lib/command'
@@ -326,7 +328,7 @@ function WhamChart({ job, record }: { job: Job; record: RunRecord }) {
   const hist: Series[] = ordered.map((w, k) => ({ label: 'window ' + label(w.window), points: w.x.map((x, i) => [x, w.y[i]] as [number, number]), tone: 'coral', colors: colors[k] }))
   // Where the windows are: their centres from the run inputs (R5b), else, in a record from before, the histograms' peaks.
   const coords = (record.windows ?? []).map(w => w.coord), rows = windowRows(h!, coords), where = centresUsed(rows, coords, own)
-  const unit = whamUnit(coords), xlabel = 'ξ (' + unit + ')', poor = poorIntervals(h!, where.at, whamWarnings(record.log ?? '').empty, limits, unit, own), bins = binNotes(poor, [Math.min(...where.at), Math.max(...where.at)], where.by, unit)
+  const unit = whamUnit(coords), xlabel = 'ξ (' + unit + ')', poor = poorStretches(h!, where.at, whamWarnings(record.log ?? '').empty, limits, unit, own), bins = binNotes(poor, [Math.min(...where.at), Math.max(...where.at)], where.by, unit)
   const caveat = bhistCaveat(h!, Number(option('nBootstrap') ?? 0), String(option('bs-method') ?? 'b-hist'))
   // Both charts on one x range: the profile's bins and the histograms' together.
   const x = [...prof.map(p => p[0]), ...h!.x], shared = { bands: poor.intervals, share: { x: [Math.min(...x), Math.max(...x)] as [number, number] } }
@@ -334,13 +336,13 @@ function WhamChart({ job, record }: { job: Job; record: RunRecord }) {
     <Twins><div className="flex flex-col gap-3">
       <ResultCorrection {...pmfs.controls} r={now} />
       <SeriesChart key={now.drawn?.cut ?? 'whole'} {...shared} series={[{ label: 'profile', points: prof, tone: 'coral', ...(errors ? { err: errors, errFrom: (option('nBootstrap') ?? '') + ' bootstraps' } : {}) }]} xlabel={xlabel} ylabel={now.drawn?.ylabel ?? 'E (kJ/mol)'} height={260} y="data" rule={0}
-        exp={pmfs.exported(chartExport(job, record, outName(job, record, '_profile.xvg'), [{ text: profile, col: 1, name: 'profile' }, ...(errors ? [{ text: bsres, col: 2, name: 'σ (bootstrap)' }] : [])], xlabel, 'E (kJ/mol)'), now.drawn, outName(job, record, '_profile.xvg'), xlabel, async () => ({ curves: [{ name: 'profile', ...xy(prof) }, ...(errors ? [{ name: 'σ (bootstrap)', x: prof.map(p => p[0]), y: errors }] : [])], left: [] }))} />
-      <p className="m-0 text-caption text-muted-foreground">{errors ? 'the band: ± one standard deviation over ' + (option('nBootstrap') ?? '') + ' bootstraps' : sigma ? 'the bootstrap band is of the PMF as written, so your formula has none' : 'no error estimate: run with bootstraps for one'} · the profile is not sent to the vault: the Matrix would read it as a histogram</p>
+        exp={pmfs.exported({ ...chartExport(job, record, outName(job, record, '_profile.xvg'), [{ text: profile, col: 1, name: 'profile' }, ...(errors ? [{ text: bsres, col: 2, name: 'σ (bootstrap)' }] : [])], xlabel, 'E (kJ/mol)'), under: { head: 'histograms · ' + hist.length + ' windows', ylabel: 'count', series: hist } }, now.drawn, outName(job, record, '_profile.xvg'), xlabel, async () => ({ curves: [{ name: 'profile', ...xy(prof) }, ...(errors ? [{ name: 'σ (bootstrap)', x: prof.map(p => p[0]), y: errors }] : [])], left: [] }))} />
+      <p className="m-0 text-caption text-muted-foreground">{errors ? 'the band: ± one standard deviation over ' + (option('nBootstrap') ?? '') + ' bootstraps' : sigma ? 'the bootstrap band is of the PMF as written, so your formula has none' : 'no error estimate: run with bootstraps for one'}</p>
       {caveat && <Status level="warning" word="check" className="text-control">{caveat}</Status>}
       {bins.map(n => (n.level === 'info' ? <p key={n.text} className="m-0 text-control text-muted-foreground">{n.text}</p> : <Status key={n.text} level={n.level} className="text-control">{n.text}</Status>))}
       <Section label={'Histograms · ' + h!.windows.length + ' windows'} />
       <SeriesChart {...shared} series={hist} xlabel={xlabel} ylabel="count" height={220} y="zero" rule={null} ramp={{ first: hist[0].label, last: hist[hist.length - 1].label }}
-        exp={chartExport(job, record, outName(job, record), ordered.map((w, k) => ({ text: histo, col: w.window, name: hist[k].label })), xlabel, 'count', '', 'histograms')} />
+        exp={{ ...chartExport(job, record, outName(job, record), ordered.map((w, k) => ({ text: histo, col: w.window, name: hist[k].label })), xlabel, 'count', '', 'histograms'), within: true }} />
       <Section label="Each window: its centre and its histogram's peak" />
       <table className="text-control" aria-label="each window's centre and its histogram's peak">
         <thead><tr className="text-left text-label uppercase text-muted-foreground">{['window', 'centre ' + unit, 'k kJ mol⁻¹ ' + (unit === 'deg' ? 'rad' : unit) + '⁻²', 'peak ' + unit, 'peak − centre ' + unit].map(c => <th key={c} className="py-1 pr-4 font-normal">{c}</th>)}</tr></thead>
@@ -681,7 +683,7 @@ export function ResultView({ job, record: rec, recordError, log, logCut, onAllLo
             {logCut && onAllLog && <Button variant="ghost" size="sm" onClick={onAllLog}>show all</Button>}</Section>
           <div ref={logRef}><Code label="log" text={asTerminal(log ?? '')} className="max-h-80 text-muted-foreground" /></div>
         </>} />
-      {vault && <SendDialog job={job} open={sending} onOpenChange={setSending} returnFocus={sendButton} />}
+      {vault && (['awh', 'wham'].includes(job.kind) ? <SendSet job={job} open={sending} onOpenChange={setSending} returnFocus={sendButton} /> : <SendDialog job={job} open={sending} onOpenChange={setSending} returnFocus={sendButton} />)}
     </FiguresContext.Provider>
     </LabelsContext.Provider>
   )

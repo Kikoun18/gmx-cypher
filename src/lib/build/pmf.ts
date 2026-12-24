@@ -3,9 +3,9 @@
 // numbers are the Matrix's own: the file read by parseTable, the PMF transform (+2kT ln r, the tail at zero) at
 // the run's own temperature, then runStats and wellArea, as a cell of the Matrix computes them (correct.ts).
 
+import { corrected, numbersOf, shifted, within, zeroOf, type Correction, type PmfNumbers } from '../../../../matrix/src/lib/correct'
 import { DEFAULT_TEMP, parseTable } from '../../../../matrix/src/lib/seq'
 import { awhFrames, type AwhFrame } from '../awh'
-import { corrected, numbersOf, shifted, within, zeroOf, type Correction, type PmfNumbers } from '../correct'
 import type { RunRecord } from '../record'
 import { mdpValue } from './mdp'
 import { NAMES } from './plan'

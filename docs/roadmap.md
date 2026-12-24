@@ -415,6 +415,37 @@ From [`batch-7.md`](batch-7.md): any systems, clearer charts, free-energy method
 - Distance distribution and contact lifetime per matrix cell: `gmx mindist` per cell, or `gmx pairdist` with its `-h` and an output (T286).
 - Requests for the Matrix: the report's section 8, for sessions 4 to 6.
 
+## Batch 8a
+
+From [`batch-8a.md`](batch-8a.md) (session 7 of 11, run after 8b to 8d): everything sent to the Matrix in one go. Baseline `3e232d0` (cypher) in the-matrix `b36882d`, on `cypher-batch-8a`. The Phase 0 report is [`batch-8a-phase0.md`](batch-8a-phase0.md).
+
+**Why this order:**
+- **One copy of each rule first:** the figures and the set's notes are then made with the Matrix's own rules.
+- **The set's files before the dialog:** the dialog shows what the files are.
+- **Many at once last:** it only repeats what one send does.
+
+### Phase 0: Plan and design
+- [x] Baseline beside the merged Matrix; section 3 confirmed; where each shared function goes; mock-ups (the send dialog, a system found on disk, *send PMFs*)
+- [x] Questions answered (T495–T504) — **stop**
+
+### Phase 1: The same rules and figures (R1, R2)
+- [x] R1 One copy (T505–T507)
+- [x] R2 Figures (T508–T511) — **stop**
+
+### Phase 2: A result as a set (R3)
+- [x] R3a The set's files (T512–T516)
+- [x] R3b The dialog and the landing (T517–T520) — **stop**
+
+### Phase 3: Many at once, and finish (R4)
+- [x] R4 Many at once (T521–T524)
+- [x] The vault's PMFs in compare (question 3; T525, T526)
+- [x] README (*Safety*, *Where files go*, *The vault space*), the contract, a fresh-context review and its fixes (T527–T532), `docs/batch-8-report.md` — **stop**
+
+### Backlog (Batch 8a: add to it, don't do it)
+- Compare draws the band of a vault PMF, but not of a WHAM job of this gmx-cypher; its result page does.
+- Compare names a vault run by its letter ("run b"), the send dialogs by its number ("run 2"). Changing it changes names in exports and saved views.
+- For the Matrix: its mdp reader takes `d-t` for another key than `dt`, and a line without a value for a setting (Phase 0 report, section 9).
+
 ## Batch 8b
 
 From [`batch-8b.md`](batch-8b.md) (session 8 of 11): run one umbrella window again, run it longer, add one or take one out, and make the PMF again. Baseline `acea79f` (cypher) in the-matrix `c6f3f92`, on `cypher-batch-8`. The Phase 0 report is [`batch-8b-phase0.md`](batch-8b-phase0.md).

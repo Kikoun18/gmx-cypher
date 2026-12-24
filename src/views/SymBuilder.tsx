@@ -29,7 +29,7 @@ export function SymBuilder({ route, go, gmx, gmxOk = true, base, vault, projectI
           start: () => builds.start(draft).then(() => go({ view: 'symbuilder', sub: 'progress' })) }} />}
       {route.sub === 'summary' && <SummaryView runs={builds.runs} onAnalyse={onAnalyse} onPmf={onPmf} onWham={onWham} onResult={onResult} onGraph={onGraph} />}
       {route.sub === 'progress' && <ProgressView plan={draft.plan} runs={builds.runs} logs={builds.logs} loadLog={builds.loadLog} onCancel={id => void builds.cancel(id)} onRetry={builds.retry} />}
-      {route.sub === 'overview' && <OverviewView base={base} plan={draft.plan} onBuild={() => go({ view: 'symbuilder', sub: 'progress' })} onAnalyse={onAnalyse} onGraph={onGraph} onWham={onWham} />}
+      {route.sub === 'overview' && <OverviewView vault={vault} base={base} plan={draft.plan} onBuild={() => go({ view: 'symbuilder', sub: 'progress' })} onAnalyse={onAnalyse} onGraph={onGraph} onWham={onWham} />}
       {route.sub === 'files' && <BuildFilesView draft={draft} setDraft={setDraft} check={check} error={error} base={base} />}
     </SubTabs>
   )

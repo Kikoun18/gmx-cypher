@@ -61,11 +61,12 @@ describe('the same scale (R11a)', () => {
     expect(shared.y0).toBeCloseTo(0.1 - 1.9 * 0.06, 9)
     expect(shared.y1).toBeCloseTo(2 + 1.9 * 0.06, 9)
   })
-  it('carries a shared y into figures (the Matrix\'s take no x range), and a result that is not an RDF keeps its own rule', () => {
+  it('carries the shared ranges into figures, and a result that is not an RDF keeps its own rule', () => {
     const curve = { key: 'k', name: 'g', source: '', analysis: 'a', x: [0, 5, 10], y: [0.1, 0.3, 0.5], color: '#000', dash: 'none', peak: null, atoms: 1 }
     const fig = (o: object) => graphData({ title: 't', file: 'f', xlabel: 'Time (ps)', ylabel: 'RMSD (nm)', curves: [curve], ...o }, 'light')
     const d = fig({ y: 'data', rule: null, share: { x: [0, 20], y: [0.1, 2] } })
     expect([d.domain!.lo, d.domain!.hi].map(v => +v.toFixed(9))).toEqual([0.1 - 1.9 * 0.06, 2 + 1.9 * 0.06].map(v => +v.toFixed(9)))
+    expect([d.xDomain, fig({}).xDomain]).toEqual([{ lo: 0, hi: 20 }, undefined])
     expect(fig({ y: 'zero', share: { y: [0, 3] } }).domain).toEqual({ lo: 0, hi: 3 * 1.12 })
     expect([fig({ y: 'data', rule: null }).domain, fig({ y: 'data', rule: null }).pins!.lines]).toEqual([undefined, []])
   })

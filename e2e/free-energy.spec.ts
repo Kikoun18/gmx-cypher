@@ -1,8 +1,8 @@
 // A system's free energies side by side (R5a): three systems found on disk, with one, two and three methods; their PMFs
 // made by set-up's own jobs on the real fixture pair (one water box, one distance, by AWH and by nine umbrella windows);
 // the card in the overview.
-import { spawn, type ChildProcess } from 'node:child_process'
-import { copyFileSync, cpSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { copyFileSync, cpSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
@@ -233,12 +233,34 @@ test('your formula in compare, and the correction on a result page: off until as
   await expect(page.getByText(brief)).toContainText('minimum -4.32 kJ/mol at 0.276 nm, area -0.180')
   const save = async (option: RegExp) => { await page.locator('figure').first().getByRole('combobox', { name: /^export / }).click(); const [d] = await Promise.all([page.waitForEvent('download'), page.getByRole('option', { name: option }).click()]); const at = join(tmp('e2e-fe-result'), d.suggestedFilename()); await d.saveAs(at); return readFileSync(at, 'latin1') }
   const utf = (s: string) => Buffer.from(s, 'latin1').toString('utf8')
-  expect(utf(await save(/^svg/))).toContain(brief)
+  // One figure as the page shows it (8a R2): the profile with its band, the histograms under it, both marked, one x axis.
+  const svg = utf(await save(/^svg/)), has = (word: string) => svg.split('>' + word + '</text>').length - 1
+  expect(svg).toContain(brief)
+  expect([has('ξ (nm)'), has('count'), has('Sampling · histograms · 9 windows'), has('beyond the windows')]).toEqual([1, 1, 1, 4])
+  expect([svg.split('fill-opacity="0.18"').length - 1, /not drawn|marked on the page/.test(svg)]).toEqual([1, false])
   const csv = utf(await save(/^csv · the points as drawn/))
   expect(csv).toContain('# ' + brief)
   expect(csv.split('\n').find(l => l[0] !== '#')).toBe('ξ (nm),profile (kJ/mol),σ (bootstrap) (kJ/mol)')
-  expect(utf(await save(/^html/))).toContain(brief)
+  // The HTML page opened from disk with no network: what draws it there is the text of the kit and of the Matrix's functions, as the build wrote them (8a R1).
+  const opened = async (said: string, band: number) => {
+    const at = join(tmp('e2e-fe-html'), 'result.html'), html = await page.context().newPage()
+    writeFileSync(at, await save(/^html/), 'latin1')
+    html.on('pageerror', e => errors.push(e.message)); html.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
+    await page.context().setOffline(true)
+    await html.goto('file://' + at)
+    await expect(html.locator('body')).toContainText(said)
+    const svg = html.locator('.dc-chart > svg')
+    await expect(svg.locator('path[fill-opacity="0.18"]')).toHaveCount(band)
+    await expect(svg.locator('text', { hasText: 'beyond the windows' })).not.toHaveCount(0)
+    for (const tick of ['0.3', '0.4', '0.5', '0.6', '0.7']) await expect(svg.locator('text', { hasText: new RegExp('^' + tick + '0*$') })).toHaveCount(1)
+    await html.close()
+    await page.context().setOffline(false)
+  }
+  await opened(brief, 1)
   await page.getByRole('radio', { name: 'your formula', exact: true }).click()
+  await page.getByLabel('your formula · y′ =').fill('y + 2*kT*ln(x) - 1')
+  await expect(page.getByText(/your formula: y \+ 2\*kT\*ln\(x\) - 1 at 300 K/)).toBeVisible()
+  await opened('your formula: y + 2*kT*ln(x) - 1 at 300 K', 0)
   await page.getByLabel('your formula · y′ =').fill('sqrt(y)')
   await expect(page.getByText(/points left out: the formula gives no number there/)).toBeVisible()
   await expect(page.getByText('the bootstrap band is of the PMF as written, so your formula has none')).toBeVisible()
@@ -277,5 +299,80 @@ test('another system\'s graph starts without the lines of the last one; an older
   await expect(page.getByText('frames written')).toBeVisible()
   await page.getByRole('radio', { name: '+2kT ln r', exact: true }).click()
   await expect(page.getByText(/awh_7\.awh_t20\.xvg holds no points/).first()).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test('send PMFs (8a R4): the newest of each method in one table, a system without one too; two are sent, each into its own folder, and what is there is said next time', async ({ page }) => {
+  const errors: string[] = []
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
+  const vault = tmp('e2e-fe-vault'), inbox = () => readdirSync(vault, { recursive: true }).map(String).filter(p => /\/_inbox\/[^/]+$/.test(p)).map(p => p.split('/').pop()!).sort()
+  execFileSync(process.execPath, ['--import', './server/register.mjs', 'e2e/make-vault.ts', vault], { cwd: RUNNER })
+  // A fourth system without a PMF, and the first one's file gone; the second's run input is back, which another test takes away.
+  copyFileSync(join(FIX, 'awh/topol.tpr'), join(sol, 'm/o111/bb/7.awh/7.awh.tpr'))
+  rmSync(join(sol, 'm/o111/aa/7.awh/awh/awh_7.awh_t20.xvg'), { force: true })
+  mkdirSync(join(sol, 'm/o111/dd')); writeFileSync(join(sol, 'm/o111/dd/3.salted.gro'), '')
+  await page.setViewportSize({ width: 1024, height: 900 })
+  await page.goto(url)
+  await expect(page.getByRole('button', { name: 'send PMFs…' })).toHaveCount(0)
+  await page.evaluate(async v => { await fetch('/api/config', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ vault: v }) }) }, vault)
+  await page.goto(new URL('#symbuilder/overview', url).href)
+  await page.reload()
+  const dialog = page.getByRole('dialog', { name: 'send PMFs' }), rows = dialog.getByRole('table', { name: 'PMFs to send' }).locator('tbody tr'), ticked = () => rows.getByRole('checkbox').evaluateAll(l => l.map(e => e.getAttribute('aria-checked')))
+  const said = async () => (await rows.allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim())
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await page.getByRole('button', { name: 'send PMFs…' }).click()
+    await expect(dialog.getByRole('button', { name: 'send 5 sets' })).toBeEnabled()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    expect(await serious(page)).toEqual([])
+    if (colorScheme === 'dark') { await page.keyboard.press('Escape'); await expect(dialog).toHaveCount(0); await expect(page.getByRole('button', { name: 'send PMFs…' })).toBeFocused() }
+  }
+  expect(await said()).toEqual([
+    expect.stringMatching(/^o111 · aa m AWH – – can't be sent awh_7\.awh_t20\.xvg is gone/),
+    'o111 · bb m AWH PMF · no mdp bb × O111 · run 1 · new row · new column new',
+    'o111 · bb m umbrella PMF · error · histograms · no mdp bb × O111 · run 2 new',
+    'o111 · cc m AWH PMF · no mdp cc × O111 · run 1 · new row new',
+    'o111 · cc m multiwalker AWH PMF · no mdp cc × O111 · run 2 new',
+    'o111 · cc m umbrella PMF · error · histograms · no mdp cc × O111 · run 3 new',
+    'o111 · dd m – – – no PMF yet',
+  ])
+  await expect(rows.last().getByRole('checkbox')).toBeDisabled()
+  // Without the first of a cell the next one gets its run; and only the ticked ones go.
+  for (const i of [1, 4, 5]) await rows.nth(i).getByRole('checkbox').click()
+  await expect(rows.nth(2)).toContainText('bb × O111 · run 1 · new row · new column')
+  expect(inbox()).toEqual([])
+  // One that fails is said, the others go, and the runs shown are those of the sets that went.
+  await rows.nth(1).getByRole('checkbox').click()
+  await expect(rows.nth(2)).toContainText('bb × O111 · run 2')
+  let asked = 0
+  await page.route('**/api/set/send', r => (asked++ ? r.continue() : r.fulfill({ status: 500, json: { error: 'made to fail here' } })))
+  await dialog.getByRole('button', { name: 'send 3 sets' }).click()
+  await expect(dialog.getByText('2 sets sent, 1 not')).toBeVisible()
+  await page.unroute('**/api/set/send')
+  await expect(rows.nth(1)).toContainText(/not sent.*made to fail here/)
+  await expect(rows.nth(2)).toContainText('bb × O111 · run 1 · new row · new column')
+  expect(errors.splice(0)).toEqual([expect.stringContaining('500')])
+  await expect(dialog.getByText(/attach set… beside each of them/)).toBeVisible()
+  await expect(rows.nth(2)).toContainText(/^o111 · bb.*sent.*m_o111_bb_us$/)
+  expect(inbox()).toEqual(['m_o111_bb_us', 'm_o111_cc_awh'])
+  await dialog.getByRole('button', { name: 'close' }).first().click()
+  // From one system's card: what waits in the inbox starts unticked.
+  await page.getByRole('button', { name: 'free energy of m/o111/bb' }).click()
+  await page.getByRole('region', { name: 'free energy of m/o111/bb' }).getByRole('button', { name: 'send all methods…' }).click()
+  await expect(dialog.getByRole('button', { name: 'send 1 set', exact: true })).toBeEnabled()
+  await expect(rows.nth(1)).toContainText('in the inbox')
+  expect(await ticked()).toEqual(['true', 'false'])
+  await dialog.getByRole('button', { name: 'cancel' }).click()
+
+  // Attached by the Matrix's own code, it is in compare's list with its method, temperature and error, and is drawn with its band.
+  execFileSync(process.execPath, ['--import', './server/register.mjs', '-e', `import('./test/set-vault.ts').then(m => m.attached(${JSON.stringify(vault)}, 'm_o111_bb_us'))`], { cwd: RUNNER })
+  await page.goto(new URL('#compare', url).href)
+  const compare = page.getByRole('region', { name: 'compare', exact: true })
+  await compare.getByRole('radio', { name: 'vault' }).click()
+  await expect(compare.getByText('PMF · umbrella · 300 K · ± σ')).toBeVisible()
+  await compare.getByText('bb × O111 · run a', { exact: true }).click()
+  const card = compare.getByRole('region', { name: 'bb × O111', exact: true })
+  await expect(card).toContainText('umbrella · 300 K · band: ± σ, 10 bootstraps')
+  await expect(card.locator('svg path[fill-opacity="0.18"]')).toHaveCount(1)
   expect(errors).toEqual([])
 })

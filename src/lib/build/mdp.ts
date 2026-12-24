@@ -1,7 +1,8 @@
-// Values read from an mdp file, as grompp reads them: `key = value`, a `;` starts a comment, a key's `-` and `_` don't
-// count at all (ref-t is ref_t is reft), and a line without a value sets nothing (T490). Used to check what a stage's
-// mdp sets before anything runs (T231).
+// Values read from an mdp file by the Matrix's reader, as grompp reads them: a key's `-` and `_` don't count at all
+// (ref-t is ref_t is reft), and a line without a value sets nothing (T490). Used to check what a
+// stage's mdp sets before anything runs (T231).
 
+import * as matrix from '../../../../matrix/src/lib/mdp'
 import { repartitioned, type MadeStep } from './made'
 import { BASE, MADE, madeFor2fs, mdpAsked, mdpFile, STAGES, type MdpStage, type Science, type StageId, type System, type Variant } from './plan'
 import { STEP_FOLDER } from './qq'
@@ -15,27 +16,27 @@ const ASKED = new Map([...IN_STEPS, 'dt', 'integrator', 'pull', 'awh', 'pull_coo
 /** A key by the name it is asked for here, however the file spells it; any other as written, with `_`. */
 const named = (key: string) => ASKED.get(plain(key)) ?? key.toLowerCase().replaceAll('-', '_')
 
-/** An mdp key's value as written (the last setting wins), or null when the file doesn't set it. */
-export function mdpValue(text: string, key: string): string | null {
-  let out: string | null = null
-  for (const raw of text.split(/\r?\n/)) {
-    const m = /^\s*([\w-]+)\s*=\s*(.*)$/.exec(raw.replace(/;.*$/, ''))
-    if (m && m[2].trim() && plain(m[1]) === plain(key)) out = m[2].trim()
-  }
-  return out
-}
+/**
+ * An mdp's text as the Matrix's reader takes it (T503), which knows `d-t` for another key than `dt` and a line without a
+ * value for a setting: each key by its name here, or as `key` where that is the one asked for, and, unless they are
+ * `kept`, the lines that set nothing emptied. The lines keep their numbers.
+ */
+const spelt = (text: string, { key = '', kept = false } = {}) => text.split('\n').map(raw => {
+  const m = /^(\s*)([\w-]+)(\s*=[^;]*)/.exec(raw)
+  return !m ? raw : kept || /=\s*\S/.test(m[3]) ? m[1] + (plain(m[2]) === plain(key) ? key : named(m[2])) + raw.slice(m[1].length + m[2].length) : ''
+}).join('\n')
 
+/** An mdp key's value as written (the last setting wins), or null when the file doesn't set it. */
+export const mdpValue = (text: string, key: string) => matrix.mdpValue(spelt(text, { key }), key)
 /**
  * An mdp's settings as grompp reads them, each with its line: the value ends at a `;`. A `#` before that is not a
- * comment to grompp, which reads it as part of the value (`hash`); the value given is the text before it.
+ * comment to grompp, which reads it as part of the value (`hash`); the value given is the text before it. A line
+ * without a value is among them.
  */
-export function mdpSettings(text: string): { key: string; value: string; line: number; hash: boolean }[] {
-  return text.split(/\r?\n/).flatMap((raw, i) => {
-    const semi = raw.indexOf(';'), hash = raw.indexOf('#'), cut = Math.min(...[semi, hash].filter(x => x >= 0), raw.length)
-    const m = /^\s*([\w-]+)\s*=\s*(.*)$/.exec(raw.slice(0, cut))
-    return m ? [{ key: named(m[1]), value: m[2].trim(), line: i + 1, hash: hash >= 0 && (semi < 0 || hash < semi) }] : []
-  })
-}
+export const mdpSettings = (text: string) => matrix.mdpSettings(spelt(text, { kept: true }))
+/** An mdp's # lines, dt (ps), nsteps and the run's length (ns; none for nsteps -1), whether it pulls, and pull-nstxout as set. */
+export type MdpSummary = matrix.MdpSummary
+export const mdpSummary = (text: string) => matrix.mdpSummary(spelt(text))
 
 /**
  * An mdp line by line with other values (`value`: by the key, normalised, and the value it has), and on every setting a
@@ -58,20 +59,6 @@ export function mdpDifferences(now: string, then: string) {
   const set = (t: string) => new Map(mdpSettings(t).filter(isSet).map(x => [plain(x.key), { key: x.key, value: mdpValue(t, x.key)! }])), a = set(now), b = set(then), keys = [...new Set([...a.keys(), ...b.keys()])]
   const changes = keys.filter(k => a.get(k)?.value !== b.get(k)?.value).map(k => ({ key: (a.get(k) ?? b.get(k)!).key, now: a.get(k)?.value ?? null, then: b.get(k)?.value ?? null }))
   return { changes, same: keys.length - changes.length }
-}
-
-/** What files shows of an mdp (R6): its lines with a `#` in a value, and the settings that change a PMF. */
-export interface MdpSummary { hashed: number[]; dt: number | null; nsteps: number | null; ns: number | null; pull: boolean; pullNstxout: string | null }
-
-/** An mdp's # lines, dt (ps), nsteps and the run's length (ns; none for nsteps -1), whether it pulls, and pull-nstxout as set. */
-export function mdpSummary(text: string): MdpSummary {
-  const s = mdpSettings(text), get = (k: string) => s.filter(x => x.key === k && isSet(x)).pop()?.value ?? null
-  const num = (v: string | null) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v))
-  const dt = num(get('dt')), nsteps = num(get('nsteps'))
-  return {
-    hashed: s.filter(x => x.hash).map(x => x.line), dt, nsteps, ns: dt != null && nsteps != null && nsteps >= 0 ? Number((dt * nsteps / 1000).toPrecision(12)) : null,
-    pull: ['yes', 'true'].includes((get('pull') ?? '').toLowerCase()), pullNstxout: get('pull_nstxout'),
-  }
 }
 
 /** The longest time step without hydrogen masses repartitioned, ps: 2 fs with h-bonds constrained. */

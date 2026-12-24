@@ -1,18 +1,22 @@
-// (de)Cypher's link to the Matrix: the vault's RDF analyses with their rows' structures, read only, and for
+// (de)Cypher's link to the Matrix: the vault's PMFs, its RDF analyses with their rows' structures, read only, and for
 // each RDF file the gmx-cypher run that wrote it, found by its SHA-256 among the runs' records: the record holds
 // the atoms of each group, so the structure view can show them. Only those files are ever sent to the page.
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { errorOf, errorWords, inUnits, kindName, kindOf, kindText } from '../../matrix/src/lib/methods';
+import { parseTable, pickXY } from '../../matrix/src/lib/seq';
+import { storeFrom, type ProjectState } from '../../matrix/src/lib/storage/model';
 import type { RowRecord } from '../../matrix/src/lib/storage/records';
+import { settingsOf } from '../src/lib/landing';
 import { framesAsked, recordComplete, type FileInfo, type RunRecord } from '../src/lib/record';
 import { spacePaths } from '../src/lib/space';
 import { mainXvg } from '../src/core/cards';
-import type { VaultRdfs, VaultRow, VaultRun } from '../src/decypher/vaultTypes';
+import type { VaultPmf, VaultRdf, VaultRdfs, VaultRow, VaultRun } from '../src/decypher/vaultTypes';
 import { bytesIn, fileIn, inside, real, sha256File, within } from './files';
 import { HttpError } from './http';
 import type { Jobs } from './jobs';
-import { listProjects, projectSummary, readProject, type VaultView } from './vault';
+import { listProjects, projectSummary, readProject, serviceOf, type VaultView } from './vault';
 
 const cache = new Map<string, { mtime: number; rec: RunRecord | null }>();
 /** A run's record; a job's is kept and read again only when its file changed. null when it can't be read. */
@@ -65,7 +69,7 @@ async function spaceRun(v: VaultView, sha: string, roots: string[]): Promise<Vau
 const rdfTypes = (types: { k: string; label: string; name: string; match: string }[]) =>
   new Set(['rdf', ...types.filter(t => /\b(rdf|radial)\b/i.test(t.label + ' ' + t.name + ' ' + t.match)).map(t => t.k)]);
 
-/** The vault's RDF analyses, by project and row (in the project's order), each with its curves, its row's structures and its run. */
+/** The vault's RDF analyses and PMFs, by project and row (in the project's order), each RDF with its curves, its row's structures and its run. */
 export async function vaultRdfs(v: VaultView, jobs: Jobs, roots: string[] = []): Promise<VaultRdfs> {
   const runs = runsBySha(jobs), projects: VaultRdfs['projects'] = [], copies = new Map<string, VaultRun | null>();
   const copy = async (sha: string) => { if (!copies.has(sha)) copies.set(sha, /^[0-9a-f]{64}$/.test(sha) ? await spaceRun(v, sha, roots) : null); return copies.get(sha)!; };
@@ -77,7 +81,7 @@ export async function vaultRdfs(v: VaultView, jobs: Jobs, roots: string[] = []):
     for (const r of rows as RowRecord[]) {
       // Curves and structures name their file by its ID; the row's file list has its path, name and hash.
       const meta = (id: string) => r.files.find(f => f.id === id);
-      const rdfs = [];
+      const rdfs: VaultRdf[] = [];
       for (const a of r.analyses.filter(a => types.has(a.type) && a.curves.some(c => meta(c.file)))) {
         const shas = a.curves.map(c => meta(c.file)?.sha256 || '');
         // One of this runner's jobs wrote it, else the record copy in the space says which run did (R14c).
@@ -89,12 +93,31 @@ export async function vaultRdfs(v: VaultView, jobs: Jobs, roots: string[] = []):
           run,
         });
       }
+      for (const q of read.store.seqs.find(s => s.id === r.id)?.runs ?? []) rdfs.push({ id: q.id, column: label(q.sacch), slot: q.run, time: q.time, curves: [], run: null, pmf: { method: q.kind ? kindName(q.kind, settingsOf(read.store)) : null, temp: q.temp, band: !!q.err } });
       const structures = r.structures.flatMap(x => { const f = meta(x.file); return f ? [{ file: f.path, name: f.name, format: x.format, atoms: x.atoms, title: x.title }] : []; });
       if (rdfs.length) out.push({ id: r.id, name: r.name, seq: r.seq, structures, rdfs });
     }
     if (out.length) projects.push({ id: p.id, name: p.name, rows: out });
   }
   return { path: v.path, projects };
+}
+
+/** One PMF of the vault by the Matrix's own reader, in its units, but each point as the file has it: with the four decimals the Matrix keeps, one at the end of a shared range can fall out, and the tail at 0 moves. */
+export async function vaultPmf(v: VaultView, project: string, row: string, id: string): Promise<VaultPmf> {
+  const read = (await listProjects(v)).some(p => p.id === project) ? await readProject(v, project) : null, r = read?.state.rows.get(row), rec = r?.runs.find(x => x.id === id);
+  if (!rec) throw new HttpError(404, 'no longer in the vault');
+  const state: ProjectState = { ...read!.state, rows: new Map([[row, { ...r!, runs: [rec] }]]) }, svc = serviceOf(v, state, project);
+  await svc['loadPmf']();
+  const text = await v.io.backend.readText(r!.files.find(f => f.id === rec.file)?.path ?? '').catch(() => null), q = storeFrom(state, svc.data).seqs[0].runs[0], st = settingsOf(read!.store), e = errorOf(q), range = q.range;
+  if (text == null || !q.x.length) throw new HttpError(404, q.file + " can't be read in the vault");
+  // From the smallest x to the largest, as a graph reads them, whichever way the file goes.
+  const { x, y } = inUnits(pickXY(parseTable(text), rec.parse.xCol, rec.parse.yCol), q), up = x.map((_, i) => i).sort((i, k) => x[i] - x[k]), sorted = (v: number[]) => up.map(i => v[i]);
+  return {
+    x: sorted(x), y: sorted(y),
+    kind: kindOf(q), method: q.kind ? kindName(q.kind, st) : kindText(q, st), temp: q.temp, file: q.file, centres: (q.set?.members ?? []).flatMap(m => m.centre ?? []).sort((a, b) => a - b),
+    ...(e && 'sd' in e ? { sd: sorted(e.sd), band: errorWords(q.err!) } : { sd: null, band: null }),
+    notes: [...(e && 'error' in e ? ['its error is not drawn: ' + e.error] : []), ...(range ? ['the Matrix takes its numbers over ' + range.from + ' to ' + range.to + ' nm'] : [])],
+  };
 }
 
 // The last list, so that reading an RDF's files does not read the whole vault again for each.

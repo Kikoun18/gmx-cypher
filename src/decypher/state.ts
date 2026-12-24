@@ -2,9 +2,9 @@
 // picked, and how you last looked at them. Jobs are in the address; files from disk are read in the page, not kept.
 
 import * as React from 'react'
+import type { Correction } from '../../../matrix/src/lib/correct'
 import type { ColorBy, Arrange, LineStyle, Marks, Pins, Rep, Rest, Prints, Rule, Scale } from '../core/kit'
 import { kit } from '../core/index'
-import type { Correction } from '../lib/correct'
 import { cleanPmfView, PMF_VIEW, type PmfView } from './pmfGraph'
 
 export type SourceRef =

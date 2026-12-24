@@ -5,6 +5,8 @@
 
 import * as React from 'react'
 import { ChevronLeft, ChevronRight, Download, RefreshCw } from 'lucide-react'
+import { download as downloadBlob } from '../../../matrix/src/lib/export'
+import { fileBase } from '../../../matrix/src/lib/exportPrefs'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
 import { Checkbox } from '../ui/checkbox'
@@ -27,16 +29,14 @@ import { modName } from '../lib/platform'
 import { DisplayMenu, DisplayRow, StyleRow } from '../ui/display-menu'
 import { ResultPage } from '../ui/result-page'
 import { ChartPanel, ExportMenu, Swatch } from '../core/Chart'
-import { charts, type ChartExport } from '../core/chartState'
+import type { ChartExport } from '../core/chartState'
 import { curvesCsv, groupNotes } from '../lib/csv'
 import { Choice, CorrectionChoice, FreeEnergyTable } from '../views/FreeEnergy'
 import { alsoOf, linesOf, oneGraph, pinsBack, pinsOn, type OneGraph, type PmfView } from './pmfGraph'
-import { download as downloadBlob } from '../../../matrix/src/lib/export'
 import { figureFiles, type Figure, type MatrixFigure } from '../core/export'
 import { useChartPrefs } from '../core/chartPrefs'
 import { fileName, useExportPrefs } from '../core/exportPrefs'
 import { chartTitle, type Naming } from '../lib/displayName'
-import { fileBase } from '../../../matrix/src/lib/exportPrefs'
 import { interactionMatrix, isRdf, matrixFigureOf, printsOf, rulesOf } from './matrix'
 import { MatrixCard } from './MatrixView'
 import { CellView } from './CellView'
@@ -220,9 +220,9 @@ export function AnalysisCard({ members, on, tone, mol, pal, view, selected, tone
           <div className="flex min-w-0 flex-col gap-2">
             <div className="flex items-center justify-end gap-1">
               {scale && <Button variant="ghost" size="sm" onClick={scale.toggle} title={scale.own ? 'back to the scale the other charts share' : 'this chart on its own scale'}>{scale.own ? 'same scale' : 'own scale'}</Button>}
-              {rdf && marks}{curves.length > 0 && <ExportMenu exp={exp} ticksAs={a.id} curves={curvesIn} xlabel={a.xlabel} ylabel={a.ylabel} {...chartOf(a, view.marks)} share={scale?.share} pins={pins} />}
+              {rdf && marks}{curves.length > 0 && <ExportMenu exp={exp} curves={curvesIn} xlabel={a.xlabel} ylabel={a.ylabel} {...chartOf(a, view.marks)} share={scale?.share} pins={pins} />}
             </div>
-            <ChartPanel className="h-[300px] flex-none" ticksAs={a.id} curves={curves} grid={a.x} xlabel={a.xlabel} ylabel={a.ylabel} pal={pal} {...chartOf(a, view.marks)} share={scale?.share} pins={pins} onPins={onPins} title={charted === title ? undefined : charted} at={atomX} onAt={paint ? setChartX : undefined}
+            <ChartPanel className="h-[300px] flex-none" curves={curves} grid={a.x} xlabel={a.xlabel} ylabel={a.ylabel} pal={pal} {...chartOf(a, view.marks)} share={scale?.share} pins={pins} onPins={onPins} title={charted === title ? undefined : charted} at={atomX} onAt={paint ? setChartX : undefined}
               empty={curves.length ? null : rdf ? { title: 'Pick an atom group', hint: 'Click atoms in the structure or a chip below. ' + modName() + '-click adds more groups to the plot.' } : { title: 'Pick a curve', hint: 'Click a chip below. ' + modName() + '-click adds more.' }} />
             <CurveTable curves={curves} stats={rdf ? 'peaks' : 'series'} onRemove={n => onSelect(selected.filter(x => x !== n))} onHover={c => { setHot(c?.key ?? null); setHover(c?.name ?? null) }} styles={view.styles} onStyle={onStyle} />
           </div>
@@ -332,10 +332,10 @@ function CompareView({ shown, focus, setFocus, mols, pal, view, patch, selected,
           <span className="flex-1" />
           <Seg label="color by" value={view.colorBy} options={['group', 'job'] as const} labels={{ job: 'result' }} onChange={v => patch({ colorBy: v })} />
           {!focus.plot && marks}
-          {curves.length > 0 && <ExportMenu exp={exp} ticksAs="one" curves={curvesIn} xlabel={first.xlabel} ylabel={first.ylabel} {...chartOf(first, view.marks)} pins={pins} />}
+          {curves.length > 0 && <ExportMenu exp={exp} curves={curvesIn} xlabel={first.xlabel} ylabel={first.ylabel} {...chartOf(first, view.marks)} pins={pins} />}
         </div>
         {g.pmf && <PmfControls g={g} view={view} patch={patch} />}
-        <ChartPanel className="mx-4 mb-1.5 mt-3.5 flex-1" ticksAs="one" curves={curves} grid={first.x} xlabel={first.xlabel} ylabel={first.ylabel} pal={pal} {...chartOf(first, view.marks)} title={charted === today ? undefined : charted} pins={pins} onPins={setPins}
+        <ChartPanel className="mx-4 mb-1.5 mt-3.5 flex-1" curves={curves} grid={first.x} xlabel={first.xlabel} ylabel={first.ylabel} pal={pal} {...chartOf(first, view.marks)} title={charted === today ? undefined : charted} pins={pins} onPins={setPins}
           empty={curves.length ? null : g.pmf ? { title: 'Nothing to draw', hint: 'Why is said below, for each.' } : { title: 'Pick an atom group', hint: 'Each group you pick is drawn for every result that has it: the same atoms of the same structure, else the same name.' }} />
         <div className="border-t border-border px-4 pb-3.5 pt-2.5">
           {g.pmf && <div className="flex flex-col gap-1.5 pb-2.5 text-caption">
@@ -384,7 +384,7 @@ function RunsTab({ allow, row }: { allow: string[]; row: (ref: SourceRef, title:
   )
 }
 
-/** Where the picked sources come from: this gmx-cypher's jobs, records on disk, the Matrix's vault (its RDFs), or files. */
+/** Where the picked sources come from: this gmx-cypher's jobs, records on disk, the Matrix's vault (its RDFs and PMFs), or files. */
 function AddPanel({ sources, allow, vaultPath, vault, loadVault, fileRows, onFiles, onClearFiles }: {
   sources: DecypherSources; allow: string[]; vaultPath: string | null; vault: { list?: VaultRdfs; error?: string } | null; loadVault: () => void
   fileRows: { path: string; kind: string; status: string; error: boolean }[]; onFiles: (f: LoadedFile[]) => void; onClearFiles: () => void
@@ -412,18 +412,18 @@ function AddPanel({ sources, allow, vaultPath, vault, loadVault, fileRows, onFil
       </ToggleGroup>
       {tab === 'runs' && <RunsTab allow={allow} row={row} />}
       {tab === 'vault' && (!vaultPath
-        ? <p className="m-0 text-caption text-muted-foreground">no vault set · choose the Matrix vault in settings, then its RDFs come here with each row's structure</p>
+        ? <p className="m-0 text-caption text-muted-foreground">no vault set · choose the Matrix vault in settings, then its PMFs, and its RDFs with each row's structure, come here</p>
         : !vault ? <p className="m-0 text-caption text-muted-foreground" aria-live="polite">reading the vault…</p>
         : vault?.error ? <div className="flex flex-col gap-1.5"><Status level="error">{vault.error}</Status><Button variant="outline" size="sm" className="w-fit" onClick={loadVault}><RefreshCw /> try again</Button></div>
         : vault?.list && (
           <div className="flex flex-col gap-2">
             <div className="flex items-center gap-2"><span className="min-w-0 flex-1 truncate text-caption text-muted-foreground">vault · {vault.list.path.split('/').pop()}</span><Button variant="ghost" size="sm" onClick={loadVault}><RefreshCw /> refresh</Button></div>
-            {!vault.list.projects.length && <p className="m-0 text-caption text-muted-foreground">no RDF analyses in this vault yet</p>}
+            {!vault.list.projects.length && <p className="m-0 text-caption text-muted-foreground">no RDF or PMF in this vault yet</p>}
             {vault.list.projects.map(p => (
               <div key={p.id} className="flex flex-col gap-0.5">
                 <span className="text-label uppercase text-muted-foreground">{p.name}</span>
                 {p.rows.map(r => r.rdfs.map(a => row({ kind: 'vault', project: p.id, row: r.id, rdf: a.id }, r.name + ' × ' + a.column + ' · run ' + a.slot,
-                  <>{plural(a.curves.length, 'curve')} · {a.run ? 'groups from ' + a.run.title.split(' · ')[0] + (a.run.from === 'space' ? ' (its record in the vault)' : '') : <Status inline level="warning" word="no atom groups" why="No record of the job that wrote this file, neither among this gmx-cypher's jobs nor in the vault's gmx-cypher folder: its curves come with their names, but not with their atoms." />} · {r.structures.map(s => s.name).join(', ') || 'no structure in the row'}</>)))}
+                  a.pmf ? ['PMF', a.pmf.method, a.pmf.temp + ' K', a.pmf.band && '± σ'].filter(Boolean).join(' · ') : <>{plural(a.curves.length, 'curve')} · {a.run ? 'groups from ' + a.run.title.split(' · ')[0] + (a.run.from === 'space' ? ' (its record in the vault)' : '') : <Status inline level="warning" word="no atom groups" why="No record of the job that wrote this file, neither among this gmx-cypher's jobs nor in the vault's gmx-cypher folder: its curves come with their names, but not with their atoms." />} · {r.structures.map(s => s.name).join(', ') || 'no structure in the row'}</>)))}
               </div>
             ))}
           </div>
@@ -497,14 +497,14 @@ function ExportDialog({ open, onOpenChange, analyses, structs, view, theme, tone
       const pal = PALETTES[prefs.theme === 'dark' ? 'dark' : 'light'], taken = new Set<string>(), ext = prefs.layout === 'pdf' ? 'pdf' : prefs.format
       // Each card drawn as its chart is: a result that is not an RDF by its own range and rule; the shared y (R11a) kept.
       const shares = view.mode === 'each' ? cardShares(cards, selectedOf, pal, tones, view) : {}
-      const fig = (title: string, file: string, on: string, a: Analysis, curves: Curve[], share?: Share, pins?: Pins, said = a.pmf && scrub(a.sub), also?: string[]) => ({ figure: { title, said, also, file, xlabel: a.xlabel, ylabel: a.ylabel, curves, ...chartOf(a, view.marks), share, pins,
-        steps: charts.steps.get(on) ?? { x: steps[kit.unitOf(a.xlabel)], y: steps[kit.unitOf(a.ylabel)] } }, name: fileName(prefs.name, { file, command: a.command ?? 'rdf' }, ext, taken) })
+      const fig = (title: string, file: string, a: Analysis, curves: Curve[], share?: Share, pins?: Pins, said = a.pmf && scrub(a.sub), also?: string[]) => ({ figure: { title, said, also, file, xlabel: a.xlabel, ylabel: a.ylabel, curves, ...chartOf(a, view.marks), share, pins,
+        steps }, name: fileName(prefs.name, { file, command: a.command ?? 'rdf' }, ext, taken) })
       const gs: { figure: Figure | MatrixFigure; name: string }[] = topped ? [rdfs].map(l => matrixFigureOf(l, rulesOf(l).includes(view.matrix) ? view.matrix : 'peak', template, pal, view.matrixR, printsOf(interactionMatrix(l), view))).map(f => ({ figure: f, name: fileName(prefs.name, { file: f.file, command: 'rdf' }, ext, taken) })) : []
-      gs.push(...cards.map(c => fig((titles[c.lead.id] ?? '').trim() || chartTitle(template, c.members.map(m => m.place), cardTitle(c.members)), c.lead.label, c.lead.id, c.lead,
+      gs.push(...cards.map(c => fig((titles[c.lead.id] ?? '').trim() || chartTitle(template, c.members.map(m => m.place), cardTitle(c.members)), c.lead.label, c.lead,
         cardCurves(c.members, c.on, selectedOf(c.lead), tones, view, pal), shares[c.lead.id], view.pins[c.lead.id])))
       if (together) {
         const what = lead.command ? 'result' : 'RDF'
-        gs.push(fig(chartTitle(template, plotted.map(a => a.place), 'One graph · ' + plural(g.count, what)), 'one-graph_' + g.count + '-' + what + 's', 'one', g.focus,
+        gs.push(fig(chartTitle(template, plotted.map(a => a.place), 'One graph · ' + plural(g.count, what)), 'one-graph_' + g.count + '-' + what + 's', g.focus,
           kit.styleCurves(kit.withLegend(kit.buildCurves({ focus: g.focus, plotted, selected: g.selected, colorBy: view.colorBy, pal, tones })), view.styles, pal), undefined, g.pmf && view.pins.one ? pinsOn(view.pins.one, g.pmf.cuts) : view.pins.one, g.pmf?.brief, g.pmf && alsoOf(g.pmf)))
       }
       const out = await figureFiles(gs.filter(g => 'matrix' in g.figure || g.figure.curves.length), prefs, fileName(prefs.name, { file: (name.trim() || exportName(picked)).replace(/\.html?$/i, ''), command: 'rdf' }, 'x').replace(/\.x$/, ''))
@@ -719,7 +719,7 @@ export function Decypher({ sources, files, onFiles, onClearFiles, jobs, naming, 
             {!items.length ? (
               <div className="mx-auto mt-10 flex max-w-[620px] flex-col gap-4 rounded-2xl border-2 border-dashed border-input bg-card p-10">
                 <span className="text-display font-bold">Nothing to decipher yet</span>
-                <span className="max-w-[62ch] text-prose text-muted-foreground">Tick jobs in the jobs list, of any command, or add the RDFs of the Matrix vault (each with its row's structure), records on disk, or files dropped anywhere on the page. Several at once are shown side by side, or compared on one graph.</span>
+                <span className="max-w-[62ch] text-prose text-muted-foreground">Tick jobs in the jobs list, of any command, or add the PMFs and RDFs of the Matrix vault (an RDF with its row's structure), records on disk, or files dropped anywhere on the page. Several at once are shown side by side, or compared on one graph.</span>
                 <span className="text-caption text-muted-foreground">{keyName ? keyName + ' opens compare and goes back · ' : ''}{keyLabel(bindings.fit)} fits the plotted groups · {keyLabel(bindings.reset)} resets the view · {keyLabel(bindings.sheet)} lists every key</span>
               </div>
             ) : !shown.length ? (
