@@ -233,7 +233,11 @@ test('your formula in compare, and the correction on a result page: off until as
   await expect(page.getByText(brief)).toContainText('minimum -4.32 kJ/mol at 0.276 nm, area -0.180')
   const save = async (option: RegExp) => { await page.locator('figure').first().getByRole('combobox', { name: /^export / }).click(); const [d] = await Promise.all([page.waitForEvent('download'), page.getByRole('option', { name: option }).click()]); const at = join(tmp('e2e-fe-result'), d.suggestedFilename()); await d.saveAs(at); return readFileSync(at, 'latin1') }
   const utf = (s: string) => Buffer.from(s, 'latin1').toString('utf8')
-  expect(utf(await save(/^svg/))).toContain(brief)
+  // One figure as the page shows it (8a R2): the profile with its band, the histograms under it, both marked, one x axis.
+  const svg = utf(await save(/^svg/)), has = (word: string) => svg.split('>' + word + '</text>').length - 1
+  expect(svg).toContain(brief)
+  expect([has('ξ (nm)'), has('count'), has('Sampling · histograms · 9 windows'), has('beyond the windows')]).toEqual([1, 1, 1, 4])
+  expect([svg.split('fill-opacity="0.18"').length - 1, /not drawn|marked on the page/.test(svg)]).toEqual([1, false])
   const csv = utf(await save(/^csv · the points as drawn/))
   expect(csv).toContain('# ' + brief)
   expect(csv.split('\n').find(l => l[0] !== '#')).toBe('ξ (nm),profile (kJ/mol),σ (bootstrap) (kJ/mol)')

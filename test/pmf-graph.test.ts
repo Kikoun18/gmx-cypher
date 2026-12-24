@@ -159,10 +159,10 @@ describe('every export says the correction, the zero and the range (R5a)', () =>
   it('SVG, PDF and PNG: under the title; where it has none, or is too narrow, in rows under the figure, never cut', () => {
     const g = graph({ how: '2kT' }), curves = kit.withLegend(kit.buildCurves({ focus: g.focus, plotted: g.plotted, selected: g.selected, colorBy: 'job', pal: kit.palette(false, TOKENS.light), tones: {} }));
     const f = { title: 't', said: g.pmf!.brief, file: 'f', xlabel: g.focus.xlabel, ylabel: g.focus.ylabel, curves, y: 'data' as const, rule: 0, bands: g.focus.plot!.bands };
-    expect(graphData(f, 'light')).toMatchObject({ sub: g.pmf!.brief, note: expect.stringContaining('marked on the page') });
-    // 85 mm at the default text size is 241 wide. Read back from the drawing: every word of it, and the marks' sentence.
+    expect(graphData(f, 'light')).toMatchObject({ sub: g.pmf!.brief, intervals: f.bands });
+    // 85 mm at the default text size is 241 wide. Read back from the drawing: every word of it, and the stretch marked on the page.
     const drawn = (layout: SceneOpts) => words(f, layout);
-    for (const layout of [{}, { title: false }, { w: 241 }, { w: 241, title: false }]) { expect(drawn(layout)).toContain(g.pmf!.brief); expect(drawn(layout)).toMatch(/marked on the page|not drawn here/) }
+    for (const layout of [{}, { title: false }, { w: 241 }, { w: 241, title: false }]) { expect(drawn(layout)).toContain(g.pmf!.brief); expect(drawn(layout)).toContain('beyond the windows') }
   });
 });
 

@@ -2,7 +2,7 @@
 // histograms says (measured by the Matrix's code); its bootstrap result; and its argument list. Each behaviour was
 // checked with GROMACS 2025.4 on a real umbrella set made for the fixtures (test/fixtures/wham/) and on your 21-window
 // histogram fixture.
-import { isLow, neighbourOverlaps, poorIntervals, type Histograms, type Limits, type Overlap, type Stretch } from '../../../matrix/src/lib/overlap';
+import { isLow, neighbourOverlaps, poorIntervals, type Histograms, type Limits, type Overlap } from '../../../matrix/src/lib/overlap';
 import type { HelpOption, PullCoord } from './gmxText';
 import { isDefault, type Options } from './rdf';
 
@@ -69,20 +69,6 @@ export function poorStretches(h: Histograms, at: number[], gmxEmpty: BinWarning[
   // The low pairs' stretches come first, one each.
   return { ...p, intervals: p.intervals.map((s, i) => (i < p.low.length ? { ...s, more: 'windows ' + name(p.low[i].a) + ' and ' + name(p.low[i].b) } : s)) };
 }
-
-/** The marked stretches in words, for a figure that can't draw them (T291). Undefined for none. */
-export function poorNote(intervals: Stretch[]): string | undefined {
-  const pairs = intervals.filter(i => !i.quiet && i.more), beyond = intervals.filter(i => i.quiet), counted = intervals.filter(i => i.bins);
-  const bins = (word: string) => { const n = counted.reduce((s, i) => s + (i.word === word ? i.bins! : 0), 0); return word + ' in ' + n + (n === 1 ? ' bin' : ' bins'); };
-  const said = [
-    ...(pairs.length ? ['low overlap between ' + (pairs.length > 2 ? pairs.length + ' pairs of windows' : pairs.map(i => i.more).join(', '))] : []),
-    ...[...new Set(counted.map(i => i.word))].map(bins), ...(beyond.length ? [beyond[0].word + ', ' + beyond.map(i => i.more).join(' and ')] : []),
-  ];
-  return said.length ? 'marked on the page: ' + said.join('; ') : undefined;
-}
-
-/** The kinds of mark on a chart in a word each, for a figure too narrow for the sentence: "low overlap", "no samples". */
-export const poorWords = (intervals: Stretch[]) => [...new Set(intervals.map(i => i.word.replace(/ [\d.]+$/, '')))];
 
 /** gmx wham's -bsres file (xydy): each point of the profile with its standard deviation over the bootstraps. */
 export function parseBootstrap(xvg: string): [number, number, number][] {

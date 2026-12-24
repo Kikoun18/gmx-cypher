@@ -303,3 +303,28 @@ git push origin main
 ```
 
 If another session has work open in `matrix/`, do steps 3 to 5 in a clone of its own, so its branch isn't switched.
+
+## 10. Batch 8a
+
+Session 7, done after 8b to 8d. The spec is [`batch-8a.md`](batch-8a.md); the plan, trials and answers are in [`batch-8a-phase0.md`](batch-8a-phase0.md); the decisions start at T495.
+
+### Page and figure (R2)
+
+Each chart was exported as SVG from its page and the two were looked at side by side: all of them light and 820 px wide, the WHAM and RDF results also dark, in print, and 85 mm wide.
+
+![A WHAM result's page and its figure](img/batch-8/r2-wham-page-and-figure-light.png)
+
+| Chart | The figure shows | What differs from the page |
+|---|---|---|
+| WHAM: profile | curve, bootstrap band, marked stretches with their words, ticks and light lines, the histograms under it on one x axis | the histograms' colours have no key; their own figure has one |
+| WHAM: histograms | curves, marked stretches, ticks | a legend line per window, up to 16, where the page has a bar of the colours |
+| AWH, multiwalker: PMF over time | curves, ticks | the same legend instead of the bar |
+| RDF, one or two selections; RMSF | curves, marked peaks, g = 1 | a peak's label is its height, with its x in the legend; the page writes x |
+| Gyration, H-bonds | curves, dashes, ticks | nothing |
+| Compare: a card's PMF or RDF | curve, marked stretches, ticks, the shared range | a dashed line at 0 where 0 is in the range; a card on the page has none |
+| Compare: one graph | curves, dashes, marked stretches, ticks, the correction, zero and ranges in words | nothing |
+| Compare: interaction matrix | cells and colours, as before this batch | the column names stand level |
+
+In all of them the letters are the Matrix's font, the y range has 8 % of room above and below (6 % on the page), and every curve of a result page is exported, also one hidden there. In the print theme two curves whose colours give the same grey look alike, as before this batch.
+
+At 85 mm the page's tick step is kept (T293, T313), so an x axis can have a line every 8 px and a light one between.

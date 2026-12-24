@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseDump, parseHelp, pullCoord } from '../src/lib/gmxText';
 import { neighbourOverlaps, LIMITS } from '../../matrix/src/lib/overlap';
-import { bhistCaveat, binNotes, commonFolder, listFile, matchesGlob, naturalCompare, overlapNotes, parseBootstrap, parseHistograms, parseRefT, pullFileOf, ownNumbers, poorStretches, poorNote, whamArgv, whamOptionProblems, whamOutputNames, whamWarnings, windowRows, centresUsed } from '../src/lib/wham';
+import { bhistCaveat, binNotes, commonFolder, listFile, matchesGlob, naturalCompare, overlapNotes, parseBootstrap, parseHistograms, parseRefT, pullFileOf, ownNumbers, poorStretches, whamArgv, whamOptionProblems, whamOutputNames, whamWarnings, windowRows, centresUsed } from '../src/lib/wham';
 import { whamUnit } from '../src/lib/awh';
 
 const FIX = new URL('./fixtures/', import.meta.url);
@@ -308,14 +308,6 @@ describe('where the sampling is poor (R4a, T278, T300, T301): the stretches the 
     expect(p.intervals[0].to).toBeCloseTo(0.2763, 4);
     // Two windows at one centre have no stretch between them: their band is a bin wide, not nothing.
     expect(poorStretches(without, left.map(() => 0.5), [], LIMITS).intervals.find(i => i.more)!).toMatchObject({ from: expect.closeTo(0.5 - w / 2, 6), to: expect.closeTo(0.5 + w / 2, 6) });
-  });
-
-  it("in words, for the files that can't draw it (T291): pairs, bins, and the ends", () => {
-    const at = (p: ReturnType<typeof poorStretches>) => poorNote(p.intervals);
-    expect(at(poorStretches(without, left, [], LIMITS))).toBe('marked on the page: low overlap between windows 1 and 2; no samples in 9 bins; beyond the windows, below 0.300 nm and above 0.700 nm');
-    expect(at(poorStretches(h, centres, [], LIMITS))).toBe('marked on the page: beyond the windows, below 0.300 nm and above 0.700 nm');
-    expect(at(poorStretches(h, centres, [], { ...LIMITS, overlap: 0.9 }))).toContain('low overlap between 8 pairs of windows');
-    expect(poorNote([])).toBeUndefined();
   });
 
   it('no number changed: overlaps, peaks and the profile are as they were before R4a', () => {
