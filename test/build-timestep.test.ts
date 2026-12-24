@@ -58,7 +58,7 @@ describe('the mdp file of a stage, by variant', () => {
 
 describe('a time step over 2 fs without hydrogen masses', () => {
   it('nvt to the windows, each by the file it reads; minimisation and the charge check take no step', () => {
-    const [sys] = systemsOf(systems('original+6')), steps = planSystem(on(PLAN), sys), all = longSteps(sys, steps, false, () => 'dt = 0.004\n');
+    const [sys] = systemsOf(systems('original+6')), steps = planSystem(on(PLAN), sys), all = longSteps(sys, steps, false, p => (p.endsWith('/minim.mdp') ? 'integrator = steep\n' : '') + 'dt = 0.004\n');
     expect(all).toEqual([said('nvt', 'original+6', 'inputs/eq_nvt.mdp'), said('npt', 'original+6', 'inputs/eq_npt.mdp'), said('awh', 'original+6', 'inputs/awh.mdp'), said('pull', 'original+6', 'inputs/pull.mdp'), said('multiwalker', 'original+6', 'inputs/hmr_multi.mdp'), said('umbrella', 'original+6', 'inputs/10.us.1.mdp')]);
     expect(longSteps(sys, steps, true, () => 'dt = 0.004\n')).toEqual([]);
     for (const t of ['dt = 0.002\n', 'DT = 2e-3\n', '; dt = 0.004\n', '', 'dt = 0.001 ; 0.004\n']) expect([t, longSteps(sys, steps, false, () => t)]).toEqual([t, []]);

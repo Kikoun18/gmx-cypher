@@ -168,7 +168,9 @@ The spec is [`batch-8d.md`](batch-8d.md), the plan and questions are in [`batch-
 | R2a mdp files per variant, and the build's check | done | `173856f` | +293 −158 | +272 −70 | Vitest 2185, 1 skipped; Playwright 38 | T464–T470 |
 | R3 mdp files made for 2 fs | done | `795b910` | +211 −100 | +292 −49 | Vitest 2207, 1 skipped; Playwright 38 | T471–T475 |
 | R2b The four variants in *build* | done | `79ff00d` | +112 −28 | +551 −0, 369 of them every step of the four variants of a new plan | Vitest 2225, 1 skipped; Playwright 39 | T476–T480 |
-| R4 One system in several variants | done | the commit "8d R4" | +153 −45 | +207 −15 | Vitest 2237, 1 skipped; Playwright 40 | T481–T486 |
+| R4 One system in several variants | done | `bd3c2d6` | +153 −45 | +207 −15 | Vitest 2237, 1 skipped; Playwright 40 | T481–T486 |
+| Beside the Matrix's batch 4c | done | `4d97b3b` | +3 −1 | 0 | the same | T487 |
+| README, contract, the fresh-context review and its fixes | done | the commit "8d Phase 3" | +78 −43 | +183 −7 | Vitest 2259, 1 skipped; Playwright 40 | T488–T494 |
 
 R1's budget was 160 lines and R2a's 210. R2a is 40 % over by the lines added: the check stands at every place that prepares a run input (T466), and a system from before the check had to be told apart from one that is being built (T459, T467). R3's budget was 170 lines, and it is 24 % over: continuing, comparing and building again each had to know that a text was made. R2b's was 110, and R4's 160.
 
@@ -199,6 +201,34 @@ R1's budget was 160 lines and R2a's 210. R2a is 40 % over by the lines added: th
 
 **Checked:** *build*, *systems*, *files*, *progress* and the *overview* in Chromium, light and dark, at 1280 and 1024 px, with nothing in the console. The commands and files of the four methods are compared, step by step, with those from before 8d.
 
+**The fresh-context review.** A reviewer that hadn't written the code looked first for a stage that could run over 2 fs without hydrogen masses, by trying it with the fake tools. **It found one serious way and four narrow ones.** Each finding was made to fail in a test first (`test/variant-review.test.ts`).
+
+| # | Found | Now |
+|---|---|---|
+| 1, serious | A build done again in part (a file of the solution builder was gone, so the topology was written anew), then stopped before the hydrogen masses: *continue* skipped that step, since it had been done once. The pull was prepared at 4 fs without the masses, and submitted with *submit them for me* on, without a word | a step counts only when it was done after the ones before it, and the masses only for the topology that is there (T488) |
+| 2 | An nvt or npt prepared at 4 fs by a gmx-cypher from before the check, whose `mdrun` had failed, was run by *resume* | not run; prepared again (T489) |
+| 3 | `dt = 0.004` with a second, empty `dt = ; 0.002`, or written `d-t`, was not seen | read as GROMACS reads it (T490) |
+| 4 | An mdp edited in the moment grompp starts | `mdrun` isn't started on it (T489) |
+| 5 | A minimisation whose file has `integrator = md` at 4 fs | counts as a stage (T491) |
+| 6 | *Made for 2 fs* left `nstxoutcompressed` as it was, and set `nstenergy` twice beside `nst-energy`, which GROMACS refuses | both are doubled (T490) |
+| 7 | *Nothing else differs* for windows from two versions of the template, a window with its own mdp, and a system not as far as the first | *not known*, and *so far* (T492) |
+| 8 | In compare, a method's second PMF had no method in its name | has it (T493) |
+| 9 | Opening a saved plan took methods out of *systems* without saying so | names them (T494) |
+
+One finding stays as it is and is in the backlog: *all four variants of these systems* gives `original+6` its own variant back when you had changed it. The method's pills show it.
+
+**The first one is older than this batch and wider than the review said.** 56 random sequences of builds, failures, stops, deleted files and stages done again went wrong 17 times with the code before the fix: a stage up to npt, or awh, could stay from the topology before. With the fix none of these 56 did, nor any of 160 longer ones (2,478 actions in all; one was flagged by the check itself, because the sequence had deleted the topology, and nothing was run there). To ask this of a system you have built, continue it: if its steps are out of order, its stages are prepared again; if a cluster job already ran there, nothing is touched and the reason is said.
+
+**The acceptance criteria** (section 11 of the spec):
+
+| Criterion | State | Shown by |
+|---|---|---|
+| *original*, one system: plain TIP3P, no hydrogen masses, no stage over 2 fs, from pdb2gmx to the prepared walkers and windows | met, with the fake tools | `test/build-four.test.ts`; the browser test of the build |
+| The four variants of one system build in one go, and their PMFs come together on one graph | met, with the fake tools | `test/one-system.test.ts`; the browser test *one system in four variants* |
+| No stage can run at more than 2 fs without hydrogen masses | met **since the review's fixes**; it wasn't before them (below). What you submit yourself is yours (T459) | `test/build-timestep.test.ts`, `test/build-2fs.test.ts`, `test/variant-review.test.ts` |
+| Old plans and systems behave as before; the notebook's build is unchanged | met, with the fake tools | the commands of the four methods against those from before 8d, `test/build-four.test.ts`; the frozen plans and `build.json` files |
+| Lint, build, Vitest and Playwright pass; no console errors; light and dark at 1024 px | met | the table above, and *Checked* below |
+
 **Not run:** your GROMACS, the cluster, qq and your data. The 2 fs rule was tried on your `10.us.1.mdp` and on lines written for the tests, not on your other mdp files (`pull.mdp`, `hmr_multi.mdp` and the AWH files weren't at hand in this session).
 
 **To know when using it:**
@@ -206,3 +236,70 @@ R1's budget was 160 lines and R2a's 210. R2a is 40 % over by the lines added: th
 - Only `dt` is read. An mdp without one counts as GROMACS's own 1 fs.
 - The check knows the masses from gmx-cypher's own step, so `mass-repartition-factor` in an mdp doesn't count (T470).
 - A plan saved from now on is version 4. A gmx-cypher from before 8d refuses it, in words.
+
+## 8. Batch 8 as a whole
+
+| Part | Session | State |
+|---|---|---|
+| 8a | 7 | not on GitHub when 8b to 8d were written, so nothing here depends on it or knows of it |
+| 8b Windows, one by one | 8 | done, but for **R3 (run longer)**: it waits for your sample 3, what `qq submit` prints in a finished window's folder |
+| 8c Change and reproduce | 9 | done |
+| 8d The four variants | 10 | done |
+
+**Each part had a review by a reviewer that hadn't written it**: 15, 27 and 11 findings. 15, 27 and 10 of them are fixed, each with a test that failed first.
+
+**Never run here, in any part:** your GROMACS, the cluster, qq and your data, and `hmr.py` on a real topology. What GROMACS 2025.4 from conda-forge was used for is said in each part. Before you rely on it, these are worth trying once on your computer:
+
+1. **The build's check on your own `inputs/`.** Your `pull.mdp`, `hmr_multi.mdp` and AWH files weren't at hand. *files* shows each one's time step by variant, and what would be made for 2 fs.
+2. **`original` or `fast` for one short system to the prepared pull**, then `gmx dump -s 8.pull/8.pull.tpr`: `dt` should be 0.002, and a hydrogen of the peptide should have its normal mass of 1.008.
+3. **`hmr` for the same system**: `dt` 0.004, and heavier hydrogens.
+4. **One window rerun and one submission from the page**, before a whole set.
+
+**Still open:** the samples above, and the backlog in [`roadmap.md`](roadmap.md) (*Batch 8b*, *8c*, *8d*).
+
+## 9. Steps to merge
+
+Looked at on 2026-12-24. Nothing of this is done; it waits for you.
+
+**How it stands.**
+
+- `cypher-batch-8` starts from gmx-cypher's main branch, `claude/quirky-cray-q845sa`, with batch 7 merged (`acea79f`).
+- The main branch has one commit since, `1c39f8c`, which changes a test for the Matrix's batch 4b. A trial merge in a clone had **no conflict**.
+- the-matrix's `main` moved from `c6f3f92` to `bb76779` while batch 8 was written: the Matrix's feature batches 4b and 4c. It pins gmx-cypher at `1c39f8c`.
+- **Beside that newer Matrix gmx-cypher didn't build**, its main branch included: the Matrix's reader takes a PMF's errors since 4c (T487). `4d97b3b` puts that right, so the-matrix's `main` needs this merge to have a gmx-cypher that builds.
+- **Batch 8a (session 7) isn't on GitHub**, so it isn't part of this.
+- Nothing is deployed by a push, as in batch 7.
+
+**The steps.**
+
+| # | Step | What it changes |
+|---|---|---|
+| 1 | Push `cypher-batch-8` | that branch on GitHub; nothing else |
+| 2 | Open a pull request from `cypher-batch-8` into `claude/quirky-cray-q845sa` and merge it with a **merge commit**, not squashed: the report, the roadmap and the decisions name commits by their hash | gmx-cypher's main branch gets batch 8 |
+| 3 | In the-matrix, get its newest `main` and that merge, and test them (the first three commands below) | your copy only |
+| 4 | Commit the new pin in the-matrix | one line: the pin goes from `1c39f8c` to the merge commit |
+| 5 | Push the-matrix's `main` | whoever pulls it and runs `git submodule update` gets batch 8 |
+
+For steps 3 to 5, in the-matrix's folder:
+
+```bash
+git switch main && git pull && git submodule update --init cypher
+```
+
+```bash
+cd cypher && git fetch origin && git switch claude/quirky-cray-q845sa && git pull
+```
+
+```bash
+npm ci && npm test && npm run build
+```
+
+```bash
+cd .. && git add cypher && git commit -m "Pin gmx-cypher at batch 8"
+```
+
+```bash
+git push origin main
+```
+
+If another session has work open in `matrix/`, do steps 3 to 5 in a clone of its own, so its branch isn't switched.

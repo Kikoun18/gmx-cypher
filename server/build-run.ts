@@ -284,7 +284,7 @@ export function tooFast(base: string, plan: BuildPlan, systems: System[], ifExis
   for (const sys of systems) {
     const there = ifExists !== 'repeat' && existsSync(join(base, sys.dir)), rec = there && ifExists === 'continue' ? readRecord(join(base, sys.dir)) : null;
     if (there && (!rec || variantName(variantOf(rec.system)) !== variantName(sys.variant))) continue;
-    const done = [...new Set((rec?.steps ?? []).filter(s => s.status === 'done' && s.argv[0] === 'grompp').map(s => s.stage))], key = [variantName(sys.variant), !!rec && repartitioned(rec.steps), rec?.from ? sys.dir : '', ...done].join(' ');
+    const redo = notRun(join(base, sys.dir), rec), done = [...new Set((rec?.steps ?? []).filter(s => s.status === 'done' && s.argv[0] === 'grompp' && !redo.includes(s.stage)).map(s => s.stage))], key = [variantName(sys.variant), !!rec && repartitioned(rec.steps), rec?.from ? sys.dir : '', ...done].join(' ');
     const of = alike.get(key) ?? { sys, rec, done, methods: new Set() };
     if (!sys.repeat || !of.methods.size) of.methods.add(sys.method);
     alike.set(key, of);
@@ -301,6 +301,8 @@ const processed = (root: string) => Object.values(STEP_FOLDER).filter(Boolean).f
 });
 /** A built system's run inputs whose time step is too long for it (T459), in words; `under`: only those below that folder of it. */
 export const longIn = (root: string, steps: StepRecord[], under = '') => longRuns(steps, processed(root).filter(f => f.startsWith(under)), f => textAt(join(root, f)));
+/** nvt or npt, prepared here with such a time step and not run yet: it isn't run, and is prepared again (T489). */
+const notRun = (root: string, rec: BuildRecord | null): string[] => (rec ? ['nvt', 'npt'].filter(id => rec.steps.findLast(s => s.stage === id && s.argv[0] === 'mdrun')?.status !== 'done' && longIn(root, rec.steps, STEP_FOLDER[id as StageId] + '/').length) : []);
 type ToDo = { steps: Step[]; left: number[] };
 /** The asked plan with the tiles of each finished stage as its own plan has them, and which of those it has off. */
 function ownTiles(prev: BuildRecord, asked: BuildPlan, now: ToDo, was: ToDo): { plan: BuildPlan; not: string[] } {
@@ -565,8 +567,11 @@ export class Builder extends EventEmitter {
       for (const p of x.writes) if (needed(p) && (x.stage === 'us' || p in prev.files) && !existsSync(join(base, p))) { const of = x.stage === 'us' ? basename(x.cwd) : ''; gone.set(of, [...(gone.get(of) ?? []), relative(sys.dir, p)]); }
     }
     const lost = [...gone].map(([n, f]) => few(f) + ', which a build wrote, ' + (f.length > 1 ? 'are' : 'is') + ' gone, so ' + (n ? 'window ' + n + ' would be prepared' : 'its step and what comes of it would be done') + ' again: put ' + (f.length > 1 ? 'them' : 'it') + ' back');
+    // Done, but before a step it follows was done again (T488): by its own plan it isn't finished either.
+    const first = steps[left[0]], at = prev.steps.findLastIndex(x => x.stage === first.stage && x.label === first.label), since = prev.steps[at]?.status === 'done' && first.stage !== 'sb' && first.stage !== 'us' ? prev.steps.slice(at + 1).find(x => x.stage !== first.stage && steps.findIndex(y => y.stage === x.stage) < left[0]) : undefined;
+    const old = since && [TAG[first.stage] + ' · ' + first.label + ': steps before it (' + stageName(since.stage as StageId) + ') were done again since, so it and what follows it are of the system before · choose repeat to build it anew beside this one'];
     return ['stopped before its first step, and nothing was changed: the plan writes a new run input where a cluster job already ran, runs or waits', ...held.map(h => h.line),
-      ...(lost.length ? lost : ['the plan these were prepared with still continues' + (held.some(h => h.x.stage === 'us') ? ', and so does it with windows added or taken out' : '')])].join('\n');
+      ...(lost.length ? lost : old ?? ['the plan these were prepared with still continues' + (held.some(h => h.x.stage === 'us') ? ', and so does it with windows added or taken out' : '')])].join('\n');
   }
 
   private async system(run: BuildRun, plan: BuildPlan, asked: System, s: SystemRun, copies: Record<string, string> = {}) {
@@ -598,7 +603,8 @@ export class Builder extends EventEmitter {
     const from = prev?.from ?? Object.fromEntries(Object.keys(copies).map(p => [p, sys.dir + '/' + p]));
     // Continue: the steps the record does not have as done, or whose output is gone (T376); one whose label names another box now is done (T407).
     const named = (steps: Step[]) => ({ ...prev!, steps: prev!.steps.map(x => (x.stage === 'sb' ? { ...x, label: steps.find(y => work(y) === work(x))?.label ?? x.label } : x)) });
-    const toDo = (p: BuildPlan) => { const steps = readFrom(planSystem(p, sys, { base, profiles: this.o.profiles?.() ?? {}, script: f => { try { return readFileSync(join(base, f), 'utf8'); } catch { return null; } } }), base, from); return { steps, left: prev ? stepsLeft(steps, named(steps), f => existsSync(resolve(base, f))) : steps.map((_, i) => i) }; };
+    const redo = notRun(root, prev).map(id => sys.dir + '/' + STEP_FOLDER[id as StageId] + '/' + STEP_FOLDER[id as StageId] + '.tpr');
+    const toDo = (p: BuildPlan) => { const steps = readFrom(planSystem(p, sys, { base, profiles: this.o.profiles?.() ?? {}, script: f => { try { return readFileSync(join(base, f), 'utf8'); } catch { return null; } } }), base, from); return { steps, left: prev ? stepsLeft(steps, named(steps), f => existsSync(resolve(base, f)) && !redo.includes(f)) : steps.map((_, i) => i) }; };
     const was = prev && toDo(planThen(prev)), made = prev && ownMade(prev, plan, was!);
     if (made) plan = made.plan;
     let { steps, left } = toDo(plan);
@@ -827,7 +833,9 @@ export class Builder extends EventEmitter {
         throw stop('failed', p + ' exists, and this build did not write it: nothing is ' + (step.replaces.includes(p) ? 'replaced' : 'overwritten'), true);
     }
     // On the text it is about to read, and by the masses its topology has: a file edited since the build began counts (8d R2a).
-    const long = longSteps(sys, [step], repartitioned(record.steps), p => textAt(abs(p)))[0];
+    // And before mdrun on what grompp wrote: the run input may be older than the check, or the file was edited while grompp started (T489).
+    const ready = step.argv[0] === 'mdrun' ? longIn(root, record.steps, relative(root, cwd) + '/')[0] : undefined;
+    const long = ready ? ready + ' · it isn\'t run: continue prepares it again, from its mdp file as it is then' : longSteps(sys, [step], repartitioned(record.steps), p => textAt(abs(p)))[0];
     if (long) throw stop('failed', long, true);
     // Its folder and its outputs' folders (visualization/, 8.pull/), inside the system's folder, created by the build.
     for (const dir of [cwd, ...step.writes.filter(p => !p.startsWith('scripts/')).map(p => dirname(abs(p)))]) {

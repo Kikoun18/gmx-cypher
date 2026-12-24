@@ -508,7 +508,11 @@ From [`batch-8d.md`](batch-8d.md) (session 10 of 11): the four variants (origina
 
 ### Phase 3: Several variants, and finish (R4)
 - [x] R4 One system in several variants, built and compared (T481–T486)
-- [ ] README, contract, a fresh-context review told to look first for a stage that could run at 4 fs without hydrogen masses, the final report of batch 8, the steps to merge — **stop**
+- [x] README, contract, a fresh-context review told to look first for a stage that could run at 4 fs without hydrogen masses, the final report of batch 8, the steps to merge (T487–T494) — **stop**
 
 ### Backlog (Batch 8d: add to it, don't do it)
 - The charge check leaves a folder `gmx-cypher-charge-…` with one run input in the computer's temporary folder for each system (since batch 5).
+- A build done again in part and then stopped: until it is continued, the overview's *plan* column still counts the later stages as done (T488 puts the build itself right).
+- *All four variants of these systems* gives a method of one of the four names its own variant back, also when you had changed it in *systems* (the review's 11; the method's pills show it).
+- In the grids of *systems* and *overview* a cell's box stands left in its cell, and its column's box in the middle (since batch 7).
+- That the stages of a plan are in an order that can work is checked on the page only, not by the server (read by the reviewer, not tried).

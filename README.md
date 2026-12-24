@@ -119,7 +119,7 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   in *export how it was built*. A 2 fs file of your own, chosen for the variant, is used instead. **2 fs costs twice the
   steps of 4 fs for the same time**, so about twice the cluster time. Any other stage over 2 fs **stops the build**: *make
   it for 2 fs* is one press for awh, the pull, the walkers and the windows; nvt and npt need a 2 fs file, or the method the
-  masses. The time step is checked again right before each `grompp`, and before a
+  masses. The time step is checked again right before each `grompp` and each `mdrun` here, and before a
   system or a window is changed or built again. A system built before this check is only told so, in *progress* and
   *overview*; its submit line stays, and gmx-cypher doesn't submit it for you. **pdb2gmx's answers** are checked
   against your force field's own menus, built as pdb2gmx builds them from its `.tdb` files: for each sequence, what
@@ -141,7 +141,8 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   before it rewritten, except a position-restraint include an earlier version wrote from `ff/`, which leads nowhere
   and is corrected) or *rebuilt anew* (its folder moved to `failed/` first, with `FAILED.txt`, once `qq jobs -e` says that no job of it waits or runs). A folder that
   exists is continued if a gmx-cypher build made it, skipped, or built beside as the next repeat, as you choose.
-  A continued system goes on from the first step that is new, changed or not done; its umbrella windows go on each by
+  A continued system goes on from the first step that is new, changed, not done, or done before a step it follows was
+  done again; its umbrella windows go on each by
   itself, so a window added, changed or not finished leaves the others as they are, and a k changed and changed back
   is prepared each time. A value that only finished steps use (the salt, an mdp file's name) is not applied to them:
   the system's notes name it, and its `build.json` keeps the value that ran. It stops first, with nothing written, when a step it would run prepares a folder in which a
@@ -170,8 +171,9 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   for one built here, *by its name* for one found, *variant not known* where the name says none. *also different* says
   what else sets each apart from the first one built here: box, salt, distances, windows, tiles, and each input file by
   its settings, as in "salt 0.15 M → 0.3 M". A 4 fs mdp file counts as made for 2 fs where the first system has a 2 fs
-  file for that stage, so only what differs besides the time step is named. The heading names the system the others
-  are compared with, or says *nothing else differs* when nothing did. *analyse these N* opens batch with them, and *free energy of
+  file for that stage, so only what differs besides the time step is named. A file read in two versions, or a
+  window with its own mdp, is *not known*. The heading names the system the others are compared with, or says *nothing
+  else differs* when nothing did. *analyse these N* opens batch with them, and *free energy of
   these N* their PMFs together. The table has a mark per stage (*done*: its `.gro`; *started*: its folder; dashed: not in its
   plan), the walkers and windows done of all, the cluster's jobs as the cluster tab last read them, the PMFs set-up's
   finished awh and WHAM jobs left in the system's folders, and what is missing. A grid like the systems one chooses

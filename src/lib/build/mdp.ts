@@ -1,18 +1,26 @@
-// Values read from an mdp file, as grompp reads them: `key = value`, a `;` starts a comment, and `-` and `_` in a key
-// are the same (ref-t is ref_t). Used to check what a stage's mdp sets before anything runs (T231).
+// Values read from an mdp file, as grompp reads them: `key = value`, a `;` starts a comment, a key's `-` and `_` don't
+// count at all (ref-t is ref_t is reft), and a line without a value sets nothing (T490). Used to check what a stage's
+// mdp sets before anything runs (T231).
 
 import { repartitioned, type MadeStep } from './made'
 import { BASE, MADE, madeFor2fs, mdpAsked, mdpFile, STAGES, type MdpStage, type Science, type StageId, type System, type Variant } from './plan'
 import { STEP_FOLDER } from './qq'
 import type { Step } from './steps'
 
-/** An mdp key's value as written (the last setting wins, as in grompp), or null when the file doesn't set it. */
+/** What the 2 fs rule doubles: the run's length and every output interval, counted in steps (the last is nstxout-compressed's older name). */
+const IN_STEPS = ['nsteps', 'nstlog', 'nstenergy', 'nstxout_compressed', 'nstxout', 'nstvout', 'nstfout', 'pull_nstxout', 'pull_nstfout', 'awh_nstout', 'awh_nstsample', 'nstxtcout']
+/** A key as grompp compares it. */
+const plain = (key: string) => key.toLowerCase().replace(/[-_]/g, '')
+const ASKED = new Map([...IN_STEPS, 'dt', 'integrator', 'pull', 'awh', 'pull_coord1_k', 'pull_coord1_init'].map(k => [plain(k), k]))
+/** A key by the name it is asked for here, however the file spells it; any other as written, with `_`. */
+const named = (key: string) => ASKED.get(plain(key)) ?? key.toLowerCase().replaceAll('-', '_')
+
+/** An mdp key's value as written (the last setting wins), or null when the file doesn't set it. */
 export function mdpValue(text: string, key: string): string | null {
-  const want = key.toLowerCase().replaceAll('-', '_')
   let out: string | null = null
   for (const raw of text.split(/\r?\n/)) {
     const m = /^\s*([\w-]+)\s*=\s*(.*)$/.exec(raw.replace(/;.*$/, ''))
-    if (m && m[1].toLowerCase().replaceAll('-', '_') === want) out = m[2].trim()
+    if (m && m[2].trim() && plain(m[1]) === plain(key)) out = m[2].trim()
   }
   return out
 }
@@ -25,7 +33,7 @@ export function mdpSettings(text: string): { key: string; value: string; line: n
   return text.split(/\r?\n/).flatMap((raw, i) => {
     const semi = raw.indexOf(';'), hash = raw.indexOf('#'), cut = Math.min(...[semi, hash].filter(x => x >= 0), raw.length)
     const m = /^\s*([\w-]+)\s*=\s*(.*)$/.exec(raw.slice(0, cut))
-    return m ? [{ key: m[1].toLowerCase().replaceAll('-', '_'), value: m[2].trim(), line: i + 1, hash: hash >= 0 && (semi < 0 || hash < semi) }] : []
+    return m ? [{ key: named(m[1]), value: m[2].trim(), line: i + 1, hash: hash >= 0 && (semi < 0 || hash < semi) }] : []
   })
 }
 
@@ -39,14 +47,16 @@ export function withValues(text: string, value: (key: string, was: string) => st
     const cr = raw.endsWith('\r') ? '\r' : '', line = cr ? raw.slice(0, -1) : raw
     const semi = line.indexOf(';'), hash = line.indexOf('#'), cut = Math.min(...[semi, hash].filter(x => x >= 0), line.length)
     const m = /^(\s*)([\w-]+)(\s*=\s*)(.*?)(\s*)$/.exec(line.slice(0, cut)), rest = line.slice(cut)
-    return m ? m[1] + m[2] + m[3] + value(m[2].toLowerCase().replaceAll('-', '_'), m[4]) + m[5] + (hash >= 0 && hash === cut ? ';' + rest.slice(1) : rest) + cr : raw
+    return m ? m[1] + m[2] + m[3] + value(named(m[2]), m[4]) + m[5] + (hash >= 0 && hash === cut ? ';' + rest.slice(1) : rest) + cr : raw
   }).join('\n')
 }
 
+/** Whether a line sets anything to grompp. */
+const isSet = (s: { value: string; hash: boolean }) => s.value !== '' || s.hash
 /** Two mdps' settings that differ, and how many are the same: what comes after a `#` too, which grompp reads. */
 export function mdpDifferences(now: string, then: string) {
-  const set = (t: string) => new Map(mdpSettings(t).map(x => [x.key, mdpValue(t, x.key)!])), a = set(now), b = set(then), keys = [...new Set([...a.keys(), ...b.keys()])]
-  const changes = keys.filter(k => a.get(k) !== b.get(k)).map(key => ({ key, now: a.get(key) ?? null, then: b.get(key) ?? null }))
+  const set = (t: string) => new Map(mdpSettings(t).filter(isSet).map(x => [plain(x.key), { key: x.key, value: mdpValue(t, x.key)! }])), a = set(now), b = set(then), keys = [...new Set([...a.keys(), ...b.keys()])]
+  const changes = keys.filter(k => a.get(k)?.value !== b.get(k)?.value).map(k => ({ key: (a.get(k) ?? b.get(k)!).key, now: a.get(k)?.value ?? null, then: b.get(k)?.value ?? null }))
   return { changes, same: keys.length - changes.length }
 }
 
@@ -55,7 +65,7 @@ export interface MdpSummary { hashed: number[]; dt: number | null; nsteps: numbe
 
 /** An mdp's # lines, dt (ps), nsteps and the run's length (ns; none for nsteps -1), whether it pulls, and pull-nstxout as set. */
 export function mdpSummary(text: string): MdpSummary {
-  const s = mdpSettings(text), get = (k: string) => s.filter(x => x.key === k).pop()?.value ?? null
+  const s = mdpSettings(text), get = (k: string) => s.filter(x => x.key === k && isSet(x)).pop()?.value ?? null
   const num = (v: string | null) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v))
   const dt = num(get('dt')), nsteps = num(get('nsteps'))
   return {
@@ -66,14 +76,13 @@ export function mdpSummary(text: string): MdpSummary {
 
 /** The longest time step without hydrogen masses repartitioned, ps: 2 fs with h-bonds constrained. */
 export const DT_WITHOUT_HMR = 0.002
-/** A stage the time step counts for: a minimisation takes none. */
-const TIMED: StageId[] = ['nvt', 'npt', 'awh', 'pull', 'walkers', 'us']
+/** A stage the time step counts for. A minimisation takes none, by its file's integrator. */
+const TIMED: StageId[] = ['min', 'nvt', 'npt', 'awh', 'pull', 'walkers', 'us']
+const STILL = ['steep', 'cg', 'lbfgs', 'nm', 'tpi', 'tpic']
 export const fs = (dt: number) => Number((dt * 1000).toPrecision(6)) + ' fs'
 
 /** An mdp's time step, ps, when it is too long without hydrogen masses; else null. A `#` before a `;` hides nothing here. */
-export const longStep = (text: string | null): number | null => { const dt = text == null ? null : mdpSummary(text).dt; return dt != null && dt > DT_WITHOUT_HMR ? dt : null }
-/** What the 2 fs rule doubles: the run's length and every output interval, counted in steps (the last is nstxout-compressed's older name). */
-const IN_STEPS = ['nsteps', 'nstlog', 'nstenergy', 'nstxout_compressed', 'nstxout', 'nstvout', 'nstfout', 'pull_nstxout', 'pull_nstfout', 'awh_nstout', 'awh_nstsample', 'nstxtcout']
+export const longStep = (text: string | null): number | null => { const dt = text == null ? null : mdpSummary(text).dt; return dt != null && dt > DT_WITHOUT_HMR && !STILL.includes(plain(mdpValue(text!, 'integrator') ?? '')) ? dt : null }
 /** Those GROMACS gives a number of steps to when a file sets none, where this one is on: left out, the interval would be half as long. */
 const DEFAULTS: [string, number, string?][] = [['nstlog', 1000], ['nstenergy', 1000], ['pull_nstxout', 50, 'pull'], ['pull_nstfout', 50, 'pull'], ['awh_nstout', 100000, 'awh'], ['awh_nstsample', 10, 'awh']]
 /** Every other setting counted in steps: how often something is worked out, which stays, and is said (T453). */
@@ -85,13 +94,13 @@ export interface TwoFs { text: string; changes: { key: string; was: string; now:
  * other byte kept. One of 2 fs or less, or without a dt (GROMACS's 1 fs), is returned as it is.
  */
 export function forTwoFs(text: string): TwoFs {
-  const made: TwoFs = { text, changes: [], left: [] }, dt = longStep(text), set = mdpSettings(text), yes = (k: string) => /^(yes|true)$/i.test(set.findLast(s => s.key === k)?.value ?? ''), name = (k: string) => k.replaceAll('_', '-')
+  const made: TwoFs = { text, changes: [], left: [] }, dt = longStep(text), set = mdpSettings(text).filter(isSet), yes = (k: string) => /^(yes|true)$/i.test(set.findLast(s => s.key === k)?.value ?? ''), name = (k: string) => k.replaceAll('_', '-')
   if (dt == null) return made
   const times = Number((dt / DT_WITHOUT_HMR).toPrecision(9)), odd = set.find(s => IN_STEPS.includes(s.key) && !/^-?\d+$/.test(s.value))
   if (!Number.isInteger(times)) return { ...made, why: 'its time step of ' + fs(dt) + ' isn\'t a whole number of ' + fs(DT_WITHOUT_HMR) + ' steps' }
   if (odd) return { ...made, why: name(odd.key) + ' = ' + odd.value + ' is not a whole number' }
-  // Never (0) and without an end (-1) stay.
-  const next = (k: string, v: string) => (k === 'dt' ? String(DT_WITHOUT_HMR) : IN_STEPS.includes(k) && Number(v) > 0 ? String(Number(v) * times) : v)
+  // Never (0) and without an end (-1) stay, and so does a line without a value.
+  const next = (k: string, v: string) => (k === 'dt' && v ? String(DT_WITHOUT_HMR) : IN_STEPS.includes(k) && Number(v) > 0 ? String(Number(v) * times) : v)
   const changes = set.filter(s => next(s.key, s.value) !== s.value).map(s => ({ key: name(s.key), was: s.value, now: next(s.key, s.value) }))
   const added = DEFAULTS.filter(([k, , of]) => !set.some(s => s.key === k) && (!of || yes(of))).map(([k, was]) => ({ key: name(k), was: String(was), now: String(was * times), added: true as const }))
   const out = withValues(text, next), eol = text.includes('\r\n') ? '\r\n' : '\n'

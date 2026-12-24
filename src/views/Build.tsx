@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, GripVertical, Plus, X } from 'lucide-react'
 import { getJson, postJson } from '../api'
-import { opened, toSave, type BuildDraft } from '../buildDraft'
+import { opened, takenOut, toSave, type BuildDraft } from '../buildDraft'
 import type { BuildCheck } from '../buildCheck'
 import { DT_WITHOUT_HMR, fs, stageFile } from '../lib/build/mdp'
 import { afterPull, alone, END, endProblem, fourName, ownMdps, planProblems, STAGES, systemsOf, tickedFour, tickFour, upgradePlan, variantKey, variantName, variantProblems, VARIANTS, type BuildPlan, type Four, type MdpStage, type Science, type StageId, type System, type Variant } from '../lib/build/plan'
@@ -183,20 +183,20 @@ function RemoveTile({ label, onRemove }: { label: string; onRemove: () => void }
 
 /** The plan's name, saved build plans, and the plan as a JSON file (T209). */
 function PlanBar({ draft, setDraft }: { draft: BuildDraft; setDraft: React.Dispatch<React.SetStateAction<BuildDraft>> }) {
-  const open = (p: BuildPlan) => setDraft(d => opened(d, p))
   const [saved, setSaved] = React.useState<{ id: string; name: string; problems: string[] }[]>([])
   const [said, setSaid] = React.useState(''), [clash, setClash] = React.useState(false)
+  const open = (p: BuildPlan, words: string) => { setDraft(d => opened(d, p)); setSaid(words + takenOut(draft, p)) }
   const list = React.useCallback(() => { getJson<typeof saved>('/api/builds').then(setSaved, () => {}) }, [])
   React.useEffect(list, [list])
   const save = async (replace = false) => {
     try { await postJson('/api/builds' + (replace ? '?replace=1' : ''), toSave(draft)); setSaid('saved'); setClash(false); list() }
     catch (e) { const m = (e as Error).message; setSaid(m); setClash((e as { status?: number }).status === 409) }
   }
-  const load = async (id: string) => { try { open(await getJson<BuildPlan>('/api/builds/' + encodeURIComponent(id))); setSaid('loaded ' + id) } catch (e) { setSaid((e as Error).message) } }
+  const load = async (id: string) => { try { open(await getJson<BuildPlan>('/api/builds/' + encodeURIComponent(id)), 'loaded ' + id) } catch (e) { setSaid((e as Error).message) } }
   const exportJson = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(toSave(draft), null, 2) + '\n'], { type: 'application/json' })); a.download = draft.plan.name + '.build.json'; a.click(); URL.revokeObjectURL(a.href) }
   const importJson = async (f: File | undefined) => {
     if (!f) return
-    try { const p = upgradePlan(JSON.parse(await f.text())) as BuildPlan, problems = planProblems(p); if (problems.length) setSaid(problems.join('; ')); else { open(p); setSaid('opened ' + f.name) } } catch { setSaid(f.name + ' is not JSON') }
+    try { const p = upgradePlan(JSON.parse(await f.text())) as BuildPlan, problems = planProblems(p); if (problems.length) setSaid(problems.join('; ')); else open(p, 'opened ' + f.name) } catch { setSaid(f.name + ' is not JSON') }
   }
   return (
     <div className="flex flex-wrap items-center gap-2">

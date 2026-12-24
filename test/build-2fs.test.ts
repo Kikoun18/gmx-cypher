@@ -43,8 +43,8 @@ describe('the 2 fs rule', () => {
       'pull_coord1_init        = 1.5 ; THE EQUILIBRIUM DISTANCE FOR THE UMBRELLA SAMPLING WINDOWS, DIFFERENT FOR DIFFERENT WINDOWS', 'nsteps \t\t\t= 250000000']);
   });
   it('CRLF, capital letters, - and _, # and ; comments', () => {
-    expect(forTwoFs('DT = 0.004 # 4 fs\r\nNsteps=10 ; ten\r\nNSTLOG = 5\r\nnst-energy = 7\r\nnstxout_compressed = 3;x\r\nnstenergy = 5').text)
-      .toBe('DT = 0.002 ; 4 fs\r\nNsteps=20 ; ten\r\nNSTLOG = 10\r\nnst-energy = 7\r\nnstxout_compressed = 6;x\r\nnstenergy = 10\r\n'.replace(/\r\n$/, ''));
+    expect(forTwoFs('DT = 0.004 # 4 fs\r\nNsteps=10 ; ten\r\nNSTLOG = 5\r\nnst-energy = 5\r\nnstxout_compressed = 3;x').text)
+      .toBe('DT = 0.002 ; 4 fs\r\nNsteps=20 ; ten\r\nNSTLOG = 10\r\nnst-energy = 10\r\nnstxout_compressed = 6;x');
     expect(forTwoFs('dt = 0.004\r\nnstlog = 5').text).toBe('dt = 0.002\r\nnstlog = 10\r\nnstenergy = 2000 ; GROMACS\'s 1000 steps at 4 fs\r\n');
   });
   it('no dt (GROMACS\'s 1 fs), or 2 fs already: the same text, a # in it too', () => {
@@ -122,7 +122,7 @@ describe('made for 2 fs, in a build plan', () => {
     for (const m of ['hmr', 'hmr+fast']) expect(steps(p, m)).toEqual(steps(PLAIN, m));
   });
   it('the build\'s check: a 4 fs file stops nothing where it is made for 2 fs, one of 5 fs still does', () => {
-    const [sys] = systemsOf(systems('original')), steps = planSystem(on(DEFAULT_PLAN), sys), stage = (t: string) => longSteps(sys, steps, false, () => t).map(x => x.split(' ')[0]);
+    const [sys] = systemsOf(systems('original')), steps = planSystem(on(DEFAULT_PLAN), sys), stage = (t: string) => longSteps(sys, steps, false, f => (f.endsWith('/minim.mdp') ? 'integrator = steep\n' : '') + t).map(x => x.split(' ')[0]);
     expect([stage('dt = 0.004\n'), stage('dt = 0.002\n')]).toEqual([['nvt', 'npt', 'awh'], []]);
     expect(longSteps(sys, steps, false, f => (f.endsWith('/pull.mdp') ? 'dt = 0.005\n' : ''))).toEqual(['pull of original: inputs/pull.mdp can\'t be made for 2 fs: its time step of 5 fs isn\'t a whole number of 2 fs steps · choose a 2 fs file for it in files, or build it with hmr']);
   });

@@ -98,5 +98,12 @@ export function besides(first: string, second: string, sums = new Map<string, st
   // What the other read; a file it hasn't read yet, as it is now.
   const read: Record<string, string | null> = Object.assign({}, ...done.map(s => s.reads)), sha = (p: string) => read[p] ?? read[other.system.dir + '/' + p] ?? now.sha(p);
   const c = comparePlans({ ...rec, windowsChanged: undefined }, { ...other.plan, science }, { ...filesOf(first, rec, sums, allowed), sha, text: p => { const is = sha(p); return is == null || is === now.sha(p) ? now.text(p) : now.kept(p, is); } });
-  return { from: rec.system.method, differs: besidesText(c), unknown: [...new Set([...c.unknown, ...(done.some(s => !s.reads) ? ['what its steps read'] : [])])], todo: c.stages.some(s => s.fate === 'todo') };
+  // What one comparison can't say: a file the other's steps read in more than one text, and a window's own mdp (T397).
+  const texts = (p: string) => new Set(done.flatMap(s => s.reads?.[p] ?? [])).size, had = [...newest(rec.steps).values()];
+  const twice = Object.keys(read).filter(p => /^(inputs|molecules)\//.test(p) && texts(p) > 1).map(p => p + ', which its steps read in ' + texts(p) + ' texts');
+  const own = [rec, other].flatMap((r, i) => { const n = [had, done][i].flatMap(s => { const w = /^window (\d+): 9\.us\.mdp/.exec(s.label); return w && (s.program === 'copy' || s.argv.length === 2) ? [w[1]] : []; }); return n.length ? ['window' + (n.length > 1 ? 's ' : ' ') + n.join(', ') + ' of ' + r.system.method + ', by ' + (n.length > 1 ? 'their' : 'its') + ' own mdp'] : []; });
+  return {
+    from: rec.system.method, differs: besidesText(c), unknown: [...new Set([...c.unknown, ...(done.some(s => !s.reads) ? ['what its steps read'] : []), ...twice, ...own])],
+    todo: c.stages.some(s => s.fate === 'todo') || had.some(s => !done.some(d => d.stage === s.stage)),
+  };
 }

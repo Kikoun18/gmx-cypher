@@ -58,8 +58,11 @@ export const changed = (key: string, was: unknown, now: unknown) => said(key) + 
 
 /** What a step does, whatever values its label names: "window 3: 9.us.mdp, centre 0.6 nm, k 1000", "merge into a 7.0 nm box". */
 export const work = (s: StepName) => s.stage + ' ' + s.label.split(/,| into /)[0]
-/** Whether a system's hydrogen masses were repartitioned: its step is done, whatever its variant or its name say. */
-export const repartitioned = (steps: MadeStep[]) => steps.some(s => s.label.startsWith('hydrogen masses') && s.status === 'done')
+/** Whether the topology a system has now has its hydrogens' masses repartitioned, whatever its variant or its name say: that step is done, after the topology was last written anew (T488). */
+export function repartitioned(steps: MadeStep[]): boolean {
+  const last = (label: RegExp) => steps.findLastIndex(s => label.test(s.label)), at = last(/^hydrogen masses/)
+  return steps[at]?.status === 'done' && at > last(/^(pdb2gmx|write the topology)/)
+}
 /** The newest finished record of each step. */
 export const newest = <S extends MadeStep>(steps: S[]) => new Map(steps.filter(s => s.status === 'done').map(s => [work(s), s]))
 

@@ -87,7 +87,8 @@ describe('the steps left, an umbrella window\'s by themselves (T376)', () => {
   it('a stage before the windows that runs again leaves them all, then and at the next continue; the walkers, which they don\'t read, leave none', () => {
     const pull = (l: string) => l === 'grompp 8.pull', at = A.findIndex(s => s.stage === 'us');
     expect(left(A, ran(A), [sys.dir + '/8.pull/8.pull.tpr'])).toEqual(expect.arrayContaining(A.slice(at).map(s => s.label)));
-    expect(left(A, [...ran(A), ...ran(A, pull)])).toEqual(A.slice(at).map(s => s.label));
+    // The pull's own qq script follows its grompp (T488).
+    expect(left(A, [...ran(A), ...ran(A, pull)])).toEqual(['qq script', ...A.slice(at).map(s => s.label)]);
     const both = plan(W, true);
     expect(left(both, ran(A))).toEqual(both.filter(s => s.stage === 'walkers').map(s => s.label));
     expect(left(both, [...ran(A), ...ran(both, l => /walker|qq script$/.test(l)).filter(r => r.stage === 'walkers')])).toEqual([]);

@@ -123,11 +123,13 @@ async function loadVault(ref: Extract<SourceRef, { kind: 'vault' }>, list: Vault
   return { analysis, structs: out }
 }
 
-/** Records of one name with the folders that tell them apart, as jobs have (8d R4): a PMF of each variant is "awh_7.awh · hmr+6". */
+/** Records of one name, or of its later runs ("awh_7.awh (2)"), with the folders that tell them apart, as jobs have (8d R4): a PMF of each variant is "awh_7.awh · hmr+6". */
 export function recordNames(of: { label: string; path: string | null }[]): string[] {
+  const first = (label: string) => label.replace(/ \(\d+\)$/, ''), folder = (path: string) => path.slice(0, path.lastIndexOf('/'))
   return of.map(({ label, path }) => {
-    const alike = path == null ? [] : of.filter(o => o.path != null && o.label === label), folders = alike.length > 1 ? tellApart(alike.map(o => o.path!.slice(0, o.path!.lastIndexOf('/'))), true) : null
-    return folders ? label + ' · ' + folders[alike.findIndex(o => o.path === path)] : label
+    if (path == null) return label
+    const all = [...new Set(of.flatMap(o => (o.path != null && first(o.label) === first(label) ? [folder(o.path)] : [])))], names = all.length > 1 ? tellApart(all, true) : null
+    return names ? label + ' · ' + names[all.indexOf(folder(path))] : label
   })
 }
 

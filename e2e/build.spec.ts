@@ -215,6 +215,7 @@ test('the four variants in build: ticked, their names\' end typed once, saved un
   const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).disableRules(['region']).analyze()
   expect(axe.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => v.id + ' ' + v.nodes[0].target.join(' '))).toEqual([])
   await page.getByLabel('open a saved build plan').selectOption({ label: 'four variants' })
+  await expect(page.getByText('· no longer in systems, as it was saved: fast+7, hmr+7')).toBeVisible()
   await ticked('original', 'hmr + fast water')
   // The methods in systems are those two and your own; a plan saved before 8d changes none of them.
   await page.locator('input[type=file][accept*=json]').setInputFiles({ name: 'old.build.json', mimeType: 'application/json', buffer: readFileSync(new URL('../test/fixtures/build/build-plan-v3.json', import.meta.url)) })

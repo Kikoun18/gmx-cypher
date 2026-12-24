@@ -22,24 +22,28 @@ export const quarantineName = (name: string, d: Date) => name + '_' + stamp(d)
 export const needed = (p: string) => !p.startsWith('scripts/') && !/\.(trr|cpt|xtc)$/.test(p)
 
 /**
- * Where a build resumes in a folder an earlier build made (continue): the first step the record does not have as done,
- * or one of whose outputs is gone (`gone`: a file the record has, no longer there; a file a later step renamed is
- * not in the record). All done: steps.length.
+ * Where a build resumes in a folder an earlier build made (continue): the first step whose newest record isn't done, or
+ * was done before the step it follows (that one was done again since, T488), or one of whose outputs is gone (`gone`: a
+ * file the record has, no longer there; a file a later step renamed is not in the record). `after`: the record's last
+ * step that all of these follow. The walkers follow the pull, not each other. All done: steps.length.
  */
-export function resumeAt(steps: Step[], done: { i: number; stage: string; label: string; status: string }[], gone: (path: string) => boolean): number {
-  const ok = new Set(done.filter(s => s.status === 'done').map(s => key(s, s.i)))
-  const i = steps.findIndex((s, k) => !ok.has(key(s, k)) || s.writes.some(p => needed(p) && gone(p)))
+export function resumeAt(steps: Step[], records: { i: number; stage: string; label: string; status: string }[], gone: (path: string) => boolean, after = -1): number {
+  const i = steps.findIndex((s, k) => {
+    const at = records.findLastIndex(d => key(d, d.i) === key(s, k)), done = at > after && records[at].status === 'done'
+    if (s.stage !== 'walkers') after = at
+    return !done || s.writes.some(p => needed(p) && gone(p))
+  })
   return i < 0 ? steps.length : i
 }
 /** A step by its stage and what it says; the solution builder's, which come first and say one thing twice, by their place too. A stage the plan turns on or off moves the places of those after it. */
 const key = (s: { stage: string; label: string }, i: number) => s.stage + ' ' + (s.stage === 'sb' ? i + ' ' : '') + s.label
 
 /**
- * The steps a record has done, and with them the start frame of each walker rebuilt from a neighbour's: its own
+ * A record's steps, with as done the start frame of each walker rebuilt from a neighbour's: its own
  * could not be taken, and the copy (step −1 in the record's files) stands in for it while the plan asks for the same one.
  */
 export const stepsDone = (steps: Step[], prev: { steps: { i: number; stage: string; label: string; status: string }[]; files: Record<string, { step: number }> }) =>
-  [...prev.steps, ...steps.flatMap((s, i) => (s.writes.some(p => p.endsWith('/start.gro') && prev.files[p]?.step === -1) && prev.steps.some(d => d.stage === s.stage && d.label === s.label) ? [{ i, stage: s.stage, label: s.label, status: 'done' }] : []))]
+  prev.steps.map(d => (steps.some(s => s.stage === d.stage && s.label === d.label && s.writes.some(p => p.endsWith('/start.gro') && prev.files[p]?.step === -1)) ? { ...d, status: 'done' } : d))
 
 /**
  * The steps still to do in a folder an earlier build made, by their places: from the first one not done (resumeAt), but
@@ -51,8 +55,8 @@ export const stepsDone = (steps: Step[], prev: { steps: { i: number; stage: stri
  */
 export function stepsLeft(steps: Step[], prev: { steps: { i: number; stage: string; label: string; status: string; argv?: string[] }[]; files: Record<string, { step: number }> }, exists: (path: string) => boolean): number[] {
   const apart = ['awh', 'pull', 'walkers', 'us'], done = stepsDone(steps, prev), gone = (p: string) => p in prev.files && !exists(p)
-  const from = (is: (stage: string) => boolean) => { const at = steps.flatMap((s, i) => (is(s.stage) ? [i] : [])); return at.slice(resumeAt(at.map(i => steps[i]), done, gone)) }
-  const before = prev.steps.findLastIndex(x => x.stage === 'pull' || !apart.includes(x.stage)), first = from(x => !apart.includes(x))[0]
+  const from = (is: (stage: string) => boolean, after = prev.steps.findLastIndex(x => !apart.includes(x.stage))) => { const at = steps.flatMap((s, i) => (is(s.stage) ? [i] : [])); return at.slice(resumeAt(at.map(i => steps[i]), done, gone, after)) }
+  const before = prev.steps.findLastIndex(x => x.stage === 'pull' || !apart.includes(x.stage)), first = from(x => !apart.includes(x), -1)[0]
   const left = first != null ? steps.flatMap((s, i) => (i >= first && s.stage !== 'us' ? [i] : [])) : [...from(x => x === 'awh'), ...from(x => x === 'pull' || x === 'walkers')], all = first != null || left.some(i => steps[i].stage === 'pull')
   // The mdp made for a grompp still to do is made again, from the file as it is now, but where another one stays that read it.
   steps.forEach((s, j) => { if (s.make === 'mdp' && !left.includes(j) && steps.every((x, i) => !x.reads.includes(s.writes[0]) || left.includes(i))) left.push(j) })
