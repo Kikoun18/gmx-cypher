@@ -54,6 +54,8 @@ export function stepsLeft(steps: Step[], prev: { steps: { i: number; stage: stri
   const from = (is: (stage: string) => boolean) => { const at = steps.flatMap((s, i) => (is(s.stage) ? [i] : [])); return at.slice(resumeAt(at.map(i => steps[i]), done, gone)) }
   const before = prev.steps.findLastIndex(x => x.stage === 'pull' || !apart.includes(x.stage)), first = from(x => !apart.includes(x))[0]
   const left = first != null ? steps.flatMap((s, i) => (i >= first && s.stage !== 'us' ? [i] : [])) : [...from(x => x === 'awh'), ...from(x => x === 'pull' || x === 'walkers')], all = first != null || left.some(i => steps[i].stage === 'pull')
+  // The mdp made for a grompp still to do is made again, from the file as it is now, but where another one stays that read it.
+  steps.forEach((s, j) => { if (s.make === 'mdp' && !left.includes(j) && steps.every((x, i) => !x.reads.includes(s.writes[0]) || left.includes(i))) left.push(j) })
   // What a window's step does, whatever its centre and k: "window 3: 9.us.mdp".
   const what = (label: string) => label.split(',')[0], windows = new Map<string, number[]>()
   steps.forEach((s, i) => { if (s.stage === 'us') windows.set(s.cwd, [...(windows.get(s.cwd) ?? []), i]) })

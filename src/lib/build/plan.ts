@@ -64,13 +64,15 @@ export interface BuildPlan { format: typeof PLAN_FORMAT; version: number; name: 
 
 const t = (type: TileType, mol?: Molecule, on = true): Tile => (mol ? { type, on, mol } : { type, on })
 const WALKERS = [0.4, 0.6, 0.8, 1.0, 1.5, 2.0, 2.5, 3.0]
+/** Your pull, walkers' and windows' files run at 4 fs: without hydrogen masses each is made for 2 fs. */
+const TWO_FS = { pull: 'made for 2 fs', walkers: 'made for 2 fs', us: 'made for 2 fs' }
 export const SCIENCE: Science = {
   forcefield: 'charmm36s-jul2022-prosECCo75', answers: '1 8 0 0', answersBySequence: {},
   ionCharge: 0.75, salt: 0.15, waterMolarity: 55.5, positive: 'NA_s', negative: 'CL_2s',
   shift: [0, 1.5, 0], box: 7.0, walkers: WALKERS, maxwarn: 6, strict: false,
   restraints: { POSRES_FC_BB: 400, POSRES_FC_SC: 40, DIHRES_FC: 4.0 },
   mdp: { min: 'minim.mdp', nvt: 'eq_nvt.mdp', npt: 'eq_npt.mdp', awh: 'awh_hmr.mdp', pull: 'pull.mdp', walkers: 'hmr_multi.mdp', us: '10.us.1.mdp' },
-  mdpOwn: { original: { awh: 'awh.mdp' }, fast: { awh: 'awh.mdp' } },
+  mdpOwn: { original: { awh: 'awh.mdp', ...TWO_FS }, fast: { awh: 'awh.mdp', ...TWO_FS } },
   glucose: { file: 'aglc.gro', conc: 1.0, tries: 1000 },
   // The walkers' distances, each at your template's k (T234).
   umbrella: numberWindows(WALKERS.map(at => ({ at, k: 1000 }))),
@@ -110,21 +112,30 @@ export interface Variant { hmr: boolean; fast: boolean }
 export const VARIANTS: Variant[] = [{ hmr: false, fast: false }, { hmr: false, fast: true }, { hmr: true, fast: false }, { hmr: true, fast: true }]
 export type VariantKey = 'original' | 'fast' | 'hmr' | 'hmr+fast'
 export const variantKey = (v: Variant) => ([v.hmr && 'hmr', v.fast && 'fast'].filter(Boolean).join('+') || 'original') as VariantKey
-/** The mdp file a stage reads in a variant: the one place that says so (8d R2). */
-export const mdpFile = (sc: Pick<Science, 'mdp' | 'mdpOwn'>, stage: MdpStage, v: Variant): string => sc.mdpOwn[variantKey(v)]?.[stage] ?? sc.mdp[stage]
+/** After a file's name in a variant without hydrogen masses: gmx-cypher makes a 2 fs text from it (8d R3); alone, from the stage's own file, whichever that is. */
+export const FOR_2FS = ' made for 2 fs'
+/** The stages it is made for: those your files run at 4 fs. */
+export const MADE: string[] = ['awh', 'pull', 'walkers', 'us'] satisfies MdpStage[]
+export const madeFor2fs = (file: string) => file.endsWith(FOR_2FS)
+/** The mdp file a stage reads in a variant, and whether it is made for 2 fs: the one place that says so (8d R2). */
+export function mdpAsked(sc: Pick<Science, 'mdp' | 'mdpOwn'>, stage: MdpStage, v: Variant): string {
+  const own = sc.mdpOwn[variantKey(v)]?.[stage]
+  return own === FOR_2FS.trim() ? sc.mdp[stage] + FOR_2FS : own ?? sc.mdp[stage]
+}
+export const mdpFile = (...of: Parameters<typeof mdpAsked>) => mdpAsked(...of).replace(FOR_2FS, '')
 /** A stage's files, one for each of the four: `common` stands for every variant without its own; once all are the same it is that one. */
 function setMdps(sc: Science, stage: MdpStage, files: string[], common: string): Science {
   const all = files.every(f => f === files[0]) ? files[0] : common
-  const own = VARIANTS.map((v, i): [VariantKey, Partial<Record<MdpStage, string>>] => { const { [stage]: _, ...rest } = sc.mdpOwn[variantKey(v)] ?? {}; return [variantKey(v), files[i] === all ? rest : { ...rest, [stage]: files[i] }] })
+  const own = VARIANTS.map((v, i): [VariantKey, Partial<Record<MdpStage, string>>] => { const { [stage]: _, ...rest } = sc.mdpOwn[variantKey(v)] ?? {}; return [variantKey(v), files[i] === all ? rest : { ...rest, [stage]: files[i] === all + FOR_2FS ? FOR_2FS.trim() : files[i] }] })
   return { ...sc, mdp: { ...sc.mdp, [stage]: all }, mdpOwn: Object.fromEntries(own.filter(([, f]) => Object.keys(f).length)) }
 }
 /** Another file for one variant; and a stage's files as another plan has them. */
-export const withMdp = (sc: Science, stage: MdpStage, v: Variant, file: string) => setMdps(sc, stage, VARIANTS.map(x => (variantKey(x) === variantKey(v) ? file : mdpFile(sc, stage, x))), sc.mdp[stage])
-export const mdpAs = (sc: Science, was: Science, stage: MdpStage) => setMdps(sc, stage, VARIANTS.map(x => mdpFile(was, stage, x)), was.mdp[stage])
-/** The files a stage reads that not every variant does, each with its variants: "awh.mdp for original, fast water". */
+export const withMdp = (sc: Science, stage: MdpStage, v: Variant, file: string) => setMdps(sc, stage, VARIANTS.map(x => (variantKey(x) === variantKey(v) ? file : mdpAsked(sc, stage, x))), sc.mdp[stage])
+export const mdpAs = (sc: Science, was: Science, stage: MdpStage) => setMdps(sc, stage, VARIANTS.map(x => mdpAsked(was, stage, x)), was.mdp[stage])
+/** The files a stage reads that not every variant does, each with its variants: "original, fast water: awh.mdp". */
 export const ownMdps = (sc: Science, stage: MdpStage): string[] => {
-  const own = VARIANTS.filter(v => mdpFile(sc, stage, v) !== sc.mdp[stage])
-  return [...new Set(own.map(v => mdpFile(sc, stage, v)))].map(f => f + ' for ' + own.filter(v => mdpFile(sc, stage, v) === f).map(variantName).join(', '))
+  const own = VARIANTS.filter(v => mdpAsked(sc, stage, v) !== sc.mdp[stage])
+  return [...new Set(own.map(v => mdpAsked(sc, stage, v)))].map(f => own.filter(v => mdpAsked(sc, stage, v) === f).map(variantName).join(', ') + ': ' + f)
 }
 /** What a method's name says, as the notebook reads it: the variant of a method, or a record from before 8d, without its own. */
 export const switches = (method: string): Variant => ({ hmr: method.includes('hmr'), fast: method.includes('fast') })
@@ -309,12 +320,12 @@ function scienceProblems(sc: Partial<Science>): string[] {
   if (!s.walkers.length || s.walkers.length > 64 || !s.walkers.every(w => finite(w) && w > 0)) out.push('science value walkers is not a list of distances in nm')
   if (!Number.isInteger(s.maxwarn) || s.maxwarn < 0) out.push('science value maxwarn is not a whole number')
   for (const [k, v] of Object.entries(s.restraints)) if (!/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(k) || !finite(v)) out.push('science value restraints has ' + q(k) + ', not a define with a number')
-  const mdp = (key: string, f: unknown) => { if (typeof f !== 'string' || !FILE_NAME.test(f) || !f.endsWith('.mdp')) out.push('science value ' + key + ' is not an mdp file name in inputs/: ' + q(f ?? null)) }
+  const mdp = (key: string, f: unknown, name = f) => { if (typeof name !== 'string' || !FILE_NAME.test(name) || !name.endsWith('.mdp')) out.push('science value ' + key + ' is not an mdp file name in inputs/: ' + q(f ?? null)) }
   if (!isObject(s.mdp)) out.push('science value mdp is missing or of another kind')
   else for (const k of Object.keys(SCIENCE.mdp) as MdpStage[]) mdp('mdp.' + k, s.mdp[k])
   for (const [v, own] of Object.entries(s.mdpOwn)) {
     if (!VARIANTS.some(x => variantKey(x) === v) || !isObject(own) || Object.keys(own).some(k => !(k in SCIENCE.mdp))) out.push('science value mdpOwn.' + v + ' is not the mdp files of a variant')
-    else for (const [k, f] of Object.entries(own)) mdp('mdpOwn.' + v + '.' + k, f)
+    else for (const [k, f] of Object.entries(own)) mdp('mdpOwn.' + v + '.' + k, f, typeof f !== 'string' || v.includes('hmr') || !MADE.includes(k) ? f : f === FOR_2FS.trim() ? 'its.mdp' : f.replace(FOR_2FS, ''))
   }
   if (!isObject(s.glucose)) out.push('science value glucose is missing or of another kind')
   else {

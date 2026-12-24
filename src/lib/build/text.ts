@@ -1,7 +1,7 @@
 // The texts a build computes or rewrites (R3b), each a port of the notebook's function of the same job, kept pure so
 // the golden tests compare them with the notebook's own output.
 
-import { mdpValue } from './mdp'
+import { mdpSettings, mdpValue, withValues } from './mdp'
 import type { Science, System, Window } from './plan'
 import { windowsInOrder } from './windows'
 
@@ -167,28 +167,14 @@ export function nearestWalker(failed: number, working: number[], at: (n: number)
 }
 
 /**
- * An umbrella window's mdp (T236): the template line by line, the values of pull-coord1-k and pull-coord1-init (in any
- * spelling: - or _, any case) the window's, and on every setting a `#` that starts its comment written as `;`, which
- * is grompp's only comment mark (a value runs to the `;`, so grompp would read `1000 # words` as the value). Every
- * other byte is kept. A template that sets either key nowhere is refused, in words, with its file.
+ * An umbrella window's mdp (T236): the template with the values of pull-coord1-k and pull-coord1-init the window's, and
+ * every other byte kept (withValues). A template that sets either key nowhere is refused, in words, with its file.
  */
 export function windowMdp(template: string, w: Pick<Window, 'at' | 'k'>, file: string): string {
-  const seen = { k: false, init: false }
-  const out = template.split('\n').map(raw => {
-    const cr = raw.endsWith('\r') ? '\r' : '', line = cr ? raw.slice(0, -1) : raw
-    const semi = line.indexOf(';'), hash = line.indexOf('#'), cut = Math.min(...[semi, hash].filter(x => x >= 0), line.length)
-    const m = /^(\s*)([\w-]+)(\s*=\s*)(.*?)(\s*)$/.exec(line.slice(0, cut))
-    if (!m) return raw
-    const key = m[2].toLowerCase().replaceAll('-', '_'), which = key === 'pull_coord1_k' ? 'k' : key === 'pull_coord1_init' ? 'init' : null
-    if (which) seen[which] = true
-    const value = which === 'k' ? String(w.k) : which === 'init' ? String(w.at) : m[4]
-    // A # before any ; starts the comment: written as ;, the words kept.
-    const rest = line.slice(cut), comment = hash >= 0 && hash === cut ? ';' + rest.slice(1) : rest
-    return m[1] + m[2] + m[3] + value + m[5] + comment + cr
-  })
-  if (!seen.k) throw new Error(file + ' sets no pull-coord1-k: each window\'s mdp sets its own force constant there')
-  if (!seen.init) throw new Error(file + ' sets no pull-coord1-init: each window\'s mdp sets its own centre there')
-  return out.join('\n')
+  const own: Record<string, number> = { pull_coord1_k: w.k, pull_coord1_init: w.at }, sets = new Set(mdpSettings(template).map(s => s.key))
+  if (!sets.has('pull_coord1_k')) throw new Error(file + ' sets no pull-coord1-k: each window\'s mdp sets its own force constant there')
+  if (!sets.has('pull_coord1_init')) throw new Error(file + ' sets no pull-coord1-init: each window\'s mdp sets its own centre there')
+  return withValues(template, (key, was) => String(own[key] ?? was))
 }
 
 /**

@@ -7,8 +7,8 @@ import { existsSync, readdirSync, readFileSync, readlinkSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { jobSystem, type JobSystem } from '../src/lib/build/jobs';
 import { repartitioned } from '../src/lib/build/made';
-import { longStep, mdpDifferences, mdpSettings, tooLong } from '../src/lib/build/mdp';
-import { BASE, mdpFile, NAMES, type BuildPlan, type Umbrella, type Window } from '../src/lib/build/plan';
+import { forTwoFs, longStep, mdpDifferences, mdpSettings, tooLong } from '../src/lib/build/mdp';
+import { BASE, FOR_2FS, madeFor2fs, mdpAsked, mdpFile, NAMES, type BuildPlan, type Umbrella, type Window } from '../src/lib/build/plan';
 import { refT } from '../src/lib/build/pmf';
 import { DEFAULT_QUEUE, PROFILES, qqScript } from '../src/lib/build/qq';
 import { quarantineName } from '../src/lib/build/retry';
@@ -71,11 +71,13 @@ function pullStart(w: SystemWindows, read: Exclude<ReturnType<typeof pullOf>, st
   return { windows, frame: f, said: 'the pull\'s frame nearest ' + x.at + ' nm: ' + f.time + ' ps, ' + f.pullx!.toFixed(3) + ' nm in ' + NAMES.pull + '/pullx.xvg' };
 }
 const gone = (read: string) => read + (read.includes(' ') ? '' : ' isn\'t there');
-/** The template as it is now, with a window's centre and k; one that can't work is refused with the check's own words. */
+/** The template as it is now, made for 2 fs where the system's plan says so, with a window's centre and k; one that can't work is refused with the check's own words. */
 function fromTemplate(w: SystemWindows, x: Window): { file: string; text: string } {
-  const file = BASE.inputs + '/' + mdpFile(w.rec.plan.science, 'us', w.sys.variant), { text, why } = readMdp(w.base, file), wrong = text == null ? [why ?? file + ' is not in the base folder'] : templateChecks(text, file, 1).filter(c => c.level === 'error').map(c => c.text);
+  const sc = w.rec.plan.science, file = BASE.inputs + '/' + mdpFile(sc, 'us', w.sys.variant), { text, why } = readMdp(w.base, file), wrong = text == null ? [why ?? file + ' is not in the base folder'] : templateChecks(text, file, 1).filter(c => c.level === 'error').map(c => c.text);
   if (wrong.length) throw new Error(wrong.join('\n'));
-  return { file, text: windowMdp(text!, x, file) };
+  const made = madeFor2fs(mdpAsked(sc, 'us', w.sys.variant)) ? forTwoFs(text!) : null;
+  if (made?.why) throw new Error(file + ' can\'t be made for 2 fs: ' + made.why);
+  return { file: file + (made?.changes.length ? FOR_2FS : ''), text: windowMdp(made?.text ?? text!, x, file) };
 }
 /**
  * The build's own steps for one window, by their places in the plan's. `from`, files below the base folder: its start
@@ -92,7 +94,7 @@ function stepsOf(o: BuilderOptions, w: SystemWindows, plan: BuildPlan, n: number
   });
 }
 /** A window's mdp with a time step its system doesn't hold is refused, before anything is moved (8d R2a). */
-function holds(w: SystemWindows, file: string, text: string) { const dt = repartitioned(w.rec.steps) ? null : longStep(text); if (dt != null) throw new Error(tooLong(w.sys.method, 'us', file, dt)); }
+function holds(w: SystemWindows, file: string, text: string) { const dt = repartitioned(w.rec.steps) ? null : longStep(text); if (dt != null) throw new Error(tooLong(w.sys.method, 'us', file, dt, 'give that file a step of 2 fs first')); }
 /** What the steps write in the window's folder, and its submit line. */
 function outcome(o: BuilderOptions, w: SystemWindows, n: number, steps: [Step, number][]) {
   const sub = o.submit?.() ?? null;

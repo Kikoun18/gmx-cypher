@@ -11,7 +11,7 @@ import { listPlans, readPlan, savePlan } from '../server/builds';
 import { Jobs } from '../server/jobs';
 import { readBuildDraft } from '../src/buildDraft';
 import { DEFAULT_PLAN, PLAN_VERSION, planProblems, upgradePlan, type BuildPlan } from '../src/lib/build/plan';
-import { baseFolder, FAKE_GMX, RUNNER, tmp } from './helpers';
+import { baseFolder, FAKE_GMX, notMade, RUNNER, tmp } from './helpers';
 
 const fixture = (f: string) => new URL('./fixtures/build/' + f, import.meta.url);
 const V1 = JSON.parse(readFileSync(fixture('build-plan-v1.json'), 'utf8'));
@@ -27,7 +27,7 @@ describe('a version 1 plan, read as version 4', () => {
     expect(p.science.mdp.us).toBe('10.us.1.mdp');
     expect(p.science.umbrella.windows).toEqual(WALKER_WINDOWS);
     expect(planProblems(p)).toEqual([]);
-    expect(p).toEqual(DEFAULT_PLAN);
+    expect(p).toEqual(notMade());
   });
   it('keeps everything it had, and the object read is left as it was', () => {
     const mine = { ...V1, name: 'mine', science: { ...V1.science, maxwarn: 3, walkers: [0.5, 1.5] } };

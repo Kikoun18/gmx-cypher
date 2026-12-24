@@ -2,7 +2,7 @@
 // the one its steps ran with (T407), and a value that changed is said in words. The steps' labels are the planner's
 // (steps.ts); a test changes every value and holds this table against what the planner and the texts make of it.
 
-import { mdpAs, mdpFile, NAMES, plannedWindows, STAGES, variantOf, type BuildPlan, type MdpStage, type Named, type Science } from './plan'
+import { mdpAs, mdpAsked, NAMES, plannedWindows, STAGES, variantOf, type BuildPlan, type MdpStage, type Named, type Science } from './plan'
 
 /** What names a step, planned or recorded. */
 export interface StepName { stage: string; label: string; program: string; argv: string[] }
@@ -27,6 +27,7 @@ export function uses(s: StepName): string[] {
   if (l.startsWith('merge into')) return ['box']
   if (l === 'add salt') return ['ionCharge', 'salt', 'waterMolarity', 'positive', 'negative']
   if (l.startsWith('hydrogen masses')) return ['restraints']
+  if (l.startsWith('mdp for 2 fs')) return ['mdp.' + s.stage]
   // A window's mdp made from the template; one with a source of its own (T397) names it in its arguments, and one copied is no write.
   return s.stage === 'us' && s.program === 'write' && s.argv.length === 1 ? ['mdp.us'] : []
 }
@@ -36,7 +37,7 @@ export type Whose = Pick<Named, 'method' | 'sequence' | 'variant'>
 /** A value of a build plan, for one system: a sequence can have its own answers, a variant its own mdp file. */
 export const at = (sc: Science, key: string, of: Whose): unknown => {
   const [group, name] = key.split('.')
-  if (group === 'mdp') return mdpFile(sc, name as MdpStage, variantOf(of))
+  if (group === 'mdp') return mdpAsked(sc, name as MdpStage, variantOf(of))
   if (group === 'walkers') return sc.walkers[Number(name)]
   return key === 'answers' ? (sc.answersBySequence[of.sequence] ?? sc.answers).trim().replace(/\s+/g, ' ') : sc[key as keyof Science]
 }
@@ -69,7 +70,8 @@ export const newest = <S extends MadeStep>(steps: S[]) => new Map(steps.filter(s
  */
 export function continuedPlan<S extends MadeStep>(prev: { plan: BuildPlan; steps: S[]; system: Whose }, asked: BuildPlan, left: StepName[]): { plan: BuildPlan; steps: S[]; not: string[] } {
   const sys = prev.system, was = prev.plan.science, want = asked.science
-  const redone = new Set(left.map(work)), done = prev.steps.filter(s => s.status === 'done')
+  // An mdp made for a grompp still to do is made again with it, or isn't read any more.
+  const redone = new Set(left.flatMap(s => (s.argv[0] === 'grompp' ? [work(s), s.stage + ' mdp for 2 fs'] : [work(s)]))), done = prev.steps.filter(s => s.status === 'done')
   // The newest record of each step that isn't done again.
   const kept = [...newest(prev.steps).values()].filter(s => !redone.has(work(s)))
   const old = (key: string) => kept.some(s => uses(s).includes(key)) && !left.some(s => uses(s).includes(key))

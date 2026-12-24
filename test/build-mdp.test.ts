@@ -7,7 +7,7 @@ import { mdpSummary, mdpValue } from '../src/lib/build/mdp';
 import { refT } from '../src/lib/build/pmf';
 import { DEFAULT_PLAN, type BuildPlan } from '../src/lib/build/plan';
 import { checkInputs } from '../server/build-check';
-import { baseFolder, tmp } from './helpers';
+import { baseFolder, notMade, tmp } from './helpers';
 
 describe('an mdp value, as grompp reads it', () => {
   it('key = value, comments left out, - and _ the same, the last setting kept', () => {
@@ -37,12 +37,12 @@ describe('what files shows of each mdp (R6): the lines grompp would refuse, and 
     const rows = checkInputs(base, UMB, systems).mdps;
     expect(rows.map(r => [r.path, r.stages, r.found])).toEqual([
       ['inputs/minim.mdp', ['minimisation, the salt\'s grompp and the charge check'], true], ['inputs/eq_nvt.mdp', ['nvt'], true], ['inputs/eq_npt.mdp', ['npt'], true],
-      ['inputs/awh_hmr.mdp', ['awh (hmr + fast water)'], true], ['inputs/pull.mdp', ['the pull'], true], ['inputs/10.us.1.mdp', ['the umbrella windows'], false], ['inputs/awh.mdp', ['awh (fast water)'], true],
+      ['inputs/awh_hmr.mdp', ['awh (hmr + fast water)'], true], ['inputs/pull.mdp', ['the pull', 'the pull, made for 2 fs'], true], ['inputs/10.us.1.mdp', ['the umbrella windows', 'the umbrella windows, made for 2 fs'], false], ['inputs/awh.mdp', ['awh (fast water)'], true],
       // Used by no system of this build: for the table of stages by variant.
       ['inputs/hmr_multi.mdp', [], true],
     ]);
     expect(rows.find(r => r.path === 'inputs/pull.mdp')).toMatchObject({ found: true, summary: { hashed: [2], dt: 0.004, nsteps: 750000, ns: 3, pull: true, pullNstxout: '50' } });
-    expect(rows.find(r => r.path === 'inputs/10.us.1.mdp')).toEqual({ path: 'inputs/10.us.1.mdp', stages: ['the umbrella windows'], found: false, summary: null });
+    expect(rows.find(r => r.path === 'inputs/10.us.1.mdp')).toEqual({ path: 'inputs/10.us.1.mdp', stages: ['the umbrella windows', 'the umbrella windows, made for 2 fs'], found: false, summary: null });
   });
   it('a file two stages share is used by both (the review): walkers grompp the pull\'s mdp', () => {
     const base = baseFolder(), systems = { methods: ['hmr+fast+6'], saccharides: ['o111'], sequences: ['hhhhhhhh'], repeats: 0 };
@@ -68,6 +68,6 @@ describe('what files shows of each mdp (R6): the lines grompp would refuse, and 
   it('the time step check reads a dt written with a # comment (it read none before R6, and said nothing)', () => {
     const base = baseFolder(), systems = { methods: ['fast+6'], saccharides: ['o111'], sequences: ['hhhhhhhh'], repeats: 0 };
     writeFileSync(join(base, 'inputs/pull.mdp'), 'dt = 0.004 # 4 fs with hmr\npull = yes\n');
-    expect(checkInputs(base, DEFAULT_PLAN, systems).timestep).toEqual([expect.stringContaining('inputs/pull.mdp has a time step of 4 fs')]);
+    expect(checkInputs(base, notMade(), systems).timestep).toEqual([expect.stringContaining('inputs/pull.mdp has a time step of 4 fs')]);
   });
 });

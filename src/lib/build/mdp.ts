@@ -2,7 +2,7 @@
 // are the same (ref-t is ref_t). Used to check what a stage's mdp sets before anything runs (T231).
 
 import { repartitioned, type MadeStep } from './made'
-import { STAGES, type StageId, type System } from './plan'
+import { MADE, STAGES, type StageId, type System } from './plan'
 import { STEP_FOLDER } from './qq'
 import type { Step } from './steps'
 
@@ -27,6 +27,20 @@ export function mdpSettings(text: string): { key: string; value: string; line: n
     const m = /^\s*([\w-]+)\s*=\s*(.*)$/.exec(raw.slice(0, cut))
     return m ? [{ key: m[1].toLowerCase().replaceAll('-', '_'), value: m[2].trim(), line: i + 1, hash: hash >= 0 && (semi < 0 || hash < semi) }] : []
   })
+}
+
+/**
+ * An mdp line by line with other values (`value`: by the key, normalised, and the value it has), and on every setting a
+ * `#` that starts its comment written as `;`, which is grompp's only comment mark (a value runs to the `;`, so grompp
+ * would read `1000 # words` as the value). Every other byte is kept.
+ */
+export function withValues(text: string, value: (key: string, was: string) => string): string {
+  return text.split('\n').map(raw => {
+    const cr = raw.endsWith('\r') ? '\r' : '', line = cr ? raw.slice(0, -1) : raw
+    const semi = line.indexOf(';'), hash = line.indexOf('#'), cut = Math.min(...[semi, hash].filter(x => x >= 0), line.length)
+    const m = /^(\s*)([\w-]+)(\s*=\s*)(.*?)(\s*)$/.exec(line.slice(0, cut)), rest = line.slice(cut)
+    return m ? m[1] + m[2] + m[3] + value(m[2].toLowerCase().replaceAll('-', '_'), m[4]) + m[5] + (hash >= 0 && hash === cut ? ';' + rest.slice(1) : rest) + cr : raw
+  }).join('\n')
 }
 
 /** Two mdps' settings that differ, and how many are the same: what comes after a `#` too, which grompp reads. */
@@ -58,18 +72,50 @@ export const fs = (dt: number) => Number((dt * 1000).toPrecision(6)) + ' fs'
 
 /** An mdp's time step, ps, when it is too long without hydrogen masses; else null. A `#` before a `;` hides nothing here. */
 export const longStep = (text: string | null): number | null => { const dt = text == null ? null : mdpSummary(text).dt; return dt != null && dt > DT_WITHOUT_HMR ? dt : null }
+/** What the 2 fs rule doubles: the run's length and every output interval, counted in steps (the last is nstxout-compressed's older name). */
+const IN_STEPS = ['nsteps', 'nstlog', 'nstenergy', 'nstxout_compressed', 'nstxout', 'nstvout', 'nstfout', 'pull_nstxout', 'pull_nstfout', 'awh_nstout', 'awh_nstsample', 'nstxtcout']
+/** Those GROMACS gives a number of steps to when a file sets none, where this one is on: left out, the interval would be half as long. */
+const DEFAULTS: [string, number, string?][] = [['nstlog', 1000], ['nstenergy', 1000], ['pull_nstxout', 50, 'pull'], ['pull_nstfout', 50, 'pull'], ['awh_nstout', 100000, 'awh'], ['awh_nstsample', 10, 'awh']]
+/** Every other setting counted in steps: how often something is worked out, which stays, and is said (T453). */
+const LEFT = /(^|_)nst|^(init_step|delta_lambda|mts_level2_factor|swap_frequency)$/
+/** A text made for 2 fs: what changed (`added`: the file didn't set it, and `was` is GROMACS's own), what is left as it was though counted in steps, or why it can't be made. */
+export interface TwoFs { text: string; changes: { key: string; was: string; now: string; added?: true }[]; left: { key: string; value: string }[]; why?: string }
+/**
+ * An mdp for 2 fs, made from one with a longer time step (8d R3): the same length and the same spacing in ps, with every
+ * other byte kept. One of 2 fs or less, or without a dt (GROMACS's 1 fs), is returned as it is.
+ */
+export function forTwoFs(text: string): TwoFs {
+  const made: TwoFs = { text, changes: [], left: [] }, dt = longStep(text), set = mdpSettings(text), yes = (k: string) => /^(yes|true)$/i.test(set.findLast(s => s.key === k)?.value ?? ''), name = (k: string) => k.replaceAll('_', '-')
+  if (dt == null) return made
+  const times = Number((dt / DT_WITHOUT_HMR).toPrecision(9)), odd = set.find(s => IN_STEPS.includes(s.key) && !/^-?\d+$/.test(s.value))
+  if (!Number.isInteger(times)) return { ...made, why: 'its time step of ' + fs(dt) + ' isn\'t a whole number of ' + fs(DT_WITHOUT_HMR) + ' steps' }
+  if (odd) return { ...made, why: name(odd.key) + ' = ' + odd.value + ' is not a whole number' }
+  // Never (0) and without an end (-1) stay.
+  const next = (k: string, v: string) => (k === 'dt' ? String(DT_WITHOUT_HMR) : IN_STEPS.includes(k) && Number(v) > 0 ? String(Number(v) * times) : v)
+  const changes = set.filter(s => next(s.key, s.value) !== s.value).map(s => ({ key: name(s.key), was: s.value, now: next(s.key, s.value) }))
+  const added = DEFAULTS.filter(([k, , of]) => !set.some(s => s.key === k) && (!of || yes(of))).map(([k, was]) => ({ key: name(k), was: String(was), now: String(was * times), added: true as const }))
+  const out = withValues(text, next), eol = text.includes('\r\n') ? '\r\n' : '\n'
+  return {
+    text: added.length ? out + (out.endsWith('\n') ? '' : eol) + added.map(a => a.key + ' = ' + a.now + ' ; GROMACS\'s ' + a.was + ' steps at ' + fs(dt) + eol).join('') : out,
+    changes: [...changes, ...added], left: set.filter(s => !IN_STEPS.includes(s.key) && LEFT.test(s.key)).map(s => ({ key: name(s.key), value: s.value })),
+  }
+}
+/** The same in lines, for the record and the export. */
+export const madeText = (m: TwoFs): string[] => [...m.changes.map(c => c.key + ' ' + (c.added ? 'not set, GROMACS\'s ' : '') + c.was + ' → ' + c.now), ...(m.left.length ? ['left as they are, counted in steps: ' + m.left.map(l => l.key + ' ' + l.value).join(' · ')] : [])]
 /** Why a stage isn't prepared (8d R2a), and what to do. */
-export const tooLong = (method: string, stage: string, file: string, dt: number) => STAGES.find(s => s.id === stage)!.name + ' of ' + method + ': ' + file + ' has a time step of ' + fs(dt) + ', which needs hydrogen masses (' + fs(DT_WITHOUT_HMR)
-  + ' at most without them) · choose a ' + fs(DT_WITHOUT_HMR) + ' file for it in files, or build it with hmr'
+export const tooLong = (method: string, stage: string, file: string, dt: number, todo = (MADE.includes(stage) ? 'make it for ' + fs(DT_WITHOUT_HMR) + ' or ' : '') + OTHER) => STAGES.find(s => s.id === stage)!.name + ' of ' + method + ': ' + file + ' has a time step of ' + fs(dt) + ', which needs hydrogen masses (' + fs(DT_WITHOUT_HMR)
+  + ' at most without them) · ' + todo
+const OTHER = 'choose a ' + fs(DT_WITHOUT_HMR) + ' file for it in files, or build it with hmr'
 /**
  * Every step among these that would make a run input for a longer time step than its system holds, in words, by the mdp
  * it reads: your 4 fs files hold only with the hydrogens' masses repartitioned (`masses`). A file one of them writes
- * first is made from one that is read here.
+ * first is made from one that is read here; one made for 2 fs (8d R3) stops it only where it can't be.
  */
 export function longSteps(sys: Pick<System, 'method' | 'dir'>, steps: Step[], masses: boolean, text: (path: string) => string | null): string[] {
   const made = new Set(steps.flatMap(s => s.writes))
   return masses ? [] : [...new Set(steps.filter(s => TIMED.includes(s.stage) && s.tile !== 'charge').flatMap(s => s.reads.filter(p => p.endsWith('.mdp') && !made.has(p)).flatMap(p => {
-    const dt = longStep(text(p))
+    const was = text(p), why = s.for2fs && was != null ? forTwoFs(was).why : null, dt = s.for2fs ? null : longStep(was)
+    if (why) return [STAGES.find(x => x.id === s.stage)!.name + ' of ' + sys.method + ': ' + p.replace(sys.dir + '/', '') + ' can\'t be made for ' + fs(DT_WITHOUT_HMR) + ': ' + why + ' · ' + OTHER]
     return dt == null ? [] : [tooLong(sys.method, s.stage, p.replace(sys.dir + '/', ''), dt)]
   })))]
 }

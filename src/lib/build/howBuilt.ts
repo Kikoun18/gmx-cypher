@@ -3,10 +3,10 @@
 
 import { shellQuote } from '../command'
 import type { ComparedRecord } from './compare'
-import { at, newest, repartitioned, said, text, uses, VALUES, type MadeStep } from './made'
+import { at, newest, repartitioned, said, same, text, uses, VALUES, type MadeStep } from './made'
 import { NAMES, variantName, variantOf } from './plan'
 
-type Ran = MadeStep & { cwd: string; stdin?: string; started: string; ended?: string; error?: string; version?: string }
+type Ran = MadeStep & { cwd: string; stdin?: string; changes?: string[]; started: string; ended?: string; error?: string; version?: string }
 /** What of a build.json the text says. */
 export interface BuiltRecord extends Omit<ComparedRecord, 'steps'> {
   runner: string; started: string; status: string; steps: Ran[]; notes: string[]; submit: string[]; files: Record<string, { sha256: string; step: number }>
@@ -59,9 +59,11 @@ export function howBuilt(rec: BuiltRecord, runner: string, base = '', now = new 
   part('worked out on the way', [...(v.net != null ? ['net charge before the salt: ' + v.net + ' e'] : []), ...(v.np != null ? ['ions added: ' + v.np + ' ' + sc.positive + ' and ' + v.nn + ' ' + sc.negative] : []),
     ...sc.walkers.flatMap((x, i) => (donors.has(i + 1) ? ['walker ' + (i + 1) + ': ' + x + ' nm, from walker ' + donors.get(i + 1) + '\'s start'] : v['t' + (i + 1)] != null ? ['walker ' + (i + 1) + ': ' + x + ' nm, the pull\'s frame at ' + v['t' + (i + 1)] + ' ps'] : [])),
     ...(rec.windows ?? []).map(w => 'window ' + w.window + ': centre ' + w.centre + ' nm, k ' + w.k + ' kJ mol⁻¹ nm⁻²' + (w.donor != null ? ', from window ' + w.donor + '\'s ' + (w.last ? 'last frame' : 'start') : w.time != null ? ', the pull\'s frame at ' + w.time + ' ps' : '') + (w.pullx != null ? ' (' + nm(w.pullx) + ' in pullx.xvg)' : '') + (w.start != null ? ', at ' + nm(w.start) + ' by grompp' : ''))])
+  // The windows' files are made from one, so its changes are said once.
+  const told = (s: Ran) => rec.steps.findIndex(x => same(x.changes, s.changes))
   part('every step, in the order they ran', rec.steps.flatMap((s, i) => {
     const mdp = (a: string) => (a.startsWith('/') && a.includes('/' + NAMES.inputs + '/') ? 'BASE' + (a.includes('/' + dir + '/') ? '/' + dir : '') + '/' + NAMES.inputs + '/' + a.split('/').pop() : a), cmd = s.program === 'gmx' || s.program === 'python'
-    return [String(i + 1).padStart(3) + '. ' + s.label, ...[s.stage + ', in ' + s.cwd + ' · ' + time(s.started), cmd ? '$ ' + [s.program, ...s.argv].map(a => shellQuote(mdp(a))).join(' ') : 'gmx-cypher ' + DOES[s.program](s.argv), ...(s.stdin ? ['answers: ' + s.stdin.trim().split('\n').join(' ⏎ ')] : []), ...(s.status !== 'done' ? [s.status + (s.error ? ': ' + s.error.replace(/\n/g, ' · ') : '')] : [])].map(l => '   ' + l)]
+    return [String(i + 1).padStart(3) + '. ' + s.label, ...[s.stage + ', in ' + s.cwd + ' · ' + time(s.started), cmd ? '$ ' + [s.program, ...s.argv].map(a => shellQuote(mdp(a))).join(' ') : 'gmx-cypher ' + DOES[s.program](s.argv), ...(s.changes ? (told(s) === i ? s.changes : ['changed as in step ' + (told(s) + 1)]) : []), ...(s.stdin ? ['answers: ' + s.stdin.trim().split('\n').join(' ⏎ ')] : []), ...(s.status !== 'done' ? [s.status + (s.error ? ': ' + s.error.replace(/\n/g, ' · ') : '')] : [])].map(l => '   ' + l)]
   }))
   part('for the cluster', [...rec.submit, 'what ran there is not in this record: each folder\'s .log says it'])
   part('changed since', [...edited(rec), ...(rec.moved ?? []).map(m => time(m.when) + '  ' + (m.why ?? (m.walker != null ? 'walker ' + m.walker : 'window ' + m.window) + ' failed, prepared again from ' + m.donor + '\'s start') + ': ' + (m.from === dir ? 'the solution builder\'s files' : m.from.replace(dir + '/', '') + '/') + ' → ' + m.to.replace(dir + '/', '') + '/')])

@@ -2,13 +2,14 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { afterPull, afterPullWords, cellsOf, cleanOnly, DEFAULT_PLAN, keepCells, nameProblem, planProblems, repeatClashes, repeatName, switches, systemsOf, systemsProblems, tickCells, upgradePlan } from '../src/lib/build/plan';
+import { notMade } from './helpers';
 
 const V1 = JSON.parse(readFileSync(new URL('./fixtures/build/build-plan-v1.json', import.meta.url), 'utf8'));
 
 describe('build plan format', () => {
   it('reads the frozen version 1, which is the default plan once read as version 2 (R2a)', () => {
     expect(planProblems(V1)).toEqual([]);
-    expect(upgradePlan(V1)).toEqual(DEFAULT_PLAN);
+    expect(upgradePlan(V1)).toEqual(notMade());
   });
   it('refuses a newer version in words, and anything that is not a build plan', () => {
     expect(planProblems({ ...V1, version: 5 })).toEqual(['this build plan was made by a newer gmx-cypher (version 5); this one reads version 4']);

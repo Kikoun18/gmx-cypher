@@ -4,7 +4,7 @@
 // nothing is written in ff/ (pdb2gmx reads the system's .gro where it is; the peptide's moleculetype and the HMR
 // split stay in the system folder), the charge check's files go to a temporary folder, and the scripts' names.
 
-import { BASE, mdpFile, NAMES, type BuildPlan, type MdpStage, type StageId, type System, type Tile, type TileType } from './plan'
+import { BASE, madeFor2fs, mdpAsked, mdpFile, NAMES, type BuildPlan, type MdpStage, type StageId, type System, type Tile, type TileType } from './plan'
 import { PROFILES, qqScript, walkersScript, type Profile } from './qq'
 import { windowsInOrder } from './windows'
 
@@ -24,8 +24,10 @@ export interface Step {
   resolves?: string[]
   /** What a write step writes (R5b): the text it computes, from `text.ts`. */
   make?: Make
+  /** The mdp it writes is made for 2 fs from the one it reads (8d R3). */
+  for2fs?: true
 }
-export type Make = 'moleculetype' | 'merge' | 'topology' | 'water-tip3f' | 'water-sol' | 'carb' | 'hmr' | 'us-mdp'
+export type Make = 'moleculetype' | 'merge' | 'topology' | 'water-tip3f' | 'water-sol' | 'carb' | 'hmr' | 'mdp' | 'us-mdp'
 
 /** Joined and normalised: `a/7.awh/../6.eqnpt` is `a/6.eqnpt`. */
 const join = (...p: string[]) => p.filter(Boolean).join('/').split('/').reduce<string[]>((out, x) => (x === '..' && out.length && out[out.length - 1] !== '..' ? out.slice(0, -1) : x === '.' ? out : [...out, x]), []).join('/')
@@ -58,6 +60,13 @@ export function planSystem(plan: BuildPlan, sys: System, o: { base: string; prof
     if (!s) return
     const file = stage === 'walkers' ? walkersScript(s.file, o.script?.(s.file) ?? null, sc.walkers.length) : s.file, name = file.split('/').pop()!
     add({ stage, tile: stage === 'awh' || stage === 'pull' || stage === 'walkers' || stage === 'us' ? stage : 'md', label: 'qq script' + (window ? ' for window ' + window : ''), program: 'copy', cwd, argv: [file, name], writes: [file, join(cwd, name)], where: 'cluster' })
+  }
+  /** The mdp a cluster stage's grompp reads, from `up` below the stage's folder: the input, or the text made of it for 2 fs, which a step before writes in that folder. */
+  const stageMdp = (stage: 'awh' | 'pull' | 'walkers', dir: string, up = ''): { f: string; reads: string } => {
+    if (!madeFor2fs(mdpAsked(sc, stage, sys.variant))) return { f: inputs(stage), reads: mdp(stage) }
+    const file = dir + '.mdp', at = join(d, dir, file)
+    add({ stage, tile: stage, label: 'mdp for 2 fs, from ' + mdpFile(sc, stage, sys.variant), program: 'write', make: 'mdp', for2fs: true, cwd: join(d, dir), argv: [file], reads: [mdp(stage)], writes: [at] })
+    return { f: up + file, reads: at }
   }
   const water = (to: 'TIP3F' | 'SOL') => fast && add({ stage: 'sb', tile: 'solvate', label: 'water named ' + to, program: 'write', make: to === 'TIP3F' ? 'water-tip3f' : 'water-sol', cwd: d, argv: [q + '.top'], reads: [join(d, q + '.top')], replaces: [join(d, q + '.top')] })
   const npt = '../' + NAMES.npt + '/' + NAMES.npt + '.gro'
@@ -114,25 +123,27 @@ export function planSystem(plan: BuildPlan, sys: System, o: { base: string; prof
         reads: [join(d, q + '.top'), join(d, NAMES.npt, NAMES.npt + '.gro'), mdp('min')], resolves: ['tmp'] })
       case 'awh': {
         const cwd = join(d, NAMES.awh); index('awh', cwd, 'index.ndx', npt)
-        add({ stage, tile: 'awh', label: 'grompp 7.awh', program: 'gmx', cwd, argv: ['grompp', '-f', inputs('awh'), '-p', '../' + q + '.top', '-n', 'index.ndx', '-c', npt, '-r', npt, '-o', NAMES.awh + '.tpr', '-po', NAMES.awh + '_mdout.mdp', '-maxwarn', String(sc.maxwarn), '-quiet'],
-          reads: [join(d, q + '.top'), join(cwd, 'index.ndx'), mdp('awh'), join(cwd, npt)], writes: [join(cwd, NAMES.awh + '.tpr'), join(cwd, NAMES.awh + '_mdout.mdp')] })
+        const m = stageMdp('awh', NAMES.awh)
+        add({ stage, tile: 'awh', label: 'grompp 7.awh', program: 'gmx', cwd, argv: ['grompp', '-f', m.f, '-p', '../' + q + '.top', '-n', 'index.ndx', '-c', npt, '-r', npt, '-o', NAMES.awh + '.tpr', '-po', NAMES.awh + '_mdout.mdp', '-maxwarn', String(sc.maxwarn), '-quiet'],
+          reads: [join(d, q + '.top'), join(cwd, 'index.ndx'), m.reads, join(cwd, npt)], writes: [join(cwd, NAMES.awh + '.tpr'), join(cwd, NAMES.awh + '_mdout.mdp')] })
         // The script after its run input, as the pull's and the walkers': it is submitted only once there is one (review).
         return script('awh', cwd)
       }
       case 'pull': {
         const cwd = join(d, NAMES.pull); index('pull', d, NAMES.pull + '/index.ndx', NAMES.npt + '/' + NAMES.npt + '.gro')
-        add({ stage, tile: 'pull', label: 'grompp 8.pull', program: 'gmx', cwd, argv: ['grompp', '-f', inputs('pull'), '-p', '../' + q + '.top', '-n', 'index.ndx', '-c', npt, '-r', npt, '-o', NAMES.pull + '.tpr', '-po', NAMES.pull + '_mdout.mdp', '-maxwarn', String(sc.maxwarn), '-quiet'],
-          reads: [join(d, q + '.top'), join(cwd, 'index.ndx'), mdp('pull'), join(cwd, npt)], writes: [join(cwd, NAMES.pull + '.tpr'), join(cwd, NAMES.pull + '_mdout.mdp')] })
+        const m = stageMdp('pull', NAMES.pull)
+        add({ stage, tile: 'pull', label: 'grompp 8.pull', program: 'gmx', cwd, argv: ['grompp', '-f', m.f, '-p', '../' + q + '.top', '-n', 'index.ndx', '-c', npt, '-r', npt, '-o', NAMES.pull + '.tpr', '-po', NAMES.pull + '_mdout.mdp', '-maxwarn', String(sc.maxwarn), '-quiet'],
+          reads: [join(d, q + '.top'), join(cwd, 'index.ndx'), m.reads, join(cwd, npt)], writes: [join(cwd, NAMES.pull + '.tpr'), join(cwd, NAMES.pull + '_mdout.mdp')] })
         return script('pull', cwd)
       }
       case 'walkers': {
-        const pullDir = '../../' + NAMES.pull + '/'
+        const pullDir = '../../' + NAMES.pull + '/', m = stageMdp('walkers', NAMES.walkers, '../')
         sc.walkers.forEach((_, i) => {
           const cwd = join(d, NAMES.walkers, String(i + 1))
           add({ stage, tile: 'walkers', label: 'walker ' + (i + 1) + ': its start frame', program: 'gmx', cwd, argv: ['trjconv', '-f', pullDir + NAMES.pull + '.xtc', '-s', pullDir + NAMES.pull + '.tpr', '-o', 'start.gro', '-dump', '{t' + (i + 1) + '}', '-pbc', 'whole', '-n', pullDir + 'index.ndx', '-quiet'], stdin: 'System\n',
             reads: frame, writes: [join(cwd, 'start.gro')], resolves: ['t' + (i + 1)] })
-          add({ stage, tile: 'walkers', label: 'walker ' + (i + 1) + ': grompp', program: 'gmx', cwd, argv: ['grompp', '-f', inputs('walkers'), '-p', '../../' + q + '.top', '-n', pullDir + 'index.ndx', '-c', 'start.gro', '-r', 'start.gro', '-o', NAMES.walkers + '.tpr', '-po', NAMES.walkers + '_mdout.mdp', '-maxwarn', String(sc.maxwarn), '-quiet'],
-            reads: [join(cwd, 'start.gro'), mdp('walkers'), join(d, q + '.top'), ndx], writes: [join(cwd, NAMES.walkers + '.tpr'), join(cwd, NAMES.walkers + '_mdout.mdp')] })
+          add({ stage, tile: 'walkers', label: 'walker ' + (i + 1) + ': grompp', program: 'gmx', cwd, argv: ['grompp', '-f', m.f, '-p', '../../' + q + '.top', '-n', pullDir + 'index.ndx', '-c', 'start.gro', '-r', 'start.gro', '-o', NAMES.walkers + '.tpr', '-po', NAMES.walkers + '_mdout.mdp', '-maxwarn', String(sc.maxwarn), '-quiet'],
+            reads: [join(cwd, 'start.gro'), m.reads, join(d, q + '.top'), ndx], writes: [join(cwd, NAMES.walkers + '.tpr'), join(cwd, NAMES.walkers + '_mdout.mdp')] })
         })
         return script('walkers', join(d, NAMES.walkers))
       }
@@ -141,13 +152,13 @@ export function planSystem(plan: BuildPlan, sys: System, o: { base: string; prof
         // from the template (T236), grompp with the walkers' arguments. The start frame's label names the centre, as the
         // mdp's does: a centre changed takes the frame again (T260). Then each window's qq script (R4a, T237), once every
         // window is prepared: a failed one is rebuilt before any script is written or submitted.
-        const pullDir = '../../' + NAMES.pull + '/', tpl = mdp('us'), n = NAMES.us
+        const pullDir = '../../' + NAMES.pull + '/', tpl = mdp('us'), n = NAMES.us, for2fs = madeFor2fs(mdpAsked(sc, 'us', sys.variant)) || undefined
         const windows = windowsInOrder(sc.umbrella.windows)
         for (const w of windows) {
           const cwd = join(d, n, String(w.n)), at = (f: string) => join(cwd, f)
           add({ stage, tile: 'us', label: 'window ' + w.n + ': its start frame, nearest ' + w.at + ' nm', program: 'gmx', cwd, argv: ['trjconv', '-f', pullDir + NAMES.pull + '.xtc', '-s', pullDir + NAMES.pull + '.tpr', '-o', 'start.gro', '-dump', '{u' + w.n + '}', '-pbc', 'whole', '-n', pullDir + 'index.ndx', '-quiet'], stdin: 'System\n',
             reads: frame, writes: [at('start.gro')], resolves: ['u' + w.n] })
-          add({ stage, tile: 'us', label: 'window ' + w.n + ': ' + n + '.mdp, centre ' + w.at + ' nm, k ' + w.k, program: 'write', make: 'us-mdp', cwd, argv: [n + '.mdp'], reads: [tpl], writes: [at(n + '.mdp')] })
+          add({ stage, tile: 'us', label: 'window ' + w.n + ': ' + n + '.mdp, centre ' + w.at + ' nm, k ' + w.k, program: 'write', make: 'us-mdp', for2fs, cwd, argv: [n + '.mdp'], reads: [tpl], writes: [at(n + '.mdp')] })
           add({ stage, tile: 'us', label: 'window ' + w.n + ': grompp', program: 'gmx', cwd, argv: ['grompp', '-f', n + '.mdp', '-p', '../../' + q + '.top', '-n', pullDir + 'index.ndx', '-c', 'start.gro', '-r', 'start.gro', '-o', n + '.tpr', '-po', n + '_mdout.mdp', '-maxwarn', String(sc.maxwarn), '-quiet'],
             reads: [join(d, q + '.top'), at('start.gro'), at(n + '.mdp'), ndx], writes: [at(n + '.tpr'), at(n + '_mdout.mdp')] })
         }

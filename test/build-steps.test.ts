@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PLAN, systemsOf, type BuildPlan } from '../src/lib/build/plan';
 import { orderProblems, planSystem } from '../src/lib/build/steps';
+import { notMade } from './helpers';
 
 const BASE = '/data/innit_tests', INPUTS = BASE + '/inputs', S = 'solutions/hmr+fast+6/o111/aaaaaaaa';
 const [SYS] = systemsOf({ methods: ['hmr+fast+6'], saccharides: ['o111'], sequences: ['aaaaaaaa'], repeats: 0 });
@@ -79,8 +80,9 @@ describe('what each step reads, writes and replaces', () => {
     const ps = planSystem(ALL, plain, { base: BASE });
     expect(ps.some(s => s.label.startsWith('water named') || s.argv[0] === 'hmr.py')).toBe(false);
     expect(ps.find(s => s.label === 'grompp 7.awh')!.argv[2]).toBe(INPUTS + '/awh.mdp');
-    // T212: walkers use hmr_multi.mdp for every method, for now.
-    expect(ps.find(s => s.label === 'walker 1: grompp')!.argv[2]).toBe(INPUTS + '/hmr_multi.mdp');
+    // The walkers' file is one for all four (T212); without hydrogen masses it is made for 2 fs (8d R3).
+    expect(planSystem(notMade(ALL), plain, { base: BASE }).find(s => s.label === 'walker 1: grompp')!.argv[2]).toBe(INPUTS + '/hmr_multi.mdp');
+    expect(ps.find(s => s.label === 'walker 1: grompp')!.argv[2]).toBe('../9.multiwalker.mdp');
   });
   it('a sequence\'s own pdb2gmx answers, where it has them (T211)', () => {
     const plan = { ...ALL, science: { ...ALL.science, answersBySequence: { [P]: '1 8 1 1' } } };

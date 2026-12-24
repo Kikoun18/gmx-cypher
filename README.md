@@ -106,8 +106,13 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   folder): each saccharide's `.gro` and `-ADD.itp`, the force field and its includes, each *found* or *missing*, and
   **the mdp file of each stage by variant**: its time step and length, one cell across when all four variants read the
   same file. Press one to read it and to choose another file for one variant. Without hydrogen masses a time step is 2
-  fs at most: a stage over that (your `pull.mdp`, `awh_multi.mdp` and `10.us.1.mdp` set 4 fs) **stops the build**
-  until it has a 2 fs file or the method has the masses. It is checked again right before each `grompp`, and before a
+  fs at most, and your `pull.mdp`, `hmr_multi.mdp` and `10.us.1.mdp` set 4 fs. So for a method without the masses these
+  three are **made for 2 fs**: a new text in the system's folder, never in `inputs/`, with the same length and the same
+  spacing in ps. Press the cell to see every line that is changed or added, and what is left as it is; the same lines are
+  in *export how it was built*. A 2 fs file of your own, chosen for the variant, is used instead. **2 fs costs twice the
+  steps of 4 fs for the same time**, so about twice the cluster time. Any other stage over 2 fs **stops the build**: *make
+  it for 2 fs* is one press for awh, the pull, the walkers and the windows; nvt and npt need a 2 fs file, or the method the
+  masses. The time step is checked again right before each `grompp`, and before a
   system or a window is changed or built again. A system built before this check is only told so, in *progress* and
   *overview*; its submit line stays, and gmx-cypher doesn't submit it for you. **pdb2gmx's answers** are checked
   against your force field's own menus, built as pdb2gmx builds them from its `.tdb` files: for each sequence, what

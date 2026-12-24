@@ -14,11 +14,11 @@ import { fileURLToPath } from 'node:url';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fatalText } from '../src/lib/build/fatal';
 import { local, writeSummary } from './build-report';
-import { afterPull, alone, BASE, isVariant, nameAgainst, NAMES, nameProblem, NO_HMR_TILE, plannedWindows, planProblems, systemsOf, upgradePlan, variantName, variantOf, type BuildPlan, type Named, type Systems, type System, type Umbrella } from '../src/lib/build/plan';
+import { afterPull, alone, BASE, isVariant, madeFor2fs, mdpAs, mdpAsked, nameAgainst, NAMES, nameProblem, NO_HMR_TILE, plannedWindows, planProblems, systemsOf, upgradePlan, variantName, variantOf, type BuildPlan, type Named, type Systems, type System, type Umbrella } from '../src/lib/build/plan';
 import { jobSystem } from '../src/lib/build/jobs';
 import { stageName } from '../src/lib/build/compare';
-import { continuedPlan, keptMdp, repartitioned, work } from '../src/lib/build/made';
-import { longRuns, longSteps, mdpSettings } from '../src/lib/build/mdp';
+import { changed, continuedPlan, keptMdp, repartitioned, work } from '../src/lib/build/made';
+import { forTwoFs, longRuns, longSteps, madeText, mdpSettings } from '../src/lib/build/mdp';
 import { freeRepeat, hint, needed, quarantineName, stepsLeft } from '../src/lib/build/retry';
 import { DEFAULT_QUEUE, PROFILES, qqScript, qqSubmit, STEP_FOLDER, type Profile } from '../src/lib/build/qq';
 import type { StageId } from '../src/lib/build/plan';
@@ -81,6 +81,8 @@ export interface StepRecord {
   version?: string;
   /** The science values it ran with where the record's plan has others since (T407): { "mdp.min": "minim.mdp" }. */
   under?: Record<string, unknown>;
+  /** What an mdp made for 2 fs has otherwise than the one it was made from (8d R3), a line each. */
+  changes?: string[];
 }
 /** A system's build record, <system>/build.json (T208). */
 export interface BuildRecord {
@@ -311,6 +313,18 @@ function ownTiles(prev: BuildRecord, asked: BuildPlan, now: ToDo, was: ToDo): { 
     return { ...s, tiles: own.tiles };
   });
   return { plan: { ...asked, stages }, not };
+}
+/** The asked plan with a finished stage's mdp as its own plan has it, where one of the two is made for 2 fs (8d R3): the step that makes it is no reason to prepare the stage again. */
+function ownMade(prev: BuildRecord, asked: BuildPlan, was: ToDo): { plan: BuildPlan; not: string[] } {
+  const v = variantOf(prev.system), not: string[] = [];
+  let science = asked.science;
+  for (const id of ['awh', 'pull', 'walkers'] as const) {
+    const [mine, now] = [prev.plan.science, science].map(sc => mdpAsked(sc, id, v));
+    if (mine === now || ![mine, now].some(madeFor2fs) || !prev.steps.some(s => s.stage === id && s.status === 'done') || was.left.some(i => was.steps[i].stage === id)) continue;
+    science = mdpAs(science, prev.plan.science, id);
+    not.push(changed('mdp.' + id, mine, now));
+  }
+  return { plan: { ...asked, science }, not };
 }
 /** The record a build goes on from: a change that gmx-cypher was stopped in is undone first. */
 const settled = (base: string, rec: BuildRecord | null) => (rec?.replacing ? undoReplacing(base, rec, STOPPED) : rec?.changing ? undoChange(base, rec, STOPPED).rec : rec);
@@ -585,9 +599,11 @@ export class Builder extends EventEmitter {
     // Continue: the steps the record does not have as done, or whose output is gone (T376); one whose label names another box now is done (T407).
     const named = (steps: Step[]) => ({ ...prev!, steps: prev!.steps.map(x => (x.stage === 'sb' ? { ...x, label: steps.find(y => work(y) === work(x))?.label ?? x.label } : x)) });
     const toDo = (p: BuildPlan) => { const steps = readFrom(planSystem(p, sys, { base, profiles: this.o.profiles?.() ?? {}, script: f => { try { return readFileSync(join(base, f), 'utf8'); } catch { return null; } } }), base, from); return { steps, left: prev ? stepsLeft(steps, named(steps), f => existsSync(resolve(base, f))) : steps.map((_, i) => i) }; };
+    const was = prev && toDo(planThen(prev)), made = prev && ownMade(prev, plan, was!);
+    if (made) plan = made.plan;
     let { steps, left } = toDo(plan);
     // What is done keeps the values it ran with, and the record's plan with it (T407); a stage with nothing left to do, by this plan or its own, its tiles too.
-    const kept = prev && ownTiles(prev, plan, { steps, left }, toDo(planThen(prev)));
+    const kept = prev && ownTiles(prev, plan, { steps, left }, was!);
     if (kept) plan = kept.plan;
     const goes = prev && continuedPlan(prev, plan, left.map(i => steps[i]));
     if (goes) { plan = goes.plan; ({ steps, left } = toDo(plan)); }
@@ -599,7 +615,7 @@ export class Builder extends EventEmitter {
     if (prev) { s.notes.unshift(...prev.notes.filter(n => !/^(continued at|waits for|its own|not applied to) /.test(n))); s.submit = offered(prev.submit, sys, plan); }
     if (!prev) s.notes.push(...nameAgainst(sys.method, sys.variant).note);
     if (own) s.notes.push('its own ' + own + ': the build plan\'s are not used');
-    const not = [...(kept?.not ?? []), ...(goes?.not ?? [])];
+    const not = [...(made?.not ?? []), ...(kept?.not ?? []), ...(goes?.not ?? [])];
     if (not.length) s.notes.push('not applied to what was done before: ' + not.join(' · '));
     const record: BuildRecord = prev
       ? { ...prev, runner: this.o.version, build: run.id, plan, started: s.started!, ended: undefined, status: 'building', notes: s.notes, submit: [...prev.submit] }
@@ -897,7 +913,8 @@ export class Builder extends EventEmitter {
       }
       case 'rename': renameSync(join(cwd, argv[0]), join(cwd, argv[1])); delete record.files[relative(base, join(cwd, argv[0]))]; break;
       case 'write': {
-        const file = join(cwd, argv[0]), text = this.make(step, sys, plan, cwd, base);
+        const file = join(cwd, argv[0]), text = this.make(step, sys, plan, cwd, base, rec), note = step.reads[0] + ' is made for 2 fs in ' + STEP_FOLDER[step.stage] + '/: each line that changes is in export how it was built';
+        if (rec.changes && !record.notes.includes(note)) record.notes.push(note);
         // Replacing, or writing again a file this build wrote (a resume): never over one it did not (refused above).
         if (step.replaces.length || existsSync(file)) { writeFileSync(file + '.part', text); renameSync(file + '.part', file); }
         else writeFileSync(file, text, { flag: 'wx' });
@@ -948,7 +965,7 @@ export class Builder extends EventEmitter {
   }
 
   /** The text a write step writes (text.ts), from the files it reads. */
-  private make(step: Step, sys: System, plan: BuildPlan, cwd: string, base: string): string {
+  private make(step: Step, sys: System, plan: BuildPlan, cwd: string, base: string, rec: StepRecord): string {
     const read = (f: string) => readFileSync(join(cwd, f), 'utf8'), q = sys.sequence;
     switch (step.make) {
       case 'moleculetype': return moleculetype(read(q + '.top'), sys.dir);
@@ -962,11 +979,15 @@ export class Builder extends EventEmitter {
         // There already when gmx-cypher was stopped before the record said so.
         return /^\[ CARB \]$/m.test(ndx) ? ndx : ndx + carbGroup(Number(carb.split('\n')[1].trim()));
       }
-      case 'us-mdp': {
+      case 'mdp': case 'us-mdp': {
+        const from = readFileSync(resolve(base, step.reads[0]), 'utf8'), made = step.for2fs ? forTwoFs(from) : null, text = made?.text ?? from;
+        if (made?.why) throw new Error(step.reads[0] + ' can\'t be made for 2 fs: ' + made.why);
+        if (made?.changes.length) rec.changes = madeText(made);
+        if (step.make === 'mdp') return text;
         // The window of the folder's number (T356); its template is the one the step reads.
         const w = plan.science.umbrella.windows.find(x => x.n === Number(basename(cwd)));
         if (!w) throw new Error('no window ' + basename(cwd) + ' in the build plan');
-        return windowMdp(readFileSync(resolve(base, step.reads[0]), 'utf8'), w, step.reads[0]);
+        return windowMdp(text, w, step.reads[0]);
       }
       default: throw new Error('nothing to write for ' + step.label);
     }

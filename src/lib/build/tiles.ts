@@ -4,7 +4,7 @@
 import { ArrowLeftRight, Box, Columns3, Droplet, Equal, File, Frame, Layers, Link, List, Merge, Plus, Scale, ShieldCheck, SlidersHorizontal, Tag, TrendingDown, Umbrella, Zap, type LucideIcon } from 'lucide-react'
 import type { BuildDraft } from '../../buildDraft'
 import type { Tone } from '../tones'
-import { methodVariant, ownMdps, systemsOf, type BuildPlan, type MdpStage, type Science, type StageId, type System, type Tile, type TileType } from './plan'
+import { FOR_2FS, methodVariant, ownMdps, systemsOf, type BuildPlan, type MdpStage, type Science, type StageId, type System, type Tile, type TileType } from './plan'
 import { planSystem, type Step } from './steps'
 import { centreText } from './windows'
 
@@ -45,7 +45,7 @@ export const toneOf = (key: string) => CATS.find(c => c.id === KINDS[key]?.cat)?
 
 /** The values a tile shows on its row. */
 export function pills(key: string, sc: Science): string[] {
-  const mdp = (stage: MdpStage) => [sc.mdp[stage], ...ownMdps(sc, stage)]
+  const mdp = (stage: MdpStage) => [sc.mdp[stage], ...ownMdps(sc, stage).map(t => t.replace(sc.mdp[stage] + FOR_2FS, 'for 2 fs'))]
   const p: Record<string, string[]> = {
     sequence: ['{SEQUENCE}', 'C-term OXT', 'h_add', 'picture'], saccharide: ['molecules/saccharides/{saccharide}.gro'],
     'trjconv:peptide': ['-center', '-box 1 1 1', 'groups 0 0'], 'trjconv:saccharide': ['-center', '-box 1 1 1', 'groups 0 0'],
@@ -77,7 +77,7 @@ export function stepLine(s: Step, gmx: string): string {
     case 'python': return 'python ' + s.argv.join(' ')
     case 'copy': return 'copies ' + s.argv[0] + ' to ' + s.argv[1]
     case 'rename': return 'renames ' + s.argv[0] + ' to ' + s.argv[1]
-    case 'write': return 'writes ' + s.argv[0]
+    case 'write': return 'writes ' + s.argv[0] + (s.for2fs ? ', made for 2 fs from ' + s.reads[0] : '')
     case 'read': return 'reads ' + s.argv[0]
     case 'wait': return 'waits for ' + s.argv[0] + ': every 10 s, up to 10 min'
   }

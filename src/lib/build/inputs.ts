@@ -2,7 +2,7 @@
 // .itp, the force field and the includes of its topology, the mdp file of each stage it runs), relative to the base
 // folder. The server only checks that each exists; nothing is read or changed.
 
-import { BASE, mdpFile, ownMdps, variantName, type BuildPlan, type MdpStage, type System } from './plan'
+import { BASE, FOR_2FS, madeFor2fs, mdpAsked, mdpFile, variantName, VARIANTS, type BuildPlan, type MdpStage, type System } from './plan'
 
 export type InputKind = 'saccharide' | 'force field' | 'mdp' | 'molecule'
 export interface Input { path: string; kind: InputKind; what: string }
@@ -38,5 +38,5 @@ export function mdpUses(plan: BuildPlan, sys: System): { path: string; what: str
     [tile('genion') || on('min') || tile('charge'), 'min', 'minimisation, the salt\'s grompp and the charge check'],
     [on('nvt'), 'nvt', 'nvt'], [on('npt'), 'npt', 'npt'], [on('awh'), 'awh', 'awh'], [on('pull'), 'pull', 'the pull'], [on('walkers'), 'walkers', 'the walkers'], [on('us'), 'us', 'the umbrella windows'],
   ]
-  return uses.filter(([use]) => use).map(([, stage, what]) => ({ path: BASE.inputs + '/' + mdpFile(sc, stage, sys.variant), what: what + (ownMdps(sc, stage).length ? ' (' + variantName(sys.variant) + ')' : '') }))
+  return uses.filter(([use]) => use).map(([, stage, what]) => ({ path: BASE.inputs + '/' + mdpFile(sc, stage, sys.variant), what: what + (VARIANTS.some(v => mdpFile(sc, stage, v) !== sc.mdp[stage]) ? ' (' + variantName(sys.variant) + ')' : '') + (madeFor2fs(mdpAsked(sc, stage, sys.variant)) ? ',' + FOR_2FS : '') }))
 }

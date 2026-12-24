@@ -503,7 +503,7 @@ From [`batch-8d.md`](batch-8d.md) (session 10 of 11): the four variants (origina
 - [x] R2a mdp files per variant, and the build's check (T464–T470) — **stop**
 
 ### Phase 2: Complete to the PMF (R3, R2b)
-- [ ] R3 mdp files for 2 fs
+- [x] R3 mdp files for 2 fs (T471–T475)
 - [ ] R2b The four templates — **stop**
 
 ### Phase 3: Several variants, and finish (R4)

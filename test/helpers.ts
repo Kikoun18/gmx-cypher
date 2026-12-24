@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DEFAULT_PLAN, type BuildPlan } from '../src/lib/build/plan';
 
 export const RUNNER = new URL('..', import.meta.url).pathname;
 export const APP = new URL('../../matrix/', import.meta.url).pathname;
@@ -83,3 +84,6 @@ export function baseFolder() {
   for (const f of readdirSync(FF_MENUS).filter(f => f !== 'README.md')) copyFileSync(join(FF_MENUS, f), join(base, 'ff/charmm36s-jul2022-prosECCo75.ff', f));
   return base;
 }
+
+/** A build plan with nothing made for 2 fs (8d R3), as one saved before it reads: awh's two files, and one for all four in every other stage. */
+export const notMade = (p: BuildPlan = DEFAULT_PLAN): BuildPlan => ({ ...p, science: { ...p.science, mdpOwn: { original: { awh: 'awh.mdp' }, fast: { awh: 'awh.mdp' } } } });

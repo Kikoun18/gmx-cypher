@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { jobsExec, readRecord } from '../server/build-run';
 import { Jobs } from '../server/jobs';
-import { DEFAULT_PLAN, systemsOf, type BuildPlan, type Science } from '../src/lib/build/plan';
+import { DEFAULT_PLAN, mdpAsked, systemsOf, type BuildPlan, type MdpStage, type Science } from '../src/lib/build/plan';
 import { uses } from '../src/lib/build/made';
 import { planSystem } from '../src/lib/build/steps';
 import { ionCounts, topologyText } from '../src/lib/build/text';
@@ -49,20 +49,23 @@ describe('the table of what each step uses, against the planner and the texts', 
   const given = (p: BuildPlan, method: string) => {
     const [sys] = systemsOf({ ...ONE, methods: [method] }), sc = p.science;
     const made = (x: ReturnType<typeof planSystem>[number]) => x.make === 'topology' ? topologyText(sys, sc) : x.make === 'merge' ? sc.box
-      : x.label === 'add salt' ? [ionCounts(3, 11000, sc), ionCounts(-3, 11000, sc)] : /^walker \d+: its start frame/.test(x.label) ? sc.walkers[Number(/\d+/.exec(x.label)![0]) - 1] : null;
-    return new Map(planSystem(p, sys, { base: '/data' }).map(x => [x.stage + ' ' + x.label.split(/,| into /)[0], { x, all: JSON.stringify([x.argv, x.stdin, x.reads, made(x)]) }]));
+      : x.argv[0] === 'grompp' && x.reads.some(f => /\/(7\.awh|8\.pull|9\.multiwalker)\.mdp$/.test(f)) ? mdpAsked(sc, x.stage as MdpStage, sys.variant) : x.label === 'add salt' ? [ionCounts(3, 11000, sc), ionCounts(-3, 11000, sc)] : /^walker \d+: its start frame/.test(x.label) ? sc.walkers[Number(/\d+/.exec(x.label)![0]) - 1] : null;
+    return new Map(planSystem(p, sys, { base: '/data' }).map(x => [x.stage + ' ' + x.label.split(/,| into /)[0], { x, all: JSON.stringify([x.argv, x.stdin, x.reads, x.for2fs, made(x)]) }]));
   };
+  const { awh: _, ...TWO_FS } = W.science.mdpOwn.original!;
   const values: [string, Partial<Science>][] = [
     ['forcefield', { forcefield: 'other' }], ['answers', { answers: '1 8 1 1' }], ['shift', { shift: [0, 2, 0] }], ['box', { box: 8 }], ['ionCharge', { ionCharge: 1 }], ['salt', { salt: 0.3 }], ['waterMolarity', { waterMolarity: 50 }],
     ['positive', { positive: 'K_s' }], ['negative', { negative: 'BR' }], ['restraints', { restraints: { POSRES_FC_BB: 1 } }], ['maxwarn', { maxwarn: 9 }], ['walkers.1', { walkers: W.science.walkers.map((x, i) => (i === 1 ? 0.65 : x)) }],
     // awh's file of a variant without hydrogen masses is its own, so the stage's isn't read there; another variant's own is no concern of this one (8d R2).
     ...(['min', 'nvt', 'npt', 'pull', 'walkers', 'us'] as const).map((k): [string, Partial<Science>] => ['mdp.' + k, { mdp: { ...W.science.mdp, [k]: 'other.mdp' } }]),
-    ['mdp.awh', { mdp: { ...W.science.mdp, awh: 'other.mdp' }, mdpOwn: {} }], ['', { mdpOwn: { ...W.science.mdpOwn, fast: { awh: 'awh.mdp', pull: 'other.mdp' } } }],
+    ['mdp.awh', { mdp: { ...W.science.mdp, awh: 'other.mdp' }, mdpOwn: { original: TWO_FS, fast: TWO_FS } }], ['', { mdpOwn: { ...W.science.mdpOwn, fast: { awh: 'awh.mdp', pull: 'other.mdp' } } }],
     ['', { strict: true }], ['', { glucose: { file: 'x.gro', conc: 2, tries: 3 } }],
   ];
+  // Made for 2 fs, or the file as it is (8d R3).
+  const OWN = (['pull', 'walkers', 'us'] as const).map((k): [string, Partial<Science>] => ['mdp.' + k, { mdpOwn: { ...W.science.mdpOwn, original: { ...W.science.mdpOwn.original, [k]: W.science.mdp[k] } } }]);
   it.each(['hmr+fast+6', 'original'])('%s: a value changed changes these steps, and no other', method => {
     const was = given(all, method);
-    for (const [key, x] of values) {
+    for (const [key, x] of [...values, ...(method === 'original' ? OWN : [])]) {
       const now = given(sci(all, x), method), changes = [...was].filter(([k, v]) => now.get(k)?.all !== v.all).map(([k]) => k);
       // grompp of a walker is given its start frame, not its distance.
       expect([key, changes]).toEqual([key, key ? [...was].filter(([k, v]) => uses(v.x).includes(key) && !(key.startsWith('walkers') && k.endsWith('grompp'))).map(([k]) => k) : []]);

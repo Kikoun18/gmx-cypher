@@ -51,7 +51,7 @@ describe('the windows table', () => {
   });
   it('the umbrella tile\'s pills write the centres the same way, in order', () => {
     const sc = { ...DEFAULT_PLAN.science, umbrella: { last: 2, windows: [{ n: 1, at: 0.425, k: 1000 }, { n: 2, at: 0.4, k: 1000 }] } };
-    expect(pills('us', sc)).toEqual([sc.mdp.us, '2 windows', '0.40', '0.425', 'k 1000']);
+    expect(pills('us', sc)).toEqual([sc.mdp.us, 'original, fast water: for 2 fs', '2 windows', '0.40', '0.425', 'k 1000']);
   });
   it('in order of centre, each with its own number, and its neighbour\'s beside the overlap (T356)', () => {
     const w = [{ n: 1, at: 0.4, k: 1000 }, { n: 2, at: 1.0, k: 1000 }, { n: 5, at: 0.7, k: 500 }];

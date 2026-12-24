@@ -3,8 +3,8 @@
 // stage, what would run again: a stage and what depends on it, not everything after it (T411). Pure: the server reads.
 
 import { at, changed, newest, ranWith, repartitioned, said, same, text, uses, work, type MadeStep } from './made'
-import { longSteps, mdpDifferences } from './mdp'
-import { alone, NO_HMR_TILE, STAGES, systemsOf, type BuildPlan, type Named, type StageId, type System } from './plan'
+import { forTwoFs, longSteps, mdpDifferences } from './mdp'
+import { alone, BASE, FOR_2FS, madeFor2fs, NO_HMR_TILE, STAGES, systemsOf, type BuildPlan, type Named, type StageId, type System } from './plan'
 import { STEP_FOLDER } from './qq'
 import { planSystem, type Step } from './steps'
 import { ionCounts, waters } from './text'
@@ -128,12 +128,15 @@ export function comparePlans(rec: ComparedRecord, asked: BuildPlan, now: FilesNo
   const differ = (i: number, what: string, before: string, after: string, step = stepName(done.get(work(steps[i])) ?? steps[i])) => { touched.add(i); if (!differs.some(d => d.what === what)) differs.push({ what, was: before, now: after, step }) }
 
   /** An input file a step read, or the system's own copy of it (8c R4), `name` when the plan now has another: by its text, whatever its name. */
-  const file = (i: number, path: string, name: { key: string; ran: unknown } | null) => {
-    const r = done.get(work(steps[i]))!, had = name ? path.replace(/[^/]*$/, String(name.ran)) : path, ran = r.reads?.[had] ?? r.reads?.[rec.system.dir + '/' + had], is = now.sha(path), [what, before] = name ? [said(name.key), String(name.ran)] : [path, AS_READ], file = path.split('/').pop()!
+  const file = (i: number, path: string, name: { key: string; ran: unknown; next: unknown } | null) => {
+    // The stage's step that makes its mdp for 2 fs read the file, not its grompp (8d R3).
+    const r = done.get(work(steps[i]))!, reads = name ? Object.assign({}, ...[...done.values()].filter(s => s.stage === r.stage).map(s => s.reads), r.reads) : r.reads ?? {}
+    const had = name ? BASE.inputs + '/' + String(name.ran).replace(FOR_2FS, '') : path, ran = reads[had] ?? reads[rec.system.dir + '/' + had], is = now.sha(path), [what, before] = name ? [said(name.key), String(name.ran)] : [path, AS_READ], file = name ? String(name.next) : path.split('/').pop()!
     if (!ran) { if (name) differ(i, what, before, file); else unknown.add(path); return }
     if (is == null) return differ(i, what, before, name ? file + ', ' + GONE : GONE)
     if (is === ran && !name) return
-    const old = path.endsWith('.mdp') ? now.kept(had, ran) : null, text = is === ran ? old : now.text(path), changes = is === ran ? [] : old != null && text != null ? mdpDifferences(old, text).changes : null
+    const as = (t: string | null, v: unknown) => (t != null && madeFor2fs(String(v)) ? forTwoFs(t).text : t), alike = is === ran && madeFor2fs(before) === madeFor2fs(file)
+    const old = path.endsWith('.mdp') ? as(is === ran ? now.text(path) : now.kept(had, ran), before) : null, text = as(now.text(path), file), changes = alike ? [] : old != null && text != null ? mdpDifferences(old, text).changes : null
     if (changes && !changes.length) return nothing.add(name ? changed(name.key, name.ran, file) + ', with the same settings' : path + ' edited since, none of its settings')
     const words = changes?.slice(0, 4).map(c => c.key + ' ' + (c.now ?? 'not set') + ' → ' + (c.then ?? 'not set')) ?? []
     differ(i, what, before, [name ? file : 'edited since', ...words, ...(changes && changes.length > 4 ? ['and ' + (changes.length - 4) + ' more'] : [])].join(' · '))
@@ -147,7 +150,7 @@ export function comparePlans(rec: ComparedRecord, asked: BuildPlan, now: FilesNo
     for (const key of uses(s)) {
       if (key === 'maxwarn' || key.startsWith('walkers.')) continue
       const ran = known ? ranWith(r, rec.plan, key, rec.system) : given(r, key, now.top), next = at(want, key, rec.system)
-      if (key.startsWith('mdp.')) { if (ran !== undefined && !same(ran, next)) { file(i, read[0], { key, ran }); read.shift() } continue }
+      if (key.startsWith('mdp.')) { if (ran !== undefined && !same(ran, next)) { file(i, BASE.inputs + '/' + String(next).replace(FOR_2FS, ''), { key, ran, next }); read.shift() } continue }
       if (!known && ['salt', 'ionCharge', 'waterMolarity'].includes(key)) continue
       if (ran === undefined) unknown.add(UNKNOWN[key] ?? said(key))
       // Its label has the box to 0.1 nm.
