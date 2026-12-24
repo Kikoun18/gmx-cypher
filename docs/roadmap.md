@@ -484,3 +484,31 @@ From [`batch-8c.md`](batch-8c.md) (session 9 of 11): change, reproduce and rerun
 ### Backlog (Batch 8c: add to it, don't do it)
 - Running a stage longer (awh, the pull, the walkers together): needs batch 8b's R3, which waits for sample 3.
 - A hard stop (the computer turned off) after a step wrote its files and before `build.json` was written: *continue* then says that the file "exists, and this build did not write it". *rebuild*, or moving that file away by hand, goes on (older than this batch, found by the review).
+
+## Batch 8d
+
+From [`batch-8d.md`](batch-8d.md) (session 10 of 11): the four variants (original, fast water, hmr, hmr + fast water) as a choice, each complete to the PMF. Baseline `0b02791` (cypher) in the-matrix `c6f3f92`, on `cypher-batch-8`. The Phase 0 report is [`batch-8d-phase0.md`](batch-8d-phase0.md).
+
+**Why this order:**
+- **The variant and the check first:** no template is offered before a stage at 4 fs without hydrogen masses is stopped.
+- **2 fs files before the templates:** without them, two of the four can't run to the PMF.
+- **Several variants last:** it only puts together what the others made.
+
+### Phase 0: Plan and design
+- [x] Baseline; section 3 confirmed by running it; the format; the 2 fs rule tried on a real GROMACS; mock-ups (the variant in systems, the templates, the table in files, the overview by system)
+- [ ] Questions answered — **stop**
+
+### Phase 1: The variant (R1, R2a)
+- [ ] R1 The variant is a choice
+- [ ] R2a mdp files per variant, and the build's check — **stop**
+
+### Phase 2: Complete to the PMF (R3, R2b)
+- [ ] R3 mdp files for 2 fs
+- [ ] R2b The four templates — **stop**
+
+### Phase 3: Several variants, and finish (R4)
+- [ ] R4 One system in several variants, built and compared
+- [ ] README, contract, a fresh-context review told to look first for a stage that could run at 4 fs without hydrogen masses, the final report of batch 8, the steps to merge — **stop**
+
+### Backlog (Batch 8d: add to it, don't do it)
+- The charge check leaves a folder `gmx-cypher-charge-…` with one run input in the computer's temporary folder for each system (since batch 5).
