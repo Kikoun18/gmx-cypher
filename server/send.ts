@@ -2,7 +2,7 @@
 // name free there (the Matrix's uniqueName); the Matrix lists it under Vault → Untracked files, and attaching it
 // opens the upload dialog. The job's record goes beside it in gmx-cypher's own space (R14a), the only other write.
 
-import { constants, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { safeFileName, uniqueName } from '../../matrix/src/lib/storage/path';
@@ -16,10 +16,11 @@ import type { VaultView } from './vault';
 export const INBOX = '_inbox';
 
 export const cannotWrite = (project: { name: string }, e: unknown) => new HttpError(409, INBOX + ' of ' + project.name + ' can\'t be written: ' + (e as Error).message);
-/** The project's inbox, made when it isn't there. */
+/** The project's inbox, made when it isn't there; one that is a link is refused (T532). */
 export function inboxOf(v: VaultView, project: { name: string; dir: string }): string {
   const projectDir = join(v.path, project.dir), inbox = join(projectDir, INBOX);
   if (!existsSync(projectDir)) throw new HttpError(409, 'the folder of ' + project.name + ' is missing: ' + projectDir);
+  if (lstatSync(inbox, { throwIfNoEntry: false })?.isSymbolicLink()) throw new HttpError(409, INBOX + ' of ' + project.name + ' is a link: nothing is written through it, since it can lead out of the vault');
   try { mkdirSync(inbox, { recursive: true }); } catch (e) { throw cannotWrite(project, e); }
   return inbox;
 }

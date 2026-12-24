@@ -2,7 +2,7 @@
 // here with the fake tools (its run inputs and energy files are the fixtures' real ones), written into a test vault's
 // inbox, read back and attached by the Matrix's own code. The start frames, targets and mdp files are the build's.
 import { createHash } from 'node:crypto';
-import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { hostname, userInfo } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -20,6 +20,7 @@ import { vaultPmf, vaultRdfs } from '../server/decypher';
 import { makeSet, writeSet, type SetAsk } from '../server/feSet';
 import { Jobs } from '../server/jobs';
 import { startRun, type RunRequest } from '../server/runs';
+import { sendToInbox } from '../server/send';
 import { Looks } from '../server/stale';
 import { openVault } from '../server/vault';
 import { changeHere } from '../server/change-system';
@@ -319,6 +320,12 @@ describe('writing it', () => {
     writeFileSync(join(root, '_inbox'), 'a file, not a folder');
     await expect(send(t, m)).rejects.toThrow('_inbox of ' + project.name + ' can\'t be written');
     rmSync(join(root, '_inbox'));
+    // A link would lead a set, or a single file, out of the vault: nothing is written through it (T532).
+    const away = tmp('elsewhere'), link = '_inbox of ' + project.name + ' is a link: nothing is written through it, since it can lead out of the vault'; symlinkSync(away, join(root, '_inbox'));
+    await expect(send(t, m)).rejects.toThrow(link);
+    expect(() => sendToInbox(t.v, project, join(w.folder, 'wham_9.us_profile.xvg'), 'a.xvg', null)).toThrow(link);
+    expect(readdirSync(away)).toEqual([]);
+    rmSync(join(root, '_inbox'));
     // As a folder that can't be written says it, before a file of the set is there (a test run as root can write anywhere).
     expect(() => writeSet(t.v, project, { ...m, name: 'x'.repeat(300) })).toThrow('_inbox of ' + project.name + ' can\'t be written');
     expect(readdirSync(join(root, '_inbox'))).toEqual([]);
@@ -452,7 +459,7 @@ describe('a PMF of the vault in compare (question 3)', () => {
   it('a file written from the largest x to the smallest is drawn as the same file the other way round', async () => {
     const rows = wham('profile.xvg').split('\n').filter(l => /^\s*[-\d]/.test(l)), dir = tmp('vault'), { svc, vault } = await newVault(new NodeBackend(dir)), c = addColumn(svc.store, 'o111', 'O111 core');
     const add = (store: typeof c.store, name: string, lines: string[]) => withPmf(store, { name, col: c.col.k, file: name + '.xvg', bytes: Buffer.from(lines.join('\n') + '\n'), group: 'g' });
-    const one = add(c.store, 'AAAA', rows), two = add(one.store, 'CCCC', [...rows].reverse()); svc.commit(two.store, new Map([...one.uploads, ...two.uploads])); await svc.flush(); await vault.close();
+    const one = add(c.store, 'AAAA', rows), two = add(one.store, 'CCCC', [...rows].reverse()); svc.commit(two.store, new Map([...one.uploads, ...two.uploads])); await svc.close(); await vault.close();
     const v = await openVault(dir), p = (await vaultRdfs(v, new Jobs(join(tmp('home'), 'jobs')))).projects[0], [up, down] = await Promise.all(['AAAA', 'CCCC'].map(n => { const r = p.rows.find(x => x.name === n)!; return vaultPmf(v, p.id, r.id, r.rdfs[0].id); }));
     expect([down.x, down.y]).toEqual([up.x, up.y]);
     expect(up.x[0]).toBeLessThan(up.x[9]);

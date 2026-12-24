@@ -710,7 +710,7 @@ window's number, centre and k), and the **saved compare
 views** of each project. A send whose copy can't be kept still lands, and says why there is no copy. Every file there is created once and never changed or
 deleted; a folder of that name that isn't gmx-cypher's (no `space.json`) is refused, in words.
 
-With a project's `_inbox/`, that is all gmx-cypher ever writes in a vault. It never writes in `.matrix/` or anywhere
+With a project's `_inbox/` (refused when it is a link), that is all gmx-cypher ever writes in a vault. It never writes in `.matrix/` or anywhere
 else in a project folder.
 
 After a send, the dialog says what to do in the Matrix (open the project, *Vault → Check folder now*, then *Untracked

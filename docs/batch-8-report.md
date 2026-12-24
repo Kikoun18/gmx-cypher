@@ -415,7 +415,7 @@ A reviewer that hadn't written the code read the whole batch and tried what look
 | 10 | `~name/…` and `//…` weren't seen as folders of yours in an mdp | they are (T528) |
 | 11 | Two requests at once with one preview made two sets | one set |
 | 12 | The README said that the table of *send PMFs* never starts `gmx dump` | it does for a record without its temperature, and says so |
-| 13 | A project's `_inbox` that is a link is followed, so a send writes where it points | **your decision**: single sends have always done so; in the backlog |
+| 13 | A project's `_inbox` that is a link is followed, so a send writes where it points | refused, with why (T532, your answer); single sends had always followed it |
 
 Found while closing: *send all to vault* on results rerun together sent a PMF as a lone file. It now lists it with where to send it (T527).
 
@@ -425,6 +425,7 @@ Found while closing: *send all to vault* on results rerun together sent a PMF as
 - The overview has *send PMFs…*, a free-energy card *send all methods…*, and compare lists the vault's PMFs.
 - SVG, PDF and PNG have the page's band, marks and light lines, and ticks that suit their size. A WHAM profile's figure has its histograms under it.
 - The words of marked stretches stand 2 to 4 px lower, and a word you typed in your title template before a field that is empty stays (T501, T506).
+- A send to a project whose `_inbox` is a link is refused (T532).
 - No number changed: `test/numbers.test.ts` compares 636 results with what the code before this batch gave.
 
 ### Not run
