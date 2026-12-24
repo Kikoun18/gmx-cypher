@@ -6,10 +6,15 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync,
 import { hostname, userInfo } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { NodeBackend } from '../../matrix/scripts/node-backend';
 import { getKinds, METHODS } from '../../matrix/src/lib/methods';
+import { AREA, metricCell, MIN } from '../../matrix/src/lib/metrics';
 import { openSet } from '../../matrix/src/lib/set';
 import { LIMITS } from '../../matrix/src/lib/overlap';
-import { PMF_RANGE } from '../../matrix/src/lib/correct';
+import { PMF_RANGE, type PmfNumbers } from '../../matrix/src/lib/correct';
+import { samplingPanels } from '../../matrix/src/lib/sampling';
+import type { MetricDef, Settings } from '../../matrix/src/lib/types';
+import { reopen } from '../../matrix/test/helpers';
 import { vaultPmf, vaultRdfs } from '../server/decypher';
 import { makeSet, writeSet, type SetAsk } from '../server/feSet';
 import { Jobs } from '../server/jobs';
@@ -19,7 +24,7 @@ import { openVault } from '../server/vault';
 import { rerun } from '../server/window-actions';
 import { fromRecord, type RecordLike } from '../src/decypher/parse';
 import { asPmf, oneGraph, ofVault, PMF_VIEW } from '../src/decypher/pmfGraph';
-import type { PmfFiles } from '../src/lib/freeEnergy';
+import { pmfOf, pmfRows, type PmfFiles } from '../src/lib/freeEnergy';
 import { held, holds, inTurn, membersOf, namesSomeone, otherThanRun, sendState, type SetView } from '../src/lib/feSet';
 import type { Window } from '../src/lib/build/plan';
 import type { RunRecord } from '../src/lib/record';
@@ -238,6 +243,23 @@ describe('a system gmx-cypher didn\'t build (T502)', () => {
     const g = await found(), t = await setVault({ pathPattern: '' }), m = await make(t, g.base, g.w.path);
     expect([m.set.fields, m.name]).toEqual([{}, 'wham_9.us_us']);
     expect((await openSet('x', async p => new Blob([p === 'x/set.json' ? JSON.stringify(m.set) : new Uint8Array(m.files.get(p.slice(2))!)]), getKinds({}))).set.kind).toBe('umbrella');
+  }, 60_000);
+});
+
+describe('the same system in both apps (the batch\'s acceptance)', () => {
+  it('AWH and umbrella: the Matrix\'s tiles and hatched stretches are the free-energy card\'s numbers and the result page\'s marks', async () => {
+    const g = await system(), [a, w] = await Promise.all([awhOf(g, '7.awh'), whamOf(g)]), t = await setVault();
+    const names: string[] = []; for (const r of [a, w]) names.push((await send(t, await make(t, g.base, r.path))).name);
+    const runs = [await attached(t.dir, names[0]), await attached(t.dir, names[1])].map(x => x.run.id), { svc, vault } = await reopen(new NodeBackend(t.dir)), seq = svc.store.seqs.find(q => q.runs.some(r => r.id === runs[0]))!, st = svc.store.settings as Settings;
+    const tile = (id: string, def: MetricDef) => { const r = seq.runs.find(x => x.id === id)!, c = metricCell({ ...seq, runs: [r] }, r.sacch, { ...def, kind: r.kind, transform: { kind: 'entropy' } }, { st, skip: null }); return c.kind === 'value' ? c.v.toFixed(2) + ' ' + c.points : JSON.stringify(c); };
+    const files = (r: typeof a, name: string, histo: string | null) => pmfOf({ record: r.r, folder: r.folder, name, xvg: text(join(r.folder, name)), histo, problem: null }, LIMITS), here = [files(a, 'awh_7.awh_t20.xvg', null), files(w, 'wham_9.us_profile.xvg', wham('histo.xvg'))];
+    const rows = pmfRows(here, { shared: false, set: PMF_RANGE, how: '2kT', temps: {} }).map(r => r.numbers as PmfNumbers);
+    expect(runs.map(id => [tile(id, MIN), tile(id, AREA)])).toEqual(rows.map(n => [n.min.toFixed(2) + ' ' + n.points, n.area.toFixed(2) + ' ' + n.points]));
+    await svc.loadAnalysis(...seq.extras.map(e => e.id));
+    const run = seq.runs.find(r => r.id === runs[1])!, extra = svc.store.seqs.flatMap(q => q.extras).find(e => e.type === 'hist' && e.run === run.run && e.sacch === run.sacch)!, [check] = samplingPanels([{ run, extra, base: { light: '#000', dark: '#fff' } }], { ...st, poorOn: true }, { dark: false, bw: false }).checks;
+    expect(check.marks.map(m => [m.word, m.from.toFixed(3), m.to.toFixed(3)])).toEqual(here[1].marks.map(m => [m.word, m.from.toFixed(3), m.to.toFixed(3)]));
+    expect(check.marks.length).toBeGreaterThan(0);
+    await vault.close();
   }, 60_000);
 });
 
