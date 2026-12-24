@@ -10,26 +10,12 @@ import { Section } from '../ui/separator'
 import { pressed } from '../lib/shortcuts'
 import { getJson, postJson, type AppState } from '../api'
 import type { Draft } from '../draft'
+import { useBatches, type Batch, type Item } from '../batches'
 import { statusOf, type Job } from '../jobs'
 import { Status } from '../ui/status'
 import { batchSummary, presetTicks, sentSummary } from '../lib/batch'
 import { recipeFromDraft, type Recipe } from '../lib/recipe'
 import { FIELD_LABEL } from '../../../matrix/src/lib/seq'
-
-interface Item { rel: string; fields: Record<string, string>; run: number | null; runInput: string | null; structure: string | null; counts: number[] | null; problems: string[] }
-interface Batch { id: string; recipe: string; root: string; template: string; concurrency: number; created: string; cancelled: boolean; items: (Item & { status: string; job?: string; error?: string })[] }
-
-/** Batches of this session, kept current by the server's event stream. */
-function useBatches() {
-  const [list, setList] = React.useState<Batch[]>([])
-  React.useEffect(() => {
-    getJson<Batch[]>('/api/batches').then(setList, () => {})
-    const es = new EventSource('/api/events')
-    es.addEventListener('batch', e => { const b = JSON.parse((e as MessageEvent).data) as Batch; setList(l => [b, ...l.filter(x => x.id !== b.id)].sort((a, c) => c.created.localeCompare(a.created))) })
-    return () => es.close()
-  }, [])
-  return list
-}
 
 export const FORM = '__form'
 /** What the cluster tab hands over (R15): a finished job's input folder as the root, and a recipe (FORM: the form). Nothing runs. */

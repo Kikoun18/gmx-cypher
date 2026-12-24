@@ -35,6 +35,10 @@ export function edited(rec: Pick<BuiltRecord, 'steps' | 'system' | 'files'>): st
   return [...out.values()]
 }
 
+/** The walkers prepared from another's start frame once their own failed: from which. */
+export const walkerDonors = (rec: Pick<BuiltRecord, 'moved' | 'files' | 'system'>): Map<number, number> =>
+  new Map((rec.moved ?? []).flatMap(m => (m.walker != null && m.donor != null && rec.files[m.from + '/start.gro']?.step === -1 ? [[m.walker, m.donor] as const] : [])))
+
 const time = (iso?: string) => (iso ?? '').slice(0, 16).replace('T', ' ')
 const DOES: Record<string, (a: string[]) => string> = {
   copy: a => 'copied ' + a[0] + ' to ' + a[1], rename: a => 'renamed ' + a[0] + ' to ' + a[1], write: a => 'wrote ' + a[0], read: a => 'read ' + a[0], wait: a => 'waited for ' + a[0],
@@ -43,7 +47,7 @@ const DOES: Record<string, (a: string[]) => string> = {
 /** The text. `runner`: the gmx-cypher that writes it; `base`: the base folder now, which the record may have under another path. */
 export function howBuilt(rec: BuiltRecord, runner: string, base = '', now = new Date()): string {
   const { dir, method, saccharide, sequence } = rec.system, { hmr, fast } = switches(method), v = rec.values ?? {}, sc = rec.plan.science, done = rec.steps.filter(s => s.status === 'done'), used = new Set(done.flatMap(s => uses(s, hmr)))
-  const old = done.filter(s => !s.reads).length, inputs = inputsRead(rec), ran = rec.steps.filter(s => s.program === 'gmx' || s.program === 'python'), versions = new Map<string, number>()
+  const donors = walkerDonors(rec), old = done.filter(s => !s.reads).length, inputs = inputsRead(rec), ran = rec.steps.filter(s => s.program === 'gmx' || s.program === 'python'), versions = new Map<string, number>()
   for (const s of ran) { const name = s.version ? (s.program === 'gmx' ? 'GROMACS ' : '') + s.version : s.program + ': not recorded'; versions.set(name, (versions.get(name) ?? 0) + 1) }
   const nm = (x: number) => Number(x.toFixed(3)) + ' nm', out: string[] = [], part = (title: string, lines: string[]) => out.push('', title.toUpperCase(), ...(lines.length ? lines : ['nothing']).map(l => '  ' + l))
   out.push('How ' + [method, saccharide, sequence].join(' / ') + ' was built', '', 'Written by gmx-cypher ' + runner + ' on ' + time(now.toISOString()) + ' from the system\'s record, build.json, and nothing else. Times are UTC.', 'BASE is the base folder; every other path is below it.')
@@ -53,7 +57,7 @@ export function howBuilt(rec: BuiltRecord, runner: string, base = '', now = new 
   part('values of the build plan', [...(old ? ['the values below are what its build.json has, and may not be what ran'] : []), ...VALUES.filter(k => used.has(k)).map(k => said(k) + ': ' + text(at(sc, k, sequence), k)), ...(done.some(s => s.stage === 'walkers') ? ['walkers: ' + sc.walkers.join(', ') + ' nm'] : []),
     ...done.flatMap(s => Object.entries(s.under ?? {}).map(([k, x]) => 'but ' + s.stage + ', ' + s.label + ' ran with ' + said(k) + ' ' + text(x, k)))])
   part('worked out on the way', [...(v.net != null ? ['net charge before the salt: ' + v.net + ' e'] : []), ...(v.np != null ? ['ions added: ' + v.np + ' ' + sc.positive + ' and ' + v.nn + ' ' + sc.negative] : []),
-    ...sc.walkers.flatMap((x, i) => (v['t' + (i + 1)] != null ? ['walker ' + (i + 1) + ': ' + x + ' nm, the pull\'s frame at ' + v['t' + (i + 1)] + ' ps'] : [])),
+    ...sc.walkers.flatMap((x, i) => (donors.has(i + 1) ? ['walker ' + (i + 1) + ': ' + x + ' nm, from walker ' + donors.get(i + 1) + '\'s start'] : v['t' + (i + 1)] != null ? ['walker ' + (i + 1) + ': ' + x + ' nm, the pull\'s frame at ' + v['t' + (i + 1)] + ' ps'] : [])),
     ...(rec.windows ?? []).map(w => 'window ' + w.window + ': centre ' + w.centre + ' nm, k ' + w.k + ' kJ mol⁻¹ nm⁻²' + (w.donor != null ? ', from window ' + w.donor + '\'s ' + (w.last ? 'last frame' : 'start') : w.time != null ? ', the pull\'s frame at ' + w.time + ' ps' : '') + (w.pullx != null ? ' (' + nm(w.pullx) + ' in pullx.xvg)' : '') + (w.start != null ? ', at ' + nm(w.start) + ' by grompp' : ''))])
   part('every step, in the order they ran', rec.steps.flatMap((s, i) => {
     const mdp = (a: string) => (a.startsWith('/') && a.includes('/' + NAMES.inputs + '/') ? 'BASE' + (a.includes('/' + dir + '/') ? '/' + dir : '') + '/' + NAMES.inputs + '/' + a.split('/').pop() : a), cmd = s.program === 'gmx' || s.program === 'python'
@@ -65,5 +69,6 @@ export function howBuilt(rec: BuiltRecord, runner: string, base = '', now = new 
   out.push('', 'The same commands on the same files give a system built the same way, not the same trajectory: genion draws a new random seed, so does grompp where an mdp leaves the seed to it, and mdrun does not repeat itself bit for bit.')
   // An error or a note may name the base folder, which holds the name of its owner.
   const bases = new Set([...(base ? [base] : []), ...rec.steps.flatMap(s => s.argv.flatMap(a => (a.startsWith('/') && a.endsWith('.mdp') && a.includes('/' + NAMES.inputs + '/') ? [a.split('/' + (a.includes('/' + dir + '/') ? dir + '/' : '') + NAMES.inputs + '/')[0]] : [])))])
-  return [...bases].reduce((t, b) => t.replaceAll(b, 'BASE'), out.map(l => l.trimEnd()).join('\n') + '\n')
+  // So may the system's folder on the cluster's storage, which a note about a job names.
+  return [...bases].reduce((t, b) => t.replaceAll(b, 'BASE'), out.map(l => l.trimEnd()).join('\n') + '\n').replace(new RegExp('/\\S+/(?=' + dir.replace(/[^\w/]/g, '\\$&') + ')', 'g'), 'BASE/')
 }

@@ -2,7 +2,7 @@
 // followed on progress until it waits for the cluster with its submit lines. The base folder holds every file a build
 // reads, so the build button is there to press.
 import { spawn, type ChildProcess } from 'node:child_process'
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
@@ -88,6 +88,16 @@ test('build a system from systems, follow it on progress until it waits for the 
   await page.getByRole('tab', { name: 'overview' }).click()
   const first = page.getByRole('button', { name: 'what would change in hmr+fast+6/o111/hhhhhhhh' })
   await first.click()
+  // A stage again, by the keyboard, which stays in the panel; an input it needs that is gone: said, and nothing to press.
+  const minim = join(base, 'inputs/minim.mdp')
+  renameSync(minim, minim + '.away')
+  await page.getByRole('button', { name: 'do minimisation of hmr+fast+6/o111/hhhhhhhh again' }).press('Enter')
+  await expect(panel).toBeFocused()
+  await expect(box.getByText('inputs/minim.mdp is not there now, and minimisation: grompp 4.minim needs it: put it back first')).toBeVisible()
+  await expect(box.getByRole('button', { name: 'do minimisation again' })).toBeDisabled()
+  renameSync(minim + '.away', minim)
+  await page.getByRole('button', { name: 'against the build plan again' }).press('Enter')
+  await expect(panel).toBeFocused()
   await box.getByRole('button', { name: /^change it here/ }).first().click()
   await expect(box.getByRole('table', { name: 'set aside' }).locator('tbody tr')).toHaveCount(4)
   await box.getByRole('button', { name: 'change it here', exact: true }).click()

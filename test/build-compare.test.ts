@@ -1,5 +1,6 @@
 // What would change (8c R2): a finished system against the build plan open now, by the values its steps ran with and the
 // SHA-256 of the files they read. The first step each difference touches, and stage by stage what would run again.
+import { createHash } from 'node:crypto';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -133,7 +134,7 @@ describe('a record from before 8c', () => {
   it('its commands are the plan\'s: not known, with what wasn\'t recorded', async () => {
     const c = cmp(older(await own()), W);
     expect([c.word, c.differs, fates(c)]).toEqual(['not known', [], stay]);
-    expect(c.unknown).toEqual(['molecules/saccharides/o111.gro', 'inputs/minim.mdp', 'inputs/eq_nvt.mdp', 'inputs/eq_npt.mdp', 'inputs/awh_hmr.mdp', 'inputs/pull.mdp', 'inputs/hmr_multi.mdp', 'inputs/10.us.1.mdp', 'the walkers\' distances']);
+    expect(c.unknown).toEqual(['molecules/saccharides/o111.gro', 'the box beyond 0.1 nm', 'inputs/minim.mdp', 'inputs/eq_nvt.mdp', 'inputs/eq_npt.mdp', 'inputs/awh_hmr.mdp', 'inputs/pull.mdp', 'inputs/hmr_multi.mdp', 'inputs/10.us.1.mdp', 'the walkers\' distances']);
   });
   it('the salt by its ions, also where build.json says otherwise; an mdp by its name; an edited one isn\'t known', async () => {
     const base = older(await own()), file = join(base, S, 'build.json');
@@ -159,7 +160,7 @@ describe('a record from before 8c', () => {
     copyFileSync(new URL('./fixtures/build/build-json-plan-v3.json', import.meta.url), join(root, 'build.json'));
     const c = comparePlan(root, plan([{ n: 1, at: 0.4, k: 1000 }, { n: 2, at: 0.6, k: 1000 }], ['walkers', 'us'], [0.4, 0.8]));
     // Its topology isn't there, so neither its ions nor its force field can be read.
-    expect([c.word, c.differs, c.unknown.slice(0, 3)]).toEqual(['not known', [], ['molecules/saccharides/o111.gro', 'the force field\'s name', 'inputs/minim.mdp']]);
+    expect([c.word, c.differs, c.unknown.slice(0, 4)]).toEqual(['not known', [], ['molecules/saccharides/o111.gro', 'the force field\'s name', 'the box beyond 0.1 nm', 'inputs/minim.mdp']]);
     expect(c.unknown).toContain('the salt');
   });
 });
@@ -225,7 +226,7 @@ describe('POST /api/build/compare, and /system for one', () => {
     mkdirSync(join(root, 'x/ha/aa'), { recursive: true });
     await s.call('/api/config', { allow: [b], base: b });
     expect(await s.call('/api/build/compare', { root, rels: [rel, 'x/ha/aa'], plan: changed })).toMatchObject({ status: 200, json: { systems: { [rel]: { word: 'differs', text: 'salt' }, 'x/ha/aa': null } } });
-    expect((await s.call('/api/build/compare/system', { folder, plan: changed })).json).toEqual({ ...JSON.parse(JSON.stringify(cmp(b, changed))), beside: 'hmr+fast+6_salt0.3', job: null, submits: false,
+    expect((await s.call('/api/build/compare/system', { folder, plan: changed })).json).toEqual({ ...JSON.parse(JSON.stringify(cmp(b, changed))), beside: 'hmr+fast+6_salt0.3', job: null, submits: false, seen: expect.stringMatching(/^\S+ sb:13:\d+:\d+ min:1:/),
       // The settings' profile of the walkers is another one than this system's was written for.
       nothing: ['the qq script of multiwalker, kept and used: scripts/awh_multi/hmr+fast+6_awh_multi_' + Q + '.sh'] });
     expect(await s.call('/api/build/compare/system', { folder: join(root, 'x/ha/aa'), plan: W })).toMatchObject({ status: 404, json: { error: expect.stringMatching(/^no build\.json of gmx-cypher's in/) } });
@@ -237,5 +238,38 @@ describe('POST /api/build/compare, and /system for one', () => {
       await s.call('/api/config', { allow: [b], base: b });
     }
     await s.close();
+  });
+});
+
+describe('what the review found shown as the plan', () => {
+  it('a stage the plan has off is compared too, but nothing of it runs again', async () => {
+    const b = await own(), awh = only(sci({ salt: 0.3 }), 'awh', 'pull', 'walkers', 'us');
+    expect(cmp(b, awh)).toMatchObject({ word: 'differs', differs: [{ what: 'salt', step: 'solution builder: add salt' }] });
+    expect([fates(cmp(b, awh)), cmp(b, awh).stages[0].why]).toEqual([stay, 'the plan has it off, so what differs in it isn\'t applied']);
+    edit(b, 'inputs/eq_nvt.mdp');
+    expect(planWord(join(b, S), only(W, 'awh'))).toMatchObject({ word: 'differs', text: 'eq_nvt.mdp' });
+  });
+  it('a tile turned on since, at the end of the solution builder', async () => {
+    const tile = (on: boolean): BuildPlan => ({ ...W, stages: W.stages.map(s => ({ ...s, tiles: s.tiles.map(t => (t.type === 'hmr' ? { ...t, on } : t)) })) }), b = await prepared(tile(false)), c = cmp(b, tile(true));
+    expect([c.word, c.differs, fates(c).sb]).toEqual(['differs', [{ what: 'the solution builder\'s tiles', was: 'no such step', now: 'hydrogen masses (gromologist)', step: 'solution builder: hydrogen masses (gromologist)' }], 'from 13']);
+  }, 60_000);
+  it('a stage that failed part of the way is still to do', async () => {
+    const b = await own(), file = join(b, S, 'build.json'), rec = record(b), at = rec.steps.findIndex(s => s.label === 'mdrun 5.eqnvt');
+    writeFileSync(file, JSON.stringify({ ...rec, status: 'failed', steps: rec.steps.slice(0, at + 1).map((s, i) => (i === at ? { ...s, status: 'failed' } : s)) }));
+    expect(planWord(join(b, S), W)).toEqual({ word: 'as the plan', text: 'still to do: nvt, npt, awh, pull, multiwalker, umbrella' });
+    expect(cmp(b, W).stages[2]).toMatchObject({ stage: 'nvt', fate: 'todo', why: 'not finished' });
+  });
+  it('an mdp value after a #, which grompp reads', async () => {
+    const b = await own(), rec = record(b), at = join(b, 'inputs/eq_nvt.mdp'), ran = rec.steps.find(s => s.label === 'grompp 5.eqnvt')!;
+    edit(b, 'inputs/eq_nvt.mdp', 'define = -DPOSRES\n');
+    const text = readFileSync(at), sha = createHash('sha256').update(text).digest('hex');
+    writeFileSync(join(b, S, 'inputs/eq_nvt.mdp'), text); ran.reads!['inputs/eq_nvt.mdp'] = sha; writeFileSync(join(b, S, 'build.json'), JSON.stringify(rec));
+    expect(cmp(b, W).word).toBe('as the plan');
+    writeFileSync(at, text.toString().replace('-DPOSRES\n', '-DPOSRES # -DDIHRES\n'));
+    expect(cmp(b, W).differs).toMatchObject([{ what: 'inputs/eq_nvt.mdp', now: 'edited since · define -DPOSRES → -DPOSRES # -DDIHRES' }]);
+  });
+  it('an older record\'s box is known to 0.1 nm, and no more is said', async () => {
+    const b = older(await own());
+    expect([cmp(b, sci({ box: 7.04 })).differs, cmp(b, sci({ box: 7.04 })).unknown.includes('the box beyond 0.1 nm'), cmp(b, sci({ box: 7.1 })).differs[0]]).toEqual([[], true, expect.objectContaining({ what: 'box', was: '7 nm', now: '7.1 nm' })]);
   });
 });

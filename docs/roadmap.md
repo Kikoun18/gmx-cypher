@@ -479,7 +479,8 @@ From [`batch-8c.md`](batch-8c.md) (session 9 of 11): change, reproduce and rerun
 - [x] R5 Out of date, and rerun in one batch (T433–T439)
 
 ### Phase 4: Finish
-- [ ] README, contract, a fresh-context review told to look first for a record that says something other than what ran, the report extended — **stop**
+- [x] README, contract, a fresh-context review told to look first for a record that says something other than what ran (T440–T451), the report extended — **stop**
 
 ### Backlog (Batch 8c: add to it, don't do it)
 - Running a stage longer (awh, the pull, the walkers together): needs batch 8b's R3, which waits for sample 3.
+- A hard stop (the computer turned off) after a step wrote its files and before `build.json` was written: *continue* then says that the file "exists, and this build did not write it". *rebuild*, or moving that file away by hand, goes on (older than this batch, found by the review).

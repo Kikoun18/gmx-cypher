@@ -81,13 +81,59 @@ The spec is [`batch-8c.md`](batch-8c.md), the plan, trials and questions are in 
 | R2 What would change | done | `6219886` | +398 −32 | +233 −1 | Vitest 2065, 1 skipped; Playwright 35 | T416–T420 |
 | R3 Change it here, or build it beside | done | `896f472` | +491 −149 | +392 −12 | Vitest 2103, 1 skipped; Playwright 35 | T421–T428 |
 | R4 Build it again exactly, and how it was built | done | `0ebae8b` | +200 −22 | +169 −0 | Vitest 2112, 1 skipped; Playwright 35 | T429–T432 |
-| R5 Out of date, and rerun in one batch | done | the commit "8c R5" | +286 −34 | +276 −3 | Vitest 2125, 1 skipped; Playwright 36 | T433–T439 |
+| R5 Out of date, and rerun in one batch | done | `0bf3d69` | +286 −34 | +276 −3 | Vitest 2125, 1 skipped; Playwright 36 | T433–T439 |
+| Phase 4: README, contract, the fresh-context review and its fixes | done | the commit "8c Phase 4" | +213 −120 | +239 −13 | Vitest 2150, 1 skipped; Playwright 36 | T440–T451 |
 
 R1 in code: +188 −23 lines, of a budget of 190. R2: +398 −32, of 260, so 53 % over by the lines added, as 8b counted them (41 % net). That is 8 lines past the 50 % at which the spec says to ask first; it was counted net while working, and seen only here. The comparison itself is larger than planned: a record from before R1 has to be compared by its commands, and *also different* and the walkers and windows have their own rules. The panel stands in two places.
 
 R3: +491 −149 lines, of a budget of 320, so 53 % over by the lines added and 342 net. You were asked before the commit and chose to keep it. The largest parts are what may be moved and what must be refused first (qq, links, an input gone, more to set aside than shown). R4: +200 −22, of 200. R5: +286 −34, of 250.
 
-**Checked:** each commit alone in a clone of the repository (lint, build, Vitest). The overview and progress were looked at in Chromium, light and dark, at 1280 and 1024 px, with nothing in the console; so were R5's list, filter, result and batch. With 2,000 finished results on 40 changing folders the list was on the screen after 0.9 s and all were checked after 13 s, while the page stayed responsive (three tasks over 50 ms, the first of them the list itself). The overview's words for 2,000 copies of a system with eight walkers and eight windows took 4.9 s here, after its rows are shown.
+**The acceptance criteria** (section 11 of the spec):
+
+| Criterion | State | Shown by |
+|---|---|---|
+| The salt of a finished system changed: what it touches is said, it is built beside by default, and both records are true | met, with the fake tools | `test/build-compare.test.ts`, *a changed value*; `test/change-system.test.ts`, *beside* and *here*; the browser test of the build |
+| `eq_nvt.mdp` edited: every system built with the old one can be found, and the old text can still be read | met | the overview's *plan* column, `test/build-compare.test.ts`, *a changed file*; `test/build-made.test.ts`, *the mdp files a system was built with stay readable* |
+| A system built again exactly, and its making exported as a text for a colleague | met, with the fake tools; exact means the commands and the files, not the trajectory | `test/build-again.test.ts` |
+| Out-of-date analyses are marked, and rerun in one batch | met, with the fake gmx | `test/stale.test.ts`; the browser test *results out of date* |
+| Nothing finished was overwritten: every replaced file is in `replaced/` | met | `test/change-system.test.ts`, `test/results-stay.test.ts`: every file before and after by SHA-256 |
+| Lint, build, Vitest and Playwright pass; no console errors; light and dark at 1024 px | met | the table above, and *Checked* below |
+
+**The fresh-context review.** Two reviewers that hadn't written the code read the whole batch: one looked first for a record that says something other than what ran, the other at the moves, the comparison and the page. They ran about 370 random sequences of builds, changes and continues, about 100 of them with gmx-cypher stopped in the middle, all with the fake tools. In those sequences no finished file was lost or overwritten, and the values, the files read, the kept copies and the SHA-256 of the record were those of what ran. By reading and by trying single cases they found the defects below; some were found by both. Each that is fixed has a test that failed first, or was tried in the browser before and after.
+
+| # | Found | Now |
+|---|---|---|
+| 1 | *nvt again* on a system last continued with awh and the pull only: npt was moved to `replaced/` and never made again | everything the system was built with is followed (T441) |
+| 2 | What arrived between the panel and the press (a trajectory, another page's change) was moved without having been shown | refused, look again (T442) |
+| 3 | A tile of the solution builder turned off, then *change it here*: the build could never end | starts at the step that writes the file anew (T443) |
+| 4 | An `inputs/` or `molecules/` file that is gone was noticed only after the move, in two cases | refused before it, and said in the panel (T440) |
+| 5 | A stage in the middle that the plan has off, and later ones need: moved, then nothing to go on from; beside, a build that stopped half-way | refused, both here and beside (T440) |
+| 6 | qq silent, you say that nothing runs: the move was done, then the build stopped at an older read of qq | goes on (T446) |
+| 7 | *As the plan* although a stage that is off, or a tile newly on, differed | compared, and said (T444) |
+| 8 | A stage whose last step had failed counted as done | *still to do*, *not finished* (T444) |
+| 9 | An mdp value changed behind a `#` was called the same setting | a difference (T445) |
+| 10 | A system from before this batch with another box than its step's label can tell was *as the plan* | *the box beyond 0.1 nm* is not known (T445) |
+| 11 | What the record named as moved could include folders that had not been there | only what moved |
+| 12 | A link in a parent folder was followed by the move | refused |
+| 13 | gmx-cypher stopped in the first step of a changed system left a record without that change | written before the first step (T447) |
+| 14 | *continue* with another plan put its tiles and `-maxwarn` into the record of finished stages, so the exact repeat was another system | they stay, and it is said (T447) |
+| 15 | *continue* with another box did the solution builder and all after it again in place, without setting anything aside | the box stays, and it is said (T447) |
+| 16 | *continue* with other start distances replaced those of walkers that had been prepared | theirs stay |
+| 17 | The exported text gave a walker prepared from its neighbour's start frame the wrong origin | names the neighbour (T448) |
+| 18 | *build it again exactly* called a repeat exact when the record had no inputs to compare | says so, in the panel and in the new system's notes (T448) |
+| 19 | The exported text held the home folder on the cluster, with your user name | `BASE` (T451) |
+| 20 | A kept mdp copy was missing from the record after a rerun that was undone | stays in it |
+| 21 | After a hard stop, `[ CARB ]` was added to an index file twice | once |
+| 22 | A batch rerun of WHAM passed the old temperature for windows run at another | refused, set-up named (T450) |
+| 23 | A batch rerun of WHAM left out a window you had ticked yourself, without a word | named (T450) |
+| 24 | A result whose rerun still waited in a batch was offered and started again | once (T449) |
+| 25 | *rerun 50*, pressed twice while the list was being checked, started 150 | the 50 shown at the first press (T449) |
+| 26 | An open result kept the list's quick answer, so a file with the same size and a new time wasn't read | the result's own look counts |
+| 27 | After *again…*, keyboard focus was lost | goes to the panel |
+
+**Older than this batch, not fixed:** when the computer is turned off after a step wrote its files and before `build.json` was written, *continue* refuses with "exists, and this build did not write it". Nothing is lost; *rebuild*, or moving that file away by hand, goes on. It is in the backlog.
+
+**Checked:** each commit alone in a clone of the repository (lint, build, Vitest). The overview and progress were looked at in Chromium, light and dark, at 1280 and 1024 px, with nothing in the console; so were R5's list, filter, result and batch, and the panel that refuses. With 2,000 finished results on 40 changing folders the list was on the screen after 0.9 s and all were checked after 13 s, while the page stayed responsive (three tasks over 50 ms, the first of them the list itself). The overview's words for 2,000 copies of a system with eight walkers and eight windows took 4.9 s here, after its rows are shown.
 
 **Not run:** your GROMACS, the cluster, qq and your data. `build_peptide.py` was run with the real PyMOL; `hmr.py` was only compiled, and its version read from the real gromologist.
 
@@ -99,7 +145,6 @@ R3: +491 −149 lines, of a budget of 320, so 53 % over by the lines added and 3
 - **The solution builder's tiles count as a difference** (T425), and *continue* takes awh and the walkers' own pull on by itself (T423). Both came up while R3 was written.
 - **An input read from a kept copy is first copied into the new system** (T430), so that system doesn't depend on the old one's folder. The plan had it read where it was kept.
 - **The exported text writes `BASE` for the base folder** (T432). The plan didn't say so; the commands hold the whole path, often with a name in it.
-
 - **Two of R5's results go to set-up, not to a batch** (T437): groups picked by number on a structure of another size, and a WHAM with a window still to come. The plan didn't have them.
 - **An energy's terms are matched by name** (T436); the plan had them taken over as they are.
 

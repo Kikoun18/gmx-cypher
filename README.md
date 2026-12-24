@@ -168,7 +168,8 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
     touches, then stage by stage what stays, what would run again here, what you would submit again and what waits for
     the new pull, with the files that would be set aside and how long the cluster ran them. A stage runs again only with
     what depends on it: a changed AWH mdp touches AWH alone. `-maxwarn`, *strict*, the plan's name, a qq script and an
-    mdp whose settings are the same make nothing run again. Looking writes and starts nothing.
+    mdp whose settings are the same make nothing run again. A stage the plan has off is compared too, but nothing of it
+    runs again. Looking writes and starts nothing.
   - **change it** (at the end of that panel) does it, one of two ways. *Build it beside*, recommended since the system
     has results, builds a new system with the change under a name of its own, made from it (`hmr+fast+6_salt0.3`) and
     yours to edit; the first one isn't touched. *Change it here* asks for a second press: what the change replaces moves
@@ -176,6 +177,9 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
     run on your computer again; awh, the pull, the walkers and the windows are prepared, and submitted only with
     *submit them for me* on. *again…* beside a stage does that stage and what comes of it once more, without a change,
     by the system's own plan. An analysis's results stay where they are.
+  - What could not be done again is said beside the button, which then can't be pressed: an input that is gone, or a stage
+    the plan has off whose files a later stage needs. So is anything that changed in those folders since the page showed
+    them, on the press.
   - gmx-cypher runs `qq jobs -e` first and refuses while a job of these stages waits or runs. When qq can't be read,
     nothing moves until you tick that you looked. A job submitted in the second between that answer and the move can't
     be seen. If a move fails, or gmx-cypher is stopped between two, every file goes back; if a step of the new build
@@ -183,10 +187,10 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   - **build it again exactly…** (the same panel) builds the system's next repeat (`…r`, `…r1`) by its own record: its
     values and its own windows, the same commands on the same files. First it lists every input as *the same as then*,
     *changed since* or *gone*, by SHA-256. A changed mdp file can be read from the copy the system kept, if you tick
-    that; an input that changed and has no copy stops it. The force field is known by its name only. It says
-    which windows started another way, whether a topology was edited by hand on the way, and the GROMACS version then
-    and now. Exactly means the commands and the files,
-    not the trajectory: the random seeds are new.
+    that; an input that changed and has no copy stops it. The force field is known by its name only. It says which
+    windows and walkers started another way, whether a topology was edited by hand on the way, and the GROMACS version
+    then and now. For a system from before gmx-cypher recorded its inputs, the new one's notes list the files taken as
+    they are now, and don't call it exact. Exactly means the commands and the files, not the trajectory: the random seeds are new.
   - **export how it was built** saves a readable text, `how_<method>_<saccharide>_<sequence>.txt`, from the system's
     record alone: versions, each input's SHA-256, the values, what was worked out on the way (net charge, ions, each
     walker's and window's frame), every command in order with its answers, and what was changed since. What isn't
@@ -395,8 +399,10 @@ refused: matching it could take minutes. The queue runs a few at a time
   first, at most 300 files a second. They are looked at anew when you open *results*, and a result when you open it.
 - **rerun N in a batch**, under that filter, runs the listed (or ticked) results again, each by its own record: the same
   command, groups and options on the inputs as they are now, beside the old result, which stays. An energy's terms are
-  found by their names. Left out, and said: one whose input isn't there, one rerun already, one whose groups are picked
-  by number while the structure changed, and a WHAM with a window that hasn't finished; use *open in set-up* for those.
+  found by their names, and a WHAM reads the windows set-up ticks now: one you had ticked yourself is left out, and
+  named. Left out, and said: one whose input isn't there, one rerun already or waiting to be, one whose groups are picked
+  by number while the structure changed, and a WHAM with a window that hasn't finished, or whose run inputs have another
+  temperature now; use *open in set-up* for those.
   Afterwards both pages offer *compare old and new*.
 - **Archive**: select jobs that have ended and press *archive*: their files move to the jobs folder's `archive/`
   (a move, never a copy or a delete, never over another file), and they are not read at start. *archived* lists them,
@@ -682,6 +688,8 @@ job (`format: "gmx-cypher run"`, `version: 3`; versions 1 and 2 are read as RDF)
   `gmx dump -s` read them, and `n`, its own number, for a built system's window;
 - `recipe`: what *open in set-up* fills the steps with (a new job gets new names).
 
+Which result a job is a rerun of is not in the record but in the job's own file (`again`), so it is known here only.
+
 A job whose record says `running` when gmx-cypher starts again is marked *interrupted*; its record is not shown as
 a result elsewhere.
 
@@ -698,6 +706,8 @@ gmx-cypher can:
 - in compare: read the records and files you add, as above; a free energy's as the *free energy* card reads them, with
   the same `gmx dump -s` in the same cases, and on an AWH or WHAM result once you ask for a correction.
   A file a record names is read only when it is a plain file inside the allowed folders;
+- in results: look up (stat) the inputs that finished results name, inside the allowed folders only and at most 300 a
+  second, with the `build.json` of the system they lie in; and read one whose time alone changed, to compare its SHA-256;
 - in the overview: list folder and file names under the base folder's `solutions/` or another root inside the allowed
   folders (links followed only inside them), read each system's `build.json` and set-up's run records there (files of
   at most 4 MB); for *plan* and *what would change*, read the topology, mdp and structure files the system was built from

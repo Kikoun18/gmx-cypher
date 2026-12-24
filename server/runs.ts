@@ -168,7 +168,7 @@ export async function planRun(ctx: Ctx, req: RunRequest, roots: string[]): Promi
 }
 
 /** `f` over `items`, at most `limit` at a time, the results in order. */
-async function mapLimit<T, R>(items: T[], limit: number, f: (x: T) => Promise<R>): Promise<R[]> {
+export async function mapLimit<T, R>(items: T[], limit: number, f: (x: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
   let next = 0;
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => { while (next < items.length) { const i = next++; out[i] = await f(items[i]); } }));

@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { reportOf } from '../server/build-report';
 import { findWindows } from '../server/wham';
 import { Looks, requestAgain, staleOf } from '../server/stale';
-import { rerun, takeOut } from '../server/window-actions';
+import { leaveOut, rerun, takeOut } from '../server/window-actions';
 import type { RunRecord } from '../src/lib/record';
 import { canRerun, type Stale } from '../src/lib/stale';
 import { apiServer, FAKE_GMX, RUNNER, tmp } from './helpers';
@@ -122,6 +122,15 @@ describe('a result in a built system', () => {
     expect(windows!.map(x => x.tpr.split('/').at(-2))).toEqual(['1', '2', '3', '4', '6', '7', '8']);
   }, 60_000);
 
+  it('a WHAM with a window you ticked yourself: that a rerun leaves it out is said', async () => {
+    const g = await finished(), { base, b } = g, win = (window: number) => ({ run: g.at.run, dir: S, window });
+    await leaveOut(b, win(5));
+    await new Promise(z => setTimeout(z, 5));
+    const started = new Date().toISOString(), all = findWindows(join(base, US), '*/9.us.tpr', 'pullf', [base]).filter(x => x.n !== 2);
+    const r = { ...rdf().r, analysis: 'wham', started, ended: started, inputs: {}, windows: all.map(x => ({ n: x.n, tpr: info(x.tpr), pull: info(x.pull!) })), recipe: { options: {}, template: '{analysis}_{trajectory}', outDir: null, pull: 'pullf', windows: [] } } as unknown as RunRecord;
+    expect(await said(r, [base])).toEqual({ word: 'out of date', why: ['window 2 is not in it', 'a rerun is without window 5, which you left out'], rerun: true });
+  }, 60_000);
+
   it('the summary says when the walkers\' PMF is older than walker 1\'s energy file', async () => {
     const g = await finished(), { base, b } = g, w1 = join(base, S, '9.multiwalker/1'), out = join(w1, 'awh');
     mkdirSync(out, { recursive: true });
@@ -179,6 +188,34 @@ describe('many files', () => {
 });
 
 describe('several results rerun in one batch', () => {
+  it('a WHAM\'s temperature: refused when the run inputs have another now, or several', async () => {
+    const r = { ...rdf().r, analysis: 'wham', inputs: {}, windows: [], recipe: { options: { temp: '300' }, template: '{analysis}_{trajectory}', outDir: null, pull: 'pullx', windows: [{ tpr: '/x/1/u.tpr', pull: '/x/1/u_pullx.xvg' }] } } as unknown as RunRecord;
+    const again = (...temps: number[]) => requestAgain(r, [], new Looks(1e6), async () => [], async () => temps);
+    expect((await again(300)).options).toEqual({ temp: '300' });
+    // Nothing read there: gmx-cypher can't say more than the record does.
+    expect((await again()).options).toEqual({ temp: '300' });
+    await expect(again(310)).rejects.toThrow('it was made at 300 K, and its run inputs have 310 K now: open it in set-up');
+    await expect(again(300, 310)).rejects.toThrow('it was made at 300 K, and its run inputs have 300 and 310 K now: open it in set-up');
+  });
+
+  it('one whose rerun is queued, running or done is not started again, and is not offered', async () => {
+    const root = tmp('twice'), nvt = RUNNER + 'test/fixtures/nvt/';
+    copyFileSync(nvt + 'rerun.edr', join(root, 'rerun.edr'));
+    const s = await apiServer({ gmx: { ok: true, name: 'gmx', path: FAKE_GMX, version: '2025.4-PLUMED_spack' } });
+    await s.call('/api/config', { allow: [root] });
+    // Its record is completed, with its log, a moment after the job is done.
+    const done = async (id: string) => expect.poll(async () => (await s.call('/api/jobs/' + id + '/record')).json.complete, { timeout: 20_000 }).toBe(true);
+    const ids: string[] = [];
+    for (let i = 0; i < 3; i++) { ids.push((await s.call('/api/runs', { tool: 'energy', inputs: { edr: join(root, 'rerun.edr') }, groups: [], options: {}, terms: [1, 6] })).json.id); await done(ids[i]); }
+    appendFileSync(join(root, 'rerun.edr'), '\n');
+    const old: Stale = { word: 'out of date', why: [], rerun: true }, first = (await s.call('/api/batches/again', { ids })).json, second = (await s.call('/api/batches/again', { ids })).json;
+    expect(second.items.map((i: { status: string; error?: string }) => [i.status, i.error])).toEqual(ids.map(() => ['refused', 'its rerun is queued, running or done already']));
+    expect(ids.map(id => canRerun([], id, old, [first]))).toEqual([false, false, false]);
+    await expect.poll(async () => (await s.call('/api/batches')).json.flatMap((b: { items: { status: string; error?: string }[] }) => b.items.map(i => i.status + ' ' + (i.error ?? ''))).sort(), { timeout: 20_000 }).toEqual([...ids.map(() => 'refused its rerun is queued, running or done already'), ...ids.map(() => 'started ')]);
+    for (const i of (await s.call('/api/batches')).json.flatMap((x: { items: { job?: string }[] }) => x.items)) if (i.job) await done(i.job);
+    await s.close();
+  }, 60_000);
+
   it('an RDF, an energy and a WHAM: each its own command on the inputs as they are now, beside the old result, which stays', async () => {
     const root = tmp('again'), at = (f: string) => join(root, f), nvt = RUNNER + 'test/fixtures/nvt/';
     for (const f of ['nvt.xtc', 'nvt.tpr', 'nvt.gro', 'rerun.edr']) copyFileSync(nvt + f, at(f));

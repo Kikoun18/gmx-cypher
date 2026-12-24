@@ -18,6 +18,7 @@ import { JobFilters } from './JobFilters'
 import { JobsDiff } from './RunDiff'
 import { useArmed } from '../lib/armed'
 import { canRerun, type Stale } from '../lib/stale'
+import { useBatches } from '../batches'
 import { useStale } from '../stale'
 
 const WORD: Record<NonNullable<Stale['word']>, 'warning' | 'info'> = { 'out of date': 'warning', 'touched since': 'info', 'input gone': 'info', 'not checked': 'info' }
@@ -32,12 +33,14 @@ function Since({ job, jobs, stale, onPair }: { job: Job; jobs: Job[]; stale?: St
   </>
 }
 /** The listed results whose inputs changed, rerun in one batch (8c R5): what it does first, then the press, and again. */
-function RerunListed({ ids, all, onStarted }: { ids: string[]; all: number; onStarted: () => void }) {
-  const [armed, press] = useArmed(), [error, setError] = React.useState('')
-  const go = () => { if (press()) postJson('/api/batches/again', { ids }).then(onStarted, e => setError((e as Error).message)) }
+function RerunListed({ asked, jobs, stale, onStarted }: { asked: Job[]; jobs: Job[]; stale: Record<string, Stale>; onStarted: () => void }) {
+  const batches = useBatches(), ids = asked.filter(j => canRerun(jobs, j.id, stale[j.id], batches)).map(j => j.id), all = asked.length
+  // More of them may be found between the two presses: only those of the first are started.
+  const [armed, press] = useArmed(), [first, setFirst] = React.useState<string[]>([]), [error, setError] = React.useState('')
+  const go = () => { if (!armed) setFirst(ids); if (press()) postJson('/api/batches/again', { ids: first }).then(onStarted, e => setError((e as Error).message)) }
   return <div className="mb-1 flex flex-col gap-1 text-caption text-muted-foreground">
-    <Button variant={armed ? 'destructive' : 'outline'} size="sm" className="justify-start" disabled={!ids.length} onClick={go}>{armed ? 'click again to start ' + ids.length : 'rerun ' + ids.length + ' in a batch'}</Button>
-    <span>the same commands, groups and options on the inputs as they are now; the old results stay{all > ids.length ? ' · ' + (all - ids.length) + ' not in it: an input isn\'t there, its groups are for set-up, or it was rerun already' : ''}</span>
+    <Button variant={armed ? 'destructive' : 'outline'} size="sm" className="justify-start" disabled={!ids.length} onClick={go}>{armed ? 'click again to start ' + first.length : 'rerun ' + ids.length + ' in a batch'}</Button>
+    <span>the same commands, groups and options on the inputs as they are now; the old results stay{all > ids.length ? ' · ' + (all - ids.length) + ' not in it: an input isn\'t there, its groups are for set-up, or it was rerun, or waits to be' : ''}</span>
     {error && <Status level="error">{error}</Status>}
   </div>
 }
@@ -97,10 +100,13 @@ export function JobsView({ jobs: every, logs, loadLog, route, go, onRunAgain, va
   React.useEffect(() => { if (archive) readShelf() }, [archive, readShelf])
   // What became of the finished results' inputs (8c R5): asked for in the order listed, then the others. Not of the archived ones.
   const { inputs } = filter, order = React.useMemo(() => { if (archive) return []; const first = filterJobs(every, { ...filter, inputs: undefined }); return [...new Set([...first, ...every])].filter(j => j.status === 'done').map(j => j.id) }, [archive, every, filter])
-  const stale = useStale(order, route.view === 'results' && !archive ? route.job : null), checked = order.filter(id => stale[id]).length
+  const [stale, look] = useStale(order), checked = order.filter(id => stale[id]).length
   const jobs = React.useMemo(() => every.map(j => (stale[j.id]?.word ? { ...j, stale: stale[j.id].word! } : j)), [every, stale])
   const listed = React.useMemo(() => filterJobs(archive ? shelf ?? [] : jobs, filter), [archive, shelf, jobs, filter])
   const job = route.view === 'results' && !archive ? jobs.find(j => j.id === route.job) || listed[0] : undefined
+  // The one shown, or before the list is there the one the address names: what is seen of its files then holds for the list too.
+  const shown = job ? (job.status === 'done' ? job.id : null) : route.view === 'results' && !archive ? route.job : null
+  React.useEffect(() => { if (shown) look(shown) }, [shown, look])
   const selected = route.view === 'compare' ? route.jobs : job ? [job.id] : []
   const anchor = React.useRef<string | null>(selected[0] ?? null)
   React.useEffect(() => { if (job && !(job.id in logs)) loadLog(job.id) }, [job, logs, loadLog])
@@ -139,7 +145,7 @@ export function JobsView({ jobs: every, logs, loadLog, route, go, onRunAgain, va
         {!archive && selected.length === 2 && <Button variant="outline" size="sm" className="mb-1 justify-start" onClick={() => go({ view: 'compare', jobs: selected, filter, diff: true })} aria-current={diffing ? 'page' : undefined}
           title="what differs between the two jobs' records: options, inputs, groups, gmx, environment, frames">diff</Button>}
         {!archive && toArchive.length > 0 && <Button variant="ghost" size="sm" className="mb-1 justify-start" onClick={() => void archiveSelected()} title="their files move to the jobs folder's archive/; nothing is deleted, and unarchive brings them back">archive{toArchive.length > 1 ? ' · ' + String(toArchive.length).padStart(2, '0') : ''}</Button>}
-        {(inputs === 'out of date' || inputs === 'touched since') && <RerunListed ids={asked.filter(j => canRerun(jobs, j.id, stale[j.id])).map(j => j.id)} all={asked.length} onStarted={() => go({ view: 'setup', step: 'inputs', batch: true })} />}
+        {(inputs === 'out of date' || inputs === 'touched since') && <RerunListed asked={asked} jobs={jobs} stale={stale} onStarted={() => go({ view: 'setup', step: 'inputs', batch: true })} />}
         {said && <p className="m-0 text-caption text-muted-foreground" aria-live="polite">{said}</p>}
         {!jobs.length && <p className="m-0 text-control text-muted-foreground">no jobs yet</p>}
         {jobs.length > 0 && !listed.length && <p className="m-0 text-control text-muted-foreground">no job matches · <button type="button" className="underline underline-offset-2" onClick={() => onFilter({})}>clear the filters</button></p>}

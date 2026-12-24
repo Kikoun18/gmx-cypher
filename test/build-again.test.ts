@@ -9,7 +9,7 @@ import type { BuildRecord } from '../server/build-run';
 import type { BuildPlan } from '../src/lib/build/plan';
 import { shellQuote } from '../src/lib/command';
 import { howBuilt } from '../src/lib/build/howBuilt';
-import { apiServer, RUNNER } from './helpers';
+import { apiServer, RUNNER, tmp } from './helpers';
 import { copied, EIGHT, known, now, ONE, opts, plan, prepared, put, record, S, stamps } from './umbrella-system';
 
 const W = plan(EIGHT, ['walkers', 'us']), Q = 'hhhhhhhh', R = 'solutions/hmr+fast+6r/o111/' + Q;
@@ -85,6 +85,26 @@ describe('built again exactly', () => {
     expect(previewAgain(g.b, g.folder).unlike).toEqual(['salt 0.3 M · 30 NA_s and 30 CL_2s added → 0.15 M', 'window 3: 9.us.mdp: done another way then: write 9.us.mdp ../replaced/3_x/9.us.mdp']);
     writeFileSync(file, JSON.stringify({ ...record(await copied(g.base)), steps: rec.steps.map(({ reads: _r, version: _v, under: _u, ...s }) => s) }));
     expect(inputs(previewAgain(g.b, g.folder))).toMatchObject({ 'inputs/eq_nvt.mdp': 'not recorded', 'molecules/saccharides/o111.gro': 'not recorded' });
+    // Not called exact, then: the new system's own notes say which files it can't vouch for.
+    expect((await buildAgain(g.b, { folder: g.folder }).done).systems[0].notes).toContainEqual(expect.stringMatching(/^taken as they are now, since what they were then was not recorded: .*inputs\/eq_nvt\.mdp.*molecules\/saccharides\/o111\.gro/));
+  }, 60_000);
+
+  it('-maxwarn that steps ran with otherwise is said; a walker rebuilt from its neighbour too, also in the text', async () => {
+    const g = await system(), nine = [...EIGHT, { n: 9, at: 3.2, k: 1000 }];
+    process.env.FAKE_GMX_FATAL = '3/9.multiwalker.tpr'; process.env.FAKE_GMX_FATAL_ONCE = join(tmp('once'), 'm');
+    try { await (await changeHere(g.b, { folder: g.folder, plan: W, from: 'walkers' })).done; } finally { delete process.env.FAKE_GMX_FATAL; delete process.env.FAKE_GMX_FATAL_ONCE; }
+    await g.b.start({ ...W, science: { ...W.science, maxwarn: 7, umbrella: { windows: nine, last: 9 } } }, ONE, opts(g.base)).done;
+    const c = previewAgain(g.b, g.folder), text = howBuilt(record(g.base), '1.2');
+    expect([c.unlike, c.nothing]).toEqual([['walker 3: its start frame was walker 2\'s, after its own failed'], ['-maxwarn 6 → 7']]);
+    expect([text.includes('walker 3: 0.8 nm, from walker 2\'s start'), text.includes('walker 4: 1 nm, the pull\'s frame at ')]).toEqual([true, true]);
+  }, 60_000);
+
+  it('the pull went on since: the walkers prepared before keep their times, and only a new one has another', async () => {
+    const g = await system(), t3 = record(g.base).values!.t3, pullx = join(g.folder, '8.pull/pullx.xvg');
+    writeFileSync(pullx, readFileSync(pullx, 'utf8').split('\n').filter(Boolean).map((l, i) => (100000 + 2 * i).toFixed(1) + '\t' + l.split('\t')[1]).join('\n') + '\n');
+    await g.b.start({ ...W, science: { ...W.science, walkers: [...W.science.walkers, 3.2] } }, ONE, opts(g.base)).done;
+    expect([record(g.base).values!.t3, record(g.base).steps.filter(s => s.label === 'walker 3: its start frame').length]).toEqual([t3, 1]);
+    expect(Number(record(g.base).values!.t9)).toBeGreaterThanOrEqual(100000);
   }, 60_000);
 });
 
@@ -129,6 +149,9 @@ describe('how it was built', () => {
     // Failed before its first grompp: no command has the base folder's path, its error does.
     const failed = howBuilt({ ...r, steps: [{ ...r.steps[0], status: 'failed', error: 'no such file: ' + g.base + '/molecules/x.pdb' }] }, '1.2', g.base);
     expect([failed.includes(g.base), failed.includes('failed: no such file: BASE/molecules/x.pdb')]).toEqual([false, true]);
+    // A note may name the system's folder on the cluster's storage, which has your name in it too.
+    const noted = howBuilt({ ...r, notes: ['qq job 1, running · in /mnt/storage-brno12/home/x/' + S + '/9.us/2'] }, '1.2', g.base);
+    expect([noted.includes('home/x'), noted.includes('in BASE/' + S + '/9.us/2')]).toEqual([false, true]);
     put(g.base, '7.awh', ['7.awh.gro']);
     await (await changeHere(g.b, { folder: g.folder, plan: W, from: 'awh' })).done;
     expect(howBuilt(record(g.base), '1.2')).toMatch(/\d{4}-\d\d-\d\d \d\d:\d\d {2}awh again: 7\.awh\/ → replaced\/7\.awh_\d{8}_\d{6}\//);

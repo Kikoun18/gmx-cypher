@@ -4,7 +4,7 @@
 import * as React from 'react'
 import { postJson } from '../api'
 import { useArmed } from '../lib/armed'
-import { asideText, fateText, setAside as moves, stageName, type PlanWord, type StageFate, type StageRow, type SystemComparison } from '../lib/build/compare'
+import { fateText, setAside as moves, stageName, type PlanWord, type StageFate, type StageRow, type SystemComparison } from '../lib/build/compare'
 import type { BuildPlan, StageId } from '../lib/build/plan'
 import type { Tone } from '../lib/tones'
 import { cn, sizeText } from '../lib/utils'
@@ -52,6 +52,7 @@ function ChangeIt({ c, name, folder, plan, from, onStarted }: { c: SystemCompari
         <div className="flex flex-wrap items-center gap-3"><Button size="sm" disabled={busy || !method.trim()} onClick={() => go({ method: method.trim() })}>build it beside</Button></div>
       </> : !gone.length ? <span className="text-muted-foreground">nothing here would be done again: windows that differ are changed from their own card</span> : <>
         {c.job && <Status level="warning" word="check">{c.job}</Status>}
+        {c.stuck && <Status level="error">{c.stuck}</Status>}
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(420px,100%),1fr))] gap-x-5 gap-y-3">
           <div className="flex min-w-0 flex-col gap-1"><Section label="set aside, never deleted" />
             <table aria-label="set aside" className="w-full tabular-nums"><tbody>{gone.map(s => <tr key={s.stage} className="border-t border-border/60 first:border-0"><td className={TD}>{files(s)}</td><td className={cn(TD, 'text-muted-foreground')}>→ replaced/{s.folder ?? s.stage}_&lt;date&gt;_&lt;time&gt;/</td></tr>)}</tbody></table>
@@ -60,7 +61,7 @@ function ChangeIt({ c, name, folder, plan, from, onStarted }: { c: SystemCompari
             <Facts of={[['first', 'qq jobs is read: while a job of these stages waits or runs, nothing is moved'], ['runs here', runs(sb ? 'steps ' + sb.from + ' to ' + sb.of + ' of the solution builder' : '', again)], ['then', yours(again)],
               ['stays', [sb && sb.from! > 1 ? 'steps 1 to ' + (sb.from! - 1) : '', ...stay, results ? (results === 1 ? 'the result' : 'the ' + results + ' results') + ' in these folders' : ''].filter(Boolean).join(', ') || 'nothing']]} /></div>
         </div>
-        <div className="flex flex-wrap items-center gap-3"><Button size="sm" variant={armed ? 'destructive' : 'outline'} disabled={busy} onClick={() => { if (press()) go({ seen: asideText(c.stages) }) }}>{armed ? 'press once more: set ' + (gone.length === 1 ? 'it' : 'all ' + gone.length) + ' aside and build from ' + first : from ? 'do ' + stageName(from) + ' again' : 'change it here'}</Button>
+        <div className="flex flex-wrap items-center gap-3"><Button size="sm" variant={armed ? 'destructive' : 'outline'} disabled={busy || !!c.stuck} onClick={() => { if (press()) go({ seen: c.seen }) }}>{armed ? 'press once more: set ' + (gone.length === 1 ? 'it' : 'all ' + gone.length) + ' aside and build from ' + first : from ? 'do ' + stageName(from) + ' again' : 'change it here'}</Button>
           <span className="text-muted-foreground">nothing is deleted{!c.submits && ', and nothing is submitted for you'}</span></div>
       </>}
       {said('no job of these stages is running')}
@@ -70,6 +71,8 @@ function ChangeIt({ c, name, folder, plan, from, onStarted }: { c: SystemCompari
 
 export function WhatChanges({ name, folder, plan, onStarted }: { name: string; folder: string; plan: BuildPlan; /** Once a build has started from here. */ onStarted?: () => void }) {
   const [c, setC] = React.useState<SystemComparison | null>(null), [error, setError] = React.useState(''), [from, setFrom] = React.useState<StageId>()
+  // The button pressed goes with the comparison it was in: the keyboard goes on from the panel.
+  const top = React.useRef<HTMLElement>(null), turn = (to?: StageId) => { setC(null); setFrom(to); top.current?.focus() }
   React.useEffect(() => {
     let alive = true
     postJson<SystemComparison>('/api/build/compare/system', { folder, plan, from }).then(x => { if (alive) { setC(x); setError('') } }, e => { if (alive) setError((e as Error).message) })
@@ -77,9 +80,9 @@ export function WhatChanges({ name, folder, plan, onStarted }: { name: string; f
   }, [folder, plan, from])
   const results = c?.stages.filter(moves).reduce((n, s) => n + s.results, 0) ?? 0
   return (
-    <section aria-label={'what would change in ' + name} className="flex flex-col gap-3 text-caption">
+    <section ref={top} tabIndex={-1} aria-label={'what would change in ' + name} className="flex flex-col gap-3 text-caption outline-none">
       <div className="flex flex-col gap-0.5"><b className="text-control">what would change</b>
-        <span className="text-muted-foreground">{name} {from ? <> · {stageName(from)} again and what comes of it, by its own plan and the input files as they are now · <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => { setC(null); setFrom(undefined) }}>against the build plan again</button></> : <> · against the build plan open now, <b>{plan.name}</b></>}</span></div>
+        <span className="text-muted-foreground">{name} {from ? <> · {stageName(from)} again and what comes of it, by its own plan and the input files as they are now · <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => turn()}>against the build plan again</button></> : <> · against the build plan open now, <b>{plan.name}</b></>}</span></div>
       {error && <Status level="error">{error}</Status>}
       {!c ? !error && <span className="text-muted-foreground">reading its record and its input files…</span> : <>
         {c.differs.length > 0 ? <>
@@ -99,7 +102,7 @@ export function WhatChanges({ name, folder, plan, onStarted }: { name: string; f
               <td className={cn(TD, 'text-muted-foreground')}>{s.kept ? '' : s.why}</td>
               <td className={TD}>{moves(s) ? files(s) : '–'}</td>
               <td className={TD}>{s.ran ?? '–'}</td>
-              <td className={TD}>{s.fate !== 'todo' && !s.kept && s.stage !== from && <Button size="sm" variant="outline" aria-label={'do ' + stageName(s.stage) + ' of ' + name + ' again'} onClick={() => { setC(null); setFrom(s.stage) }}>again…</Button>}</td>
+              <td className={TD}>{s.fate !== 'todo' && !s.kept && s.stage !== from && <Button size="sm" variant="outline" aria-label={'do ' + stageName(s.stage) + ' of ' + name + ' again'} onClick={() => turn(s.stage)}>again…</Button>}</td>
             </tr>))}</tbody></table>
         {results > 0 && <span className="text-muted-foreground">{results === 1 ? 'one result in these folders stays where it is, and would be out of date' : results + ' results in these folders stay where they are, and would be out of date'}</span>}
         {(from || c.differs.length > 0) && <ChangeIt key={(from ?? '') + c.beside} c={c} name={name} folder={folder} plan={plan} from={from} onStarted={onStarted} />}

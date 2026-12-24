@@ -1,7 +1,7 @@
 // What goes along when a folder is set aside, and the renames that do it (8b, 8c). Nothing is copied or deleted: a
 // folder that is empty after its files moved is the only thing taken away.
 
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import type { StageId } from '../src/lib/build/plan';
 import { STEP_FOLDER } from '../src/lib/build/qq';
@@ -29,8 +29,8 @@ export function goes(dir: string, run = true): string[] {
 }
 /** The files at some of a folder's paths, and their bytes; and how many results there are in the folder. */
 export function weigh(dir: string, paths: string[]): { files: number; size: number } {
-  const all = paths.flatMap(p => { const at = join(dir, p); return statSync(at).isDirectory() ? readdirSync(at, { recursive: true, withFileTypes: true }).filter(e => e.isFile()).map(e => join(e.parentPath, e.name)) : [at]; });
-  return { files: all.length, size: all.reduce((n, f) => n + statSync(f).size, 0) };
+  const all = paths.flatMap(p => { const at = join(dir, p); return lstatSync(at).isDirectory() ? readdirSync(at, { recursive: true, withFileTypes: true }).filter(e => e.isFile()).map(e => join(e.parentPath, e.name)) : [at]; });
+  return { files: all.length, size: all.reduce((n, f) => n + lstatSync(f).size, 0) };
 }
 export const resultsIn = (dir: string) => readdirSync(dir, { recursive: true }).filter(f => String(f).endsWith('.run.json')).length;
 

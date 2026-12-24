@@ -5,12 +5,11 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { comparePlans, planLine, setAside, stageName, type FilesNow, type StageRow, type SystemComparison } from '../src/lib/build/compare';
+import { comparePlans, everyStep, planLine, setAside, stageName, type FilesNow, type StageRow, type SystemComparison } from '../src/lib/build/compare';
 import { keptMdp } from '../src/lib/build/made';
 import { mdpSummary } from '../src/lib/build/mdp';
-import { STAGES, systemsOf, type BuildPlan, type StageId, type System } from '../src/lib/build/plan';
+import { systemsOf, type BuildPlan, type StageId } from '../src/lib/build/plan';
 import { PROFILES, qqScript, STEP_FOLDER, walkersScript, type Profile } from '../src/lib/build/qq';
-import { planSystem } from '../src/lib/build/steps';
 import { LOG_TAIL, logEnd } from '../src/lib/build/syscheck';
 import { tail } from './build-check';
 import { readRecord, type BuildRecord } from './build-run';
@@ -58,11 +57,8 @@ function ranFor(root: string, stage: StageId): string | null {
   return ns + (Number.isFinite(wall) ? ' · last job ' + hours(wall) : '');
 }
 
-/** Every step the planner knows for a system, whatever its plan has off: what a stage's steps write. */
-export const allSteps = (plan: BuildPlan, sys: System) => planSystem({ ...plan, stages: STAGES.map(s => ({ ...(plan.stages.find(x => x.id === s.id) ?? { id: s.id, tiles: [] }), on: true })) }, sys);
-
 /** One system against a plan, with what the page says of each stage; `from`: that stage again, whatever differs. */
-export function comparePlan(root: string, plan: BuildPlan, profiles: Profiles = {}, allowed?: string[], from?: StageId): Omit<SystemComparison, 'beside' | 'job' | 'submits'> {
+export function comparePlan(root: string, plan: BuildPlan, profiles: Profiles = {}, allowed?: string[], from?: StageId): Omit<SystemComparison, 'beside' | 'job' | 'submits' | 'seen'> {
   const rec = readRecord(root);
   if (!rec) throw new HttpError(404, 'no build.json of gmx-cypher\'s in ' + root);
   const c = comparePlans(rec, plan, filesOf(root, rec, new Map(), allowed), from), { method, saccharide, sequence } = rec.system, [sys] = systemsOf({ methods: [method], saccharides: [saccharide], sequences: [sequence], repeats: 0 });
@@ -72,7 +68,7 @@ export function comparePlan(root: string, plan: BuildPlan, profiles: Profiles = 
     const file = now && setAside(s) && (s.stage === 'walkers' ? walkersScript(now.file, kept(now.file), n) : now.file), was = now && (file ? kept(file) : text(join(root, STEP_FOLDER[s.stage], basename(now.file))));
     if (now && was != null && was !== now.text) c.nothing.push('the qq script of ' + stageName(s.stage) + (file ? ', kept and used: ' + file : ''));
   }
-  const steps = allSteps(rec.plan, sys);
+  const steps = everyStep(rec, sys);
   const stages = c.stages.map((s): StageRow => {
     const folder = STEP_FOLDER[s.stage] || null, moves = setAside(s), at = moves && folder && existsSync(join(root, folder)) ? join(root, folder) : null;
     return { ...s, folder, ...weigh(root, moves ? ofStage(root, rec.system.dir, steps, s).map(([p]) => p) : []), results: at ? resultsIn(at) : 0, ran: ['awh', 'pull', 'walkers', 'us'].includes(s.stage) ? ranFor(root, s.stage) : null };

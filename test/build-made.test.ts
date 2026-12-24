@@ -136,6 +136,7 @@ describe('the mdp files a system was built with stay readable (T402)', () => {
 describe('the record\'s plan is the one its steps ran with (T407)', () => {
   const cases: [string, (p: BuildPlan) => BuildPlan, string][] = [
     ['salt', p => sci(p, { salt: 0.3 }), 'salt 0.15 → 0.3 M'],
+    ['the box, which its step\'s label names', p => sci(p, { box: 8 }), 'box 7 → 8 nm'],
     ['another mdp file', p => mdp(p, { nvt: 'eq_nvt2.mdp' }), 'the mdp of nvt eq_nvt.mdp → eq_nvt2.mdp'],
     ['every walker\'s distance', p => sci(p, { walkers: p.science.walkers.map(x => +(x + 0.1).toFixed(2)) }), 'walkers at 0.4, 0.6, 0.8, 1, 1.5, 2, 2.5, 3 → 0.5, 0.7, 0.9, 1.1, 1.6, 2.1, 2.6, 3.1 nm'],
     ['fewer walkers', p => sci(p, { walkers: p.science.walkers.slice(0, 6) }), 'walkers at 0.4, 0.6, 0.8, 1, 1.5, 2, 2.5, 3 → 0.4, 0.6, 0.8, 1, 1.5, 2 nm'],
@@ -161,6 +162,14 @@ describe('the record\'s plan is the one its steps ran with (T407)', () => {
     const base = await prepared(W), s = await go(base, { ...sci(W, { maxwarn: 9, answersBySequence: { rrrrrrrr: '1 8 1 1' } }), name: 'another' });
     expect(s.notes.filter(n => n.startsWith('not applied'))).toEqual([]);
     expect([record(base).plan.science.maxwarn, record(base).plan.name]).toEqual([6, W.name]);
+  });
+  it('a tile turned off after its steps ran: the plan keeps it, it is said, and a stage still to do has the new plan\'s', async () => {
+    const without = (p: BuildPlan, type: string): BuildPlan => ({ ...p, stages: p.stages.map(s => ({ ...s, tiles: s.tiles.map(t => (t.type === type ? { ...t, on: false } : t)) })) }), base = await prepared(W);
+    const s = await go(base, without(without(W, 'hmr'), 'charge'));
+    expect([record(base).plan.stages, s.notes.filter(n => n.startsWith('not applied'))]).toEqual([W.stages, ['not applied to what was done before: hydrogen masses on → off · charge check on → off']]);
+    const later = await nvt();
+    await go(later, without(NPT, 'charge'));
+    expect([record(later).plan.stages[3].tiles.map(t => t.on), record(later).steps.some(x => x.label.startsWith('charge check'))]).toEqual([[true, false], false]);
   });
   it('a value whose steps are still to do is the new plan\'s: the walkers after the pull', async () => {
     const base = baseFolder(), later = sci(W, { walkers: [0.5, 0.9] });

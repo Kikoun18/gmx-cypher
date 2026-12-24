@@ -2,15 +2,15 @@
 // replaced/ first; a stage done again without a change; and a failed system rebuilt. What came before the first step the
 // change touches stays as it was, by SHA-256 and time; nothing moves while a job waits or runs, as qq says at that very
 // moment. Fake tools; what a run left, and the results, are constructed.
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { umbrellaRows } from '../server/build-report';
 import { buildBeside, changeHere, previewChange, rebuild } from '../server/change-system';
 import { goes } from '../server/set-aside';
-import { Unanswered } from '../server/window-actions';
+import { takeOut, Unanswered } from '../server/window-actions';
 import type { BuildPlan, Science, StageId } from '../src/lib/build/plan';
-import { asideText, besideName } from '../src/lib/build/compare';
+import { asideText, besideName, offNeeded } from '../src/lib/build/compare';
 import { tmp } from './helpers';
 import { builder, copied, EIGHT, known, now, ONE, opts, plan, prepared, put, record, RUN, S, stamps } from './umbrella-system';
 
@@ -54,6 +54,13 @@ describe('beside', () => {
   ])('the name %j is refused', async (method, words) => {
     const { base, b, folder, was } = await finished();
     expect(() => buildBeside(b, { folder, plan: sci({ salt: 0.3 }), method })).toThrow(words);
+    expect([stamps(base), readdirSync(join(base, 'solutions'))]).toEqual([was, ['hmr+fast+6']]);
+  }, 60_000);
+  it('a plan that has a stage off which a new system needs is refused, and nothing is made', async () => {
+    const { base, b, folder, was } = await finished();
+    expect(() => buildBeside(b, { folder, plan: off('npt', sci({ salt: 0.3 })), method: 'hmr+fast+6_x' })).toThrow('the plan has npt off, which awh needs in a new system: turn it on');
+    // awh is no way to anything else.
+    expect(offNeeded(off('awh'))).toBe(null);
     expect([stamps(base), readdirSync(join(base, 'solutions'))]).toEqual([was, ['hmr+fast+6']]);
   }, 60_000);
   it('names from what differs: a value, the walkers, an mdp by its stage, a file, at most three', () => {
@@ -185,13 +192,13 @@ describe('refused, with every file as it was', () => {
 describe('refused after the panel was read, with every file as it was', () => {
   it('more would be set aside than it said; an input that is gone, unless no step of it is done again', async () => {
     const g = await finished(), at = async (ask: { plan: BuildPlan; from?: StageId; seen?: string }, words: RegExp) => { await expect(changeHere(g.b, { folder: g.folder, ...ask })).rejects.toThrow(words); expect(stamps(g.base)).toEqual(g.was); };
-    const seen = asideText(previewChange(g.b, { folder: g.folder, plan: NINE }).stages), mdp = join(g.base, 'inputs/eq_nvt.mdp');
-    expect([seen, asideText(previewChange(g.b, { folder: g.folder, plan: sci({ salt: 0.3 }) }).stages)]).toEqual(['multiwalker', 'solution builder from step 13, minimisation, nvt, npt, awh, pull, multiwalker, umbrella']);
+    const seen = previewChange(g.b, { folder: g.folder, plan: NINE }).seen, mdp = join(g.base, 'inputs/eq_nvt.mdp');
+    expect([NINE, sci({ salt: 0.3 })].map(p => asideText(previewChange(g.b, { folder: g.folder, plan: p }).stages))).toEqual(['multiwalker', 'solution builder from step 13, minimisation, nvt, npt, awh, pull, multiwalker, umbrella']);
     appendFileSync(mdp, 'nsteps = 7\n');
-    await at({ plan: NINE, seen }, /^what would be set aside is no longer what was shown \(now nvt, npt, awh, pull, multiwalker, umbrella\): open the panel again$/);
+    await at({ plan: NINE, seen }, /^what would be set aside is no longer what was shown \(now nvt, npt, awh, pull, multiwalker, umbrella, \d+ files, [\d.]+ [kM]B\): open the panel again$/);
     renameSync(mdp, mdp + '.away');
     await at({ plan: W, from: 'min' }, /^inputs\/eq_nvt\.mdp is not there now, and nvt: grompp 5\.eqnvt needs it: put it back first$/);
-    expect((await (await changeHere(g.b, { folder: g.folder, plan: W, from: 'awh', seen: 'awh' })).done).systems[0].status).toBe('cluster');
+    expect((await (await changeHere(g.b, { folder: g.folder, plan: W, from: 'awh', seen: previewChange(g.b, { folder: g.folder, plan: W, from: 'awh' }).seen })).done).systems[0].status).toBe('cluster');
   }, 60_000);
 });
 
@@ -245,5 +252,101 @@ describe('rebuild of a failed system', () => {
     expect(stamps(base)).toEqual(was);
     read = now();
     expect((await (await rebuild(b, failed.id, S)).done).systems[0]).toMatchObject({ status: 'cluster', notes: expect.arrayContaining([expect.stringMatching(/^the failed folder was moved to/)]) });
+  }, 60_000);
+});
+
+// Found by the review of batch 8c: each moved finished work, and then the build couldn't go on.
+describe('what the build could not go on from is said before the press, and nothing moves', () => {
+  const stuck = async (g: Awaited<ReturnType<typeof finished>>, ask: { plan: BuildPlan; from?: StageId }, words: string) => {
+    g.was = stamps(g.base);
+    expect(previewChange(g.b, { folder: g.folder, ...ask }).stuck).toBe(words);
+    await expect(changeHere(g.b, { folder: g.folder, ...ask })).rejects.toThrow(words);
+    expect(stamps(g.base)).toEqual(g.was);
+  };
+  it('a stage the plan has off, which a later one needs', async () => {
+    const g = await finished(), nvt = sci({ mdp: { ...W.science.mdp, nvt: 'other.mdp' } });
+    writeFileSync(join(g.base, 'inputs/other.mdp'), 'integrator = md\nnsteps = 9\n');
+    await stuck(g, { plan: off('npt', nvt) }, '6.eqnpt/6.eqnpt.gro would be set aside with npt, which the plan has off, and awh: make_ndx needs it: turn npt on');
+    await stuck(g, { plan: off('pull', sci({ salt: 0.3 })) }, '8.pull/8.pull.xtc would be set aside with pull, which the plan has off, and multiwalker: walker 1 needs it: turn pull on');
+  }, 60_000);
+  it('an input that is gone, which the solution builder read first, also in a record from before', async () => {
+    const g = await finished(), mdp = join(g.base, 'inputs/minim.mdp'), file = join(g.folder, 'build.json');
+    renameSync(mdp, mdp + '.away');
+    await stuck(g, { plan: W, from: 'min' }, 'inputs/minim.mdp is not there now, and minimisation: grompp 4.minim needs it: put it back first');
+    renameSync(mdp + '.away', mdp); renameSync(join(g.base, 'inputs/eq_nvt.mdp'), join(g.base, 'inputs/eq_nvt.away'));
+    writeFileSync(file, JSON.stringify({ ...record(g.base), steps: record(g.base).steps.map(({ reads: _r, version: _v, under: _u, ...s }) => s) }));
+    await stuck(g, { plan: W, from: 'nvt' }, 'inputs/eq_nvt.mdp is not there now, and nvt: grompp 5.eqnvt needs it: put it back first');
+  }, 60_000);
+});
+
+describe('what the panel promised is what is done', () => {
+  it('nvt again in a system last continued with only awh and the pull on: npt too, by everything it was built with', async () => {
+    const { base, b, folder, was } = await finished();
+    await b.start({ ...W, stages: W.stages.map(s => ({ ...s, on: s.id === 'awh' || s.id === 'pull' })) }, ONE, opts(base)).done;
+    expect(previewChange(b, { folder, plan: W, from: 'nvt' }).stages.map(s => s.fate)).toEqual(['stays', 'stays', 'again', 'again', 'submit', 'submit', 'after', 'after']);
+    const run = await (await changeHere(b, { folder, plan: W, from: 'nvt' })).done;
+    expect([run.systems[0].status, run.systems[0].error, folders(touched(base, was))]).toEqual(['cluster', undefined, ['5.eqnvt', '6.eqnpt', '7.awh', '8.pull', '9.multiwalker', '9.us']]);
+  }, 60_000);
+  it.each(['saccharide', 'peptide'])('the %s\'s editconf tile off: from the step that writes its file anew, and the build ends', async mol => {
+    const { base, b, folder, was } = await finished(), asked: BuildPlan = { ...W, stages: W.stages.map(s => ({ ...s, tiles: s.tiles.map(t => (t.type === 'editconf' && t.mol === mol ? { ...t, on: false } : t)) })) };
+    expect(previewChange(b, { folder, plan: asked }).stages[0]).toMatchObject({ stage: 'sb', from: mol === 'saccharide' ? 3 : 7 });
+    const run = await (await changeHere(b, { folder, plan: asked })).done;
+    expect([run.systems[0].status, run.systems[0].error, moved(base, was)]).toEqual(['cluster', undefined, []]);
+    expect(previewChange(b, { folder, plan: asked }).word).toBe('as the plan');
+  }, 60_000);
+  it('more in the folders than the panel showed, or changed by another page since: refused', async () => {
+    const g = await finished(), ask = { folder: g.folder, plan: NINE }, seen = previewChange(g.b, ask).seen, no = async () => { const was = stamps(g.base); await expect(changeHere(g.b, { ...ask, seen })).rejects.toThrow(/^what would be set aside is no longer what was shown \(now multiwalker, \d+ files, /); expect(stamps(g.base)).toEqual(was); };
+    writeFileSync(join(g.folder, '9.multiwalker/1/9.multiwalker.xtc'), Buffer.alloc(1 << 20));
+    await no();
+    const again = previewChange(g.b, { ...ask, from: 'walkers' }).seen;
+    await (await changeHere(g.b, { ...ask, from: 'walkers', seen: again })).done;
+    // The same press from another page that still shows the first.
+    await expect(changeHere(g.b, { ...ask, from: 'walkers', seen: again })).rejects.toThrow(/no longer what was shown/);
+  }, 60_000);
+  it('qq silent, an older read that has the job, and your word that it ended: the build goes on', async () => {
+    const old = await now('8.pull')(), g = await finished({ jobs: () => old, jobsNow: async () => ({ ...old, qq: { ok: false, error: 'qq: command not found' } }) as never });
+    await expect(changeHere(g.b, { folder: g.folder, plan: W, from: 'pull' })).rejects.toBeInstanceOf(Unanswered);
+    const run = await (await changeHere(g.b, { folder: g.folder, plan: W, from: 'pull' }, true)).done;
+    expect([run.systems[0].status, run.systems[0].error]).toEqual(['cluster', undefined]);
+  }, 60_000);
+});
+
+describe('the record says what became of it', () => {
+  it('gmx-cypher stopped in the first step after a change: the record has the change, and resume goes on with it', async () => {
+    const home = tmp('home'), { base, b, folder } = await finished({ home, exec: () => ({ id: 'never', done: new Promise(() => {}) }) }), { run } = await changeHere(b, { folder, plan: NINE });
+    await expect.poll(() => run.systems[0].stage).toBe('walkers');
+    expect([record(base).build, record(base).plan.science.walkers.length, record(base).status]).toEqual([run.id, 9, 'building']);
+    const next = builder({ home, jobsNow: now() });
+    expect((await next.retry(run.id, S, 'resume').done).systems[0]).toMatchObject({ status: 'cluster' });
+    expect(previewChange(next, { folder, plan: NINE }).word).toBe('as the plan');
+  }, 60_000);
+  it('a stage whose folder you deleted is not said to be moved, and every folder it names is there', async () => {
+    const { base, b, folder } = await finished();
+    rmSync(join(folder, '7.awh'), { recursive: true });
+    await takeOut(b, { run: record(base).build, dir: S, window: 3 });
+    await (await changeHere(b, { folder, plan: W, from: 'nvt' })).done;
+    const rec = record(base);
+    expect(rec.moved!.map(m => m.stage).filter(Boolean)).toEqual(['nvt', 'npt', 'pull', 'walkers', 'us']);
+    expect(rec.folders.filter(f => !existsSync(join(base, f)))).toEqual([]);
+  }, 60_000);
+  it('stopped between the [ CARB ] group and the record: it is in the index once', async () => {
+    const { base, b, folder } = await finished(), file = join(folder, 'build.json');
+    await (await changeHere(b, { folder, plan: W, from: 'awh' })).done;
+    const rec = record(base), at = rec.steps.findLastIndex(s => s.stage === 'awh' && s.label === '[ CARB ] appended');
+    writeFileSync(file, JSON.stringify({ ...rec, steps: rec.steps.filter((s, i) => s.stage !== 'awh' || i < at) }));
+    await b.start(W, ONE, opts(base)).done;
+    expect(readFileSync(join(folder, '7.awh/index.ndx'), 'utf8').match(/^\[ CARB \]$/gm)).toHaveLength(1);
+  }, 60_000);
+});
+
+describe('links', () => {
+  it('a folder of the system that is a link: nothing is taken out of where it leads; a link to nothing beside a result', async () => {
+    const g = await finished(), there = tmp('elsewhere');
+    renameSync(join(g.folder, 'visualization'), join(there, 'visualization')); symlinkSync(join(there, 'visualization'), join(g.folder, 'visualization'));
+    await expect(changeHere(g.b, { folder: g.folder, plan: W, from: 'min' })).rejects.toThrow(/visualization is a link/);
+    expect([existsSync(join(there, 'visualization/4.potE_minim.xvg')), existsSync(join(g.folder, 'replaced'))]).toEqual([true, false]);
+    const h = await finished();
+    symlinkSync(join(there, 'nothing'), join(h.folder, '7.awh/gone.xtc'));
+    expect(previewChange(h.b, { folder: h.folder, plan: W, from: 'awh' }).stages[4]).toMatchObject({ stage: 'awh', fate: 'submit' });
   }, 60_000);
 });

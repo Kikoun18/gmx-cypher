@@ -260,6 +260,16 @@ describe('a failure half-way', () => {
     expect((await b.start(PLAN, ONE, opts(base)).done).systems[0].notes).toContain('every step was done before');
   }, 60_000);
 
+  it('grompp fails with a template edited since: the copy kept of its text is in the record', async () => {
+    const { base, b, at } = await finished();
+    writeFileSync(join(base, 'inputs/10.us.1.mdp'), readFileSync(join(base, 'inputs/10.us.1.mdp'), 'utf8') + 'nstlog = 7\n');
+    process.env.FAKE_GMX_FATAL = '3/9.us.tpr';
+    await expect(rerun(b, at, { why: 'template' })).rejects.toThrow(/^window 3 was not prepared/);
+    const kept = readdirSync(join(base, S, 'inputs')).map(f => S + '/inputs/' + f);
+    expect(kept).toContain(S + '/inputs/10.us.1_2.mdp');
+    expect(kept.filter(f => !record(base).files[f])).toEqual([]);
+  }, 60_000);
+
   it('the old folder can\'t come back: where it is, is named, and the record says it', async () => {
     const { base, b, at } = await finished(), was = stamps(base);
     process.env.FAKE_GMX_FATAL = '3/9.us.tpr';

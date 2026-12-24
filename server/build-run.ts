@@ -16,7 +16,8 @@ import { fatalText } from '../src/lib/build/fatal';
 import { local, writeSummary } from './build-report';
 import { afterPull, BASE, NAMES, nameProblem, plannedWindows, planProblems, systemsOf, upgradePlan, type BuildPlan, type Systems, type System, type Umbrella } from '../src/lib/build/plan';
 import { jobSystem } from '../src/lib/build/jobs';
-import { continuedPlan, keptMdp } from '../src/lib/build/made';
+import { stageName } from '../src/lib/build/compare';
+import { continuedPlan, keptMdp, work } from '../src/lib/build/made';
 import { mdpSettings } from '../src/lib/build/mdp';
 import { freeRepeat, hint, needed, quarantineName, stepsLeft } from '../src/lib/build/retry';
 import { DEFAULT_QUEUE, PROFILES, qqScript, qqSubmit, type Profile } from '../src/lib/build/qq';
@@ -249,7 +250,7 @@ export function undoChange(base: string, rec: BuildRecord, why: string): { rec: 
     if (existsSync(at(S + dir))) { c.moving = { from: S + dir, to: S + c.to }; writeJson(at(S + 'build.json'), rec); }
     renameAll([[at(S + c.to), at(S + dir)]]);
   }
-  const halves = (rec.moved ?? []).slice(was.moved?.length ?? 0).filter(m => m.to.startsWith(S + NAMES.us + '/failed/')), left = (p: string) => halves.some(m => p.startsWith(m.to + '/'));
+  const halves = (rec.moved ?? []).slice(was.moved?.length ?? 0).filter(m => m.to.startsWith(S + NAMES.us + '/failed/')), left = (p: string) => halves.some(m => p.startsWith(m.to + '/')) || (p.startsWith(S + NAMES.inputs + '/') && !(p in was.files));
   const now: BuildRecord = {
     ...was, folders: [...new Set([...was.folders, ...rec.folders])], backups: [...was.backups, ...rec.backups.filter(left)], files: { ...was.files, ...Object.fromEntries(Object.entries(rec.files).filter(([p]) => left(p))) },
     moved: [...(was.moved ?? []), ...halves], notes: [...was.notes, 'window ' + c.window + (!c.to ? ' was not added: ' + why : ' was not ' + (c.to.startsWith(NAMES.us + '/replaced/') ? 'rerun (' + c.why + ')' : c.why) + ': ' + why + ', and its folder is back as it was')],
@@ -268,6 +269,21 @@ export function undoReplacing(base: string, rec: BuildRecord, why: string): Buil
   writeJson(join(root, 'build.json'), now);
   return now;
 }
+/** The plan a system was built with: its record's, with every stage that was done on, since the last plan it was continued with may have some off. */
+export const planThen = (rec: BuildRecord): BuildPlan => ({ ...rec.plan, stages: rec.plan.stages.map(s => ({ ...s, on: s.on || rec.steps.some(x => x.stage === s.id && x.status === 'done') })) });
+type ToDo = { steps: Step[]; left: number[] };
+/** The asked plan with the tiles of each finished stage as its own plan has them, and which of those it has off. */
+function ownTiles(prev: BuildRecord, asked: BuildPlan, now: ToDo, was: ToDo): { plan: BuildPlan; not: string[] } {
+  const idle = (t: ToDo, id: string) => !t.left.some(i => t.steps[i].stage === id), not: string[] = [];
+  const stages = asked.stages.map(s => {
+    const own = prev.plan.stages.find(x => x.id === s.id);
+    if (!own || !prev.steps.some(x => x.stage === s.id && x.status === 'done') || !idle(was, s.id) || (s.on && !idle(now, s.id))) return s;
+    const off = !s.on || CLUSTER.includes(s.id) ? [] : was.steps.filter(x => x.stage === s.id && !now.steps.some(y => work(y) === work(x)));
+    not.push(...off.filter((x, i) => x.tile !== off[i - 1]?.tile).map(x => (x.tile === 'md' ? stageName(s.id) : x.label.replace(/ \(.*\)$/, '')) + ' on → off'));
+    return { ...s, tiles: own.tiles };
+  });
+  return { plan: { ...asked, stages }, not };
+}
 /** The record a build goes on from: a change that gmx-cypher was stopped in is undone first. */
 const settled = (base: string, rec: BuildRecord | null) => (rec?.replacing ? undoReplacing(base, rec, STOPPED) : rec?.changing ? undoChange(base, rec, STOPPED).rec : rec);
 
@@ -275,7 +291,7 @@ export class Builder extends EventEmitter {
   private readonly runs = new Map<string, BuildRun>();
   private readonly dir: string;
   /** The build running, or what is being changed (`changing`): a system, or a window of it. */
-  private current: { id: string; cancelled: boolean; job?: string; changing?: string } | null = null;
+  private current: { id: string; cancelled: boolean; job?: string; changing?: string; looked?: StageId[] } | null = null;
 
   readonly o: BuilderOptions;
 
@@ -312,8 +328,8 @@ export class Builder extends EventEmitter {
   private alone() { if (this.current) throw new Error((this.current.changing ? this.current.changing + ' is being changed' : 'a build is running') + ': one at a time'); }
   private save(r: BuildRun) { writeJson(join(this.dir, r.id + '.json'), r); this.emit('build', r); }
 
-  /** Starts a build of every system (one at a time); `done` resolves when it ends. Refused while one runs. `copies`: inputs a new system reads from the texts kept of them, each copied into its folder first (8c R4). */
-  start(plan: BuildPlan, systems: Systems, o: { base: string; ifExists: IfExists; onFailure: 'next' | 'stop'; copies?: Record<string, string> }): { run: BuildRun; done: Promise<BuildRun> } {
+  /** Starts a build of every system (one at a time); `done` resolves when it ends. Refused while one runs. `copies`: inputs a new system reads from the texts kept of them, each copied into its folder first (8c R4). `looked`: stages just set aside, where no job is, as was made sure before (8c R3). */
+  start(plan: BuildPlan, systems: Systems, o: { base: string; ifExists: IfExists; onFailure: 'next' | 'stop'; copies?: Record<string, string>; looked?: StageId[] }): { run: BuildRun; done: Promise<BuildRun> } {
     this.alone();
     const id = 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     const list = systemsOf(systems);
@@ -323,7 +339,7 @@ export class Builder extends EventEmitter {
     };
     this.runs.set(id, run);
     sums.clear();
-    this.current = { id, cancelled: false };
+    this.current = { id, cancelled: false, looked: o.looked };
     this.save(run);
     const done = (async () => {
       for (let i = 0; i < list.length; i++) {
@@ -479,6 +495,8 @@ export class Builder extends EventEmitter {
     const left = ['', ...walkers].flatMap(d => { const mine = existsSync(join(base, at, d)) ? resultFiles(join(base, at, d)) : null; return list(d).filter(e => !e.isDirectory() && !mine?.has(e.name)).map(e => d + e.name); })
       .filter(f => !files[at + '/' + f] && !own.includes(at + '/' + f.replace(/\.part$/, '')) && !/^(#.*#$|\.)/.test(basename(f))).sort();
     if (left.length) return few(left);
+    // The last read of the cluster tab is older than the look before a change.
+    if (this.current?.looked?.includes(step.stage)) return null;
     const read = this.o.jobs?.(), here = (dir: string | null) => { const j = jobSystem(dir, [sys]); return j?.stage === step.stage && (j.window ?? null) === (step.stage === 'us' ? Number(basename(at)) : null); };
     const jobs = read?.qq.ok ? read.qq.table.jobs.filter(j => here(j.inputDir)) : [], { state, job } = windowState({ gro: false, tpr: true, failed: [], jobs });
     if (!job || !(state === 'queued' || state === 'running')) return null;
@@ -532,10 +550,13 @@ export class Builder extends EventEmitter {
     const own = prev && ownWindows(prev, plan);
     if (prev?.windowsChanged) plan = { ...plan, science: { ...plan.science, umbrella: prev.plan.science.umbrella } };
     const from = prev?.from ?? Object.fromEntries(Object.keys(copies).map(p => [p, sys.dir + '/' + p]));
-    // Continue: the steps the record does not have as done, or whose output is gone (T376).
-    const toDo = (p: BuildPlan) => { const steps = readFrom(planSystem(p, sys, { base, profiles: this.o.profiles?.() ?? {}, script: f => { try { return readFileSync(join(base, f), 'utf8'); } catch { return null; } } }), base, from); return { steps, left: prev ? stepsLeft(steps, prev, f => existsSync(resolve(base, f))) : steps.map((_, i) => i) }; };
+    // Continue: the steps the record does not have as done, or whose output is gone (T376); one whose label names another box now is done (T407).
+    const named = (steps: Step[]) => ({ ...prev!, steps: prev!.steps.map(x => (x.stage === 'sb' ? { ...x, label: steps.find(y => work(y) === work(x))?.label ?? x.label } : x)) });
+    const toDo = (p: BuildPlan) => { const steps = readFrom(planSystem(p, sys, { base, profiles: this.o.profiles?.() ?? {}, script: f => { try { return readFileSync(join(base, f), 'utf8'); } catch { return null; } } }), base, from); return { steps, left: prev ? stepsLeft(steps, named(steps), f => existsSync(resolve(base, f))) : steps.map((_, i) => i) }; };
     let { steps, left } = toDo(plan);
-    // What is done keeps the values it ran with, and the record's plan with it (T407).
+    // What is done keeps the values it ran with, and the record's plan with it (T407); a stage with nothing left to do, by this plan or its own, its tiles too.
+    const kept = prev && ownTiles(prev, plan, { steps, left }, toDo(planThen(prev)));
+    if (kept) plan = kept.plan;
     const goes = prev && continuedPlan(prev, plan, left.map(i => steps[i]));
     if (goes) { plan = goes.plan; ({ steps, left } = toDo(plan)); }
     const held = prev && this.inTheWay(base, sys, steps, left, plan, prev);
@@ -543,7 +564,8 @@ export class Builder extends EventEmitter {
     // A continued system keeps what its earlier builds noted and the submit lines they printed (the review's finding 9).
     if (prev) { s.notes.unshift(...prev.notes.filter(n => !/^(continued at|waits for|its own|not applied to) /.test(n))); s.submit = offered(prev.submit, sys, plan); }
     if (own) s.notes.push('its own ' + own + ': the build plan\'s are not used');
-    if (goes?.not.length) s.notes.push('not applied to what was done before: ' + goes.not.join(' · '));
+    const not = [...(kept?.not ?? []), ...(goes?.not ?? [])];
+    if (not.length) s.notes.push('not applied to what was done before: ' + not.join(' · '));
     const record: BuildRecord = prev
       ? { ...prev, runner: this.o.version, build: run.id, plan, started: s.started!, ended: undefined, status: 'building', notes: s.notes, submit: [...prev.submit] }
       : {
@@ -583,6 +605,8 @@ export class Builder extends EventEmitter {
       record.files[key] = await fileRecord(at, f.step);
       s.notes.push(basename(key) + ': its includes of files in this folder now read ./<file> (written from ff/ before, they led nowhere)');
     }
+    // Its first step may take long: the record names this build, and what it goes on with, before it.
+    if (prev && left.length) writeJson(recordFile, record);
     let cluster = steps.some((x, i) => !left.includes(i) && scriptOf(x) && CLUSTER.includes(x.stage));
     // The walkers and the windows that failed to prepare, each with why: the others go on (T219, T248).
     const failed: Record<Group, Map<number, string>> = { walkers: new Map(), us: new Map() };
@@ -600,7 +624,8 @@ export class Builder extends EventEmitter {
         }
         if (step.stage === 'walkers' && !frames && pulled) {
           frames = true;
-          for (const w of walkerFrames(pulled, plan.science.walkers)) {
+          const mine = new Set(left.map(k => steps[k]).filter(x => x.stage === 'walkers' && isStartFrame(x)).map(x => member(x)!.n));
+          for (const w of walkerFrames(pulled, plan.science.walkers).filter(w => mine.has(w.walker))) {
             values['t' + w.walker] = String(w.time);
             if (w.far) s.notes.push('walker ' + w.walker + ' starts at ' + w.distance.toFixed(3) + ' nm, ' + w.off.toFixed(2) + ' nm from its target ' + w.target + ' nm');
           }
@@ -894,8 +919,9 @@ export class Builder extends EventEmitter {
       case 'water-sol': return renameWater(read(q + '.top'), 'SOL');
       case 'hmr': return hmrTopology(read(q + '.top'), sys);
       case 'carb': {
-        const carb = readFileSync(resolve(base, step.reads[0]), 'utf8');
-        return read(step.argv[0]) + carbGroup(Number(carb.split('\n')[1].trim()));
+        const carb = readFileSync(resolve(base, step.reads[0]), 'utf8'), ndx = read(step.argv[0]);
+        // There already when gmx-cypher was stopped before the record said so.
+        return /^\[ CARB \]$/m.test(ndx) ? ndx : ndx + carbGroup(Number(carb.split('\n')[1].trim()));
       }
       case 'us-mdp': {
         // The window of the folder's number (T356); its template is the one the step reads.

@@ -80,7 +80,9 @@ export async function staleOf(r: RunRecord, allowed: string[], looks: Looks, fre
   const roots = allowed.map(real).filter(x => x !== null), sys = await whamSystem(r, roots, looks, fresh);
   if (sys) {
     for (let i = 0; i < 2 * r.windows!.length; i++) await looks.turn();
-    const why = few(changedSince(sys.base, sys.rec, r)), now = windowsNow(r, sys, roots);
+    const now = windowsNow(r, sys, roots), since = changedSince(sys.base, sys.rec, r), byHand = since.length ? r.windows!.flatMap(({ n }) => (n && sys.rec.whamWithout?.some(x => x.window === n) && !since.some(s => s.startsWith('window ' + n + ' ')) ? [n] : [])) : [];
+    // Ticked in set-up against what the system says: a batch follows the system.
+    const why = [...few(since), ...(byHand.length ? ['a rerun is without window ' + byHand.join(', ') + ', which you left out'] : [])];
     if (!why.length) return { word: null, why, rerun: true };
     // Rerun without a window that is still to come, the PMF would have a gap no one chose.
     return { word: 'out of date', why: now.wait.length ? [...why, 'not finished yet: window ' + now.wait.join(', ') + '; to go without, open it in set-up'] : why, rerun: !now.wait.length && now.use.length > 1 };
@@ -111,8 +113,11 @@ export async function staleOf(r: RunRecord, allowed: string[], looks: Looks, fre
 }
 
 /** What a result's record asks for, on the inputs as they are now: a system's WHAM with its windows of now, an energy's terms by their names in the new file. */
-export async function requestAgain(r: RunRecord, roots: string[], looks: Looks, menu: (edr: string) => Promise<EnergyTerm[]>): Promise<RunRequest> {
+export async function requestAgain(r: RunRecord, roots: string[], looks: Looks, menu: (edr: string) => Promise<EnergyTerm[]>, temps: (tprs: string[]) => Promise<number[]> = async () => []): Promise<RunRequest> {
   const d = recipeFromRecord(r), sys = await whamSystem(r, roots, looks, true), inputs = Object.fromEntries(Object.entries(d.inputs).map(([slot, f]) => [slot, f.path]));
+  // The record doesn't say whether its temperature was read from the run inputs or typed: with another there now, someone has to look.
+  const windows = d.wham && (sys ? windowsNow(r, sys, roots).use : d.wham.windows), temp = windows && d.options.temp, now = temp ? await temps(windows.map(w => w.tpr)) : [];
+  if (now.some(t => t !== Number(temp))) throw new Error('it was made at ' + temp + ' K, and its run inputs have ' + now.join(' and ') + ' K now: open it in set-up');
   let terms = d.terms;
   if (r.analysis === 'energy' && terms) {
     const then = parseEnergyMenu(r.log ?? ''), now = await menu(inputs.edr);
@@ -123,6 +128,6 @@ export async function requestAgain(r: RunRecord, roots: string[], looks: Looks, 
     tool: d.analysis, inputs, groups: d.groups ?? [], options: d.options, outDir: d.outDir, terms, retryNames: true,
     // A name with a batch's path fields had them from that batch: the rerun is called as the old result, with the next free number.
     template: /\{(?!analysis\}|trajectory\})/.test(d.template) && r.record ? r.record.replace(/( \(\d+\))?\.run\.json$/, '') : d.template,
-    ...(d.wham ? { pull: d.wham.pull, windows: sys ? windowsNow(r, sys, roots).use : d.wham.windows } : {}),
+    ...(d.wham && windows ? { pull: d.wham.pull, windows } : {}),
   };
 }

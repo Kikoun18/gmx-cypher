@@ -26,9 +26,9 @@ export function mdpSettings(text: string): { key: string; value: string; line: n
   })
 }
 
-/** Two mdps' settings that differ, and how many are the same. */
+/** Two mdps' settings that differ, and how many are the same: what comes after a `#` too, which grompp reads. */
 export function mdpDifferences(now: string, then: string) {
-  const set = (t: string) => new Map(mdpSettings(t).map(x => [x.key, x.value])), a = set(now), b = set(then), keys = [...new Set([...a.keys(), ...b.keys()])]
+  const set = (t: string) => new Map(mdpSettings(t).map(x => [x.key, mdpValue(t, x.key)!])), a = set(now), b = set(then), keys = [...new Set([...a.keys(), ...b.keys()])]
   const changes = keys.filter(k => a.get(k) !== b.get(k)).map(key => ({ key, now: a.get(key) ?? null, then: b.get(key) ?? null }))
   return { changes, same: keys.length - changes.length }
 }
