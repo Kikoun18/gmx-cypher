@@ -80,7 +80,7 @@ The spec is [`batch-8c.md`](batch-8c.md), the plan, trials and questions are in 
 | R1 What each step was made from | done | `ccf706b` | +188 −23 | +2035 −6, of which 1,820 are a `build.json` kept as it was before R1 | Vitest 2027, 1 skipped | T412–T415 |
 | R2 What would change | done | `6219886` | +398 −32 | +233 −1 | Vitest 2065, 1 skipped; Playwright 35 | T416–T420 |
 | R3 Change it here, or build it beside | done | `896f472` | +491 −149 | +392 −12 | Vitest 2103, 1 skipped; Playwright 35 | T421–T428 |
-| R4 Build it again exactly, and how it was built | done | the commit "8c R4" | +200 −22 | +169 −0 | Vitest 2112, 1 skipped; Playwright 35 | T429–T432 |
+| R4 Build it again exactly, and how it was built | done | `0ebae8b` | +200 −22 | +169 −0 | Vitest 2112, 1 skipped; Playwright 35 | T429–T432 |
 
 R1 in code: +188 −23 lines, of a budget of 190. R2: +398 −32, of 260, so 53 % over by the lines added, as 8b counted them (41 % net). That is 8 lines past the 50 % at which the spec says to ask first; it was counted net while working, and seen only here. The comparison itself is larger than planned: a record from before R1 has to be compared by its commands, and *also different* and the walkers and windows have their own rules. The panel stands in two places.
 
