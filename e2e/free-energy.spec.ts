@@ -353,5 +353,17 @@ test('send PMFs (8a R4): the newest of each method in one table, a system withou
   await expect(dialog.getByRole('button', { name: 'send 1 set', exact: true })).toBeEnabled()
   await expect(rows.nth(1)).toContainText('in the inbox')
   expect(await ticked()).toEqual(['true', 'false'])
+  await dialog.getByRole('button', { name: 'cancel' }).click()
+
+  // Attached by the Matrix's own code, it is in compare's list with its method, temperature and error, and is drawn with its band.
+  execFileSync(process.execPath, ['--import', './server/register.mjs', '-e', `import('./test/set-vault.ts').then(m => m.attached(${JSON.stringify(vault)}, 'm_o111_bb_us'))`], { cwd: RUNNER })
+  await page.goto(new URL('#compare', url).href)
+  const compare = page.getByRole('region', { name: 'compare', exact: true })
+  await compare.getByRole('radio', { name: 'vault' }).click()
+  await expect(compare.getByText('PMF · umbrella · 300 K · ± σ')).toBeVisible()
+  await compare.getByText('bb × O111 · run a', { exact: true }).click()
+  const card = compare.getByRole('region', { name: 'bb × O111', exact: true })
+  await expect(card).toContainText('umbrella · 300 K · band: ± σ, 10 bootstraps')
+  await expect(card.locator('svg path[fill-opacity="0.18"]')).toHaveCount(1)
   expect(errors).toEqual([])
 })

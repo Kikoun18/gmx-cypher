@@ -8,10 +8,18 @@ import { basename, dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { getKinds, METHODS } from '../../matrix/src/lib/methods';
 import { openSet } from '../../matrix/src/lib/set';
+import { LIMITS } from '../../matrix/src/lib/overlap';
+import { PMF_RANGE } from '../../matrix/src/lib/correct';
+import { vaultPmf, vaultRdfs } from '../server/decypher';
 import { makeSet, writeSet, type SetAsk } from '../server/feSet';
+import { Jobs } from '../server/jobs';
 import { startRun, type RunRequest } from '../server/runs';
 import { Looks } from '../server/stale';
+import { openVault } from '../server/vault';
 import { rerun } from '../server/window-actions';
+import { fromRecord, type RecordLike } from '../src/decypher/parse';
+import { asPmf, oneGraph, ofVault, PMF_VIEW } from '../src/decypher/pmfGraph';
+import type { PmfFiles } from '../src/lib/freeEnergy';
 import { held, holds, inTurn, membersOf, namesSomeone, otherThanRun, sendState, type SetView } from '../src/lib/feSet';
 import type { Window } from '../src/lib/build/plan';
 import type { RunRecord } from '../src/lib/record';
@@ -46,6 +54,8 @@ const awhOf = (g: Sys, dir: string) => result(g, { tool: 'awh', inputs: { edr: g
 type Vault = Awaited<ReturnType<typeof setVault>>;
 const make = async (t: Vault, base: string, record: string, ask: Partial<SetAsk> = {}) => { const s = await apiServer(); try { return await makeSet(s.ctx, { record, ...ask }, await t.project(), [base], new Looks(1e6)); } finally { await s.close(); } };
 const send = async (t: Vault, m: Awaited<ReturnType<typeof make>>) => writeSet(t.v, (await t.project()).project, m);
+/** Every file and folder under it, with its size and time: the same before and after means that nothing was written. */
+const listing = (d: string) => readdirSync(d, { recursive: true, withFileTypes: true }).map(e => join(e.parentPath, e.name)).sort().map(p => p + ' ' + statSync(p).size + ' ' + statSync(p).mtimeMs);
 const words = (m: { set: { notes: string[] } }) => m.set.notes.join('\n');
 const mdps = (m: { set: { files: { path: string; role: string; member?: number }[] } }) => m.set.files.filter(f => !/\.xvg$/.test(f.path)).map(f => [f.path, f.role, f.member]);
 
@@ -263,7 +273,6 @@ describe('writing it', () => {
 });
 
 describe('the dialog\'s preview, and the send (8a R3b)', () => {
-  const listing = (d: string) => readdirSync(d, { recursive: true, withFileTypes: true }).map(e => join(e.parentPath, e.name)).sort().map(p => p + ' ' + statSync(p).size + ' ' + statSync(p).mtimeMs);
   /** gmx-cypher's server with this vault and folder: what the dialog asks. */
   async function dialog(t: Vault, base: string, pmfUrl: string | null = null) {
     const s = await apiServer(); s.ctx.config = { ...s.ctx.config, allow: [base], vault: t.dir, pmfUrl };
@@ -374,6 +383,38 @@ describe('several at once (8a R4)', () => {
     expect(sendState({ ...v, stale: 'out of date', notes: ['out of date when it was sent: window 3 was rerun'] })).toEqual({ level: 'warning', word: 'out of date', why: 'window 3 was rerun', on: false, can: true });
     expect(held({ files: [{ path: 'a', role: 'pmf', size: 1 }, { path: 'b', role: 'mdout', size: 1 }, { path: 'c', role: 'other', size: 1 }] })).toBe('PMF · 2 mdp');
     expect(held({ files: [{ path: 'a', role: 'pmf', size: 1 }] })).toBe('PMF · no mdp');
+  });
+});
+
+describe('a PMF of the vault in compare (question 3)', () => {
+  it('the same curve, numbers, temperature and marks\' ranges as its result here, and the band the Matrix draws; nothing is written', async () => {
+    const g = await system(), w = await whamOf(g), t = await setVault(), out = await send(t, await make(t, g.base, w.path));
+    await attached(t.dir, out.name);
+    const v = await openVault(t.dir), before = listing(t.dir), jobs = new Jobs(join(tmp('home'), 'jobs')), list = (await vaultRdfs(v, jobs)).projects[0], row = list.rows.find(r => r.name === 'HHHHHHHH')!;
+    // The one that was there says no method, so none is said; the set's has its own.
+    expect(row.rdfs.map(a => [a.column, a.slot, a.pmf])).toEqual([['O111', 'a', { method: null, temp: 310.15, band: false }], ['O111', 'b', { method: 'umbrella', temp: 300, band: true }]]);
+    const got = await vaultPmf(v, list.id, row.id, row.rdfs[1].id), a = ofVault('v', row.name + ' × O111', 'b', 'vault', got), numbers = (xvg: string) => xvg.split('\n').filter(l => /^\s*[-\d]/.test(l)).map(l => l.trim().split(/\s+/).map(Number));
+    expect(got).toMatchObject({ kind: 'umbrella', method: 'umbrella', temp: 300, band: 'σ, 10 bootstraps', centres: NINE.map(x => x.at), notes: [] });
+    expect([a.x, a.sels[0].y]).toEqual([0, 1].map(k => numbers(wham('profile.xvg')).map(l => l[k])));
+    expect(a.sels[0].err).toEqual(numbers(wham('bsres.xvg')).map(l => +l[2].toFixed(4)));
+    // Beside the job's own, over the ranges compare gives an umbrella PMF: the same numbers.
+    const files = { record: w.r, folder: w.folder, name: 'wham_9.us_profile.xvg', xvg: wham('profile.xvg'), histo: wham('histo.xvg'), problem: null } as PmfFiles;
+    const here = asPmf(fromRecord({ id: 'j', kind: 'job', title: 'wham', label: 'wham', source: 'job', record: w.r as unknown as RecordLike, xvg: files.xvg!, struct: null, structNote: '' }), files, LIMITS);
+    const both = oneGraph(a, [a, here], ['PMF'], { ...PMF_VIEW, how: '2kT' }, PMF_RANGE, []).pmf!.rows;
+    const said = both.map(({ numbers: n, temp, range }) => ('error' in n ? n.error : [n.min.toFixed(3), n.at.toFixed(3), n.area.toFixed(3), n.points, temp, range]));
+    // -4.3247 by hand from the file: y + 2kT ln r over 0.25 to 0.7 nm, its last 16 of 164 points at 0.
+    expect(said[0]).toEqual(['-4.325', '0.276', expect.any(String), 164, 300, "from 0.25 nm to the last window's centre, 0.7 nm"]);
+    expect(said[1]).toEqual(said[0]);
+    expect(listing(t.dir)).toEqual(before);
+    await expect(vaultPmf(v, list.id, row.id, 'no-such-run')).rejects.toThrow('no longer in the vault');
+    rmSync(join(t.dir, '.matrix/cache'), { recursive: true, force: true });
+    for (const f of listing(t.dir)) if (/profile\.xvg /.test(f)) rmSync(f.split(' ')[0]);
+    await expect(vaultPmf(v, list.id, row.id, row.rdfs[1].id)).rejects.toThrow(/profile\.xvg can't be read in the vault/);
+  }, 60_000);
+
+  it('what the Matrix says of one: a range typed there, an error that isn\'t its own', () => {
+    const p = { kind: 'awh', method: 'AWH · not set', temp: 310.15, x: [0.3, 0.4, 0.5], y: [1, 0, 2], sd: null, band: null, centres: [], notes: ['the Matrix takes its numbers over 0.3 to 0.4 nm'], file: 'awh.xvg' };
+    expect(ofVault('v', 'M × O111', 'a', 'vault · p', p)).toMatchObject({ label: 'M × O111 · a', sub: 'vault · p · AWH · not set · 310.15 K · the Matrix takes its numbers over 0.3 to 0.4 nm', pmf: { kind: 'other', band: 'none', temp: 310.15, tempFrom: 'the Matrix' } });
   });
 });
 

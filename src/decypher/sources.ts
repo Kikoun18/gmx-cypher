@@ -14,9 +14,9 @@ import { hbondTriplets, nearestPairs } from '../lib/hbond'
 import { placeOf, tellApart, type Naming } from '../lib/displayName'
 import { measureLines } from './lines'
 import { basename, fromFiles, fromRecord, fromVault, maxAtom, recordGroups, shortLabels, type FileRow, type LoadedFile, type RecordLike, seekShell } from './parse'
-import { asPmf, calledPmf } from './pmfGraph'
+import { asPmf, calledPmf, ofVault } from './pmfGraph'
 import { refKey, type SourceRef } from './state'
-import type { VaultRdfs } from './vaultTypes'
+import type { VaultPmf, VaultRdfs } from './vaultTypes'
 
 export interface Item { key: string; kind: 'job' | 'record' | 'vault' | 'file'; name: string; status: 'loading' | 'waiting' | 'ready' | 'error'; analysis?: Analysis; error?: string }
 type Result = { analysis: Analysis; structs: Record<string, Struct>; /** A free energy's record and files (R5a). */ pmf?: PmfFiles | { error: string } }
@@ -92,6 +92,8 @@ async function loadRecord(path: string): Promise<Result> {
 async function loadVault(ref: Extract<SourceRef, { kind: 'vault' }>, list: VaultRdfs): Promise<Result> {
   const p = list.projects.find(x => x.id === ref.project), row = p?.rows.find(r => r.id === ref.row), rdf = row?.rdfs.find(a => a.id === ref.rdf)
   if (!p || !row || !rdf) throw new Error('no longer in the vault')
+  const at = row.name + ' × ' + rdf.column, id = refKey(ref), source = 'vault · ' + p.name + ' · run ' + rdf.slot
+  if (rdf.pmf) return { analysis: ofVault(id, at, rdf.slot, source, await getJson<VaultPmf>('/api/decypher/vault/pmf?project=' + enc(ref.project) + '&row=' + enc(ref.row) + '&run=' + enc(ref.rdf))), structs: {} }
   const texts = new Map<string, string>()
   await Promise.all([...new Set(rdf.curves.map(c => c.file))].map(async f => texts.set(f, await text('/api/decypher/vault/file?path=' + enc(f)))))
   const run = rdf.run
@@ -116,8 +118,8 @@ async function loadVault(ref: Extract<SourceRef, { kind: 'vault' }>, list: Vault
   }
   if (!key) note = tried.length ? 'no structure fits: ' + tried.join(' · ') : 'the row has no structure, and no record of the job that wrote this file is known (this gmx-cypher\'s jobs, the vault\'s gmx-cypher folder)'
   const analysis = fromVault({
-    id: 'vault:' + ref.project + '/' + ref.row + '/' + ref.rdf, title: row.name + ' × ' + rdf.column, label: row.name + ' × ' + rdf.column + ' · ' + rdf.slot,
-    source: 'vault · ' + p.name + ' · run ' + rdf.slot, curves: rdf.curves.map(c => ({ label: c.label, text: texts.get(c.file)!, xCol: c.xCol, yCol: c.yCol, xScale: c.xScale })),
+    id, title: at, label: at + ' · ' + rdf.slot,
+    source, curves: rdf.curves.map(c => ({ label: c.label, text: texts.get(c.file)!, xCol: c.xCol, yCol: c.yCol, xScale: c.xScale })),
     record, struct: key, structNote: note,
   })
   return { analysis, structs: out }
@@ -188,7 +190,7 @@ export function useAnalyses(refs: SourceRef[], allJobs: Job[], jobsLoaded: boole
       if (r?.kind === 'job') return jobs.find(j => j.id === r.id)?.place
       if (r?.kind === 'record') return placeOf({ kind, cwd: r.path.slice(0, r.path.lastIndexOf('/')) }, naming)
       const p = r?.kind === 'vault' ? vault?.projects.find(x => x.id === r.project) : undefined, row = p?.rows.find(x => x.id === (r as { row?: string }).row), rdf = row?.rdfs.find(x => x.id === (r as { rdf?: string }).rdf)
-      return rdf ? { analysis: 'RDF', by: '', project: p!.name, method: '', column: rdf.column, sequence: row!.name, run: rdf.slot } : undefined
+      return rdf ? { analysis: rdf.pmf ? 'PMF' : 'RDF', by: i.analysis!.pmf?.method ?? '', project: p!.name, method: '', column: rdf.column, sequence: row!.name, run: rdf.slot } : undefined
     }
     ready.forEach((i, k) => {
       const a = { ...seekShell(i.analysis!, shell), label: labels[k], place: place(i) }, d = done[i.key]

@@ -11,7 +11,7 @@ import { StorageError, type StorageBackend } from '../../matrix/src/lib/storage/
 import { VaultIO } from '../../matrix/src/lib/storage/io';
 import { APP_ID, compatibility, readManifest } from '../../matrix/src/lib/storage/manifest';
 import { SCHEMA_VERSION } from '../../matrix/src/lib/storage/records';
-import { storeFrom, type ProjectState } from '../../matrix/src/lib/storage/model';
+import { storeFrom, type DerivedData, type ProjectState } from '../../matrix/src/lib/storage/model';
 import { join, recordPaths, vaultPaths } from '../../matrix/src/lib/storage/path';
 import { ProjectService } from '../../matrix/src/lib/storage/project';
 import type { ColumnRecord, PageRecord, ProjectRecord, RowRecord } from '../../matrix/src/lib/storage/records';
@@ -67,6 +67,7 @@ export async function listProjects(v: VaultView): Promise<ProjectRecord[]> {
   return [...order.filter(id => all.has(id)).map(id => all.get(id)!), ...[...all.values()].filter(p => !order.includes(p.id)).sort((a, c) => a.created.localeCompare(c.created))];
 }
 
+const noData = (): DerivedData => ({ pmf: new Map(), curves: new Map(), sd: new Map(), missing: new Set() });
 /** As ProjectService's normRow: older rows may lack lists and maps. */
 function normRow(r: RowRecord) {
   r.dirs = r.dirs || { row: null, cells: {} };
@@ -76,6 +77,9 @@ function normRow(r: RowRecord) {
   r.literature = r.literature || {};
   r.visibility = r.visibility || {};
 }
+
+/** The Matrix's service on a project as read here, for its rules and its readers: not opened, since opening writes. */
+export const serviceOf = (v: VaultView, state: ProjectState, pid: string) => Object.create(ProjectService.prototype, Object.fromEntries(Object.entries({ state, io: v.io, pid, data: noData(), report: { warnings: [] } }).map(([k, value]) => [k, { value }]))) as ProjectService;
 
 /** One project's records and settings, and its Store by storeFrom (curves are not read: the landing preview needs none). */
 export async function readProject(v: VaultView, pid: string): Promise<{ state: ProjectState; store: Store }> {
@@ -97,9 +101,7 @@ export async function readProject(v: VaultView, pid: string): Promise<{ state: P
     project: { ...project, imports: project.imports || [] }, columns: await read<ColumnRecord>(recordPaths.columns(pid)), pages: await read<PageRecord>(recordPaths.pages(pid)),
     rows, settings: st.settings, ignored: st.ignored, notes: new Map(), unreadable: new Set(),
   };
-  // `sd`, a PMF's errors, is read by the Matrix from its feature batch 4c on; the one before it doesn't know the name.
-  const none = { pmf: new Map(), curves: new Map(), sd: new Map(), missing: new Set<string>() };
-  return { state, store: storeFrom(state, none) };
+  return { state, store: storeFrom(state, noData()) };
 }
 
 export interface ProjectSummary {
@@ -152,7 +154,7 @@ export async function landingFor(v: VaultView, pid: string, xvg: { name: string;
 
 /** Where the Matrix puts a set, by its own reader, planner and comparison with what the project has, on the files as they would be written; or why it can't take it, in its words. */
 export async function setLanding(v: VaultView, { state, store, project }: Pick<Awaited<ReturnType<typeof openProject>>, 'state' | 'store' | 'project'>, set: FreeEnergySet, files: Map<string, Buffer>): Promise<{ lands: SetLanding | null; refused: string | null }> {
-  const st = settingsOf(store), svc = Object.create(ProjectService.prototype, { state: { value: state }, io: { value: v.io }, pid: { value: project.id } }) as ProjectService, has = svc.filesWith();
+  const st = settingsOf(store), svc = serviceOf(v, state, project.id), has = svc.filesWith();
   let open: OpenSet;
   try { open = await openSet('set', async p => new Blob([new Uint8Array(files.get(p.slice(4))!)]), getKinds(st)); } catch (e) { return { lands: null, refused: (e as Error).message }; }
   const form = blankUploadForm(st, getCols(store), await formOfSet(open, store, await svc.sameContent(), has)), plan = planBatch(store, form, getAnalyses(st), st), [p] = plan, all = plan.map(x => landed(store, x));

@@ -47,7 +47,7 @@ import { planRun, recordWritten, startRun } from './runs';
 import { inTheMatrix, keepRecord, sendToInbox } from './send';
 import { listRecords, listViews, readRecordCopy, readView, saveView } from './space';
 import { landingFor, listProjects, openProject, openVault, projectSummary, readProject } from './vault';
-import { findRuns, listVault, readRun, recordAt, vaultFile } from './decypher';
+import { findRuns, listVault, readRun, recordAt, vaultFile, vaultPmf } from './decypher';
 import type { SetView } from '../src/lib/feSet';
 import type { Fields } from '../src/lib/landing';
 import type { RunRecord } from '../src/lib/record';
@@ -218,9 +218,14 @@ export function makeApi(ctx: Ctx): Api {
       return { body: projectSummary(await readProject(v, id)) };
     }
     if (is(req, 'GET', url, '/api/decypher/vault')) {
-      // (de)Cypher: the vault's RDFs with their rows' structures, and the run that wrote each, read only.
+      // (de)Cypher: the vault's PMFs, and its RDFs with their rows' structures, and the run that wrote each, read only.
       if (!ctx.config.vault) throw new HttpError(409, 'no vault set: choose the Matrix vault in settings');
       return { body: await listVault(await openVault(ctx.config.vault), ctx.jobs, roots()) };
+    }
+    if (is(req, 'GET', url, '/api/decypher/vault/pmf')) {
+      if (!ctx.config.vault) throw new HttpError(409, 'no vault set: choose the Matrix vault in settings');
+      const [project, row, run] = ['project', 'row', 'run'].map(k => url.searchParams.get(k) || '');
+      return { body: await vaultPmf(await openVault(ctx.config.vault), project, row, run) };
     }
     if (is(req, 'GET', url, '/api/decypher/vault/file')) {
       if (!ctx.config.vault) throw new HttpError(409, 'no vault set: choose the Matrix vault in settings');

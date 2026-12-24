@@ -359,3 +359,14 @@ The ticks suit the figure's size, by the page's rule, so a figure can have anoth
 - **Two methods of one system** get two runs of one cell, by the Matrix's own planner, in the table's order. Attached in another order they get other run numbers; the page says so afterwards.
 - **A system built here is named in capitals** (T524), as the mock-ups had it: its folder `hhhhhhhh` becomes the row HHHHHHHH, also when that row is new.
 - **The lengths of the runs** aren't in the table: they need a `gmx dump` of every run input. They are read when each set is sent.
+
+### The vault's PMFs in compare
+
+Compare's *add from → vault* lists every PMF of the vault beside its RDFs, with its method, its temperature and ± σ where it has an error. A chosen one is drawn beside your jobs' PMFs, on one graph too.
+
+![An umbrella PMF of this gmx-cypher, the same one from the vault, and a multiwalker one](img/batch-8/vault-pmf-one-graph-light.png)
+
+- **The same PMF gives the same numbers** from its job and from the vault. At first it didn't: the Matrix keeps four decimals of a point, so one point at the end of the shared range fell out and the minimum moved by 0.04 kJ/mol. Compare now reads the points as the file has them (T525).
+- **The band** is the error the Matrix has, in the figures, the HTML page and, as a column of its own, in the CSV. A difference and a formula have none (T526).
+- **A WHAM job of this gmx-cypher has no band in compare**, as before; its result page has it. That is in the backlog.
+- **No marks:** the vault doesn't say where windows overlap too little.

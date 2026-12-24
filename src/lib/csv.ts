@@ -43,9 +43,9 @@ export function xvgCsv(parts: { text: string; col: number; name: string }[], xla
   return tableCsv(parts.map(p => { const r = rows(p.text); return { x: r.map(f => f[0]), y: r.map(f => f[p.col] ?? ''), name: p.name } }), xlabel, ylabel, meta);
 }
 
-/** The CSV of curves read elsewhere ((de)Cypher's, the vault's): each value as JavaScript writes it back, the same number exactly. */
-export const curvesCsv = (curves: { name: string; x: number[]; y: number[] }[], xlabel: string, ylabel: string, meta: CsvMeta = {}) =>
-  tableCsv(curves.map(c => ({ x: c.x.map(String), y: c.y.map(String), name: c.name })), xlabel, ylabel, meta);
+/** The CSV of curves read elsewhere ((de)Cypher's, the vault's): each value as JavaScript writes it back, the same number exactly; a curve's band as a column of its own. */
+export const curvesCsv = (curves: { name: string; x: number[]; y: number[]; err?: number[] }[], xlabel: string, ylabel: string, meta: CsvMeta = {}) =>
+  tableCsv(curves.flatMap(c => [c, ...(c.err ? [{ ...c, y: c.err, name: 'σ of ' + c.name }] : [])]).map(c => ({ x: c.x.map(String), y: c.y.map(String), name: c.name })), xlabel, ylabel, meta);
 
 function tableCsv(cols: { x: string[]; y: string[]; name: string }[], xlabel: string, ylabel: string, meta: CsvMeta): string {
   const unit = unitOf(ylabel), named = (n: string) => (unit && !n.endsWith('(' + unit + ')') ? n + ' (' + unit + ')' : n);

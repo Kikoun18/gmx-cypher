@@ -47,6 +47,14 @@ describe('AWH and umbrella on one graph (R5a)', () => {
     expect(curves.map(c => [c.legend, c.key])).toEqual([['AWH', A.id + '|PMF|PMF'], ['umbrella', U.id + '|series 1|PMF']]);
   });
 
+  it('an error band goes with the points drawn; a difference and a formula have none (8a)', () => {
+    const banded = { ...U, sels: [{ ...U.sels[0], err: U.x.map((_, i) => i / 1000) }] }, first = U.x.findIndex(x => x >= 0.25), of = (o: Partial<PmfView>, l = [A, banded]) => graph(o, null, l).plotted.map(a => a.sels[0].err);
+    expect(of({ how: '2kT' })).toEqual([undefined, Array.from({ length: 164 }, (_, i) => (first + i) / 1000)]);
+    expect(of({ points: 'whole' })[1]).toEqual(banded.sels[0].err);
+    expect([of({ minus: A.id }), of({ how: 'formula', formula: 'y*2' })]).toEqual([[undefined], [undefined, undefined]]);
+    expect(graph({}, null, [A, { ...banded, pmf: { ...banded.pmf!, band: '± σ, 10 bootstraps' } }]).pmf!.said[1]).toContain(' · band: ± σ, 10 bootstraps');
+  });
+
   it('with the correction the tail is at 0, over the range they share, unless another zero is chosen: the values of the reference script', () => {
     const g = graph({ how: '2kT' });
     expect(g.plotted.map(low)).toEqual([[-4.9736, 0.3, 115], [-4.3296, 0.2763, 164]]);

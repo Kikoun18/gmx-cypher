@@ -517,8 +517,8 @@ is gone or empty, or for which a formula gives no numbers, is not drawn and is n
 
 `#compare?jobs=…`: the results of any command, side by side (*each result*) or on one graph (*one graph*, like
 quantities only: the same x and the same y unit, else the reason in words). Sources: *jobs* (the list's selection),
-*on disk* (records found under a folder of the allowed ones), *vault* (the Matrix vault's RDFs, each with its row's
-structure) and *files* (dropped or picked, never kept; a table in a `.dat` or `.txt` too, dropped while compare is
+*on disk* (records found under a folder of the allowed ones), *vault* (the Matrix vault's PMFs, and its RDFs, each
+with its row's structure) and *files* (dropped or picked, never kept; a table in a `.dat` or `.txt` too, dropped while compare is
 open).
 
 - **Interaction matrix**: above everything else whenever an RDF is shown. A row is an RDF's reference, a column a
@@ -587,6 +587,12 @@ open).
   browser only.
 - **A vault RDF** gets its groups' atoms from the job that wrote it: one of this gmx-cypher's, found by the file's
   SHA-256, else the record copy the sending gmx-cypher kept in the vault (*groups from … (its record in the vault)*).
+- **A vault PMF** comes with what the Matrix has of it: its method, its temperature and its error, drawn as the band
+  (± σ, with the number of bootstraps). It is read by the Matrix's own code, whatever its units, and each point is as
+  its file has it. An umbrella PMF whose set gave the windows' centres has its numbers over the same range as its job
+  here. The vault doesn't say what the pull coordinate was, nor where windows overlap too little, so no stretch is
+  marked; when a range was typed in the Matrix, the card says so and compare keeps its own. One of this gmx-cypher's
+  jobs is drawn without a band in compare.
 
 ## Exports
 

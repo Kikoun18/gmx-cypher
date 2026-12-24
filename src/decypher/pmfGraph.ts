@@ -5,10 +5,11 @@
 import { CORRECTIONS, differenceOf, integral, leftOut, needsTemp, parseFormula, rangeText, within, type Correction, type How, type PmfRange, type Zero } from '../../../matrix/src/lib/correct'
 import type { Limits } from '../../../matrix/src/lib/overlap'
 import { likeOf } from '../core/cards'
-import { kit } from '../core/index'
+import { kit, TONES } from '../core/index'
 import type { Analysis, Pins } from '../core/kit'
-import { pmfOf, pmfRows, suggestions, temperatures, without, type PmfFiles, type PmfRow } from '../lib/freeEnergy'
+import { pmfOf, pmfRows, suggested, suggestions, temperatures, without, type PmfFiles, type PmfRow } from '../lib/freeEnergy'
 import { facts } from './parse'
+import type { VaultPmf } from './vaultTypes'
 
 /** How the graph shows PMFs, kept with the view: `zero` null: the one it starts with (T321); `minus`: the result the others are shown minus; `temps`: typed, by result; `called`: dropped files called a PMF, with their names. */
 export interface PmfView { how: Correction | 'formula'; /** Yours, as typed (T280): read by parseFormula wherever it comes from. */ formula: string; zero: Zero | null; points: 'own' | 'shared' | 'whole'; minus: string | null; temps: Record<string, number>; called: Record<string, string> }
@@ -42,6 +43,13 @@ export function calledPmf(given: Analysis, name: string): Analysis {
   const a = { ...b, x: at.map(i => b.x[i]), sels: b.sels.map(s => ({ ...s, y: at.map(i => s.y[i]) })) }, method = name.trim() || a.label
   return { ...a, ...AXES('nm'), label: method, command: 'pmf', ref: null, sels: a.sels.map(s => ({ ...s, peak: null, shell: null })), plot: { y: 'data', rule: null }, place: { analysis: 'PMF', by: method, project: '', method: '', column: '', sequence: '', run: '' }, sub: facts([a.sub, 'called a PMF, in nm and kJ/mol']),
     pmf: { id: a.id, kind: 'other', method, name: a.title, made: null, time: null, curve: { x: a.x, y: a.sels[0].y }, lost, unit: 'nm', temp: null, tempFrom: 'a file has none', centres: [], marks: [], band: 'none', correction: { how: 'none', why: '' }, problem: null } }
+}
+/** A PMF of the vault (8a), as the Matrix reads it, with its own error as the band. */
+export function ofVault(id: string, title: string, slot: string, source: string, p: VaultPmf): Analysis {
+  const band = p.band ? '± ' + p.band : 'none'
+  return { id, kind: 'vault', title, label: title + ' · ' + slot, x: p.x, ...AXES('nm'), command: 'pmf', ref: null, struct: null, structNote: 'a PMF of the vault has no atom groups, so no structure', plot: { y: 'data', rule: null },
+    sels: [{ name: 'PMF', atoms: [], tone: TONES[0], y: p.y, peak: null, shell: null, ...(p.sd ? { err: p.sd } : {}) }], sub: facts([source, p.method, p.temp + ' K', p.band && 'band: ' + band, ...p.notes]),
+    pmf: { id, kind: p.kind === 'umbrella' ? 'wham' : 'other', method: p.method, name: p.file, made: null, time: null, curve: { x: p.x, y: p.y }, unit: 'nm', temp: p.temp, tempFrom: 'the Matrix', centres: p.centres, marks: [], band, correction: suggested('', undefined, 'the vault doesn\'t say'), problem: null } }
 }
 
 /** The zero a graph starts with (T321): each one's minimum; the tail with a correction; what your formula gives, which would else undo a "y - 2.5". */
@@ -83,8 +91,10 @@ export function oneGraph(focus: Analysis, shown: Analysis[], selected: string[],
     const { x } = ref ? drawn[0]?.curve ?? { x: [] } : o.r.curve
     return o.r.p.marks.flatMap(m => { const from = Math.max(m.from, x[0]), to = Math.min(m.to, x[x.length - 1]); return from < to ? [{ ...m, from, to, word: m.word + (marked.length > 1 ? ' · ' + o.name : '') }] : [] })
   })
+  // Its error, at the points drawn: a correction only moves a PMF; a difference and a formula make another curve, which has none.
+  const errAt = ({ a, curve }: (typeof drawn)[number]) => { const err = ref || typeof how === 'object' ? undefined : a.sels[0].err, at = new Map(a.x.map((x, i) => [x, i])); return { err: err && curve.x.map(x => err[at.get(x)!]) } }
   const ylabel = (ref ? 'difference in PMF' : pmfLabel(how)) + ' (kJ/mol)', out = drawn.map((o, k): Analysis => ({ ...o.a, ylabel, x: o.curve.x, ...(ref && o.a.place ? { place: { ...o.a.place, by: o.label } } : {}),
-    sels: [{ ...o.a.sels[0], ...(ref ? { name: '− ' + ref.name } : {}), label: o.label, y: o.curve.y }], plot: { y: 'data', rule: zero === 'written' ? null : 0, ...(!k && bands.length ? { bands } : {}) } }))
+    sels: [{ ...o.a.sels[0], ...(ref ? { name: '− ' + ref.name } : {}), label: o.label, y: o.curve.y, ...errAt(o) }], plot: { y: 'data', rule: zero === 'written' ? null : 0, ...(!k && bands.length ? { bands } : {}) } }))
   const cold = ok.filter(o => o.r.temp == null).map(o => o.name), at = [...new Set(ok.flatMap(o => (o.r.temp == null ? [] : [o.r.temp + ' K']))), ...(cold.length ? ['a temperature not known' + (one ? '' : ' for ' + cold.join(', '))] : [])].join(' and '), f = (n: number) => n.toFixed(3)
   const ZERO: Record<Zero, string> = { written: typeof how === 'object' ? 'the zero it gives' : one ? 'the zero its file has' : "each file's own zero", minimum: (one ? 'its' : "each one's") + ' minimum at 0', tail: 'tail at 0 over ' + over, line: (one ? '0' : 'equal') + ' at ' + line + ' ' + unit }
   const own = (one ? '' : 'each ') + 'over its own range', POINTS = { own, shared: shared ? 'over the range they share' + (zero === 'tail' ? '' : ', ' + over) : own, whole: one ? 'the whole curve, its numbers over its own range' : "whole curves, each one's numbers over its own range" }
@@ -101,7 +111,7 @@ export function oneGraph(focus: Analysis, shown: Analysis[], selected: string[],
       brief: [correctionWords(how, at), ...(ok.length ? [ZERO[zero], ref ? 'minus ' + ref.name + ', on its points in ' + over : POINTS[v.points]] : [])].join(' · '),
       over: 'range: ' + ok.map(({ n, name }) => (one ? '' : name + ' ') + rangeText(n, unit)).join(', '),
       notes: [...warm, ...minus, ...left],
-      said: [...warm, ...ok.map(({ r, n, name }) => name + ': ' + [r.temp != null ? r.temp + ' K (' + r.tempFrom + ')' : 'temperature not known', rangeText(n, unit) + ', ' + n.points + ' points, ' + r.range, 'minimum ' + n.min.toFixed(2) + ' kJ/mol at ' + f(n.at) + ' ' + unit + ', area ' + f(n.area), ...r.notes, ...(r.p.unmarked ? [r.p.unmarked] : [])].join(' · ')), ...minus, ...left, ...(between ? [between] : [])],
+      said: [...warm, ...ok.map(({ r, n, a, name }) => name + ': ' + [r.temp != null ? r.temp + ' K (' + r.tempFrom + ')' : 'temperature not known', rangeText(n, unit) + ', ' + n.points + ' points, ' + r.range, 'minimum ' + n.min.toFixed(2) + ' kJ/mol at ' + f(n.at) + ' ' + unit + ', area ' + f(n.area), ...r.notes, ...(a.sels[0].err ? ['band: ' + r.p.band] : []), ...(r.p.unmarked ? [r.p.unmarked] : [])].join(' · ')), ...minus, ...left, ...(between ? [between] : [])],
     },
   }
 }

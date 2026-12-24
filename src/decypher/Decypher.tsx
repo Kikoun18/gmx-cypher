@@ -384,7 +384,7 @@ function RunsTab({ allow, row }: { allow: string[]; row: (ref: SourceRef, title:
   )
 }
 
-/** Where the picked sources come from: this gmx-cypher's jobs, records on disk, the Matrix's vault (its RDFs), or files. */
+/** Where the picked sources come from: this gmx-cypher's jobs, records on disk, the Matrix's vault (its RDFs and PMFs), or files. */
 function AddPanel({ sources, allow, vaultPath, vault, loadVault, fileRows, onFiles, onClearFiles }: {
   sources: DecypherSources; allow: string[]; vaultPath: string | null; vault: { list?: VaultRdfs; error?: string } | null; loadVault: () => void
   fileRows: { path: string; kind: string; status: string; error: boolean }[]; onFiles: (f: LoadedFile[]) => void; onClearFiles: () => void
@@ -412,18 +412,18 @@ function AddPanel({ sources, allow, vaultPath, vault, loadVault, fileRows, onFil
       </ToggleGroup>
       {tab === 'runs' && <RunsTab allow={allow} row={row} />}
       {tab === 'vault' && (!vaultPath
-        ? <p className="m-0 text-caption text-muted-foreground">no vault set · choose the Matrix vault in settings, then its RDFs come here with each row's structure</p>
+        ? <p className="m-0 text-caption text-muted-foreground">no vault set · choose the Matrix vault in settings, then its PMFs, and its RDFs with each row's structure, come here</p>
         : !vault ? <p className="m-0 text-caption text-muted-foreground" aria-live="polite">reading the vault…</p>
         : vault?.error ? <div className="flex flex-col gap-1.5"><Status level="error">{vault.error}</Status><Button variant="outline" size="sm" className="w-fit" onClick={loadVault}><RefreshCw /> try again</Button></div>
         : vault?.list && (
           <div className="flex flex-col gap-2">
             <div className="flex items-center gap-2"><span className="min-w-0 flex-1 truncate text-caption text-muted-foreground">vault · {vault.list.path.split('/').pop()}</span><Button variant="ghost" size="sm" onClick={loadVault}><RefreshCw /> refresh</Button></div>
-            {!vault.list.projects.length && <p className="m-0 text-caption text-muted-foreground">no RDF analyses in this vault yet</p>}
+            {!vault.list.projects.length && <p className="m-0 text-caption text-muted-foreground">no RDF or PMF in this vault yet</p>}
             {vault.list.projects.map(p => (
               <div key={p.id} className="flex flex-col gap-0.5">
                 <span className="text-label uppercase text-muted-foreground">{p.name}</span>
                 {p.rows.map(r => r.rdfs.map(a => row({ kind: 'vault', project: p.id, row: r.id, rdf: a.id }, r.name + ' × ' + a.column + ' · run ' + a.slot,
-                  <>{plural(a.curves.length, 'curve')} · {a.run ? 'groups from ' + a.run.title.split(' · ')[0] + (a.run.from === 'space' ? ' (its record in the vault)' : '') : <Status inline level="warning" word="no atom groups" why="No record of the job that wrote this file, neither among this gmx-cypher's jobs nor in the vault's gmx-cypher folder: its curves come with their names, but not with their atoms." />} · {r.structures.map(s => s.name).join(', ') || 'no structure in the row'}</>)))}
+                  a.pmf ? ['PMF', a.pmf.method, a.pmf.temp + ' K', a.pmf.band && '± σ'].filter(Boolean).join(' · ') : <>{plural(a.curves.length, 'curve')} · {a.run ? 'groups from ' + a.run.title.split(' · ')[0] + (a.run.from === 'space' ? ' (its record in the vault)' : '') : <Status inline level="warning" word="no atom groups" why="No record of the job that wrote this file, neither among this gmx-cypher's jobs nor in the vault's gmx-cypher folder: its curves come with their names, but not with their atoms." />} · {r.structures.map(s => s.name).join(', ') || 'no structure in the row'}</>)))}
               </div>
             ))}
           </div>
@@ -719,7 +719,7 @@ export function Decypher({ sources, files, onFiles, onClearFiles, jobs, naming, 
             {!items.length ? (
               <div className="mx-auto mt-10 flex max-w-[620px] flex-col gap-4 rounded-2xl border-2 border-dashed border-input bg-card p-10">
                 <span className="text-display font-bold">Nothing to decipher yet</span>
-                <span className="max-w-[62ch] text-prose text-muted-foreground">Tick jobs in the jobs list, of any command, or add the RDFs of the Matrix vault (each with its row's structure), records on disk, or files dropped anywhere on the page. Several at once are shown side by side, or compared on one graph.</span>
+                <span className="max-w-[62ch] text-prose text-muted-foreground">Tick jobs in the jobs list, of any command, or add the PMFs and RDFs of the Matrix vault (an RDF with its row's structure), records on disk, or files dropped anywhere on the page. Several at once are shown side by side, or compared on one graph.</span>
                 <span className="text-caption text-muted-foreground">{keyName ? keyName + ' opens compare and goes back · ' : ''}{keyLabel(bindings.fit)} fits the plotted groups · {keyLabel(bindings.reset)} resets the view · {keyLabel(bindings.sheet)} lists every key</span>
               </div>
             ) : !shown.length ? (

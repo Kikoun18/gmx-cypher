@@ -438,9 +438,12 @@ From [`batch-8a.md`](batch-8a.md) (session 7 of 11, run after 8b to 8d): everyth
 
 ### Phase 3: Many at once, and finish (R4)
 - [x] R4 Many at once (T521–T524)
+- [x] The vault's PMFs in compare (question 3; T525, T526)
 - [ ] README (*Safety*, *Where files go*, *The vault space*), the contract, a fresh-context review, `docs/batch-8-report.md` — **stop**
 
 ### Backlog (Batch 8a: add to it, don't do it)
+- Compare draws the band of a vault PMF, but not of a WHAM job of this gmx-cypher; its result page does.
+- Compare names a vault run by its letter ("run b"), the send dialogs by its number ("run 2"). Changing it changes names in exports and saved views.
 - For the Matrix: its mdp reader takes `d-t` for another key than `dt`, and a line without a value for a setting (Phase 0 report, section 9).
 
 ## Batch 8b
