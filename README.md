@@ -402,7 +402,8 @@ trajectory of the same system, export or import them as JSON.
 it, each group's atom count there, and any problem; nothing runs until you press *run*. A template with two tokens that
 touch (`{method}{column}`), with `**` beside a token in one name, or with more than three in one folder or file name, is
 refused: matching it could take minutes. The queue runs a few at a time
-(2 by default); *cancel all* stops them; *send all to vault* sends each by the same rule as a single send.
+(2 by default); *cancel all* stops them; *send all to vault* sends each by the same rule as a single send. A PMF among
+results rerun together is listed and not sent: it goes as a set, from its own page or with *send PMFs…*.
 
 ## Results
 
