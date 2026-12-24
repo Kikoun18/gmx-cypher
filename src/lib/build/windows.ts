@@ -5,18 +5,18 @@
 
 import { BOLTZMANN } from '../../../../matrix/src/lib/pmf'
 import type { JobState } from '../cluster'
-import type { PmfNumbers } from '../correct'
+import type { Correction, PmfNumbers } from '../correct'
 import { isLow, LIMITS, pairBand, type Interval } from '../wham'
 import { mdpSettings } from './mdp'
-import { SCIENCE, type Window } from './plan'
+import { numberWindows, SCIENCE, type Umbrella, type Window } from './plan'
 
 /** The temperature the windows are read at while the template's ref_t is not known: yours. */
 export const UMBRELLA_TEMP = 310.15
 
-/** The windows a plan can start from: the walkers' distances (the default), and 0.40 to 1.10 nm, 0.10 nm apart. */
-export const PRESETS: { name: string; windows: Window[] }[] = [
-  { name: 'the walkers\' distances, k 1000', windows: SCIENCE.umbrella.windows },
-  { name: '0.40 to 1.10 nm, 0.10 apart, k 1000', windows: Array.from({ length: 8 }, (_, i) => ({ at: +(0.4 + 0.1 * i).toFixed(2), k: 1000 })) },
+/** The windows a plan can start from: the walkers' distances (the default), and 0.40 to 1.10 nm, 0.10 nm apart; numbered from 1 (T367). */
+export const PRESETS: ({ name: string } & Umbrella)[] = [
+  { name: 'the walkers\' distances, k 1000', ...SCIENCE.umbrella },
+  { name: '0.40 to 1.10 nm, 0.10 apart, k 1000', ...numberWindows(Array.from({ length: 8 }, (_, i) => ({ at: +(0.4 + 0.1 * i).toFixed(2), k: 1000 }))) },
 ]
 
 /** erfc(x), to a relative error below 1.2 × 10⁻⁷ (Numerical Recipes' erfcc, a Chebyshev fit). */
@@ -35,7 +35,7 @@ const below = (x: number, m: number, s: number) => 0.5 * erfc((m - x) / (s * Mat
  * Two windows' predicted overlap: the area their Gaussians share, ∫ min(p₁, p₂) dx, on a flat profile (1 for one
  * window twice, 0 for none), as `neighbourOverlaps` measures WHAM's histograms. With one k it is erfc(d / (2√2 σ)).
  */
-export function overlap(a: Window, b: Window, temp: number): number {
+export function overlap(a: Pick<Window, 'at' | 'k'>, b: Pick<Window, 'at' | 'k'>, temp: number): number {
   const sa = sigma(a.k, temp), sb = sigma(b.k, temp), d = Math.abs(b.at - a.at)
   // An area of shared probability: at most 1, which erfc's fit can pass by 3 × 10⁻⁸ near 0.
   if (Math.abs(sa - sb) <= 1e-12 * Math.max(sa, sb)) return Math.min(1, erfc(d / (2 * Math.SQRT2 * sa)))
@@ -47,35 +47,69 @@ export function overlap(a: Window, b: Window, temp: number): number {
   return Math.min(1, below(x1, n.m, n.s) + 1 - below(x2, n.m, n.s) + below(x2, w.m, w.s) - below(x1, w.m, w.s))
 }
 
-/** The windows in order of centre: window 1 is the nearest. */
+/** What a WHAM job sampled (T371): its histograms' x, nm, and each window's own by number, a share of 1. */
+export interface Sampled { job: string; x: number[]; of: Record<number, number[]> }
+/**
+ * Two windows' overlap where WHAM may have sampled them (8b R4): their histograms', as `neighbourOverlaps` measures them;
+ * one's histogram against the other's predicted curve when only one has one; else the predicted overlap.
+ */
+export function overlapIn(a: Window, b: Window, temp: number, s: Sampled | null): { overlap: number; sampled: 'both' | 'one' | null } {
+  if (!s || s.x.length < 2 || !(s.of[a.n] || s.of[b.n])) return { overlap: overlap(a, b, temp), sampled: null }
+  const dx = s.x[1] - s.x[0], of = (w: Window) => s.of[w.n] ?? s.x.map(z => { const g = sigma(w.k, temp); return (dx * Math.exp(-((z - w.at) ** 2) / (2 * g ** 2))) / (g * Math.sqrt(2 * Math.PI)) }), p = of(a), q = of(b)
+  return { overlap: Math.min(1, p.reduce((n, v, i) => n + Math.min(v, q[i]), 0)), sampled: s.of[a.n] && s.of[b.n] ? 'both' : 'one' }
+}
+/** For each two neighbours whose overlap is low, the window that would sit between them: where its overlaps with both are equal, with the smaller k, whose curve is the wider. */
+export function offers(windows: Window[], temp: number, limit = LIMITS.overlap, s: Sampled | null = null): { a: number; b: number; overlap: number; sampled: 'both' | 'one' | null; at: number; k: number }[] {
+  const w = windowsInOrder(windows)
+  return w.slice(1).flatMap((b, i) => {
+    const a = w[i], o = overlapIn(a, b, temp, s), k = Math.min(a.k, b.k)
+    if (!isLow(o.overlap, limit)) return []
+    let lo = a.at, hi = b.at
+    for (let j = 0; j < 40; j++) {
+      const at = (lo + hi) / 2, c = { n: 0, at, k }, d = overlapIn(a, c, temp, s).overlap - overlapIn(c, b, temp, s).overlap
+      if (Math.abs(d) < 1e-9) { lo = hi = at; break }
+      if (d > 0) lo = at; else hi = at
+    }
+    return [{ a: a.n, b: b.n, ...o, at: +((lo + hi) / 2).toFixed(3), k }]
+  })
+}
+
+/** The windows in order of centre, as the page lists them; each keeps its number (T356). */
 export const windowsInOrder = (windows: Window[]) => [...windows].sort((a, b) => a.at - b.at)
+/** One window more, as far beyond the last as that one is from its neighbour, with the next number never given (T356). */
+export function addWindow(u: Umbrella): Umbrella {
+  const w = windowsInOrder(u.windows), end = w[w.length - 1], step = w.length > 1 ? end.at - w[w.length - 2].at : 0.1
+  return { windows: [...w, { n: u.last + 1, at: +(end.at + step).toFixed(3), k: end.k }], last: u.last + 1 }
+}
+/** The windows without one: the others keep their numbers, and its own is not given again. */
+export const leaveOut = (u: Umbrella, n: number): Umbrella => ({ ...u, windows: u.windows.filter(w => w.n !== n) })
 
 export interface WindowRow {
   n: number; at: number; k: number; sigma: number
-  /** To the next window: its distance, nm, and in the pair's mean σ; the predicted overlap; below the threshold. */
-  next: { d: number; inSigma: number; overlap: number; low: boolean } | null
+  /** To the next window by centre: its number, its distance, nm, and in the pair's mean σ; the predicted overlap; below the threshold. */
+  next: { n: number; d: number; inSigma: number; overlap: number; low: boolean } | null
 }
 /** Each window in order of centre, with its width and what it shares with the next; low below `limit`, the threshold of settings → charts (T303). */
 export function windowRows(windows: Window[], temp: number, limit = LIMITS.overlap): WindowRow[] {
   const w = windowsInOrder(windows)
   return w.map((x, i) => {
     const s = sigma(x.k, temp), y = w[i + 1]
-    if (!y) return { n: i + 1, at: x.at, k: x.k, sigma: s, next: null }
+    if (!y) return { n: x.n, at: x.at, k: x.k, sigma: s, next: null }
     const d = y.at - x.at, o = overlap(x, y, temp)
-    return { n: i + 1, at: x.at, k: x.k, sigma: s, next: { d, inSigma: d / ((s + sigma(y.k, temp)) / 2), overlap: o, low: isLow(o, limit) } }
+    return { n: x.n, at: x.at, k: x.k, sigma: s, next: { n: y.n, d, inSigma: d / ((s + sigma(y.k, temp)) / 2), overlap: o, low: isLow(o, limit) } }
   })
 }
 
 /** Each window's predicted distribution on a flat profile (R4b), nm⁻¹: its Gaussian. All on one grid, 4 σ beyond the first and the last, 8 points to the narrowest σ, at most 2000. */
 export function predictedCurves(windows: Window[], temp: number): { n: number; at: number; x: number[]; y: number[] }[] {
-  const w = windowsInOrder(windows).map(v => ({ at: v.at, s: sigma(v.k, temp) })), x0 = Math.min(...w.map(v => v.at - 4 * v.s)), x1 = Math.max(...w.map(v => v.at + 4 * v.s))
+  const w = windowsInOrder(windows).map(v => ({ n: v.n, at: v.at, s: sigma(v.k, temp) })), x0 = Math.min(...w.map(v => v.at - 4 * v.s)), x1 = Math.max(...w.map(v => v.at + 4 * v.s))
   if (!w.length) return []
   const n = Math.min(2000, Math.ceil((8 * (x1 - x0)) / Math.min(...w.map(v => v.s))) + 1), x = Array.from({ length: n }, (_, i) => x0 + ((x1 - x0) * i) / (n - 1))
-  return w.map((v, i) => ({ n: i + 1, at: v.at, x, y: x.map(z => Math.exp(-((z - v.at) ** 2) / (2 * v.s ** 2)) / (v.s * Math.sqrt(2 * Math.PI))) }))
+  return w.map(v => ({ n: v.n, at: v.at, x, y: x.map(z => Math.exp(-((z - v.at) ** 2) / (2 * v.s ** 2)) / (v.s * Math.sqrt(2 * Math.PI))) }))
 }
 /** The pairs predicted low, as the stretches a chart marks (T303). */
 export const predictedLow = (windows: Window[], temp: number, limit = LIMITS.overlap): Interval[] =>
-  windowRows(windows, temp, limit).flatMap(r => (r.next?.low ? [{ ...pairBand(r.at, r.at + r.next.d), word: 'predicted ' + overlapText(r.next.overlap), more: 'windows ' + r.n + ' and ' + (r.n + 1) }] : []))
+  windowRows(windows, temp, limit).flatMap(r => (r.next?.low ? [{ ...pairBand(r.at, r.at + r.next.d), word: 'predicted ' + overlapText(r.next.overlap), more: 'windows ' + r.n + ' and ' + r.next.n }] : []))
 
 /** A centre as the page writes it: two decimals, up to four when it has them (0.40, 0.425), never rounded to two (batch 6 review, finding 6). */
 export function centreText(at: number): string {
@@ -93,8 +127,8 @@ const WIDEN = ' · a window between them, or a smaller k, widens it'
  */
 export function lowPairs(windows: Window[], temp: number, limit = LIMITS.overlap): string[] {
   const low = windowRows(windows, temp, limit).filter(r => r.next?.low)
-  if (low.length > 2) return [low.length + ' of ' + (windows.length - 1) + ' pairs predicted below ' + limit + ', marked in the table: windows ' + low.map(r => r.n + '–' + (r.n + 1)).join(', ') + WIDEN]
-  return low.map(r => 'windows ' + r.n + ' and ' + (r.n + 1) + ': ' + r.next!.d.toFixed(2) + ' nm apart (' + r.next!.inSigma.toFixed(1) + ' σ), predicted overlap ' + overlapText(r.next!.overlap) + ', below ' + limit + WIDEN)
+  if (low.length > 2) return [low.length + ' of ' + (windows.length - 1) + ' pairs predicted below ' + limit + ', marked in the table: windows ' + low.map(r => r.n + ' and ' + r.next!.n).join(', ') + WIDEN]
+  return low.map(r => 'windows ' + r.n + ' and ' + r.next!.n + ': ' + r.next!.d.toFixed(2) + ' nm apart (' + r.next!.inSigma.toFixed(1) + ' σ), predicted overlap ' + overlapText(r.next!.overlap) + ', below ' + limit + WIDEN)
 }
 
 /** How the predicted overlap is calculated, in words, with the numbers of a pair of each kind among the windows. */
@@ -106,9 +140,9 @@ export function overlapHow(windows: Window[], temp: number, tempFrom: string, li
     'two neighbours\' overlap is the area their two Gaussians share, ∫ min(p₁, p₂) dx: 1 for one window twice, 0 for none',
   ]
   const one = rows.find((r, i) => r.next && rows[i + 1].k === r.k), two = rows.find((r, i) => r.next && rows[i + 1].k !== r.k)
-  if (one) out.push('windows ' + one.n + ' and ' + (one.n + 1) + ', one k: erfc(d / (2√2 σ)) = erfc(' + one.next!.d.toFixed(3) + ' / (2√2 × ' + one.sigma.toFixed(4) + ')) = erfc('
+  if (one) out.push('windows ' + one.n + ' and ' + one.next!.n + ', one k: erfc(d / (2√2 σ)) = erfc(' + one.next!.d.toFixed(3) + ' / (2√2 × ' + one.sigma.toFixed(4) + ')) = erfc('
     + (one.next!.d / (2 * Math.SQRT2 * one.sigma)).toFixed(3) + ') = ' + overlapText(one.next!.overlap))
-  if (two) out.push('windows ' + two.n + ' and ' + (two.n + 1) + ', two k: the two Gaussians cross twice, and the shared area is summed between and beyond the crossings = ' + overlapText(two.next!.overlap))
+  if (two) out.push('windows ' + two.n + ' and ' + two.next!.n + ', two k: the two Gaussians cross twice, and the shared area is summed between and beyond the crossings = ' + overlapText(two.next!.overlap))
   out.push('an estimate for a flat profile: where the PMF slopes, a window\'s histogram moves off its centre, and WHAM\'s own histograms show the real overlap · pairs below ' + limit + ' are named, and the build goes on')
   return out
 }
@@ -172,7 +206,7 @@ export function boxLimit(gro: string): number | null {
 }
 /** The windows whose centre is past a system's limit, in words (grompp: "larger than 0.49 times the box size"). */
 export function boxProblems(windows: Window[], limit: number, system: string): string[] {
-  return windowsInOrder(windows).flatMap((w, i) => (w.at > limit ? [system + ': window ' + (i + 1) + ' at ' + w.at + ' nm is past 0.49 × the smallest box edge of 6.eqnpt.gro (' + limit.toFixed(3) + ' nm): grompp refuses a longer distance'] : []))
+  return windowsInOrder(windows).flatMap(w => (w.at > limit ? [system + ': window ' + w.n + ' at ' + w.at + ' nm is past 0.49 × the smallest box edge of 6.eqnpt.gro (' + limit.toFixed(3) + ' nm): grompp refuses a longer distance'] : []))
 }
 
 /** A built window on the cluster (R4b): its run input missing or ready, its job queued, running or failed, or done. */
@@ -202,22 +236,76 @@ export interface UmbrellaRow {
   /**
    * Each window: its state, and whether its run input (9.us.tpr) and its pull forces (9.us_pullf.xvg) are there, for
    * WHAM; as the build prepared it (R5b, build.json): k, the pull's frame time (ps) and distance, grompp's distance at
-   * start, the window its start came from when it was rebuilt; null when it was not prepared.
+   * start, the window its start came from when it was rebuilt, or whose last frame it is (`last`); null when it was not
+   * prepared. `said`: what was changed on the page (8b R2), the newest last.
    */
-  windows: { n: number; at: number; state: WindowState; job: { key: string; word: string } | null; tpr: boolean; pullf: boolean; built: { k: number; time: number; pullx: number; start: number | null; donor: number | null } | null }[]
+  windows: { n: number; at: number; k: number; said: string[]; leftOut?: boolean; state: WindowState; job: { key: string; word: string } | null; tpr: boolean; pullf: boolean; built: { k: number; time: number | null; pullx: number | null; start: number | null; donor: number | null; last?: boolean } | null }[]
+  /** The temperature its overlaps are predicted at: ref_t of its first window's mdp, or yours. */
+  temp: number
+  /** The folders in 9.us/replaced/ and 9.us/removed/, yours to delete, and their size in bytes (T364). */
+  aside: { folders: number; size: number }
+  /** The windows taken out whose folder is still in 9.us/removed/ (8b R4): each can be put back. */
+  removed: { n: number; at: number; k: number; said: string }[]
+  /** What the newest WHAM job sampled; a window's only while its folder is the one WHAM read. */
+  sampled: Sampled | null
   /** Set-up's WHAM over these windows (R5a), and why it is not offered when the folder is outside the allowed ones. */
   wham: { root: string; glob: string; pull: 'pullf' }; refused: string | null
   /** The newest finished WHAM job in 9.us/wham/ (R5b): its profile's numbers by the Matrix's code, or why not. */
   pmf: UmbrellaPmf | null
+}
+/** Why a window is rerun (8b R2): as it was; from another start frame, the pull's or a neighbour's last; with another k or centre; after its mdp template changed. */
+export interface RerunAsk { why: 'same' | 'start' | 'values' | 'template'; from?: 'pull' | number; at?: number; k?: number }
+/** What a rerun would do, before the press. */
+export interface RerunPreview {
+  was: Window; window: Window
+  /** Its folder, where it goes, how many files and bytes; and how many results stay where they are (T409). */
+  moved: { from: string; to: string; files: number; size: number; stay?: number }
+  prepared: string[]
+  /** Where its start frame comes from, in words. */
+  start: string
+  mdp: { from: string; changes: { key: string; now: string | null; then: string | null }[]; same: number }
+  /** With its neighbours by centre, as it is and as it would be; at `temp`. */
+  overlaps: { n: number; at: number; now: number; then: number }[]
+  temp: number
+  /** Its submit line, and whether it is submitted for you. */
+  submit: string; submits: boolean
+  /** Its job as qq last said, when it waited or ran: qq is read again on the press. */
+  job: string | null
+}
+/** A window added to a built system (8b R4): its centre and k, and the window whose settings it takes in place of the template's (T369). */
+export interface AddAsk { at: number; k: number; mdp?: number }
+/** What adding it would do, before the press. */
+export interface AddPreview {
+  window: Window; start: string; prepared: string[]; submit: string; submits: boolean; temp: number
+  /** `differs`: each neighbour's settings that are not this mdp's, its own centre and k aside. */
+  mdp: { from: string; differs: { n: number; changes: { key: string; now: string | null; then: string | null }[] }[] }
+}
+/** The windows next to one, by centre. */
+export function neighbours(windows: Window[], n: number): Window[] {
+  const w = windowsInOrder(windows), i = w.findIndex(x => x.n === n)
+  return [w[i - 1], w[i + 1]].filter(Boolean)
 }
 export interface UmbrellaPmf {
   file: string; job: string; temp: number; tempFrom: string; numbers: PmfNumbers | null; problem: string | null
   /** The correction its numbers have, and why (T330). */ correction: string; /** Its coordinate's. */ unit: string
   /** Which points count, in words (T320); `below`: the first window's centre, when the minimum lies below it. */
   range: string; below: number | null
+  /** When its job started, and how the windows differ from those it read (8b R5): empty when they are the same. */
+  when: string; since: string[]
+  /** Its record, and the finished WHAM job's before it, for compare; `how`: the correction its numbers have. */
+  record: string; before: string | null; how: Correction
 }
 /** WHAM needs at least two windows, each with its run input and its pull forces. */
 export const whamReady = (row: UmbrellaRow) => row.windows.filter(w => w.tpr && w.pullf).length >= 2
+/** The windows set-up's WHAM ticks (`ticked`, T368), and in words why each other one isn't. */
+export function windowsForWham(row: UmbrellaRow): { ticked: number[]; out: string } {
+  const why = (w: UmbrellaRow['windows'][number]) => (w.leftOut ? 'left out by you' : w.state !== 'done' ? WINDOW_WORD[w.state] : !w.tpr || !w.pullf ? 'no pull forces' : '')
+  const out = new Map<string, number[]>()
+  for (const w of row.windows) out.set(why(w), [...(out.get(why(w)) ?? []), w.n])
+  const ticked = out.get('') ?? []
+  out.delete('')
+  return { ticked, out: out.size ? 'not ticked: ' + [...out].map(([k, n]) => n.join(', ') + ' (' + k + ')').join(' · ') : '' }
+}
 /** The windows counted by state, in words: "1 done · 2 running · 5 prepared". */
 export const countText = (row: UmbrellaRow) => (Object.keys(WINDOW_WORD) as WindowState[]).flatMap(s => { const n = row.windows.filter(w => w.state === s).length; return n ? [n + ' ' + WINDOW_WORD[s]] : [] }).join(' · ')
 /**

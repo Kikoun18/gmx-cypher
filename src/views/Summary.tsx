@@ -12,8 +12,10 @@ import { cn } from '../lib/utils'
 import { Button } from '../ui/button'
 import { Stat } from '../ui/card'
 import { Status } from '../ui/status'
-import { readText, whamReady, type UmbrellaRow } from '../lib/build/windows'
-import { FailedWindows, WindowMarks } from './UmbrellaWindows'
+import { readText, type UmbrellaRow } from '../lib/build/windows'
+import type { OnGraph } from './FreeEnergy'
+import { FailedWindows, WhamOffer, WindowMarks } from './UmbrellaWindows'
+import { WindowCard } from './WindowCard'
 
 /** What GET /api/build/runs/:id/report answers (server/build-report.ts). */
 export interface BuildReport {
@@ -28,12 +30,14 @@ export interface BuildReport {
 /** A system's multiwalker PMF (server/build-report.ts). */
 export interface PmfRow {
   name: string; dir: string; edr: string | null; tpr: string | null; refused: string | null
-  pmf: { file: string; time: number; job: string; temp: number; tempFrom: string; correction: string; unit: string; numbers: PmfNumbers | null; problem: string | null } | null
+  pmf: { file: string; time: number; job: string; temp: number; tempFrom: string; correction: string; unit: string; numbers: PmfNumbers | null; problem: string | null; since: string | null } | null
 }
 /** Set-up on a system's walker 1: its energy file and run input, and the system's name. */
 export type OnPmf = (edr: string, tpr: string, name: string) => void
 /** Set-up's WHAM on a system's umbrella windows (R5a): its 9.us folder, the template, the pull forces. */
 export type OnWham = (offer: UmbrellaRow['wham']) => void
+/** The build whose windows a card changes (8b), when qq was last read, and what to do after a change. */
+type ChangeWindows = { run: string; read: string | null; onChanged: () => void }
 /** A job's result, by its id (R5b: the WHAM job a system's umbrella PMF comes from). */
 export type OnResult = (job: string) => void
 
@@ -61,7 +65,7 @@ export function PmfReport({ rows, onPmf }: { rows: PmfRow[]; onPmf?: OnPmf }) {
                 <td className="whitespace-nowrap px-3 tabular-nums">{n ? n.at.toFixed(2) + ' ' + p.pmf!.unit : ''}</td>
                 <td className="px-3 tabular-nums">{n ? n.area.toFixed(2) : ''}</td>
                 <td className="whitespace-nowrap px-3 tabular-nums">{n ? rangeText(n, p.pmf!.unit) : ''}</td>
-                <td className="px-3">{p.pmf ? (p.pmf.problem ? <Status inline level="warning" word="check">{p.pmf.problem}</Status> : <span className="text-muted-foreground">{p.pmf.file.split('/').pop()} · {p.pmf.temp} K, {p.pmf.tempFrom} · {[p.pmf.correction, ...(n?.edge ? ['its minimum is at the edge of the range'] : []), ...leftOut(n?.lost)].join(' · ')}</span>) : <span className="text-muted-foreground">{p.edr ? 'no PMF from set-up yet' : 'the walkers have not made 9.multiwalker/1/9.multiwalker.edr'}</span>}</td>
+                <td className="px-3">{p.pmf ? (p.pmf.problem ? <Status inline level="warning" word="check">{p.pmf.problem}</Status> : <span className="text-muted-foreground">{p.pmf.file.split('/').pop()} · {p.pmf.temp} K, {p.pmf.tempFrom} · {[p.pmf.correction, ...(n?.edge ? ['its minimum is at the edge of the range'] : []), ...leftOut(n?.lost)].join(' · ')}{p.pmf.since && <Status inline level="warning" word="older" className="ml-2">{p.pmf.since}</Status>}</span>) : <span className="text-muted-foreground">{p.edr ? 'no PMF from set-up yet' : 'the walkers have not made 9.multiwalker/1/9.multiwalker.edr'}</span>}</td>
                 <td className="px-3 py-1 text-right">{p.edr && p.tpr && (p.refused ? <Status inline level="warning" word="check">{p.refused}</Status>
                   : onPmf && <Button size="sm" variant="outline" aria-label={'PMF of ' + p.name + ' in set-up'} onClick={() => onPmf(p.edr!, p.tpr!, p.name)}>PMF in set-up</Button>)}</td>
               </tr>
@@ -80,7 +84,7 @@ const f3 = (v: number | null | undefined) => (v == null ? '–' : v.toFixed(3))
  * One system's umbrella windows (R4b), its WHAM (R5a) and its PMF (R5b): a mark per window, the newest WHAM job's
  * numbers linked to its result, set-up's WHAM, a failed window's line, and each window as the build prepared it.
  */
-function UmbrellaSystem({ row: u, onWham, onResult }: { row: UmbrellaRow; onWham?: OnWham; onResult?: OnResult }) {
+function UmbrellaSystem({ row: u, onWham, onResult, onGraph, change }: { row: UmbrellaRow; onWham?: OnWham; onResult?: OnResult; onGraph?: OnGraph; change?: ChangeWindows }) {
   const p = u.pmf, n = p?.numbers
   return (
     <div className="flex flex-col gap-1.5 border-b border-border px-3 py-2 text-caption last:border-0">
@@ -94,11 +98,8 @@ function UmbrellaSystem({ row: u, onWham, onResult }: { row: UmbrellaRow; onWham
           </>}
       </div>
       {n && <span className="text-muted-foreground">{p.correction} · {p.range}{p.below != null ? " · its minimum lies below the first window's centre, " + p.below + ' ' + p.unit + ', where few or no samples may be' : n.edge ? ' · its minimum is at the edge of the range' : ''}{leftOut(n.lost).map(s => ' · ' + s)}</span>}
-      {onWham && (!whamReady(u) ? <span className="text-muted-foreground">WHAM once two windows have 9.us_pullf.xvg: the cluster writes it as a window runs</span>
-        : u.refused ? <Status inline level="warning" word="check">{u.refused}</Status>
-        : <div className="flex flex-wrap items-center gap-2"><Button size="sm" variant="outline" aria-label={'WHAM of ' + u.name + ' in set-up'} onClick={() => onWham(u.wham)}>WHAM in set-up</Button>
-          <span className="text-muted-foreground">{u.windows.filter(w => w.tpr && w.pullf).length} of {u.windows.length} windows with their pull forces · set-up finds them in 9.us/&lt;n&gt;/ and writes to 9.us/wham/</span></div>)}
-      <FailedWindows row={u} />
+      <WhamOffer row={u} onWham={onWham} onGraph={onGraph} />
+      {change ? <details><summary className="w-fit cursor-pointer text-muted-foreground">its windows, and changing one</summary><div className="mt-1"><WindowCard {...change} row={u} /></div></details> : <FailedWindows row={u} />}
       <details className="text-muted-foreground">
         <summary className="w-fit cursor-pointer">its {u.windows.length} windows as the build prepared them</summary>
         <div className="mt-1 overflow-x-auto">
@@ -108,7 +109,7 @@ function UmbrellaSystem({ row: u, onWham, onResult }: { row: UmbrellaRow; onWham
               <tr key={w.n} className="border-t border-border/60 text-foreground">
                 <td className="py-0.5 pr-4">{w.n}</td><td className="pr-4">{f3(w.at)}</td><td className="pr-4">{w.built ? w.built.k : '–'}</td>
                 <td className="pr-4">{w.built ? w.built.time : '–'}</td><td className="pr-4">{f3(w.built?.pullx)}</td><td className="pr-4">{f3(w.built?.start)}</td>
-                <td className="text-muted-foreground">{!w.built ? 'not prepared' : w.built.donor != null ? "rebuilt from window " + w.built.donor + "'s start" : ''}</td>
+                <td className="text-muted-foreground">{!w.built ? 'not prepared' : w.built.donor != null ? (w.built.last ? 'from window ' + w.built.donor + "'s last frame" : 'rebuilt from window ' + w.built.donor + "'s start") : ''}</td>
               </tr>
             ))}</tbody>
           </table>
@@ -120,7 +121,7 @@ function UmbrellaSystem({ row: u, onWham, onResult }: { row: UmbrellaRow; onWham
 }
 
 /** The reports of one build (R9): as the page shows them, and as the notebook printed them. */
-export function SummaryReport({ report, onPmf, onWham, onResult }: { report: BuildReport; onPmf?: OnPmf; onWham?: OnWham; onResult?: OnResult }) {
+export function SummaryReport({ report, onPmf, onWham, onResult, onGraph, change }: { report: BuildReport; onPmf?: OnPmf; onWham?: OnWham; onResult?: OnResult; onGraph?: OnGraph; change?: ChangeWindows }) {
   const r = report.rows, n = (s: SummaryRow['status']) => r.filter(x => x.status === s).length
   return (
     <div className="flex flex-col gap-5">
@@ -171,14 +172,14 @@ export function SummaryReport({ report, onPmf, onWham, onResult }: { report: Bui
               </div>
             ))}
           </div>
-          <span className="text-caption text-muted-foreground">x the walker has output · o its run input is ready · – missing</span>
+          <span className="text-caption text-muted-foreground">x the walker has output · o its run input is ready · – missing · the walkers share one bias (awh-share-multisim), so a single walker can&apos;t be rerun, added or taken out</span>
         </section>
       </div>
       {report.umbrellaRows.length > 0 && (
         <section aria-label="PMF · umbrella" className="flex flex-col gap-2">
           <Head label="PMF · umbrella" n={report.umbrellaRows.length} />
           <div className="overflow-hidden rounded-2xl border border-border bg-card">
-            {report.umbrellaRows.map(u => <UmbrellaSystem key={u.dir} row={u} onWham={onWham} onResult={onResult} />)}
+            {report.umbrellaRows.map(u => <UmbrellaSystem key={u.dir} row={u} onWham={onWham} onResult={onResult} onGraph={onGraph} change={change} />)}
           </div>
           <span className="text-caption text-muted-foreground">{readText(report.clusterRead)} · min, at and area with the correction named beside them and the tail at zero, by the Matrix&apos;s own code, at the WHAM job&apos;s temperature · which points count: settings → charts</span>
         </section>
@@ -199,8 +200,8 @@ export function SummaryReport({ report, onPmf, onWham, onResult }: { report: Bui
 }
 
 /** symbuilder · summary (R9): the last build's reports, read when it opens and again when that build changes. */
-export function SummaryView({ runs, onAnalyse, onPmf, onWham, onResult }: { runs: BuildRun[]; onAnalyse?: (root: string, template: string) => void; onPmf?: OnPmf; onWham?: OnWham; onResult?: OnResult }) {
-  const run = runs[0], [{ pmf }] = useChartPrefs(), [read, setRead] = React.useState<{ key: string; report: BuildReport } | null>(null), [error, setError] = React.useState('')
+export function SummaryView({ runs, onAnalyse, onPmf, onWham, onResult, onGraph }: { onGraph?: OnGraph; runs: BuildRun[]; onAnalyse?: (root: string, template: string) => void; onPmf?: OnPmf; onWham?: OnWham; onResult?: OnResult }) {
+  const run = runs[0], [{ pmf }] = useChartPrefs(), [read, setRead] = React.useState<{ key: string; report: BuildReport } | null>(null), [error, setError] = React.useState(''), [turn, again] = React.useReducer((n: number) => n + 1, 0)
   // Read again whenever a system of it changes state, not only when the build ends (the review).
   const key = run ? run.id + ' ' + run.status + ' ' + run.systems.map(s => s.status).join(',') + ' ' + (run.ended ?? '') + ' ' + pmf.from + ' ' + pmf.to : ''
   React.useEffect(() => {
@@ -208,7 +209,7 @@ export function SummaryView({ runs, onAnalyse, onPmf, onWham, onResult }: { runs
     let alive = true
     getJson<BuildReport>('/api/build/runs/' + run.id + '/report?from=' + pmf.from + (pmf.to != null ? '&to=' + pmf.to : '')).then(r => { if (alive) { setRead({ key, report: r }); setError('') } }, e => alive && setError((e as Error).message))
     return () => { alive = false }
-  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps -- read again when the build's state changes, keyed by it
+  }, [key, turn]) // eslint-disable-line react-hooks/exhaustive-deps -- read again when the build's state changes, keyed by it, or a window is changed
   if (!run) return <p className="m-0 text-control text-muted-foreground">no build yet · its summary, pull and walker reports, umbrella windows and termini come here</p>
   return (
     <div className="flex flex-col gap-5">
@@ -221,7 +222,7 @@ export function SummaryView({ runs, onAnalyse, onPmf, onWham, onResult }: { runs
         </div>
       )}
       {error && <Status level="error">{error}</Status>}
-      {read?.key === key ? <SummaryReport report={read.report} onPmf={onPmf} onWham={onWham} onResult={onResult} /> : !error && <p className="m-0 text-caption text-muted-foreground" aria-live="polite">reading the reports…</p>}
+      {read?.key === key ? <SummaryReport report={read.report} onPmf={onPmf} onWham={onWham} onResult={onResult} onGraph={onGraph} change={{ run: run.id, read: read.report.clusterRead, onChanged: again }} /> : !error && <p className="m-0 text-caption text-muted-foreground" aria-live="polite">reading the reports…</p>}
     </div>
   )
 }

@@ -18,7 +18,7 @@ import { awhAxis, awhTargetError, whamUnit, type AwhConvergence } from '../lib/a
 import { PMF_VIEW, type PmfView } from '../decypher/pmfGraph'
 import { resultPmfs, type ResultPmfs } from '../decypher/pmfResult'
 import type { PmfFiles } from '../lib/freeEnergy'
-import { bhistCaveat, binNotes, centresUsed, neighbourOverlaps, overlapNotes, parseBootstrap, parseHistograms, poorIntervals, whamWarnings, windowRows, windowsInOrder } from '../lib/wham'
+import { bhistCaveat, binNotes, centresUsed, neighbourOverlaps, overlapNotes, ownNumbers, parseBootstrap, parseHistograms, poorIntervals, whamWarnings, windowRows, windowsInOrder } from '../lib/wham'
 import { COMMANDS } from '../lib/commands'
 import { driftLarger, type EnergyRow } from '../lib/energy'
 import { curveStats } from '../lib/curves'
@@ -28,7 +28,7 @@ import { csvMeta, curvesCsv, xvgCsv } from '../lib/csv'
 import { scdByCarbon } from '../lib/order'
 import type { RunRecord } from '../lib/record'
 import { groupText, type Tone } from '../lib/tones'
-import { cn } from '../lib/utils'
+import { cn, sizeText } from '../lib/utils'
 import { modName } from '../lib/platform'
 import { ResultCorrection } from './FreeEnergy'
 import { SendDialog } from './SendDialog'
@@ -39,7 +39,6 @@ import { asTerminal } from '../lib/progress'
 import { Code } from './Code'
 import { CompareWith } from './RunDiff'
 
-const size = (n: number) => (n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' kB' : (n / 1048576).toFixed(1) + ' MB')
 
 /** A job that is a run of one of the commands (rdf, energy…): the ones with a record and a result. */
 const isRun = (kind: string) => COMMANDS.some(c => c.tool === kind)
@@ -313,7 +312,7 @@ function WhamChart({ job, record }: { job: Job; record: RunRecord }) {
   const histo = useOutput(job.id, 'xvg'), profile = useNamed(job.id, file('_profile.xvg')), bsres = useNamed(job.id, file('_bsres.xvg')), pmfs = usePmfs(job, record, histo)
   const labels = (record.windows ?? []).map(w => w.tpr.path.split('/').slice(-2, -1)[0] || w.tpr.path.split('/').pop()!)
   // A window's folder beside its number, unless the folder is the number (a built system's 9.us/<n>).
-  const label = (n: number) => n + (labels[n - 1] && labels[n - 1] !== String(n) ? ' (' + labels[n - 1] + ')' : '')
+  const own = ownNumbers(record.windows), label = (n: number) => own(n) + (labels[n - 1] && labels[n - 1] !== String(own(n)) ? ' (' + labels[n - 1] + ')' : '')
   const option = (flag: string) => record.options.find(o => o.flag === flag)?.value
   const h = React.useMemo(() => (histo ? parseHistograms(histo) : null), [histo])
   const ov = React.useMemo(() => (h ? neighbourOverlaps(h) : null), [h])
@@ -326,8 +325,8 @@ function WhamChart({ job, record }: { job: Job; record: RunRecord }) {
   const ordered = windowsInOrder(h!), colors = rampColors(ordered.length, TOKENS_BY_THEME)
   const hist: Series[] = ordered.map((w, k) => ({ label: 'window ' + label(w.window), points: w.x.map((x, i) => [x, w.y[i]] as [number, number]), tone: 'coral', colors: colors[k] }))
   // Where the windows are: their centres from the run inputs (R5b), else, in a record from before, the histograms' peaks.
-  const coords = (record.windows ?? []).map(w => w.coord), rows = windowRows(h!, coords), where = centresUsed(rows, coords)
-  const unit = whamUnit(coords), xlabel = 'ξ (' + unit + ')', poor = poorIntervals(h!, where.at, whamWarnings(record.log ?? '').empty, limits, unit), bins = binNotes(poor, [Math.min(...where.at), Math.max(...where.at)], where.by, unit)
+  const coords = (record.windows ?? []).map(w => w.coord), rows = windowRows(h!, coords), where = centresUsed(rows, coords, own)
+  const unit = whamUnit(coords), xlabel = 'ξ (' + unit + ')', poor = poorIntervals(h!, where.at, whamWarnings(record.log ?? '').empty, limits, unit, own), bins = binNotes(poor, [Math.min(...where.at), Math.max(...where.at)], where.by, unit)
   const caveat = bhistCaveat(h!, Number(option('nBootstrap') ?? 0), String(option('bs-method') ?? 'b-hist'))
   // Both charts on one x range: the profile's bins and the histograms' together.
   const x = [...prof.map(p => p[0]), ...h!.x], shared = { bands: poor.intervals, share: { x: [Math.min(...x), Math.max(...x)] as [number, number] } }
@@ -371,7 +370,7 @@ function WhamChart({ job, record }: { job: Job; record: RunRecord }) {
           ))}
         </tbody>
       </table>
-      {overlapNotes(ov!.pairs, limits.overlap).map(n => (n.low ? <Status key={n.text} level="error" word="low" className="text-control">{n.text}</Status> : <p key={n.text} className="m-0 text-control text-muted-foreground">{n.text}</p>))}
+      {overlapNotes(ov!.pairs, limits.overlap, own).map(n => (n.low ? <Status key={n.text} level="error" word="low" className="text-control">{n.text}</Status> : <p key={n.text} className="m-0 text-control text-muted-foreground">{n.text}</p>))}
       <p className="m-0 text-caption text-muted-foreground">overlap: the share two neighbours' normalised histograms have in common, 0 to 1 · low below {limits.overlap} (settings → charts)</p>
     </div></Twins>
   )
@@ -635,7 +634,7 @@ export function ResultView({ job, record: rec, recordError, log, logCut, onAllLo
   React.useEffect(() => { const el = logRef.current?.querySelector('pre'); if (el) el.scrollTop = el.scrollHeight }, [log])
   const done = job.status === 'done' && !!rec, live = job.status === 'running' && !job.unfollowed
   const recordPath = String(job.meta?.record ?? ''), stem = recordPath.split('/').pop()!.replace(/\.run\.json$/, '')
-  const files = rec ? [...rec.outputs.map(o => ({ path: o.path, size: size(o.size), hash: 'sha256 ' + o.sha256.slice(0, 12) + '…' })), ...(recordPath ? [{ path: recordPath, size: '', hash: 'this record' }] : [])] : []
+  const files = rec ? [...rec.outputs.map(o => ({ path: o.path, size: sizeText(o.size), hash: 'sha256 ' + o.sha256.slice(0, 12) + '…' })), ...(recordPath ? [{ path: recordPath, size: '', hash: 'this record' }] : [])] : []
   // Its groups' labels (R11d), shared with compare by the job's id: shown in its charts and CSV; the record keeps gmx's names.
   const labels = useLabels()['job:' + job.id] ?? NO_LABELS
   return (
@@ -678,7 +677,7 @@ export function ResultView({ job, record: rec, recordError, log, logCut, onAllLo
           </tbody></table></>}
           <Section label="Command" />
           <Code label="command line" text={commandText(job)} />
-          <Section label="Log"><span className="text-caption text-muted-foreground">{live ? 'live · stdout and stderr' : 'stdout and stderr'}{logCut ? ' · its last ' + size(logCut.size - logCut.from) + ' of ' + size(logCut.size) : ''}</span>
+          <Section label="Log"><span className="text-caption text-muted-foreground">{live ? 'live · stdout and stderr' : 'stdout and stderr'}{logCut ? ' · its last ' + sizeText(logCut.size - logCut.from) + ' of ' + sizeText(logCut.size) : ''}</span>
             {logCut && onAllLog && <Button variant="ghost" size="sm" onClick={onAllLog}>show all</Button>}</Section>
           <div ref={logRef}><Code label="log" text={asTerminal(log ?? '')} className="max-h-80 text-muted-foreground" /></div>
         </>} />

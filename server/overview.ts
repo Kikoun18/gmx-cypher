@@ -1,15 +1,16 @@
 // The overview's listing (R2a, T271): the folders a path template takes under a root inside the allowed folders,
 // each with the names in it, its stage folders, its walkers' and windows' folders, the PMFs set-up's finished jobs
-// wrote there, and whether its build.json is gmx-cypher's. Names only: no file is read but build.json and the run
-// records (each a file inside the allowed folders, at most 4 MB), and nothing is written. Every folder read counts
+// wrote there, and whether its build.json is gmx-cypher's. Names only: no file is read but build.json, the run
+// records and, of a system without hydrogen masses, the mdp text grompp wrote beside each run input (each a file inside the allowed folders, at most 4 MB), and nothing is written. Every folder read counts
 // toward the limit, so a large tree answers.
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { parsePath } from '../../matrix/src/lib/seq';
+import { longRuns } from '../src/lib/build/mdp';
 import { lastFrame } from '../src/lib/build/pmf';
 import { OVERVIEW_MAX, overviewTemplateProblem, type FoundPmf, type ListedFolder, type OverviewListing } from '../src/lib/build/overview';
-import { NAMES } from '../src/lib/build/plan';
+import { NAMES, plannedWindows, variantKey, variantOf } from '../src/lib/build/plan';
 import { methodKind } from '../src/lib/displayName';
 import { STEP_FOLDER } from '../src/lib/build/qq';
 import { recordOf } from './build-run';
@@ -92,8 +93,9 @@ export function listOverview(rootPath: string, template: string, roots: string[]
     }
     // build.json only as names listed it: a file, through no link out of the allowed folders, and not too large.
     const own = here.find(e => e.name === 'build.json' && e.file), body = own ? text(own) : null, rec = body != null ? recordOf(body, d) : null;
+    const written = [...Object.entries(stages), ...Object.entries(parts).flatMap(([p, of]) => Object.entries(of).map(([n, f]) => [p + '/' + n, f] as const))].flatMap(([at, f]) => f.map(n => at + '/' + n));
     return {
-      rel, method, saccharide, sequence, plan: rec ? rec.plan.stages.filter(s => s.on).map(s => s.id) : null,
+      rel, method, saccharide, sequence, long: rec ? longRuns(rec.steps, written, f => text({ name: '', path: join(d, f), dir: false, file: true })) : [], plan: rec ? rec.plan.stages.filter(s => s.on).map(s => s.id) : null, windows: rec ? plannedWindows(rec.plan) : null, variant: rec && variantKey(variantOf(rec.system)),
       files: here.filter(e => e.file).map(e => e.name), stages, parts, pmfs: pmfs.sort((a, b) => a.path.localeCompare(b.path)),
     };
   };

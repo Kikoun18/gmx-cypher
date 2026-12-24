@@ -16,7 +16,7 @@ import { listProjects, projectSummary, readProject, type VaultView } from './vau
 
 const cache = new Map<string, { mtime: number; rec: RunRecord | null }>();
 /** A run's record; a job's is kept and read again only when its file changed. null when it can't be read. */
-function recordAt(path: string, keep = true): RunRecord | null {
+export function recordAt(path: string, keep = true): RunRecord | null {
   const st = statSync(path, { throwIfNoEntry: false }), mtime = st?.mtimeMs;
   if (mtime == null || !st!.isFile()) return null;
   const hit = cache.get(path);

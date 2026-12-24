@@ -86,7 +86,7 @@ export function resolvedView(v: SavedView, roots: string[], exists: (path: strin
  * becomes relative to it, any other keeps only its name, the log's, the arguments' and the options' folders likewise
  * (home as ~; gmx's own folder by its name), and the environment keeps its names, not its values. A folder is replaced
  * only where it ends (review: /data never turns /database into .base). Groups, hashes and states are the record's own, and so are each
- * WHAM window's centre and k (L3).
+ * WHAM window's centre and k (L3), and its number (8b R5).
  */
 export function portableRecord(r: RunRecord, roots: string[], home: string): PortableRecord {
   const rs = [...roots].sort((a, b) => b.length - a.length);
@@ -113,7 +113,7 @@ export function portableRecord(r: RunRecord, roots: string[], home: string): Por
     log: text(r.log),
     inputs: Object.fromEntries(Object.entries(r.inputs).map(([k, f]) => [k, f && file(f)])),
     outputs: r.outputs.map(file),
-    ...(r.windows ? { windows: r.windows.map(w => ({ tpr: file(w.tpr), pull: file(w.pull), ...(w.coord !== undefined ? { coord: w.coord } : {}) })) } : {}),
+    ...(r.windows ? { windows: r.windows.map(w => ({ ...(w.n != null ? { n: w.n } : {}), tpr: file(w.tpr), pull: file(w.pull), ...(w.coord !== undefined ? { coord: w.coord } : {}) })) } : {}),
     recipe: { ...r.recipe, options: Object.fromEntries(Object.entries(r.recipe.options ?? {}).map(([k, v]) => [k, value(v)])), outDir: r.recipe.outDir && path(r.recipe.outDir), ...(r.recipe.windows ? { windows: r.recipe.windows.map(w => ({ tpr: path(w.tpr), pull: path(w.pull) })) } : {}) },
     copy: { paths: 'relative to their allowed folder', env: 'names only' },
   };

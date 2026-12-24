@@ -14,17 +14,21 @@ import { inputRole, suggestInputs } from '../src/lib/inputs';
 import { applyRecipe, type Recipe } from '../src/lib/recipe';
 import { structureMismatch } from '../src/lib/checks';
 import type { RunRecord } from '../src/lib/record';
+import { rerunOf } from '../src/lib/stale';
+import { commonFolder } from '../src/lib/wham';
 import type { Ctx } from './api';
 import { dumpRunInput } from './check';
+import { energyMenu } from './energy';
 import { inside, namesIn, real, within } from './files';
 import { HttpError } from './http';
 import type { Job } from './jobs';
-import { startRun } from './runs';
+import { mapLimit, startRun, type RunRequest } from './runs';
 import { keepRecord, sendToInbox } from './send';
+import { requestAgain, staleOf, type Looks } from './stale';
 import { landingFor, listProjects, openVault } from './vault';
 
 export interface BatchItem extends BatchMatch {
-  rel: string; /** Its own place below the root, when `rel` goes through a link (review). */ at?: string; trajectory: string; runInput: string | null; structure: string | null; atoms: number | null; counts: number[] | null;
+  rel: string; /** Its own place below the root, when `rel` goes through a link (review). */ at?: string; trajectory: string; /** The result this is a rerun of (8c R5). */ again?: string; runInput: string | null; structure: string | null; atoms: number | null; counts: number[] | null;
 }
 
 const MAX_FILES = 20_000;
@@ -108,7 +112,7 @@ export interface Batch {
  */
 export class Batches extends EventEmitter {
   private readonly batches = new Map<string, Batch>();
-  private readonly recipes = new Map<string, Recipe>();
+  private readonly requests = new Map<string, (i: BatchItem) => RunRequest | Promise<RunRequest>>();
   private readonly ctx: Ctx;
   private readonly roots: () => string[];
 
@@ -126,12 +130,33 @@ export class Batches extends EventEmitter {
   get(id: string): Batch | undefined { return this.batches.get(id); }
 
   start(recipe: Recipe, root: string, template: string, items: BatchItem[], concurrency: number): Batch {
+    return this.queue(recipe.name, root, template, items, concurrency, item =>
+      ({ tool: recipe.analysis ?? 'rdf', inputs: { trajectory: item.trajectory, runInput: item.runInput ?? '', structure: item.structure ?? undefined }, groups: recipe.groups, options: recipe.options, template: recipe.template, outDir: recipe.outDir, names: nameValues(item), retryNames: true }));
+  }
+
+  /** Finished results rerun (8c R5), each by its own record on its inputs as they are now; one whose inputs aren't there is refused as it comes, one with a rerun at once. */
+  again(jobs: { id: string; record: string; r: RunRecord }[], concurrency: number, looks: Looks): Batch {
+    const root = commonFolder(jobs.map(j => j.record)), of = new Map(jobs.map(j => [relative(root, j.record).replace(/\.run\.json$/, ''), j]));
+    return this.queue('rerun', root, 'each by its own record, on its inputs as they are now', [...of].map(([rel, { id, r }]) => ({ rel, again: id, ...(rerunOf(this.ctx.jobs.list(), this.list(), id) ? { status: 'refused' as const, error: 'its rerun is queued, running or done already' } : {}), fields: {}, run: null, problems: [], trajectory: r.inputs?.trajectory?.path ?? '', runInput: null, structure: null, atoms: null, counts: null })), concurrency, async item => {
+      const { id, r } = of.get(item.rel)!, s = await staleOf(r, this.roots(), looks, true);
+      if (!s.rerun) throw new Error(s.why.join(' · '));
+      return { ...await requestAgain(r, this.roots(), looks, edr => energyMenu(this.ctx.gmx, inside(edr, this.roots())), tprs => this.temps(tprs)), again: id };
+    });
+  }
+
+  /** The temperatures a WHAM's run inputs have now, as set-up reads them. */
+  private async temps(tprs: string[]): Promise<number[]> {
+    const got = await mapLimit(tprs, 4, t => { const p = inside(t, this.roots()); return dumpRunInput(this.ctx.gmx, p, dirname(p)).then(d => d.refT ?? [], () => []); });
+    return [...new Set(got.flat())];
+  }
+
+  private queue(name: string, root: string, template: string, items: (BatchItem & { status?: ItemStatus; error?: string })[], concurrency: number, request: (i: BatchItem) => RunRequest | Promise<RunRequest>): Batch {
     const b: Batch = {
-      id: 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), recipe: recipe.name, root, template, created: new Date().toISOString(), cancelled: false,
-      concurrency: Math.max(1, Math.floor(concurrency) || 1), items: items.map(i => ({ ...i, status: 'queued' as const })),
+      id: 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), recipe: name, root, template, created: new Date().toISOString(), cancelled: false,
+      concurrency: Math.max(1, Math.floor(concurrency) || 1), items: items.map(i => ({ ...i, status: i.status ?? 'queued' as const })),
     };
     this.batches.set(b.id, b);
-    this.recipes.set(b.id, recipe);
+    this.requests.set(b.id, request);
     this.pump(b);
     return b;
   }
@@ -139,13 +164,12 @@ export class Batches extends EventEmitter {
   private busy(b: Batch) { return b.items.filter(i => i.status === 'starting' || (i.status === 'started' && !this.ctx.jobs.get(i.job!)?.ended)).length; }
 
   private pump(b: Batch) {
-    const r = this.recipes.get(b.id)!;
+    const request = this.requests.get(b.id)!;
     while (!b.cancelled && this.busy(b) < b.concurrency) {
       const item = b.items.find(i => i.status === 'queued');
       if (!item) break;
       item.status = 'starting';
-      const req = { tool: r.analysis ?? 'rdf', inputs: { trajectory: item.trajectory, runInput: item.runInput ?? '', structure: item.structure ?? undefined }, groups: r.groups, options: r.options, template: r.template, outDir: r.outDir, names: nameValues(item), retryNames: true, batch: { id: b.id, name: r.name } };
-      startRun(this.ctx, req, this.roots()).then(({ job }) => {
+      Promise.resolve().then(() => request(item)).then(req => startRun(this.ctx, { ...req, batch: { id: b.id, name: b.recipe } }, this.roots())).then(({ job }) => {
         Object.assign(item, { status: 'started', job: job.id });
         if (b.cancelled) this.ctx.jobs.cancel(job.id);
       }, e => Object.assign(item, { status: 'refused', error: (e as Error).message })).finally(() => { this.emit('batch', b); this.pump(b); });

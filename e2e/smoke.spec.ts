@@ -1,7 +1,8 @@
 // Start, pick inputs, make two groups, run with the fake gmx, see the chart: the whole path once, in a browser.
 import { spawn, type ChildProcess } from 'node:child_process'
-import { copyFileSync, readFileSync } from 'node:fs'
+import { appendFileSync, copyFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import { tmp } from '../test/helpers'
 
@@ -272,5 +273,43 @@ test('four tabs, each opening where it was left; the keyboard reaches them and a
   await expect(page).toHaveURL(/#symbuilder\/build$/)
   await page.keyboard.press('ArrowLeft')
   await expect(page).toHaveURL(/#home$/)
+  expect(errors).toEqual([])
+})
+
+test('results out of date: said in the list and on the page, filtered, rerun in one batch, and old and new compared (8c R5)', async ({ page }) => {
+  const errors: string[] = []
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
+  page.on('pageerror', e => errors.push(e.message))
+  await page.goto(url + '#results')
+  // Three RDFs on one trajectory, then the trajectory grows, as mdrun continued would leave it.
+  const ids = await page.evaluate(async dir => {
+    const steps = (value: string) => [{ op: 'add', rule: { kind: 'name', value } }], out: string[] = []
+    const call = async (path: string, body?: unknown) => (await fetch(path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {})).json()
+    for (const bin of ['0.002', '0.004', '0.005']) out.push((await call('/api/runs', { tool: 'rdf', inputs: { trajectory: dir + '/nvt.xtc', runInput: dir + '/nvt.tpr', structure: dir + '/nvt.gro' }, groups: [{ role: 'reference', name: 'sulfur', tone: 'coral', steps: steps('S1') }, { role: 'selection', name: 'water_O', tone: 'sky', steps: steps('OW1') }], options: { bin }, template: 'grown_' + bin.slice(2) })).id)
+    for (;;) { const jobs: { id: string; status: string }[] = await call('/api/jobs'); if (out.every(id => jobs.some(j => j.id === id && j.status === 'done'))) return out; await new Promise(r => setTimeout(r, 100)) }
+  }, sim)
+  appendFileSync(join(sim, 'nvt.xtc'), Buffer.alloc(4096))
+  await page.goto(url + '#results/' + ids[0])
+  await page.reload()
+  await expect(page.getByText(/^its trajectory is newer, [\d.]+ [kM]B → [\d.]+ [kM]B$/)).toBeVisible()
+  await page.getByRole('button', { name: 'filters' }).click()
+  await expect(page.getByText(/^inputs: all \d+ checked$/)).toBeVisible()
+  await page.getByRole('searchbox', { name: 'search jobs' }).fill('grown')
+  await page.getByRole('combobox', { name: 'inputs' }).click()
+  await page.getByRole('option', { name: /^out of date · \d+$/ }).click()
+  await expect(page).toHaveURL(/inputs=out\+of\+date/)
+  // The list still closing is no fault of the page.
+  await expect(page.getByRole('listbox')).toHaveCount(0)
+  const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).disableRules(['region']).analyze()
+  expect(axe.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => v.id + ' ' + v.nodes[0].target.join(' '))).toEqual([])
+  await page.getByRole('button', { name: 'rerun 3 in a batch' }).click()
+  await page.getByRole('button', { name: 'click again to start 3' }).click()
+  // Set-up's batch shows how each goes; the results they are reruns of stay, and aren't offered again.
+  await expect(page.getByRole('region', { name: 'batch rerun' }).getByText('3 of 3 done')).toBeVisible({ timeout: 30_000 })
+  await page.goto(url + '#results/' + ids[0] + '?q=grown&inputs=out+of+date')
+  await expect(page.getByRole('button', { name: 'rerun 0 in a batch' })).toBeDisabled()
+  await expect(page.getByText('3 not in it', { exact: false })).toBeVisible()
+  await page.getByRole('button', { name: 'compare old and new' }).click()
+  await expect(page).toHaveURL(new RegExp('#compare\\?jobs=' + ids[0] + '(,|%2C)j[a-z0-9]+'))
   expect(errors).toEqual([])
 })

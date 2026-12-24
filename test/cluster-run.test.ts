@@ -44,6 +44,25 @@ describe('reading the cluster (R10a)', () => {
     expect(calls().map(x => x.args)).toEqual([['jobs', '-e'], ['jobs', '-e'], ['jobs', '-e'], ['jobs', '-a']]);
   });
 
+  it('the jobs now: qq jobs -e alone, begun after the call though a read is under way; the last list read follows it, the tab\'s own read stays', async () => {
+    const out = join(tmp('qq'), 'out.txt'), calls = log(), c = new Cluster(() => ({ qq: QQ, gmxEta: ETA })), sample = readFileSync(RUNNER + 'test/fixtures/cluster-tools/qq-jobs-e.txt', 'utf8');
+    writeFileSync(out, sample); env('FAKE_QQ_OUT', out); env('FAKE_QQ_SLOW', '300');
+    const reading = c.read(false), asked = Date.now(), now = c.now();
+    // The read under way began before the call: what it says is not taken for now's.
+    const [tab, r] = await Promise.all([reading, now]);
+    expect(Date.parse(tab.at)).toBeLessThanOrEqual(asked);
+    expect(Date.parse(r.at)).toBeGreaterThanOrEqual(asked);
+    expect(calls().map(x => x.args)).toEqual([['jobs', '-e'], ['jobs', '-e']]);
+    expect([c.jobsRead!.at, c.last]).toEqual([r.at, tab]);
+    // A read asked for meanwhile waits, and asks gmx-eta as ever.
+    const later = c.now(), next = await c.read(false, 0);
+    expect(next.eta.ok).toBe(true);
+    expect(Date.parse(next.at)).toBeGreaterThanOrEqual(Date.parse((await later).at));
+    env('FAKE_QQ_FAIL', '1');
+    expect((await c.now()).qq).toMatchObject({ ok: false, error: expect.stringContaining('kinit') });
+    expect(c.jobsRead!.at).toBe(next.at);
+  });
+
   it('what went wrong, in words: not on PATH, its own message with the ticket hint, too slow', async () => {
     const missing = await new Cluster(() => ({ qq: 'qq-not-here', gmxEta: 'gmx-eta-not-here' })).read(false);
     expect(missing.qq).toEqual({ ok: false, error: 'qq-not-here is not on PATH: start gmx-cypher from a shell where qq jobs works (after kinit), or set its path in settings' });
@@ -145,12 +164,12 @@ describe('a build\'s umbrella windows, for progress (R4b)', () => {
     await s.call('/api/config', { allow: [join(base, '..')], base, python: RUNNER + 'test/fake-python.mjs', buildWait: { every: 1, max: 5 } });
     s.ctx.config = { ...s.ctx.config, qq: QQ, gmxEta: ETA };
     await s.call('/api/build/start', { plan: DEFAULT_PLAN, systems: { methods: ['hmr+fast+6'], saccharides: ['o111'], sequences: ['hhhhhhhh'], repeats: 0 }, ifExists: 'continue', onFailure: 'next' });
-    let run: { id: string; status: string } | undefined;
+    let run: { id: string; status: string; systems: { dir: string }[] } | undefined;
     for (const end = Date.now() + 30_000; Date.now() < end && (!run || run.status === 'running'); await new Promise(r => setTimeout(r, 50))) [run] = (await s.call('/api/build/runs')).json;
-    expect((await s.call('/api/build/runs/' + run!.id + '/windows')).json).toEqual({ read: null, rows: [] });
+    expect((await s.call('/api/build/runs/' + run!.id + '/windows')).json).toEqual({ read: null, rows: [], long: { [run!.systems[0].dir]: [] } });
     expect(calls()).toEqual([]);
     const read = (await s.call('/api/cluster', { finished: false, refresh: true })).json;
-    expect((await s.call('/api/build/runs/' + run!.id + '/windows')).json).toEqual({ read: read.at, rows: [] });
+    expect((await s.call('/api/build/runs/' + run!.id + '/windows')).json).toEqual({ read: read.at, rows: [], long: { [run!.systems[0].dir]: [] } });
     expect(calls().map(c => c.args)).toEqual([['jobs', '-e']]);
     expect((await s.call('/api/build/runs/nothing/windows')).status).toBe(404);
     await s.close();

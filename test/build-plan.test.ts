@@ -2,16 +2,17 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { afterPull, afterPullWords, cellsOf, cleanOnly, DEFAULT_PLAN, keepCells, nameProblem, planProblems, repeatClashes, repeatName, switches, systemsOf, systemsProblems, tickCells, upgradePlan } from '../src/lib/build/plan';
+import { notMade } from './helpers';
 
 const V1 = JSON.parse(readFileSync(new URL('./fixtures/build/build-plan-v1.json', import.meta.url), 'utf8'));
 
 describe('build plan format', () => {
   it('reads the frozen version 1, which is the default plan once read as version 2 (R2a)', () => {
     expect(planProblems(V1)).toEqual([]);
-    expect(upgradePlan(V1)).toEqual(DEFAULT_PLAN);
+    expect(upgradePlan(V1)).toEqual(notMade());
   });
   it('refuses a newer version in words, and anything that is not a build plan', () => {
-    expect(planProblems({ ...V1, version: 3 })).toEqual(['this build plan was made by a newer gmx-cypher (version 3); this one reads version 2']);
+    expect(planProblems({ ...V1, version: 5 })).toEqual(['this build plan was made by a newer gmx-cypher (version 5); this one reads version 4']);
     expect(planProblems({ ...V1, format: 'gmx-cypher run' })[0]).toMatch(/^not a build plan/);
     expect(planProblems(null)).toEqual(['not a build plan: no JSON object']);
     expect(planProblems({ ...V1, stages: V1.stages.slice(1) })[0]).toMatch(/^its stages are not solution builder/);
@@ -22,7 +23,7 @@ describe('build plan format', () => {
   const sc = (patch: object) => planProblems({ ...V1, science: { ...V1.science, ...patch } });
   it.each([
     ['an mdp file outside inputs/', { mdp: { ...V1.science.mdp, min: '../../../../etc/passwd' } }, 'science value mdp.min is not an mdp file name in inputs/: "../../../../etc/passwd"'],
-    ['an mdp file that is not .mdp', { mdp: { ...V1.science.mdp, awh: 'awh.txt' } }, 'science value mdp.awh is not an mdp file name in inputs/: "awh.txt"'],
+    ['an mdp file that is not .mdp', { mdp: { ...V1.science.mdp, awhHmr: 'awh.txt' } }, 'science value mdp.awh is not an mdp file name in inputs/: "awh.txt"'],
     ['mdp files missing', { mdp: null }, 'science value mdp is missing or of another kind'],
     ['a force field outside ff/', { forcefield: '../../root/.ssh/x' }, 'science value forcefield is not a folder name in ff/: "../../root/.ssh/x"'],
     ['a glucose file outside molecules/', { glucose: { ...V1.science.glucose, file: '/etc/hosts' } }, 'science value glucose.file is not a file name in molecules/: "/etc/hosts"'],
@@ -119,7 +120,7 @@ describe('methods, repeats and systems', () => {
   it('every method × repeat × saccharide × sequence, in the notebook\'s folders, the sequence upper-cased for PyMOL', () => {
     const s = systemsOf({ methods: ['hmr+fast+6'], saccharides: ['o111', 'pg'], sequences: ['aaaaaaaa', 'kwrgargl'], repeats: 1 });
     expect(s).toHaveLength(8);
-    expect(s[0]).toEqual({ method: 'hmr+fast+6', saccharide: 'o111', sequence: 'aaaaaaaa', SEQUENCE: 'AAAAAAAA', repeat: 0, dir: 'solutions/hmr+fast+6/o111/aaaaaaaa' });
+    expect(s[0]).toEqual({ method: 'hmr+fast+6', variant: { hmr: true, fast: true }, saccharide: 'o111', sequence: 'aaaaaaaa', SEQUENCE: 'AAAAAAAA', repeat: 0, dir: 'solutions/hmr+fast+6/o111/aaaaaaaa' });
     expect(s[7].dir).toBe('solutions/hmr+fast+6r/pg/kwrgargl');
   });
   it('a repeat named like another method is one system, built once, and said (review finding 3)', () => {

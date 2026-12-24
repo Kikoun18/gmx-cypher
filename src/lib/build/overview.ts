@@ -5,7 +5,7 @@
 import type { JobState } from '../cluster'
 import type { PmfKind } from '../displayName'
 import { jobSystem } from './jobs'
-import { NAMES, STAGES, type StageId } from './plan'
+import { NAMES, STAGES, switches, variantKey, VARIANTS, type StageId, type VariantKey } from './plan'
 import { STEP_FOLDER } from './qq'
 
 /** The base folder's systems, as the notebook names their folders under solutions/. */
@@ -23,6 +23,12 @@ export interface ListedFolder {
   method: string; saccharide: string; sequence: string
   /** Its build.json is gmx-cypher's (readRecord): the stages its plan has; null when it has none or another's. */
   plan: StageId[] | null
+  /** The variant its record has (8d R4). */
+  variant?: VariantKey | null
+  /** The umbrella windows' numbers in that plan; null without a build.json of gmx-cypher's or with the stage off. */
+  windows: number[] | null
+  /** Its run inputs whose time step is too long for it, in words (T459). */
+  long?: string[]
   /** The file names in the folder itself. */
   files: string[]
   /** Each stage folder there (4.minim … 9.us): its file names. */
@@ -60,8 +66,13 @@ export interface OverviewRow {
   /** The method its folder repeats (R1's grid row) and which repeat: 0 for the method itself, 1 for `r`, 2 for `r1` … */
   base: string; repeat: number
   origin: 'built here' | 'found'
+  /** Its variant by its record; of one found, what its name says; null where neither says one. */
+  variant: { key: VariantKey; by: 'record' | 'name' } | null
   stages: StageMark[]
   findings: string[]
+  long: string[]
+  /** The windows' folders its build plan doesn't have (9.us/4): not counted, and named (T356). */
+  notInPlan: string[]
   jobs: (OverviewJob & { stage: StageId; window?: number })[]
   pmfs: FoundPmf[]
 }
@@ -71,6 +82,8 @@ const doneFile = (folder: string) => folder + '.gro'
 const SOLUTION = [NAMES.conf, NAMES.solvated, NAMES.preSalted, NAMES.salted, NAMES.pre]
 const numbered = (parts: Record<string, string[]> | undefined) => Object.keys(parts ?? {}).filter(n => /^[1-9]\d*$/.test(n)).sort((a, b) => Number(a) - Number(b))
 
+const inPlan = (f: ListedFolder, n: string) => !f.windows || f.windows.includes(Number(n))
+
 function stageMark(f: ListedFolder, id: StageId): StageMark {
   const folder = STEP_FOLDER[id], planned = !f.plan || f.plan.includes(id)
   if (id === 'sb') {
@@ -79,7 +92,7 @@ function stageMark(f: ListedFolder, id: StageId): StageMark {
   }
   if (!(folder in f.stages)) return { id, folder, state: 'none', planned }
   if (id === 'walkers' || id === 'us') {
-    const ns = numbered(f.parts[folder]), done = ns.filter(n => f.parts[folder][n].includes(doneFile(folder))).length
+    const ns = numbered(f.parts[folder]).filter(n => id === 'walkers' || inPlan(f, n)), done = ns.filter(n => f.parts[folder][n].includes(doneFile(folder))).length
     return { id, folder, state: ns.length && done === ns.length ? 'done' : 'started', planned, done, of: ns.length }
   }
   return { id, folder, state: f.stages[folder].includes(doneFile(folder)) ? 'done' : 'started', planned }
@@ -104,7 +117,7 @@ export function repeatOf(method: string, methods: Set<string>): { base: string; 
 }
 
 /**
- * The listing as rows, by method, saccharide, sequence and repeat. A folder with nothing of a system (no build.json of
+ * The listing as rows, by saccharide and sequence, a system's variants together (8d R4), then method and repeat. A folder with nothing of a system (no build.json of
  * gmx-cypher's, none of the solution builder's files, no stage folder) is skipped, with why. A job is a row's by the
  * input folder qq printed for it (jobSystem: the folder ends with the root's last folder, the row's path and a stage).
  */
@@ -116,17 +129,29 @@ export function overviewRows(l: OverviewListing, jobs: OverviewJob[] = []): { ro
   })
   const methods = new Set(kept.map(f => f.method))
   const rows = kept.map((f): OverviewRow => {
-    const stages = STAGES.map(s => stageMark(f, s.id)), dir = l.at + '/' + f.rel
+    const stages = STAGES.map(s => stageMark(f, s.id)), dir = l.at + '/' + f.rel, named = variantKey(switches(f.method))
     return {
       rel: f.rel, method: f.method, saccharide: f.saccharide, sequence: f.sequence, ...repeatOf(f.method, methods),
-      origin: f.plan ? 'built here' : 'found', stages, findings: findingsOf(stages),
+      origin: f.plan ? 'built here' : 'found', variant: f.variant ? { key: f.variant, by: 'record' } : named === 'original' ? null : { key: named, by: 'name' }, stages, findings: findingsOf(stages), long: f.long ?? [], notInPlan: numbered(f.parts[NAMES.us]).filter(n => !inPlan(f, n)).map(n => NAMES.us + '/' + n),
       jobs: jobs.flatMap(j => { const s = jobSystem(j.inputDir, [{ dir }]); return s ? [{ ...j, stage: s.stage, ...(s.window ? { window: s.window } : {}) }] : [] }),
       pmfs: f.pmfs,
     }
   })
-  rows.sort((a, b) => a.base.localeCompare(b.base) || a.saccharide.localeCompare(b.saccharide) || a.sequence.localeCompare(b.sequence) || a.repeat - b.repeat)
+  const order = (r: OverviewRow) => (r.variant ? VARIANTS.findIndex(v => variantKey(v) === r.variant!.key) : VARIANTS.length)
+  rows.sort((a, b) => a.saccharide.localeCompare(b.saccharide) || a.sequence.localeCompare(b.sequence) || order(a) - order(b) || a.base.localeCompare(b.base) || a.repeat - b.repeat)
   return { rows, skipped }
 }
+
+/** The rows, sorted as they are, of one saccharide and sequence each. */
+export function groupsOf(rows: OverviewRow[]): { key: string; rows: OverviewRow[] }[] {
+  const by = new Map<string, OverviewRow[]>()
+  for (const r of rows) { const key = r.saccharide + ' / ' + r.sequence; by.set(key, [...(by.get(key) ?? []), r]) }
+  return [...by].map(([key, of]) => ({ key, rows: of }))
+}
+/** What a group is: variants where each row is another one, else systems. */
+export const groupText = (rows: OverviewRow[]) => rows.length + (rows.every(r => r.variant) && new Set(rows.map(r => r.variant!.key)).size === rows.length ? ' variant' : ' system') + (rows.length === 1 ? '' : 's')
+/** Each system built here, and the first built here of its group, which it is compared with. */
+export const firstOf = (rows: OverviewRow[]): Record<string, string> => Object.fromEntries(groupsOf(rows).flatMap(g => { const [first, ...others] = g.rows.filter(r => r.origin === 'built here'); return others.map(r => [r.rel, first.rel]) }))
 
 /** A row's stages in a few words: "5 of 7 stages done" for a system built here, "5 stages done" for one found. */
 export function stagesText(r: OverviewRow): string {

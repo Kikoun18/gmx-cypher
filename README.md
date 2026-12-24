@@ -78,13 +78,22 @@ see each command before anything runs. *build N systems* then builds them in the
 minimisation, nvt and npt run here, and awh, the pull, the walkers and each umbrella window are prepared and get their
 qq script and `qq submit` line (nothing is submitted for you unless you turn on *submit them for me*).
 
-- **build**: the build plan as tiles in stages (solution builder, minimisation, nvt, npt, awh, pull, multiwalker,
+- **build**: at the top **the four variants of the plan** side by side, *original*, *fast water*, *hmr* and *hmr + fast
+  water*: the folder, the masses, the water, the longest time step, and whether your mdp files are ready for it. Tick the
+  ones to build: each becomes a method in *systems* (`original+6`, `fast+6`, `hmr+6`, `hmr+fast+6`; the end of the names is
+  typed once for all four), for the saccharides and sequences ticked there. One plan holds all four, so a change to the
+  box, the salt, the distances or the windows is made in all of them. A saved plan keeps the ticks; one saved before
+  leaves your methods alone. Below them the build plan as tiles in stages (solution builder, minimisation, nvt, npt, awh, pull, multiwalker,
   umbrella), each stage checkable, tiles dragged (or moved with ↑ ↓) within a stage and from the palette. The selected
   tile shows its exact command for the first system, the answers it types (pdb2gmx's `1 8 0 0`, per sequence if they
   differ), and the files it reads and writes. The umbrella tile edits the windows (see *Umbrella windows* below) and
   shows window 1's steps, which every window runs in its own folder. A build plan is saved by name (`~/.gmx-cypher/builds/<name>.json`, never overwritten unless
   you say *replace*), opened, exported and imported as JSON.
-- **systems**: the methods, saccharides and sequences (each name checked: it becomes a folder and an argument), repeats
+- **systems**: the methods, saccharides and sequences (each name checked: it becomes a folder and an argument). A
+  method has a **variant** beside its name: its hydrogen masses (as they are, or repartitioned by gromologist: `hmr`)
+  and its water (TIP3P or TIP3PF: `fast`), so *original*, *fast water*, *hmr* or *hmr + fast water*. A new name starts
+  with what it says, and you can change it; `build.json` keeps it. A name that says `hmr` or `fast` without having it
+  stops the build until you change one of them; a name that doesn't say what its variant has is only noted. Then repeats
   (`hmr+fast+6r`, `r1`, …), what to do with a folder that exists, **the grid**, and the preview: every system, its check (files
   missing, a stage order that can't work), and, with a connected project, **where its PMF would land** in it. *From
   the project* takes the project's row groups, column labels and sequences; *build what the project lacks* only the
@@ -95,21 +104,32 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   else, are said in words before anything is built. With the umbrella stage on, the windows' table is under the
   preview, with the checks below. **The grid** (one per saccharide: methods down, sequences across) says which
   systems are built: a box per cell, per row and per column (a minus when only some of its cells are ticked), and a
-  count with the repeats. The first lists tick every combination; after that a name added adds its cells unticked and
+  count with the repeats. **all four variants of these systems** makes the four variants methods (`original+6`,
+  `fast+6`, `hmr+6`, `hmr+fast+6`; the end is typed in *build*) and ticks every system ticked in one method in all
+  four. Other methods and their ticks stay. The first lists tick every combination; after that a name added adds its cells unticked and
   keeps the other ticks, and a cell whose name was taken out is dropped, in words. Every cell ticked saves no `only`
   in the plan, so such a plan is the same file as before.
 - **files**: what a build reads from the **base folder** (*settings → SymBuilder*; it must be inside an allowed
-  folder): each saccharide's `.gro` and `-ADD.itp`, the force field and its includes, and the mdp file of each stage
-  per method, each *found* or *missing*. Click an mdp file to read it. **pdb2gmx's answers** are checked against
-  your force field's own menus, built as pdb2gmx builds them from its `.tdb` files: for each sequence, what the answers
-  pick for its first and last residue. Where the plan's `1 8 0 0` would pick another terminus (MET's menus start with
-  the ethers' `MET1` and `MET2`), the build is stopped until that sequence has the answers that pick NH3+ and COO-
-  (`1 8 1 1`, one press). GLY's and PRO's own termini (`GLY-NH3+`, `PRO-NH2+`) count as NH3+. A method without hmr
-  whose stage uses an mdp with a time step over 2 fs (your `pull.mdp` and `awh_multi.mdp` set 4 fs) is flagged,
-  but not stopped. **What each mdp sets** lists every mdp the build grompps, the umbrella template among them, with
-  the stages that use it, `dt`, `nsteps` as ns, and `pull-nstxout` (gmx's 50 when a pulling mdp sets none). A `#`
-  before a value's `;` is part of the value to grompp, so each such line is flagged; in the umbrella template it is
-  only noted, since each window's mdp writes the comment after a `;`. Read only.
+  folder): each saccharide's `.gro` and `-ADD.itp`, the force field and its includes, each *found* or *missing*, and
+  **the mdp file of each stage by variant**: its time step and length, one cell across when all four variants read the
+  same file. Press one to read it and to choose another file for one variant. Without hydrogen masses a time step is 2
+  fs at most, and your `pull.mdp`, `hmr_multi.mdp` and `10.us.1.mdp` set 4 fs. So for a method without the masses these
+  three are **made for 2 fs**: a new text in the system's folder, never in `inputs/`, with the same length and the same
+  spacing in ps. Press the cell to see every line that is changed or added, and what is left as it is; the same lines are
+  in *export how it was built*. A 2 fs file of your own, chosen for the variant, is used instead. **2 fs costs twice the
+  steps of 4 fs for the same time**, so about twice the cluster time. Any other stage over 2 fs **stops the build**: *make
+  it for 2 fs* is one press for awh, the pull, the walkers and the windows; nvt and npt need a 2 fs file, or the method the
+  masses. The time step is checked again right before each `grompp` and each `mdrun` here, and before a
+  system or a window is changed or built again. A system built before this check is only told so, in *progress* and
+  *overview*; its submit line stays, and gmx-cypher doesn't submit it for you. **pdb2gmx's answers** are checked
+  against your force field's own menus, built as pdb2gmx builds them from its `.tdb` files: for each sequence, what
+  the answers pick for its first and last residue. Where the plan's `1 8 0 0` would pick another terminus (MET's menus
+  start with the ethers' `MET1` and `MET2`), the build is stopped until that sequence has the answers that pick NH3+
+  and COO- (`1 8 1 1`, one press). GLY's and PRO's own termini (`GLY-NH3+`, `PRO-NH2+`) count as NH3+. **What each mdp
+  sets** lists every mdp the build grompps, the umbrella template among them, with the stages that use it, `dt`,
+  `nsteps` as ns, and `pull-nstxout` (gmx's 50 when a pulling mdp sets none). A `#` before a value's `;` is part of
+  the value to grompp, so each such line is flagged; in the umbrella template it is only noted, since each window's
+  mdp writes the comment after a `;`. Your files are only read.
 - **progress**: the last build, each system's step of all its steps and what the running step prints (as a terminal
   shows it: each line as mdrun's last `\r` rewrite left it), mdrun's own bar for minimisation, nvt and npt (its step of
   all, the time left, a minimisation's largest force against its tolerance, read as your notebook reads `mdrun -v`), the qq submit
@@ -119,33 +139,46 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   code (or at any non-zero exit with strict mode on), with a hint for the pull's two box errors; the others go on, or
   the build stops, as you choose. A failed system can be *resumed at the step that stopped* (in its folder, nothing
   before it rewritten, except a position-restraint include an earlier version wrote from `ff/`, which leads nowhere
-  and is corrected) or *rebuilt anew* (its folder moved to `failed/` first, with `FAILED.txt`). A folder that
+  and is corrected) or *rebuilt anew* (its folder moved to `failed/` first, with `FAILED.txt`, once `qq jobs -e` says that no job of it waits or runs). A folder that
   exists is continued if a gmx-cypher build made it, skipped, or built beside as the next repeat, as you choose.
-  A continued system stops first, with nothing written, when a step it would run prepares a folder in which a cluster
-  job already ran, runs or waits: a window added between others, one removed, or a changed k would put another run input
-  beside a finished run. The line names each folder and what still works, and a queued or running job's own folder. A
+  A continued system goes on from the first step that is new, changed, not done, or done before a step it follows was
+  done again; its umbrella windows go on each by
+  itself, so a window added, changed or not finished leaves the others as they are, and a k changed and changed back
+  is prepared each time. A value that only finished steps use (the salt, an mdp file's name) is not applied to them:
+  the system's notes name it, and its `build.json` keeps the value that ran. It stops first, with nothing written, when a step it would run prepares a folder in which a
+  cluster job already ran, runs or waits: a changed k would put another run input beside a finished run. The line names
+  each folder and what still works, and a queued or running job's own folder. A
   walker whose preparation fails is moved to `9.multiwalker/failed/` and prepared again, once, from the start of the
   nearest working walker, as your notebook's retry does; an umbrella window, the same way, in `9.us/failed/`. A system
   with umbrella windows lists each one: its centre and its state (done once its `9.us.gro` exists; running, queued or
   failed as `qq jobs -e` said when the cluster tab last read it, with the job; a read that failed, or one of the
   finished list (which prints no folders), changes nothing; else prepared once its `9.us.tpr` exists, or missing). A failed window says what to do: qq refuses a folder that holds another job's runtime files, so run
-  `qq clear` in its folder, then submit its script there again. gmx-cypher runs neither.
+  `qq clear` in its folder, then submit its script there again. gmx-cypher runs neither. Each window can be changed from
+  this list, as from the summary and the overview (*Changing one window*, below).
 - **summary**: the last build's summary (each system's charge before the salt, its ions, the pull's shortest
   distance, its time, its status and GROMACS's warnings by stage, as your notebook counts them), the pull report, the
   walker report (x output, o run input ready, – missing), *PMF · umbrella* (per system: a mark per window in its
   state, and each state's windows in words beside them, such as *done 1 · running 2 · queued 4, 5*; the newest WHAM job's minimum, where it is and its area, by the
-  Matrix's own code at that job's temperature, with *result*; *WHAM in set-up*; a failed window's line; and each
+  Matrix's own code at that job's temperature, with *result*; what changed in its windows since that job, when anything did; *WHAM in set-up*; *compare the last two
+  profiles*, once there are two; a failed window's line; its windows, each of which can be changed there; and each
   window as the build prepared it: centre, k, the pull's frame it starts from and that frame's distance, and grompp's
   distance at the start) and the termini check; the summary is also
   written, once per build, to `<base>/logs/build_summary_<date>_<time>.log`.
 - **overview**: every system under the base folder's `solutions/{method}/{saccharide}/{sequence}`, repeats included,
   or under another root inside the allowed folders with a path template a fixed number of folders down (`{method}`,
   `{column}`, `{seq}`, `{*}`). Each is *built here* (its `build.json` is gmx-cypher's) or *found* (built elsewhere;
-  shown, never claimed). The table has a mark per stage (*done*: its `.gro`; *started*: its folder; dashed: not in its
+  shown, never claimed). **Systems of one saccharide and sequence stand together**, each with its variant: by its record
+  for one built here, *by its name* for one found, *variant not known* where the name says none. *also different* says
+  what else sets each apart from the first one built here: box, salt, distances, windows, tiles, and each input file by
+  its settings, as in "salt 0.15 M → 0.3 M". A 4 fs mdp file counts as made for 2 fs where the first system has a 2 fs
+  file for that stage, so only what differs besides the time step is named. A file read in two versions, or a
+  window with its own mdp, is *not known*. The heading names the system the others are compared with, or says *nothing
+  else differs* when nothing did. *analyse these N* opens batch with them, and *free energy of
+  these N* their PMFs together. The table has a mark per stage (*done*: its `.gro`; *started*: its folder; dashed: not in its
   plan), the walkers and windows done of all, the cluster's jobs as the cluster tab last read them, the PMFs set-up's
   finished awh and WHAM jobs left in the system's folders, and what is missing. A grid like the systems one chooses
-  which systems to show. Names only: the only files read are `build.json` and set-up's run records (each a file of at
-  most 4 MB), and nothing is written. A folder that is not a system (no `build.json`, none of the solution builder's
+  which systems to show. The listing goes by names: it reads only `build.json` and set-up's run records (each a file of
+  at most 4 MB). The *plan* column then also reads the input files of the systems built here. Nothing is written. A folder that is not a system (no `build.json`, none of the solution builder's
   files, no stage folder) is skipped, with why. The overview reads at most 50,000 folders and 2,000 systems, and says
   when there were more.
   - **check N systems** reads each stage's run input, and each walker's and window's, with `gmx dump -s`: its
@@ -156,9 +189,48 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
     named, as in "9.multiwalker/3: 212 of 250 ns". A `.log` that doesn't end as a finished mdrun's does is named without
     a length: it is still running, or was cut short. The `.log` of a later part (`mdrun -noappend`) counts only its own
     part, so when that is shorter than asked, the check says that how far it got in all is not known.
+  - **plan** compares each system built here with the build plan open now: *as the plan*, *differs* (with what), or *not
+    known*, for a system built before gmx-cypher recorded what each step read. Values are compared with those each step
+    ran with, input files by SHA-256, and the force field by its name only: a file edited in it isn't noticed.
+  - **what would change** (under *plan*, and in progress) shows it for one system: each difference with the first step it
+    touches, then stage by stage what stays, what would run again here, what you would submit again and what waits for
+    the new pull, with the files that would be set aside and how long the cluster ran them. A stage runs again only with
+    what depends on it: a changed AWH mdp touches AWH alone. `-maxwarn`, *strict*, the plan's name, a qq script and an
+    mdp whose settings are the same make nothing run again. A stage the plan has off is compared too, but nothing of it
+    runs again. Looking writes and starts nothing.
+  - **change it** (at the end of that panel) does it, one of two ways. *Build it beside*, recommended since the system
+    has results, builds a new system with the change under a name of its own, made from it (`hmr+fast+6_salt0.3`) and
+    yours to edit; the first one isn't touched. *Change it here* asks for a second press: what the change replaces moves
+    to `replaced/` in the system's folder, never deleted, and the build goes on from there. Minimisation, nvt and npt
+    run on your computer again; awh, the pull, the walkers and the windows are prepared, and submitted only with
+    *submit them for me* on. *again…* beside a stage does that stage and what comes of it once more, without a change,
+    by the system's own plan. An analysis's results stay where they are.
+  - What could not be done again is said beside the button, which then can't be pressed: an input that is gone, or a stage
+    the plan has off whose files a later stage needs. So is anything that changed in those folders since the page showed
+    them, on the press.
+  - gmx-cypher runs `qq jobs -e` first and refuses while a job of these stages waits or runs. When qq can't be read,
+    nothing moves until you tick that you looked. A job submitted in the second between that answer and the move can't
+    be seen. If a move fails, or gmx-cypher is stopped between two, every file goes back; if a step of the new build
+    fails, what was set aside stays there, and *resume* goes on at that step.
+  - **build it again exactly…** (the same panel) builds the system's next repeat (`…r`, `…r1`) by its own record: its
+    values and its own windows, the same commands on the same files. First it lists every input as *the same as then*,
+    *changed since* or *gone*, by SHA-256. A changed mdp file can be read from the copy the system kept, if you tick
+    that; an input that changed and has no copy stops it. The force field is known by its name only. It says which
+    windows and walkers started another way, whether a topology was edited by hand on the way, and the GROMACS version
+    then and now. For a system from before gmx-cypher recorded its inputs, the new one's notes list the files taken as
+    they are now, and don't call it exact. Exactly means the commands and the files, not the trajectory: the random seeds are new.
+  - **export how it was built** saves a readable text, `how_<method>_<saccharide>_<sequence>.txt`, from the system's
+    record alone: versions, each input's SHA-256, the values, what was worked out on the way (net charge, ions, each
+    walker's and window's frame), every command in order with its answers, and what was changed since. What isn't
+    recorded, it says so. It writes `BASE` for your base folder's path. It is not a script.
+  - **windows** (under *stages*) opens the umbrella windows of a system built here, whichever build made it, with
+    what can be done to one (*Changing one window*, below) and its *WHAM in set-up*.
   - **analyse** opens set-up's batch mode with the overview's root, its template followed by the walkers', AWH's or
     the windows' trajectories (`9.multiwalker/{run}/9.multiwalker.xtc`, `7.awh/7.awh.xtc`, `9.us/{run}/9.us.xtc`),
     and only the matches in the systems shown ticked. You choose the recipe there, preview, and press run.
+  - **free energy of these N** (in a group's heading) opens that card for all of them: one kind of PMF at a time, starting
+    with the kind most of them have, the newest of each system under its method's name, and which have none yet. *one
+    graph in compare* draws them together, for example one method in its four variants.
   - **free energy** (under *PMFs*) opens a system's card: the newest PMF of each method (*AWH*, *multiwalker AWH*,
     *umbrella*, the names used on every page and in every export), the older ones a press away. Each has when it was
     made, its temperature and where that comes from, its range, minimum, where the minimum is, its area and what its
@@ -189,8 +261,10 @@ Umbrella sampling from the pull, a second way to a PMF beside the walkers; the s
 either or both may be on.
 
 - **The windows** are yours, in the build plan: each a centre (nm) and a force constant k (kJ mol⁻¹ nm⁻²). The default
-  is the walkers' eight distances at k = 1000; a second preset is 0.40–1.10 nm. Centres are unique and above 0; window
-  n is the n-th by centre, in `9.us/<n>`.
+  is the walkers' eight distances at k = 1000; a second preset is 0.40–1.10 nm. Centres are unique and above 0. Each
+  window has a number of its own and the folder `9.us/<n>`. It keeps both when another window is added, moved or taken
+  out, and its number is not given to another. The lists are in order of the centres, so a window 9 added between 3 and 4
+  stands between them.
 - **The predicted overlap** of each pair of neighbours is shown in the build tool and in systems, with *how the
   predicted overlap is calculated*: kT from your template's `ref_t` (310.15 K until it is read), σ = √(kT/k), and the
   shared area of the two Gaussians, one pair worked through. It assumes a flat profile. A card under the table draws
@@ -208,22 +282,56 @@ either or both may be on.
   window's centre, k, frame time, its distance in `pullx.xvg`, and grompp's distance at start and reference are in the
   system's `build.json`. A window whose grompp fails is set aside in `9.us/failed/` and prepared once more from the
   start of the nearest working window. Continued with a centre changed, that window takes its frame again, nearest the
-  new centre; the windows before it keep theirs. Once a window or a later one has a cluster job, the build stops
-  instead; a window added above all the others still works. A resume after you put the template right writes the failed window's
+  new centre; with a k changed, its `9.us.mdp` and what comes after it are made again; the other windows' files stay as
+  they are. Once that window has a cluster job, the build stops instead: change it as below. A window added gets its own folder and its own
+  submit line; one taken out of the plan keeps its folder, and its submit line is no longer offered. A system whose
+  windows you changed on the page keeps its own when a build plan is continued on it, and the preview says so. A resume after you put the template right writes the failed window's
   mdp again from it.
 - **What it submits**: one qq job per window. Once every window is prepared (a failed one rebuilt first), each gets
   its own script, `<base>/scripts/us/<method>_us_<sequence>_<n>.sh` (kept if it exists), copied into `9.us/<n>/`:
   `mdrun -deffnm 9.us -cpi 9.us.cpt -px 9.us_pullx.xvg -pf 9.us_pullf.xvg`, resubmitted until `9.us.gro` exists. Its
   submit line runs it in its own folder; with *submit them for me* on, gmx-cypher runs that line, once per window. The
   stage's profile is MetaCentrum's GROMACS 2025.4 unless settings say otherwise.
+- **Changing one window** of a built system, also after it ran: *change* on its line in progress, the summary or the
+  overview. Before each press the page says what will be moved and written, and it never touches another window's files.
+  - **rerun…** moves the window's folder to `9.us/replaced/<n>_<stamp>/` (a result in it stays where it is) and prepares the window again: *as it
+    was* (its own mdp and start frame, and grompp again: a new random seed if the mdp draws one); *from another
+    start frame* (the pull's nearest its centre, or a finished neighbour's last frame, after which the two are no
+    longer independent starts); *with another k or centre* (its own mdp with only these changed; another centre takes the pull's frame nearest it); or *after I changed
+    the mdp template*, with the settings that change listed. The overlaps with both neighbours stand beside the ones
+    it has now.
+  - **add a window…** takes a centre and a k, and shows the overlap with both neighbours as you type. Where two
+    neighbours overlap too little it offers the centre that overlaps both equally. Its mdp is your template as it is
+    now; settings that differ from a neighbour's are listed, with a button that takes the neighbour's. It starts from
+    the pull's frame nearest its centre, or from the nearest finished neighbour's last frame when the pull's
+    trajectory is gone.
+  - **leave it out of WHAM** moves nothing: set-up names the window and doesn't tick it. **take it out** moves its
+    folder to `9.us/removed/<n>_<stamp>/`. **put back** undoes either.
+  - Once WHAM has run, an overlap says *sampled* where it comes from both windows' histograms, and *half sampled* for
+    one window's histogram against the other's predicted curve.
+  - **A window whose job waits or runs is not touched.** Before a folder is moved, gmx-cypher runs `qq jobs -e` again
+    and reads qq's `.qqinfo` in it, and names the job; it doesn't end one. When qq can't be read, nothing is moved until
+    you tick that you looked and the window isn't running. If a step fails, or gmx-cypher is stopped in
+    the middle, the folder that was there is put back (at the next start) and the half-prepared one goes to
+    `9.us/failed/`.
+  - The system's `build.json` keeps the windows as they are now, and each move with when and why. Your saved build plan
+    stays as it is. gmx-cypher submits the window only with *submit them for me* on; otherwise it shows the submit line.
+  - Not there yet: running a finished window longer, and putting a *replaced* folder back from the page. A single walker
+    can't be changed this way at all, since the walkers share one bias.
 - **WHAM in set-up**: once two of a system's windows have their run input and their pull forces (`9.us_pullf.xvg`,
   written by the cluster as the window runs), the summary's *WHAM in set-up* opens set-up's `gmx wham` on that
   system's `9.us` folder with the template `*/9.us.tpr` and the pull forces, as your notebook's WHAM reads them, and
-  finds the windows at once: a window without its pull forces is named and left out, and a window set aside in
-  `9.us/failed/` is a folder further down, so it is not one. The outputs go to `9.us/wham/`. The options of the last
+  finds the windows at once. It ticks the finished ones (those with their `9.us.gro`). A window that hasn't finished,
+  that has no pull forces, that you left out or that the system's plan doesn't have is named and not ticked; you can
+  tick any that has its pull forces. One in `9.us/failed/`, `replaced/` or `removed/` is a folder further down, so it is
+  not found. Windows that were added or rerun are named, because their first part is equilibration, and `-b` leaves out
+  that time of every window. The outputs go to `9.us/wham/`. The options of the last
   WHAM job are kept, except its range (`-min`, `-max`, `-e`), which belongs to another set of windows; *more options*
   opens when one of its options is set. Nothing runs until you press run; positions (`pullx`) are one click away. Outside the allowed folders, the summary says so in place of the
   button.
+- **When the PMF is older than its windows**, the summary and the overview say which window was rerun, added, taken out
+  or left out since its WHAM job, or has finished or run on, with the date where one is known. Make WHAM again: the
+  older result stays, and *compare the last two profiles* draws both on compare's one graph.
 - **The umbrella PMF's numbers in the summary changed in batch 7c.** They are now taken from 0.25 nm, where the
   project's AWH starts, to the last window's centre; the zero, the mean of the last tenth of the points, comes from
   that range too. Before, they were taken from the whole profile, whose far end can be bins without a sample. On the
@@ -238,7 +346,9 @@ either or both may be on.
   of the range. Change either end in *settings → charts* (as `gmx wham`'s `-min` and `-max`, without running it again);
   a coordinate that isn't in nm counts between its first and last window's centre. AWH's numbers are the same as before.
 
-Methods switch on what their name says: `hmr` hydrogen masses (gromologist), `fast` TIP3PF water. awh, the pull, the
+A method's variant decides its hydrogen masses and its water; one chosen nowhere, as in every plan, draft and system
+from before, is what the name says (`hmr`, `fast`, in small letters). With the *hydrogen masses* tile off, a method that
+has them can't be built, and a system's variant never changes under it. awh, the pull, the
 walkers and each umbrella window get a qq script and its `qq submit` line. *Settings → SymBuilder · qq scripts* chooses each stage's profile
 (the notebook's three: MetaCentrum's GROMACS 2025.4 cuda and 2022.3 plumed, LUMI multidir; the walkers run together
 with `-multidir`, so theirs needs an MPI gmx), the queue, and *submit them for me*, off by default: off, you submit
@@ -312,6 +422,21 @@ refused: matching it could take minutes. The queue runs a few at a time
   defaults, frames, inputs, groups with the atoms added and removed, gmx and its environment); the equal fields are
   counted and shown on asking. A result's *compare with…* does the same against another job, a record on disk, or a
   record copy in the vault. An input moved but the same (by SHA-256, else size and time) is equal.
+- **Out of date**: a result whose input is another file by now says so in the list and on its page: "out of date: its
+  trajectory is newer, 41 GB → 96 GB". So does an umbrella PMF whose windows were rerun, added or ran longer, and the
+  summary marks a walkers' PMF older than walker 1's energy file. Sizes and times are compared first, then the SHA-256
+  where the record has one. An input with the size it had and another time, and no SHA-256, is *touched since*: a copy,
+  or a rerun of the same length. *input gone* is one no longer at its path. These two are on the result's page and in
+  the filter, not in the list.
+- **The filter *inputs*** lists the results by those words, and says how many it has checked so far: the ones listed
+  first, at most 300 files a second. They are looked at anew when you open *results*, and a result when you open it.
+- **rerun N in a batch**, under that filter, runs the listed (or ticked) results again, each by its own record: the same
+  command, groups and options on the inputs as they are now, beside the old result, which stays. An energy's terms are
+  found by their names, and a WHAM reads the windows set-up ticks now: one you had ticked yourself is left out, and
+  named. Left out, and said: one whose input isn't there, one rerun already or waiting to be, one whose groups are picked
+  by number while the structure changed, and a WHAM with a window that hasn't finished, or whose run inputs have another
+  temperature now; use *open in set-up* for those.
+  Afterwards both pages offer *compare old and new*.
 - **Archive**: select jobs that have ended and press *archive*: their files move to the jobs folder's `archive/`
   (a move, never a copy or a delete, never over another file), and they are not read at start. *archived* lists them,
   each with *unarchive*.
@@ -367,7 +492,8 @@ greys out the one your gmx doesn't have, with the reason. Times are in ps and fi
   the mean count (GROMACS's own rule, which gmx wham applies to the last 5 % of the bins alone). Both thresholds are in
   *settings → charts*. What lies beyond the first and last window is grey. The marks change no number. Vault: the histograms, typed Histogram; the profile stays here until the Matrix
   has a PMF type for it (asked in `docs/batch-7-report.md`, *For the Matrix*). Each window's
-  centre and k, read from its run input (`gmx dump -s`, pull-coord 0), stand beside its histogram's peak; a window
+  centre and k, read from its run input (`gmx dump -s`, pull-coord 0), stand beside its histogram's peak. A built
+  system's windows are named by their own numbers, others by their place in the lists with their folder; a window
   whose centre could not be read is named, and its histogram's peak stands in for it. The marked bins between the
   windows' centres are also named under the profile, by number and place; those beyond, at its ends, are counted. A bin
   is empty when the histogram file has no count in it or gmx wham says *no data point in bin*. With a b-hist bootstrap, the result says when fewer than 10 histograms cover a point,
@@ -410,7 +536,8 @@ open).
 - **Names**: a graph of several results is titled by what they share, and its legend names the rest: "MMMMMMMM" and
   "PPPPPPPP" for two sequences of one saccharide, "o111/MMMMMMMM" and "pg/PPPPPPPP" for two saccharides. The legend
   has the fewest names that tell the curves apart, and always the saccharide, the sequence and how a free energy was
-  computed where they differ.
+  computed where they differ. Without a connected project, records of the same name are told apart by the folder that
+  differs, as jobs are: "awh_7.awh · original+6" and "awh_7.awh · hmr+6".
 - **Free energies on one graph**: AWH, multiwalker AWH and umbrella together, each named by its method. An RDF, or a
   file not known to be a PMF, is left out with the reason. One line under the graph, in the figures, the CSV and the
   HTML page says the correction, the temperature, the zero and the points; a table gives each PMF's range, minimum, where
@@ -538,9 +665,13 @@ words when it needs more than its walltime left.
 | Jobs (an event log each) | `~/.gmx-cypher/jobs/<id>.ndjson`; archived: `~/.gmx-cypher/jobs/archive/<id>.ndjson` |
 | Recipes, settings | `~/.gmx-cypher/recipes/<name>.json`, `~/.gmx-cypher/config.json` |
 | Build plans (SymBuilder) | `~/.gmx-cypher/builds/<name>.json` |
-| A built system | `<base>/solutions/<method>/<saccharide>/<sequence>/`, the notebook's names, with its record `build.json` (every file written or replaced, with its size and SHA-256) |
-| Its qq scripts | `<base>/scripts/<stage>/<method>_<stage>_<sequence>.sh` (an umbrella window's `<base>/scripts/us/<method>_us_<sequence>_<n>.sh`), kept if it exists, copied into the step's folder (a window's into `9.us/<n>/`) |
-| Its umbrella windows | `<system>/9.us/<n>/` (`start.gro`, `9.us.mdp`, `9.us.tpr`, `9.us_mdout.mdp`, its qq script), n by centre |
+| A built system | `<base>/solutions/<method>/<saccharide>/<sequence>/`, the notebook's names, with its record `build.json` (every step with the SHA-256 of the files it read, every file written or replaced with its size and SHA-256) |
+| The mdp files it was built with | `<system>/inputs/<name>`, each text once: one you edited since is `<name>_2`. A system built again from a kept copy reads its mdp file here |
+| Its qq scripts | `<base>/scripts/<stage>/<method>_<stage>_<sequence>.sh` (an umbrella window's `<base>/scripts/us/<method>_us_<sequence>_<n>.sh`), kept if it exists, copied into the step's folder (a window's into `9.us/<n>/`); for another number of walkers than the one there names, `…_9walkers.sh` |
+| Its umbrella windows | `<system>/9.us/<n>/` (`start.gro`, `9.us.mdp`, `9.us.tpr`, `9.us_mdout.mdp`, its qq script), n the window's own number |
+| A stage a change replaced | its folder before (the solution builder's files) in `<system>/replaced/<stage>_<stamp>/`, and `build.json` as it was in `<system>/replaced/build_<stamp>.json`; yours to delete. An analysis's results stay where they were |
+| A window rerun | its folder before in `<system>/9.us/replaced/<n>_<stamp>/`; yours to delete |
+| A window taken out | its folder in `<system>/9.us/removed/<n>_<stamp>/`, until you put it back; yours to delete |
 | A system rebuilt, a walker or window rebuilt | its old folder moved to `<base>/solutions/<method>/<saccharide>/failed/<sequence>_<stamp>/` with `FAILED.txt`; a walker's to `9.multiwalker/failed/<n>_<stamp>/`, a window's to `9.us/failed/<n>_<stamp>/` |
 | Builds and their steps' logs | `~/.gmx-cypher/builds/runs/<id>.json`, `~/.gmx-cypher/builds/jobs/<id>.ndjson` |
 | A build's summary | `<base>/logs/build_summary_<YYYYMMDD_HHMM>.log`, a new file each build (`_2` if the minute's is taken) |
@@ -561,7 +692,7 @@ reads only project folders and `.matrix/`, so it never sees it (proved with the 
 holds `space.json` (what wrote it), a `README.md`, a **record copy** for each result sent (named by the sent file's
 SHA-256; every path it names, the gmx, the command's arguments and option values included, relative to its allowed
 folder or `~`, and its environment's names only, since a vault may be shared or put in Git; a WHAM record keeps each
-window's centre and k), and the **saved compare
+window's number, centre and k), and the **saved compare
 views** of each project. A send whose copy can't be kept still lands, and says why there is no copy. Every file there is created once and never changed or
 deleted; a folder of that name that isn't gmx-cypher's (no `space.json`) is refused, in words.
 
@@ -585,9 +716,13 @@ job (`format: "gmx-cypher run"`, `version: 3`; versions 1 and 2 are read as RDF)
 - `groups`: name, role, hue, the steps that built it, its atoms as ranges (`43-3239:4`), its count and `gmx select`'s;
 - `options`: every option of the form with its value, its default, and whether it is the default;
 - `outputs`: each file with its size and SHA-256; `problems`: anything that went against the rules;
-- what gmx printed that the result shows (energy statistics, distances, H-bond donors and acceptors, wham windows, AWH
-  frames and its axis unit);
+- what gmx printed that the result shows (energy statistics, distances, H-bond donors and acceptors, AWH frames and its
+  axis unit);
+- `windows` (gmx wham): each window's run input and pull file with size, time and SHA-256, its centre and k as
+  `gmx dump -s` read them, and `n`, its own number, for a built system's window;
 - `recipe`: what *open in set-up* fills the steps with (a new job gets new names).
+
+Which result a job is a rerun of is not in the record but in the job's own file (`again`), so it is known here only.
 
 A job whose record says `running` when gmx-cypher starts again is marked *interrupted*; its record is not shown as
 a result elsewhere.
@@ -598,15 +733,19 @@ gmx-cypher can:
 - read files inside the allowed folders, and read your Matrix vault through a reader whose every write throws;
 - start `gmx` and the GROMACS tools it knows (never through a shell), in a trajectory's folder;
 - in the cluster view: start `qq jobs -e`, `qq jobs -a` and `gmx-eta -a` on this machine, with fixed arguments, one
-  at a time; and, only with *submit them for me* on, `qq submit -q <queue> <script>` for a build's cluster stages;
+  at a time; `qq jobs -e` also right before a window's, a stage's or a failed system's folder is moved; and, only with *submit them for me* on,
+  `qq submit -q <queue> <script>` for a build's cluster stages and a window you rerun or add;
 - in SymBuilder: look up (stat) the files a build reads in the base folder, read an mdp or topology file there (at most
   256 kB, never through a link that leaves it), and read the connected project to say where results would land;
 - in compare: read the records and files you add, as above; a free energy's as the *free energy* card reads them, with
   the same `gmx dump -s` in the same cases, and on an AWH or WHAM result once you ask for a correction.
   A file a record names is read only when it is a plain file inside the allowed folders;
+- in results: look up (stat) the inputs that finished results name, inside the allowed folders only and at most 300 a
+  second, with the `build.json` of the system they lie in; and read one whose time alone changed, to compare its SHA-256;
 - in the overview: list folder and file names under the base folder's `solutions/` or another root inside the allowed
   folders (links followed only inside them), read each system's `build.json` and set-up's run records there (files of
-  at most 4 MB), and, for *check*, read the last 64 kB of each run's `.log` and start the configured `gmx dump -s` on each run input (never through a shell, four at
+  at most 4 MB); for *plan* and *what would change*, read the topology, mdp and structure files the system was built from
+  and the end of its cluster stages' `.log`; and, for *check*, read the last 64 kB of each run's `.log` and start the configured `gmx dump -s` on each run input (never through a shell, four at
   a time, at most 2,000 in one check, one check at a time); and, for a *free energy* card, read a PMF's record and
   files, and start `gmx dump -s` on the run input that record names, when the record lacks its temperature or its
   coordinate's directions (one from before batch 7c) and that file still has the SHA-256 the record gives;
@@ -620,7 +759,13 @@ gmx-cypher can:
   frame or mdp file into a folder that holds a cluster job's files, or whose job waited or ran when the cluster tab last
   read qq: it stops before its first step; the overview's check writes only its report,
   `<base>/logs/check_*.log`, under a name that is free. Retrying **moves** a folder a build created to `failed/`,
-  as does rebuilding a walker or an umbrella window that failed to prepare; nothing is deleted.
+  as does rebuilding a walker or an umbrella window that failed to prepare; nothing is deleted;
+- move one umbrella window's folder, when you press for it, inside its system's `9.us/`: to `replaced/` (*rerun*), to
+  `removed/` (*take it out*) and back (*put back*). Only a folder gmx-cypher made, never through a link, never while its
+  job waits or runs, and never into a folder that exists. Files a run left are moved with their run input, never
+  changed;
+- move the stages a change replaces, on the second press of *change it here*, inside the system's folder to
+  `replaced/`, under the same rules. If a move fails, or gmx-cypher is stopped between two, every file goes back.
 
 It cannot, by design:
 - overwrite or delete any of your files (new names are created exclusively; archive moves a job's file without copying

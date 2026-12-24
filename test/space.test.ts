@@ -52,10 +52,12 @@ describe('the record copy names nothing of this machine (T158)', () => {
   it('keeps each WHAM window\'s centre and k: numbers, which name nothing of this machine (L3)', () => {
     const r = record(), f = (name: string) => ({ path: '/data/us/1/' + name, size: 1, sha256: SHA, mtime: '2026-12-01T00:00:00.000Z' }) as unknown as RunRecord['outputs'][number];
     const coord = { type: 'umbrella', geometry: 'distance', start: false, init: 0.3, rate: 0, k: 2000, dim: [1, 1, 1] };
-    const p = portableRecord({ ...r, windows: [{ tpr: f('9.us.tpr'), pull: f('9.us_pullx.xvg'), coord }, { tpr: f('9.us.tpr'), pull: f('9.us_pullx.xvg'), coord: null }, { tpr: f('9.us.tpr'), pull: f('9.us_pullx.xvg') }] } as unknown as RunRecord, ['/data'], '/home/me');
+    const p = portableRecord({ ...r, windows: [{ n: 10, tpr: f('9.us.tpr'), pull: f('9.us_pullx.xvg'), coord }, { tpr: f('9.us.tpr'), pull: f('9.us_pullx.xvg'), coord: null }, { tpr: f('9.us.tpr'), pull: f('9.us_pullx.xvg') }] } as unknown as RunRecord, ['/data'], '/home/me');
     // Not read (null) and a record from before they were read (no field) stay apart, as in the record itself.
     expect(p.windows!.map(w => w.coord)).toEqual([coord, null, undefined]);
     expect('coord' in p.windows![2]).toBe(false);
+    // Its own number too (8b R5), so a result opened from the vault names it as the job's does.
+    expect(p.windows!.map(w => ('n' in w ? w.n : null))).toEqual([10, null, null]);
     expect(p.windows!.map(w => w.tpr.path)).toEqual(['us/1/9.us.tpr', 'us/1/9.us.tpr', 'us/1/9.us.tpr']);
   });
 

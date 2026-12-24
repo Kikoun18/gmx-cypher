@@ -121,6 +121,8 @@ for (const theme of ['light', 'dark'] as const) {
     const errors = watch(page)
     await page.addInitScript(t => { try { localStorage.setItem('gmx-cypher-theme', t) } catch { /* the default theme */ } }, theme)
     const check = async (where: string) => {
+      // A pressed button's colour part of the way is no fault of the page.
+      await page.evaluate(() => Promise.all(document.getAnimations().filter(a => a instanceof CSSTransition).map(a => a.finished.catch(() => null))))
       const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).disableRules(['region']).analyze()
       expect([where, r.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => v.id + ' ' + v.nodes[0].target.join(' '))]).toEqual([where, []])
     }

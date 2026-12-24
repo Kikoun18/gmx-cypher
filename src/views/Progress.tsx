@@ -2,12 +2,16 @@ import * as React from 'react'
 import { getJson } from '../api'
 import type { BuildRun, StepLog, SystemRun, SystemStatus } from '../builds'
 import { mdrunProgress, screenText, type MdrunProgress } from '../lib/build/mdrun'
+import type { BuildPlan } from '../lib/build/plan'
 import type { Level } from '../core/contract'
 import { cn } from '../lib/utils'
 import { Button } from '../ui/button'
 import { Stat } from '../ui/card'
 import { Status } from '../ui/status'
-import { WindowList, type UmbrellaRow } from './UmbrellaWindows'
+import type { UmbrellaRow } from './UmbrellaWindows'
+import { WhatChanges } from './WhatChanges'
+import { useChange } from './useChange'
+import { WindowCard } from './WindowCard'
 
 const Head = ({ label, n }: { label: string; n?: number }) => (
   <div className="flex items-center gap-2"><span className="text-label uppercase text-muted-foreground">{label}</span><span className="h-px flex-1 bg-border" />{n != null && <span className="text-control">{String(n).padStart(2, '0')}</span>}</div>
@@ -59,28 +63,37 @@ export function MdrunBar({ p, label }: { p: MdrunProgress; label: string }) {
   )
 }
 
+/** A failed or cancelled system built anew, once qq says no job of it is there (8c R3). */
+function Rebuild({ run, dir }: { run: string; dir: string }) {
+  const { busy, send, said } = useChange('/api/build/')
+  return <><Button size="sm" variant="outline" disabled={busy} onClick={() => send('retry', { run, dir, how: 'rebuild' }, () => {})}>rebuild it anew</Button>
+    <span className="text-caption text-muted-foreground">rebuild moves its folder to failed/, with FAILED.txt, once qq jobs says no job of it waits or runs; nothing is deleted</span>{said('no job of it is running')}</>
+}
+
 /** symbuilder · progress (R5c): the last build, its systems one at a time, the step running and what it prints. */
-export function ProgressView({ runs, logs, loadLog, onCancel, onRetry }: {
+export function ProgressView({ runs, plan, logs, loadLog, onCancel, onRetry }: {
+  /** The build plan open now, which a built system can be compared with (8c R2). */
+  plan?: BuildPlan
   runs: BuildRun[]; logs: Record<string, StepLog>; loadLog: (id: string) => void; onCancel: (id: string) => void
   /** R6: a failed system again, resumed in its folder or rebuilt after its folder moves to failed/. */
   onRetry?: (run: string, dir: string, how: 'resume' | 'rebuild') => Promise<unknown>
 }) {
   const run = runs[0]
-  const [picked, setPicked] = React.useState<string | null>(null), [retryError, setRetryError] = React.useState('')
+  const [picked, setPicked] = React.useState<string | null>(null), [retryError, setRetryError] = React.useState(''), [compared, setCompared] = React.useState<string | null>(null)
   const sel = run && (run.systems.find(s => s.dir === picked) ?? run.systems.find(s => s.status === 'building') ?? run.systems.find(s => s.status === 'failed') ?? run.systems[0])
   const job = sel?.job
   // mdrun's own bar, for an mdrun step (T232): what it printed, its head kept from the log's start.
   const mdrun = job && sel?.label?.startsWith('mdrun ') && logs[job] ? mdrunProgress(logs[job].text, logs[job].head ?? null) : null
   React.useEffect(() => { if (job && logs[job] == null) loadLog(job) }, [job, logs, loadLog])
   // Its umbrella windows' states (R4b), read again when a system of the build changes state; nothing runs on the cluster.
-  const [windows, setWindows] = React.useState<{ key: string; read: string | null; rows: UmbrellaRow[] } | null>(null)
+  const [windows, setWindows] = React.useState<{ key: string; read: string | null; rows: UmbrellaRow[]; long?: Record<string, string[]> } | null>(null), [turn, again] = React.useReducer((n: number) => n + 1, 0)
   const key = run ? run.id + ' ' + run.status + ' ' + run.systems.map(s => s.status).join(',') : ''
   React.useEffect(() => {
     if (!run) return
     let alive = true
-    getJson<{ read: string | null; rows: UmbrellaRow[] }>('/api/build/runs/' + run.id + '/windows').then(w => alive && setWindows({ key, ...w }), () => {})
+    getJson<{ read: string | null; rows: UmbrellaRow[]; long: Record<string, string[]> }>('/api/build/runs/' + run.id + '/windows').then(w => alive && setWindows({ key, ...w }), () => {})
     return () => { alive = false }
-  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps -- read again when the build's state changes, keyed by it
+  }, [key, turn]) // eslint-disable-line react-hooks/exhaustive-deps -- read again when the build's state changes, keyed by it, or a window is changed
   const umbrella = windows?.key === key ? windows.rows.find(r => r.dir === sel?.dir) : undefined
   if (!run) return <p className="m-0 text-control text-muted-foreground">nothing is building · plan a build in <a className="underline underline-offset-[3px]" href="#symbuilder/systems">systems</a></p>
   const count = (...k: SystemStatus[]) => run.systems.filter(s => k.includes(s.status)).length
@@ -115,12 +128,16 @@ export function ProgressView({ runs, logs, loadLog, onCancel, onRetry }: {
               ? <span className="text-caption text-muted-foreground">retried in a later build</span>
               : <div className="flex flex-wrap items-center gap-2">
                 <Button size="sm" onClick={() => { setRetryError(''); onRetry(run.id, sel.dir, 'resume').catch(e => setRetryError((e as Error).message)) }}>resume at the step that stopped</Button>
-                <Button size="sm" variant="outline" onClick={() => { setRetryError(''); onRetry(run.id, sel.dir, 'rebuild').catch(e => setRetryError((e as Error).message)) }}>rebuild it anew</Button>
-                <span className="text-caption text-muted-foreground">rebuild moves its folder to failed/, with FAILED.txt; nothing is deleted</span>
+                <Rebuild key={run.id + sel.dir} run={run.id} dir={sel.dir} />
               </div>)}
             {retryError && <Status level="error">{retryError}</Status>}
             {(sel.attempt ?? 1) > 1 && <span className="text-caption text-muted-foreground">try {sel.attempt}</span>}
             {sel.notes.map((n, i) => <Status key={i + ' ' + n} level="info" word="note">{n}</Status>)}
+            {(windows?.key === key ? windows.long?.[sel.dir] : undefined)?.map(t => <Status key={t} level="warning" word="check">{t}</Status>)}
+            {plan && run.status !== 'running' && sel.step > 0 && <>
+              <Button size="sm" variant="outline" className="w-fit" aria-expanded={compared === sel.dir} onClick={() => setCompared(o => (o === sel.dir ? null : sel.dir))}>what would change</Button>
+              {compared === sel.dir && <WhatChanges key={sel.dir} name={sel.dir} folder={run.base + '/' + sel.dir} plan={plan} />}
+            </>}
             {sel.submit.length > 0 && <>
               <Head label="qq submit" n={sel.submit.length} />
               <span className="text-caption text-muted-foreground">nothing is submitted for you: run each where qq works, from the base folder</span>
@@ -129,7 +146,7 @@ export function ProgressView({ runs, logs, loadLog, onCancel, onRetry }: {
             </>}
             {umbrella && <>
               <Head label="umbrella windows" n={umbrella.windows.length} />
-              <WindowList row={umbrella} read={windows!.read} />
+              <WindowCard key={umbrella.dir} run={run.id} row={umbrella} read={windows!.read} onChanged={again} />
             </>}
             {job && <>
               <Head label={'log · ' + (sel.label ?? '')} />

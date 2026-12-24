@@ -11,7 +11,7 @@ import { mainXvg } from '../core/cards'
 import { useChartPrefs } from '../core/chartPrefs'
 import type { PmfFiles } from '../lib/freeEnergy'
 import { hbondTriplets, nearestPairs } from '../lib/hbond'
-import { placeOf, type Naming } from '../lib/displayName'
+import { placeOf, tellApart, type Naming } from '../lib/displayName'
 import { measureLines } from './lines'
 import { basename, fromFiles, fromRecord, fromVault, maxAtom, recordGroups, shortLabels, type FileRow, type LoadedFile, type RecordLike, seekShell } from './parse'
 import { asPmf, calledPmf } from './pmfGraph'
@@ -123,6 +123,16 @@ async function loadVault(ref: Extract<SourceRef, { kind: 'vault' }>, list: Vault
   return { analysis, structs: out }
 }
 
+/** Records of one name, or of its later runs ("awh_7.awh (2)"), with the folders that tell them apart, as jobs have (8d R4): a PMF of each variant is "awh_7.awh · hmr+6". */
+export function recordNames(of: { label: string; path: string | null }[]): string[] {
+  const first = (label: string) => label.replace(/ \(\d+\)$/, ''), folder = (path: string) => path.slice(0, path.lastIndexOf('/'))
+  return of.map(({ label, path }) => {
+    if (path == null) return label
+    const all = [...new Set(of.flatMap(o => (o.path != null && first(o.label) === first(label) ? [folder(o.path)] : [])))], names = all.length > 1 ? tellApart(all, true) : null
+    return names ? label + ' · ' + names[all.indexOf(folder(path))] : label
+  })
+}
+
 /**
  * The analyses of the picked jobs and vault RDFs, then those of the files, each loaded once; a running job
  * waits and opens when it ends. Labels are shortened together, as the design does. `called`: the files called a PMF (T323).
@@ -171,7 +181,7 @@ export function useAnalyses(refs: SourceRef[], allJobs: Job[], jobsLoaded: boole
       return { key, kind: 'vault', name, status: 'loading' }
     })
     for (const a of fileSet.analyses) items.push({ key: a.id, kind: 'file', name: a.title, status: 'ready', analysis: a })
-    const ready = items.filter(i => i.analysis), labels = shortLabels(ready.map(i => i.analysis!.label))
+    const ready = items.filter(i => i.analysis), labels = shortLabels(recordNames(ready.map(i => ({ label: i.analysis!.label, path: i.kind === 'record' ? i.key.slice('record:'.length) : null }))))
     // Each with its place in the connected project (R3b): a job's or a record's from its folder, a vault RDF's from its row; a dropped file has none.
     const place = (i: Item): Place | undefined => {
       const r = refs.find(x => refKey(x) === i.key), kind = i.analysis!.command ?? 'rdf'

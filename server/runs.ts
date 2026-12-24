@@ -30,6 +30,7 @@ import { inside, replaceOwn, sha256File, within } from './files';
 import { findTool, toolHelp } from './gmx';
 import { HttpError } from './http';
 import type { Job } from './jobs';
+import { ownWindow } from './wham';
 
 export interface RunRequest {
   /** The command's tool name (T98); RDF when it is left out. */
@@ -43,6 +44,8 @@ export interface RunRequest {
   retryNames?: boolean;
   /** The batch that started it (R12b): its id and its recipe's name, kept with the job for the jobs list's filter. */
   batch?: { id: string; name: string };
+  /** The job it is a rerun of (8c R5), kept with the new one: compare shows both. */
+  again?: string;
   /** gmx wham's windows (R6): each window's run input and pull file, in the order of the lists. */
   windows?: { tpr: string; pull: string }[];
   /** gmx wham: positions (pullx) or forces (pullf). */
@@ -165,7 +168,7 @@ export async function planRun(ctx: Ctx, req: RunRequest, roots: string[]): Promi
 }
 
 /** `f` over `items`, at most `limit` at a time, the results in order. */
-async function mapLimit<T, R>(items: T[], limit: number, f: (x: T) => Promise<R>): Promise<R[]> {
+export async function mapLimit<T, R>(items: T[], limit: number, f: (x: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
   let next = 0;
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => { while (next < items.length) { const i = next++; out[i] = await f(items[i]); } }));
@@ -260,7 +263,7 @@ export async function startRun(ctx: Ctx, req: RunRequest, roots: string[]): Prom
   const estimate = d && cmd.groups ? runEstimate(frameEstimate(d, inputs.trajectory!.path), req.options || {}) : null;
   const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith('GMX'))) as Record<string, string>, ...plan.env };
   const help = await toolHelp(ctx.gmx, plan.gmxTool);
-  const windows = plan.windows ? await Promise.all(plan.windows.map(async (w, i) => ({ tpr: await fileInfo(w.tpr, true), pull: await fileInfo(w.pull, true), coord: plan.coords?.[i] ?? null }))) : null;
+  const windows = plan.windows ? await Promise.all(plan.windows.map(async (w, i) => ({ ...(({ n }) => (n ? { n } : {}))(ownWindow(w.tpr, roots)), tpr: await fileInfo(w.tpr, true), pull: await fileInfo(w.pull, true), coord: plan.coords?.[i] ?? null }))) : null;
   // What gmx awh's ξ is (R7c) and its temperature (R5): read once from the run input, kept in the record so it never needs the run input again.
   const awhDump = plan.tool === 'awh' ? await dumpText(ctx.gmx, inside(req.inputs.runInput!, roots), plan.cwd) : null;
   // The record holds the job's log, read from its file (R12a): at the start nothing yet, at the end all of it.
@@ -281,7 +284,7 @@ export async function startRun(ctx: Ctx, req: RunRequest, roots: string[]): Prom
   const job = ctx.jobs.start({
     // Groups of one kind (density's groups, order's carbons, R16) are listed; a first that measures the others leads with →.
     kind: plan.tool, title: !cmd.groups ? plan.stem + ' · gmx ' + plan.tool : plan.stem + ' · ' + req.groups[0].name + (req.groups.length > 1 ? (rolesOf(cmd).first === rolesOf(cmd).rest ? ', ' : ' → ') + req.groups.slice(1).map(g => g.name).join(', ') : ''),
-    file: plan.file, args: plan.argv, cwd: plan.cwd, env: plan.env, meta: { stem: plan.stem, outDir: plan.outDir, record: recordPath, names: plan.names, estimate, ...(req.batch ? { batch: req.batch.id, batchName: req.batch.name } : {}) },
+    file: plan.file, args: plan.argv, cwd: plan.cwd, env: plan.env, meta: { stem: plan.stem, outDir: plan.outDir, record: recordPath, names: plan.names, estimate, ...(req.batch ? { batch: req.batch.id, batchName: req.batch.name } : {}), ...(req.again ? { again: req.again } : {}) },
     ...(plan.stdin != null ? { stdin: plan.stdin } : {}),
   });
   // The record from the start (R2b): what is known now, the job running. A command with groups writes it new under its

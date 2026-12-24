@@ -12,6 +12,9 @@ const twMerge = extendTailwindMerge({
   },
 })
 
+/** A file's or a folder's size, in words. */
+export const sizeText = (n: number) => (n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' kB' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1073741824).toFixed(1) + ' GB')
+
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }

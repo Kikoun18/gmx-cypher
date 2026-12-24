@@ -120,6 +120,29 @@ test('the systems grid: m1/ha/aa and m2/ha/pp ticked, two systems in the preview
   expect(errors).toEqual([])
 })
 
+test('a method\'s variant: chosen beside its name, a name that says otherwise stops the build, a silent one is noted (8d R1)', async ({ page }) => {
+  const errors: string[] = []
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
+  await page.goto(url + '#symbuilder/systems')
+  for (const [list, name] of [['method', 'batch7'], ['saccharide', 'o111'], ['sequence', 'aaaaaaaa']]) { await page.getByLabel('add a ' + list).fill(name); await page.keyboard.press('Enter') }
+  const masses = (m: string) => page.getByRole('radiogroup', { name: 'hydrogen masses of ' + m }), preview = page.getByRole('region', { name: 'preview' })
+  await expect(masses('hmr+fast+6').getByRole('radio', { name: 'hmr' })).toBeChecked()
+  await expect(masses('batch7').getByRole('radio', { name: 'as they are' })).toBeChecked()
+  await masses('batch7').getByRole('radio', { name: 'hmr' }).click()
+  await expect(page.getByText('its name doesn\'t say hmr: only build.json does')).toBeVisible()
+  await masses('hmr+fast+6').getByRole('radio', { name: 'as they are' }).click()
+  const why = page.locator('#build-why')
+  await expect(why).toHaveText('hmr+fast+6: its name says hmr, and its hydrogen masses stay as they are: change one of them')
+  await expect(preview.getByRole('button', { name: /^build/ })).toBeDisabled()
+  await page.reload()
+  await expect(masses('batch7').getByRole('radio', { name: 'hmr' })).toBeChecked()
+  await masses('hmr+fast+6').getByRole('radio', { name: 'hmr' }).click()
+  await expect(why).not.toContainText('its name says')
+  const axe = await new AxeBuilder({ page }).analyze()
+  expect(axe.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => v.id + ' ' + v.nodes[0].target.join(' '))).toEqual([])
+  expect(errors).toEqual([])
+})
+
 test('files: each found or missing in the base folder, an mdp read in place, the system that misses one named (R4); pdb2gmx\'s answers for MET (T230)', async ({ page }) => {
   const errors: string[] = []
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
@@ -154,7 +177,7 @@ test('the umbrella windows: the predicted overlap and how it is calculated, in s
   const panel = page.getByRole('region', { name: 'umbrella windows' })
   // The walkers' distances at k 1000: every pair below 0.05, named; the template's checks at its own ref_t.
   await expect(panel.getByRole('row').nth(1)).toContainText('0.20 nm · 3.9 σ')
-  await expect(panel).toContainText('7 of 7 pairs predicted below 0.05, marked in the table: windows 1–2, 2–3')
+  await expect(panel).toContainText('7 of 7 pairs predicted below 0.05, marked in the table: windows 1 and 2, 2 and 3')
   await expect(panel).toContainText('inputs/10.us.1.mdp, lines 54 and 56: a # comment')
   await panel.getByText('how the predicted overlap is calculated').click()
   await expect(panel).toContainText('(ref_t of inputs/10.us.1.mdp)')
@@ -168,12 +191,12 @@ test('the umbrella windows: the predicted overlap and how it is calculated, in s
   await expect(inspector.locator('pre')).toContainText('trjconv -f ../../8.pull/8.pull.xtc -s ../../8.pull/8.pull.tpr -o start.gro -dump {u1}')
   await expect(inspector.locator('pre')).not.toContainText('{u2}')
   await expect(inspector).toContainText('in solutions/hmr+fast+6/o111/aaaaaaaa/9.us/1')
-  await expect(inspector).toContainText('window 1 of 8: each window runs the same in its own folder')
+  await expect(inspector).toContainText('window 1, one of 8: each runs the same in its own folder')
   // The recommended preset: 0.10 nm apart, 0.325 each, no pair low.
   await inspector.getByLabel('replace the windows with a preset').selectOption({ label: '0.40 to 1.10 nm, 0.10 apart, k 1000' })
   await expect(inspector).toContainText('every pair is at 0.05 or above')
   await expect(inspector.getByRole('row').nth(1)).toContainText('0.325')
-  // Window 8 moved to 1.40 nm: the pair 7 and 8 is low, and the windows stay numbered by centre.
+  // Window 8 moved to 1.40 nm: the pair 7 and 8 is low.
   await inspector.getByLabel('window 8: centre, nm').fill('1.4'); await inspector.getByLabel('window 8: centre, nm').blur()
   await expect(inspector).toContainText('1 pair is below 0.05')
   // The same as a picture (R4b): small, that pair red with its word; a press opens it larger, Esc closes it.
@@ -194,6 +217,12 @@ test('the umbrella windows: the predicted overlap and how it is calculated, in s
   await expect(inspector.getByLabel('window 9: centre, nm')).toHaveValue('1.8')
   await inspector.getByRole('button', { name: 'leave out window 9' }).click()
   await expect(inspector.getByLabel('window 9: centre, nm')).toHaveCount(0)
+  // One added again has a number never given before (8b R1), and keeps it where its centre puts it.
+  await inspector.getByRole('button', { name: '+ window' }).click()
+  await inspector.getByLabel('window 10: centre, nm').fill('0.45'); await inspector.getByLabel('window 10: centre, nm').blur()
+  await expect(inspector.getByRole('row').nth(2).getByLabel('window 10: centre, nm')).toHaveValue('0.45')
+  await expect(inspector.getByRole('row').nth(3).getByLabel('window 2: centre, nm')).toHaveValue('0.5')
+  await inspector.getByRole('button', { name: 'leave out window 10' }).click()
   // The same plan, read in systems.
   await page.getByRole('tab', { name: /^systems/ }).click()
   await expect(page.getByRole('region', { name: 'umbrella windows' })).toContainText('windows 7 and 8: 0.40 nm apart')
@@ -207,15 +236,17 @@ test('the overview: a system built here, its repeat and another found, a folder 
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
   page.on('pageerror', e => errors.push(e.message))
   await page.goto(url + '#symbuilder/overview')
-  const table = page.getByRole('table', { name: 'systems' }), rows = table.locator('tbody tr')
+  const table = page.getByRole('table', { name: 'systems' }), rows = table.locator('tbody tr:has(td)')
   await expect(rows).toHaveCount(3)
-  await expect(rows.nth(0)).toContainText('charmm+4 / o111 / MMMMMMMM')
-  await expect(rows.nth(0)).toContainText('found')
-  await expect(rows.nth(0)).toContainText('9.us: 1 of 2 windows done')
-  await expect(rows.nth(1)).toContainText('built here')
-  await expect(rows.nth(1)).toContainText('6.eqnpt: no .gro')
-  await expect(rows.nth(2)).toContainText('hmr+fast+6 / ha / aa')
-  await expect(rows.nth(2).getByRole('cell').nth(1)).toHaveText('r')
+  // By saccharide and sequence (8d R4): the one built here, its repeat, and the other found, whose name says no variant.
+  await expect(table.locator('tbody th')).toHaveText([/^ha \/ aa2 systems/, /^o111 \/ MMMMMMMM1 system$/])
+  await expect(rows.nth(0)).toContainText('built here')
+  await expect(rows.nth(0)).toContainText('6.eqnpt: no .gro')
+  await expect(rows.nth(1).getByRole('cell').first()).toHaveText('hmr+fast+6hmr + fast water, by its name')
+  await expect(rows.nth(1).getByRole('cell').nth(1)).toHaveText('r')
+  await expect(rows.nth(2)).toContainText('charmm+4variant not known')
+  await expect(rows.nth(2)).toContainText('found')
+  await expect(rows.nth(2)).toContainText('9.us: 1 of 2 windows done')
   await expect(page.getByText('x/ha/old: not a system')).toBeVisible()
   await expect(page.getByText('3 of 3 systems · 1 built here, 2 found')).toBeVisible()
   const axe = await new AxeBuilder({ page }).analyze()
@@ -247,7 +278,7 @@ test('from the overview to batch: the systems shown, the windows\' template, not
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
   page.on('pageerror', e => errors.push(e.message))
   await page.goto(url + '#symbuilder/overview')
-  await expect(page.getByRole('table', { name: 'systems' }).locator('tbody tr')).toHaveCount(3)
+  await expect(page.getByRole('table', { name: 'systems' }).locator('tbody tr:has(td)')).toHaveCount(3)
   await page.getByLabel('show charmm+4/o111/MMMMMMMM').click()
   await page.getByLabel('trajectories').click()
   await page.getByRole('option', { name: /^the windows/ }).click()
@@ -278,7 +309,7 @@ test('the review of 7a: a check answer that arrives after another listing is dro
     for (const [f, t] of [['nvt.xtc', '9.us.xtc'], ['nvt.tpr', '9.us.tpr'], ['nvt.gro', '9.us.gro']]) copyFileSync(join(RUNNER, 'test/fixtures/nvt', f), join(d, t))
   }
   await page.goto(url + '#symbuilder/overview')
-  const rows = page.getByRole('table', { name: 'systems' }).locator('tbody tr')
+  const rows = page.getByRole('table', { name: 'systems' }).locator('tbody tr:has(td)')
   await expect(rows).toHaveCount(3)
   await page.getByRole('radio', { name: 'a root and template' }).click()
   await page.getByLabel('root', { exact: true }).fill(baseDir)

@@ -80,3 +80,6 @@ GROMACS install as `/opt/gromacs-2025.4`, in the header and banner lines.
   and R3a's window mdp text are tested on it.
 - `build/build-json-plan-v1.json` — a `build.json` written by gmx-cypher before build plan format 2 (R2a): one system
   (hmr+fast+6 / o111 / hhhhhhhh) built with the fakes until it waits for the cluster; its base folder written `/base`.
+- `build/build-plan-v3.json`, `build-draft-v3.json`, `build-json-8c.json`, `steps-before-8d.txt` — written by the code
+  before 8d: a saved build plan, the page's draft, the `build.json` of one system built with the fakes (its base folder
+  written `/base`), and every step of the four methods of that plan with every stage on.

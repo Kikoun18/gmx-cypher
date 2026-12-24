@@ -12,8 +12,11 @@ import type { AnswersCheck } from '../src/lib/build/pdb2gmx';
 import { BuildFilesView, Pdb2gmxAnswers } from '../src/views/BuildFiles';
 import { ProgressView } from '../src/views/Progress';
 import { ClusterScriptsView } from '../src/views/ClusterScripts';
+import type { OnGraph } from '../src/views/FreeEnergy';
 import { PmfReport, SummaryReport, SummaryView, type OnPmf, type PmfRow } from '../src/views/Summary';
-import { WindowList, type UmbrellaRow } from '../src/views/UmbrellaWindows';
+import type { UmbrellaRow } from '../src/views/UmbrellaWindows';
+import { AddFacts, AddPanel, RerunFacts, WindowCard } from '../src/views/WindowCard';
+import type { AddPreview, RerunPreview } from '../src/lib/build/windows';
 import type { Step } from '../src/lib/build/steps';
 import { PRESETS } from '../src/lib/build/windows';
 import { WindowsTable } from '../src/views/Windows';
@@ -37,6 +40,27 @@ describe('symbuilder · build', () => {
     for (const name of ['solution builder', 'minimisation', 'nvt', 'npt', 'awh', 'pull', 'multiwalker', 'umbrella']) expect(html).toContain('aria-label="' + name + '"');
     expect(html.match(/>in this build</g)).toHaveLength(6);
     expect(html.match(/>left out</g)).toHaveLength(2);
+  });
+  it('the four variants: the ones that are methods ticked, what each has, and whether its files are ready (8d R2b)', () => {
+    const row = (path: string, dt: number | null, found = true) => ({ path: 'inputs/' + path, stages: [], found, summary: found ? { hashed: [], dt, nsteps: null, ns: null, pull: false, pullNstxout: null } : null });
+    const rows = [row('minim.mdp', null), row('eq_nvt.mdp', 0.001), row('eq_npt.mdp', 0.001), row('awh.mdp', 0.002), row('awh_hmr.mdp', 0.004), row('pull.mdp', 0.004)];
+    const cards = (mdps: typeof rows, plan = draft.plan) => {
+      const text = renderToStaticMarkup(createElement(BuildView, { draft: { ...draft, plan }, setDraft: noop, gmx: 'gmx', check: { mdps, umbrella: null } as never })).split('aria-label="variants of this build plan"')[1].split('the same in all of them')[0];
+      return text.split('<label').slice(2).map(c => [/aria-checked="(\w+)"/.exec(c)![1], c.replace(/<svg.*?<\/svg>/g, '').replace(/^[^>]*>/, '').replace(/<[^>]+>/g, ' ').replace(/ +/g, ' ').trim()]);
+    };
+    expect(cards(rows)).toEqual([
+      ['false', 'original folder original+6 masses as the force field has them water TIP3P step up to 2 fs 500 ns 250,000,000 steps, twice those at 4 fs ready 1 file made for 2 fs, yours unchanged'],
+      ['false', 'fast water folder fast+6 masses as the force field has them water TIP3PF step up to 2 fs 500 ns 250,000,000 steps, twice those at 4 fs ready 1 file made for 2 fs, yours unchanged'],
+      ['false', 'hmr folder hmr+6 masses hydrogen masses repartitioned (gromologist) water TIP3P step up to 4 fs 500 ns 125,000,000 steps ready your files, as they are'],
+      ['true', 'hmr + fast water folder hmr+fast+6 masses hydrogen masses repartitioned (gromologist) water TIP3PF step up to 4 fs 500 ns 125,000,000 steps ready your files, as they are'],
+    ]);
+    const says = (c: string[][]) => c.map(([, t]) => /(ready|stops|missing) .*$/.exec(t)![0]);
+    expect(says(cards([row('awh.mdp', 0.004), row('awh_hmr.mdp', 0.004, false), row('eq_npt.mdp', 0.004), row('pull.mdp', 0.002)]))).toEqual(['stops over 2 fs: npt, awh · see files', 'stops over 2 fs: npt, awh · see files', 'missing inputs/awh_hmr.mdp', 'missing inputs/awh_hmr.mdp']);
+    const noTile = { ...draft.plan, stages: draft.plan.stages.map(s => ({ ...s, tiles: s.tiles.map(t => (t.type === 'hmr' ? { ...t, on: false } : t)) })) };
+    expect(says(cards(rows, noTile)).map(t => t.split(' ')[0])).toEqual(['ready', 'ready', 'stops', 'stops']);
+    // What all four share: only what this plan builds, so no walkers and no windows here.
+    const shared = html.split('the same in all of them')[1].split('one plan holds all four')[0].replace(/<[^>]+>/g, ' ').replace(/ +/g, ' ').trim();
+    expect(shared).toBe('box 7 nm salt 0.15 M ions ±0.75 e charmm36s-jul2022-prosECCo75');
   });
   it('the selected tile (pdb2gmx) with its command for the first system, its answers and its files', () => {
     expect(html).toContain('the selected tile: pdb2gmx');
@@ -73,7 +97,7 @@ describe('symbuilder · the umbrella windows (R2b): the predicted overlap, and h
   const US: BuildDraft = { ...draft, plan: { ...draft.plan, stages: draft.plan.stages.map(s => (s.id === 'us' ? { ...s, on: true } : s)) } };
   const unq = (h: string) => h.replace(/&#x27;/g, "'");
   it('the inspector\'s table: each centre and k an input, σ and the overlap with the next, low pairs marked, a preset, how it is calculated', () => {
-    const h = unq(renderToStaticMarkup(createElement(WindowsTable, { compact: true, windows: PRESETS[1].windows.slice(0, 7).concat({ at: 1.3, k: 1000 }), temp: 310.15, tempFrom: 'ref_t of inputs/10.us.1.mdp', onChange: noop })));
+    const h = unq(renderToStaticMarkup(createElement(WindowsTable, { compact: true, umbrella: { last: 8, windows: PRESETS[1].windows.slice(0, 7).concat({ n: 8, at: 1.3, k: 1000 }) }, temp: 310.15, tempFrom: 'ref_t of inputs/10.us.1.mdp', onChange: noop })));
     expect(h.match(/aria-label="window \d: centre, nm"/g)).toHaveLength(8);
     expect(h).toContain('aria-label="window 8: force constant, kJ mol⁻¹ nm⁻²"');
     expect(h).toContain('σ = √(kT/k) at 310.15 K, on a flat profile: 0.051 nm at k 1000 · the overlap');
@@ -314,14 +338,61 @@ describe('symbuilder · progress (R5c)', () => {
     expect(waits('walkers')).toContain('its walkers wait for the cluster');
     expect(waits('us')).toContain('its umbrella windows wait for the cluster');
   });
-  it('a system\'s windows (R4b): a line each, its centre, state and job; a failed one says what to do; where the states come from', () => {
-    const html = renderToStaticMarkup(createElement(WindowList, { row: UMBRELLA_ROW, read: null }));
+  it('a system\'s windows (R4b, 8b R2): a line each, its centre, k, state, job, predicted overlap and changes, and its menu; a failed one says what to do; where the states come from', () => {
+    const html = renderToStaticMarkup(createElement(WindowCard, { run: 'b1', row: UMBRELLA_ROW, read: null, onChanged: noop }));
     expect(html).toContain('aria-label="umbrella windows of solutions/hmr+fast+6/o111/hhhhhhhh"');
-    expect(html).toMatch(/window 2<\/span><span class="[^"]*">0\.60 nm<\/span><span[^>]*>running<\/span><span class="[^"]*">job 1523408<\/span>/);
-    expect(html).toMatch(/window 4<\/span><span class="[^"]*">1\.00 nm<\/span><span[^>]*>queued \(held\)<\/span>/);
+    expect(html).toMatch(/<td[^>]*>0\.60<\/td><td[^>]*>1000<\/td><td[^>]*><span[^>]*><span[^>]*>running<\/span><span[^>]*>job 1523408<\/span>/);
+    expect(html).toMatch(/<td[^>]*>1\.00<\/td><td[^>]*>1000<\/td><td[^>]*><span[^>]*><span[^>]*>queued \(held\)<\/span>/);
     expect(html).toContain('failed</b><span class="min-w-0">window 3, qq job 1523410 · ');
     expect(html).toContain('run qq clear in solutions/hmr+fast+6/o111/hhhhhhhh/9.us/3, then submit its script there again · gmx-cypher runs neither');
     expect(html).toContain('qq jobs not read since gmx-cypher started');
+    // Each window's menu, but for one with no folder; what was changed; what was replaced and how large it is (T364).
+    for (const n of [1, 2, 3, 4, 5, 6, 7]) expect(html).toContain('aria-label="change window ' + n + '"');
+    expect(html).not.toContain('aria-label="change window 8"');
+    expect(html).toContain('rerun 2026-12-22 14:20, k 1000 → 1500');
+    expect(html).toContain('replaced or taken out: 1 folder in 9.us/, 2.1 GB, yours to delete');
+    expect(html).toContain('predicted at 300 K');
+    // One taken out can be put back, and one can be added (8b R4); an overlap WHAM sampled is said to be.
+    expect(html).toContain('window 9, 1.75 nm, k 1000: taken out 2026-12-22 15:00');
+    expect(html).toContain('aria-label="put back window 9"');
+    expect(html).toContain('add a window…');
+    expect(html).not.toContain('sampled');
+    const sampled = renderToStaticMarkup(createElement(WindowCard, { run: 'b1', row: { ...UMBRELLA_ROW, windows: UMBRELLA_ROW.windows.map(w => (w.n === 4 ? { ...w, leftOut: true } : w)), sampled: { job: 'j', x: [0.4, 0.5, 0.6], of: { 1: [0.5, 0.5, 0], 2: [0, 0.3, 0.7] } } }, read: null, onChanged: noop }));
+    expect(sampled).toContain('0.300<span class="text-muted-foreground"> sampled</span>');
+    expect(sampled).toContain('left out of WHAM');
+  });
+  it('a window added (8b R4): offered where two neighbours\' overlap is low, and why; the overlaps of the one typed; what differs from its neighbours before the press', () => {
+    const html = renderToStaticMarkup(createElement(AddPanel, { run: 'b1', row: UMBRELLA_ROW, onDone: noop, onClose: noop }));
+    expect(html).toContain('offered where two neighbours overlap below 0.05: the centre whose overlaps with both are equal, with the smaller k of the two');
+    expect(html).toMatch(/0\.50 nm, k 1000<\/b>between 1 and 2: 0\.0\d\d predicted/);
+    expect(html).toContain('value="0.5"');
+    expect(html).toMatch(/with window 1, 0\.40 nm, predicted[\s\S]*with window 2, 0\.60 nm, predicted/);
+    const p: AddPreview = { window: { n: 10, at: 0.5, k: 1000 }, start: 'the pull\'s frame nearest 0.5 nm: 1040 ps, 0.500 nm in 8.pull/pullx.xvg', prepared: ['start.gro', '9.us.tpr'], submit: 'qq submit -q gpu x/9.us/10/w.sh', submits: false, temp: 300,
+      mdp: { from: 'inputs/10.us.1.mdp as it is now', differs: [{ n: 1, changes: [{ key: 'nsteps', now: '125000000', then: '1000' }] }] } };
+    const facts = renderToStaticMarkup(createElement(AddFacts, { p, onTake: noop }));
+    expect(facts).toContain('window 1 has other settings than this one would');
+    expect(facts).toMatch(/<td[^>]*>nsteps<\/td><td[^>]*>125000000<\/td><td[^>]*>1000<\/td>/);
+    expect(facts).toContain('take window 1&#x27;s settings instead');
+    expect(facts).not.toContain('take the template');
+    expect(facts).toContain('9.us/10/: start.gro, 9.us.tpr');
+    expect(facts).toContain('qq submit -q gpu x/9.us/10/w.sh');
+    expect(renderToStaticMarkup(createElement(AddFacts, { p: { ...p, mdp: { from: 'window 1\'s, with this centre and k', differs: [] } }, onTake: noop }))).toContain('take the template&#x27;s settings instead');
+  });
+  it('a window\'s rerun before the press (8b R2): what is moved and prepared, its mdp\'s differences, the overlaps now and then, the submit line', () => {
+    const p: RerunPreview = { was: { n: 3, at: 0.8, k: 1000 }, window: { n: 3, at: 0.8, k: 2000 }, moved: { from: '9.us/3', to: '9.us/replaced/3_<date>_<time>', files: 14, size: 2048 }, prepared: ['start.gro', '9.us.tpr'],
+      start: 'the start frame it had', mdp: { from: 'its own, with these values', changes: [{ key: 'pull-coord1-k', now: '1000', then: '2000' }, { key: 'nstcalcenergy', now: null, then: '50' }], same: 41 },
+      overlaps: [{ n: 2, at: 0.6, now: 0.07, then: 0.021 }, { n: 4, at: 1, now: 0.06, then: 0.051 }], temp: 300, submit: 'qq submit -q gpu x/9.us/3/w.sh', submits: false, job: 'qq job 1500135 was running at 2026-12-22 14:20, in x/9.us/3' };
+    const html = renderToStaticMarkup(createElement(RerunFacts, { p })).replaceAll('&lt;', '<').replaceAll('&gt;', '>');
+    expect(html).toContain('9.us/3/ → 9.us/replaced/3_<date>_<time>/ · 14 files, 2.0 kB');
+    expect(html).toContain('start.gro, 9.us.tpr');
+    expect(html).toMatch(/<td[^>]*>pull-coord1-k<\/td><td[^>]*>1000<\/td><td[^>]*>2000<\/td>/);
+    expect(html).toMatch(/<td[^>]*>nstcalcenergy<\/td><td[^>]*>not set<\/td><td[^>]*>50<\/td>/);
+    expect(html).toContain('41 settings stay the same');
+    expect(html).toMatch(/window 2 · 0\.60 nm<\/td><td[^>]*>0\.070<\/td><td[^>]*>.*low.*0\.021/);
+    expect(html).toContain('qq submit -q gpu x/9.us/3/w.sh');
+    expect(html).toContain('nothing is submitted for you');
+    expect(html).toContain('qq job 1500135 was running');
+    expect(renderToStaticMarkup(createElement(RerunFacts, { p: { ...p, submits: true, job: null } }))).toContain('submitted for you');
   });
 });
 
@@ -347,10 +418,10 @@ const UMBRELLA_ROW: UmbrellaRow = { name: 'hmr+fast+6/o111/hhhhhhhh', dir: 'solu
   { n: 1, at: 0.4, state: 'done', job: null }, { n: 2, at: 0.6, state: 'running', job: { key: '1523408', word: 'running' } },
   { n: 3, at: 0.8, state: 'failed', job: { key: '1523410', word: 'failed' } }, { n: 4, at: 1, state: 'queued', job: { key: '1523411', word: 'held' } },
   { n: 5, at: 1.15, state: 'queued', job: { key: '1523414', word: 'queued' } }, { n: 6, at: 1.3, state: 'prepared', job: null },
-  { n: 7, at: 1.45, state: 'prepared', job: null }, { n: 8, at: 1.6, state: 'missing', job: null }] as const).map(w => ({ ...w, tpr: w.state !== 'missing', pullf: false,
+  { n: 7, at: 1.45, state: 'prepared', job: null }, { n: 8, at: 1.6, state: 'missing', job: null }] as const).map(w => ({ ...w, k: 1000, said: w.n === 5 ? ['rerun 2026-12-22 14:20, k 1000 → 1500'] : [], tpr: w.state !== 'missing', pullf: false,
   // As the build recorded each (R5b): window 3 rebuilt from window 2's start; window 8 never prepared.
   built: w.n === 8 ? null : { k: 1000, time: Math.round(w.at * 10000), pullx: w.n === 3 ? 0.6 : w.at + 0.001, start: w.n === 3 ? 0.6 : w.at + 0.001, donor: w.n === 3 ? 2 : null } })),
-  wham: { root: '/base/solutions/hmr+fast+6/o111/hhhhhhhh/9.us', glob: '*/9.us.tpr', pull: 'pullf' }, refused: null, pmf: null };
+  wham: { root: '/base/solutions/hmr+fast+6/o111/hhhhhhhh/9.us', glob: '*/9.us.tpr', pull: 'pullf' }, refused: null, pmf: null, temp: 300, aside: { folders: 1, size: 2.1 * 1024 ** 3 }, removed: [{ n: 9, at: 1.75, k: 1000, said: 'taken out 2026-12-22 15:00' }], sampled: null };
 
 describe('symbuilder · summary (R9)', () => {
   const report = {
@@ -393,7 +464,8 @@ describe('symbuilder · summary (R9)', () => {
     const wham = renderToStaticMarkup(createElement(SummaryReport, { report: { ...report, umbrellaRows: [pulled], clusterRead: null }, onWham: noop }));
     expect(wham).toContain('aria-label="WHAM of hmr+fast+6/o111/hhhhhhhh in set-up"');
     expect(wham).toContain('>WHAM in set-up</button>');
-    expect(wham).toContain('2 of 8 windows with their pull forces · set-up finds them in 9.us/&lt;n&gt;/ and writes to 9.us/wham/');
+    // What set-up ticks, and why each other window isn't (T368).
+    expect(wham).toContain('1 of 8 windows ticked · not ticked: 2 (running) · 3 (failed) · 4, 5 (queued) · 6, 7 (prepared) · 8 (missing) · set-up finds them in 9.us/&lt;n&gt;/ and writes to 9.us/wham/');
     // Outside the allowed folders: why, in place of the button.
     expect(renderToStaticMarkup(createElement(SummaryReport, { report: { ...report, umbrellaRows: [{ ...pulled, refused: 'not offered: /base is outside the allowed folders · add the base folder\'s folder in settings' }], clusterRead: null }, onWham: noop }))).toMatch(/not offered: \/base is outside the allowed folders(?![\s\S]*WHAM in set-up)/);
     expect(renderToStaticMarkup(createElement(SummaryReport, { report: { ...report, umbrellaRows: [{ ...pulled, windows: pulled.windows.map(w => ({ ...w, pullf: w.n === 1 })) }], clusterRead: null }, onWham: noop }))).toContain('WHAM once two windows have 9.us_pullf.xvg');
@@ -402,7 +474,7 @@ describe('symbuilder · summary (R9)', () => {
     expect(unread).toContain('qq jobs not read since gmx-cypher started: open the cluster tab to read them; until then a window shows done, prepared or missing');
   });
   it('each system\'s umbrella PMF (R5b): the newest WHAM job\'s numbers by the Matrix\'s code, linked to its result, or why not; each window as the build prepared it', () => {
-    const pmf = { file: 'solutions/hmr+fast+6/o111/hhhhhhhh/9.us/wham/wham_9.us_profile.xvg', job: 'j42', temp: 300, tempFrom: 'the WHAM job\'s -temp', correction: '+2kT ln r: a distance in space (dim 1 1 1)', range: "from 0.25 nm to the last window's centre, 0.7 nm", below: 0.3, unit: 'nm', numbers: { min: -4.3247, at: 0.2763, area: -0.1798, points: 164, from: 0.2574, to: 0.6974, edge: false }, problem: null };
+    const pmf = { file: 'solutions/hmr+fast+6/o111/hhhhhhhh/9.us/wham/wham_9.us_profile.xvg', job: 'j42', temp: 300, tempFrom: 'the WHAM job\'s -temp', correction: '+2kT ln r: a distance in space (dim 1 1 1)', range: "from 0.25 nm to the last window's centre, 0.7 nm", below: 0.3, unit: 'nm', numbers: { min: -4.3247, at: 0.2763, area: -0.1798, points: 164, from: 0.2574, to: 0.6974, edge: false }, problem: null, how: '2kT' as const, when: '2026-12-18 14:20', since: [], record: '/b/wham_9.us_2.run.json', before: null };
     const at = (row: UmbrellaRow, onResult?: (job: string) => void) => renderToStaticMarkup(createElement(SummaryReport, { report: { ...report, umbrellaRows: [row], clusterRead: null }, onResult }));
     const html = at({ ...UMBRELLA_ROW, pmf }, noop);
     expect(html).toContain('<b>-4.32</b> kJ/mol at <b>0.28</b> nm · area <b>-0.18</b> · over 0.257–0.697 nm');
@@ -421,6 +493,14 @@ describe('symbuilder · summary (R9)', () => {
     expect(at({ ...UMBRELLA_ROW, pmf })).not.toContain('the WHAM result of');
     expect(at({ ...UMBRELLA_ROW, pmf: { ...pmf, numbers: null, problem: 'wham_9.us_profile.xvg changed since its job wrote it' } }, noop)).toContain('wham_9.us_profile.xvg changed since its job wrote it');
     expect(at(UMBRELLA_ROW, noop)).toContain('no WHAM job in 9.us/wham/ yet');
+    // A PMF older than its windows (8b R5): which changed and when, WHAM over them as they are now, and the last two profiles on one graph.
+    const again = (o: object, onGraph?: OnGraph) => renderToStaticMarkup(createElement(SummaryReport, { report: { ...report, umbrellaRows: [{ ...UMBRELLA_ROW, windows: UMBRELLA_ROW.windows.map(w => ({ ...w, pullf: true })), pmf: { ...pmf, ...o } }], clusterRead: null }, onWham: noop, onGraph }));
+    const older = again({ since: ['window 3 rerun 2026-12-21 14:20, k 1000 → 1500', 'window 10 added 2026-12-22 09:00'], before: '/b/wham_9.us.run.json' }, noop);
+    expect(older).toContain('this PMF, of 2026-12-18 14:20, is older than its windows: window 3 rerun 2026-12-21 14:20, k 1000 → 1500 · window 10 added 2026-12-22 09:00');
+    expect(older).toContain('this result stays');
+    expect(older).toContain('>compare the last two profiles</button>');
+    expect(again({}, noop)).not.toMatch(/older than|compare the last/);
+    expect(again({ before: '/b/wham_9.us.run.json' })).not.toContain('compare the last');
     expect(html).toContain('min, at and area with the correction named beside them and the tail at zero, by the Matrix&#x27;s own code, at the WHAM job&#x27;s temperature');
     expect(html).toContain('+2kT ln r: a distance in space (dim 1 1 1) · from 0.25 nm');
     // Each window as the build prepared it: centre, k, the pull's frame it starts from, and where grompp put it.
@@ -439,7 +519,7 @@ describe('symbuilder · summary (R9)', () => {
     expect(html([ran], noop)).toContain('no PMF from set-up yet');
     expect(html([ran])).not.toContain('PMF in set-up');
     expect(html([{ ...ran, refused: 'not offered: x is outside the allowed folders' }], noop)).toContain('not offered: x is outside the allowed folders');
-    const pmf = { file: 'solutions/hmr+fast+6/o111/hhhhhhhh/9.multiwalker/1/awh/awh_9.multiwalker_t20.xvg', time: 20, job: 'j1', temp: 310.15, tempFrom: 'ref_t of 9.multiwalker_mdout.mdp', correction: '+2kT ln r: a distance in space (dim 1 1 1)', unit: 'nm', problem: null };
+    const pmf = { file: 'solutions/hmr+fast+6/o111/hhhhhhhh/9.multiwalker/1/awh/awh_9.multiwalker_t20.xvg', time: 20, job: 'j1', temp: 310.15, tempFrom: 'ref_t of 9.multiwalker_mdout.mdp', correction: '+2kT ln r: a distance in space (dim 1 1 1)', unit: 'nm', problem: null, since: null };
     const h = html([{ ...ran, pmf: { ...pmf, numbers: { min: -5.6527, at: 0.3, area: -0.9671, points: 115, from: 0.3, to: 0.8, edge: true } } }], noop);
     expect(h).toContain('-5.65');
     expect(h).toContain('0.30 nm');
@@ -448,6 +528,9 @@ describe('symbuilder · summary (R9)', () => {
     expect(h).toContain('-0.97');
     expect(h).toContain('awh_9.multiwalker_t20.xvg · 310.15 K, ref_t of 9.multiwalker_mdout.mdp · +2kT ln r: a distance in space (dim 1 1 1)');
     expect(html([{ ...ran, pmf: { ...pmf, numbers: null, problem: 'awh_9.multiwalker_t20.xvg changed since its job wrote it' } }], noop)).toContain('changed since its job wrote it');
+    // Walker 1 ran longer since (8c R5).
+    expect(h).not.toContain('older');
+    expect(html([{ ...ran, pmf: { ...pmf, numbers: null, since: 'walker 1\'s energy file is newer, of 2026-12-24 10:00' } }], noop)).toMatch(/older[\s\S]*energy file is newer, of 2026-12-24 10:00/);
   });
 });
 
@@ -473,7 +556,7 @@ describe('WHAM in set-up from a built system (R5a, the review)', () => {
 describe('symbuilder · overview (R2a, T271)', () => {
   const sys = (rel: string, o: Partial<import('../src/lib/build/overview').ListedFolder> = {}) => {
     const [method, saccharide, sequence] = rel.split('/');
-    return { rel, method, saccharide, sequence, plan: null, files: ['3.salted.gro'], stages: {}, parts: {}, pmfs: [], ...o };
+    return { rel, method, saccharide, sequence, plan: null, windows: null, files: ['3.salted.gro'], stages: {}, parts: {}, pmfs: [], ...o };
   };
   const answer: OverviewAnswer = {
     root: '/data/base/solutions', template: '{method}/{column}/{seq}', at: 'solutions', unread: ['out: a link out of the allowed folders'], more: false, read: '2026-12-11T09:30:00Z',
@@ -489,13 +572,30 @@ describe('symbuilder · overview (R2a, T271)', () => {
   const rows = [...html.matchAll(/<tr class="border-b border-border\/60[^"]*">(.*?)<\/tr>/g)].map(m => m[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
   it('a row per system shown: built here or found, its repeat, stages in words, cluster jobs, PMFs and what is missing', () => {
     expect(rows).toEqual([
-      'm / ha / aa – built here 2 of 3 stages done running 1374603 walkers multiwalker AWH 2 free energy missing 9.multiwalker: 1 of 2 walkers done',
-      'm / ha / aa r found 1 stage done failed 1374604 · pull – missing 4.minim: no .gro missing 8.pull: no .gro',
+      'm variant not known – built here 2 of 3 stages done running 1374603 walkers multiwalker AWH 2 free energy missing 9.multiwalker: 1 of 2 walkers done',
+      'm variant not known r found 1 stage done failed 1374604 · pull – missing 4.minim: no .gro missing 8.pull: no .gro',
     ]);
     expect(html).toContain('aria-label="9.multiwalker: started, no .gro yet (1 of 2)"');
     expect(html).toContain('aria-label="7.awh: not in its plan"');
     // Its free-energy card (R5a), closed until pressed: nothing is read before.
     expect(html).toMatch(/aria-expanded="false"[^>]*aria-label="free energy of m\/ha\/aa"|aria-label="free energy of m\/ha\/aa"[^>]*aria-expanded="false"/);
+  });
+  it('one system in several variants (8d R4): together under one heading, with what else differs, and one press for all of them', () => {
+    const pmfs = [{ kind: 'awh' as const, path: '7.awh/awh/a.xvg', record: '7.awh/awh/a.run.json', job: 'j', ended: null }], of = (m: string, o: object) => sys(m + '/ha/aa', { plan: ['sb'], pmfs, ...o });
+    const folders = [of('hmr+6', { variant: 'hmr' }), of('orig+6', { variant: 'original' }), of('fast+6', { variant: 'fast' }), sys('hmr+fast+6/ha/aa')];
+    const text = (b?: object) => renderToStaticMarkup(createElement(OverviewBody, { answer: { ...answer, folders }, hidden: new Set<string>(), onTick: noop, onOpen: noop, against: { plan: EMPTY_BUILD.plan, words: {}, error: '', besides: b as never } })).split('aria-label="systems"')[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    const none = { from: 'orig+6', differs: [], unknown: [], todo: false };
+    expect(text()).toMatch(/ha \/ aa 4 variants analyse these 4 free energy of these 4 orig\+6 original – built here .* fast\+6 fast water .* hmr\+6 hmr .* hmr\+fast\+6 hmr \+ fast water, by its name – found/);
+    expect(text()).not.toContain('also different');
+    const said = (hmr: object, fast: object = none) => text({ 'fast+6/ha/aa': fast, 'hmr+6/ha/aa': hmr });
+    expect(said(none)).toContain('4 variants · nothing else differs between those built here analyse');
+    expect(said({ ...none, todo: true })).toContain('· nothing else differs so far between those built here');
+    expect(said({ ...none, differs: ['salt 0.15 M → 0.3 M'], unknown: ['the box beyond 0.1 nm'] })).toMatch(/4 variants · compared with orig\+6 .* hmr – built here salt 0\.15 M → 0\.3 M not known: the box beyond 0\.1 nm .* found not known/);
+  });
+  it('a window\'s folder its build plan doesn\'t have: named, not called missing (8b R1)', () => {
+    const folders = [sys('m/ha/aa', { plan: ['sb', 'us'], windows: [1, 9], stages: { '9.us': [] }, parts: { '9.us': { 1: ['9.us.gro'], 4: ['9.us.gro'], 9: ['9.us.gro'], 12: [] } } })];
+    const cell = renderToStaticMarkup(createElement(OverviewBody, { answer: { ...answer, folders }, hidden: new Set<string>(), onTick: noop })).split('<td').at(-1)!;
+    expect(cell.split('</tbody>')[0].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')).toMatch(/> not in the plan 9\.us\/4, 9\.us\/12 $/);
   });
   it('the grid: a cell per system found, unticked ones left out of the table; no box where nothing was found', () => {
     expect(boxState(html, 'show m/ha/aa')).toBe('true');

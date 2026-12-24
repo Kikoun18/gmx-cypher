@@ -414,3 +414,105 @@ From [`batch-7.md`](batch-7.md): any systems, clearer charts, free-energy method
 - Tank's list of borrowed files and its page fixture, once the-matrix pins batch 7 (the report's section 18).
 - Distance distribution and contact lifetime per matrix cell: `gmx mindist` per cell, or `gmx pairdist` with its `-h` and an output (T286).
 - Requests for the Matrix: the report's section 8, for sessions 4 to 6.
+
+## Batch 8b
+
+From [`batch-8b.md`](batch-8b.md) (session 8 of 11): run one umbrella window again, run it longer, add one or take one out, and make the PMF again. Baseline `acea79f` (cypher) in the-matrix `c6f3f92`, on `cypher-batch-8`. The Phase 0 report is [`batch-8b-phase0.md`](batch-8b-phase0.md).
+
+**Why this order:**
+- **The numbers first:** every other request moves, adds or names one window, which is only safe once a window's number is its own.
+- **Rerun and add before longer:** they need no more samples; running longer needs sample 3.
+- **WHAM last:** it says what the other actions changed.
+
+### Phase 0: Plan and design
+- [x] Baseline recorded; section 3 checked, with one correction; A → B → A reproduced; `convert-tpr -extend` tried with a real GROMACS 2025.4
+- [x] The numbers' migration planned; mock-ups (a window's menu, *run again*, *add a window* with its overlaps)
+- [x] Questions answered (T360–T372); sample 1 (samples 2 and 3 are still to come)
+
+### Phase 1: The numbers (R1)
+- [x] R1a Frozen files
+- [x] R1b The plan's new format, the number everywhere (T373–T375)
+- [x] R1c Steps matched by what they do (T376–T378) — **stop**
+
+### Phase 2: One window (R2, R4)
+- [x] R2 Rerun one window (T379–T384)
+- [x] R4 Add, take out, put back (T385–T390) — **stop**
+
+### Phase 3: Longer, and WHAM (R3, R5)
+- [ ] R3 Run longer (**waits for sample 3**, not sent yet, 2026-12-23)
+- [x] R5 WHAM again (T391–T395) — **stop**
+
+### Phase 4: Finish
+- [x] README (*Umbrella windows*, *Where files go*, *Safety*: what may now be moved), the contract's words, a fresh-context review told to look first for a run beside a run input that isn't its own (15 findings, all fixed; one older one handed to batch 8c), the report extended (T396–T401) — **stop**
+
+### Backlog (Batch 8b: add to it, don't do it)
+- Putting a *replaced* run back from the page.
+- *Rebuild* of a failed or cancelled system moves its whole folder to `failed/` without asking qq, so a window or walker whose job runs moves with it (older than this batch, found by the review). For batch 8c, R3.
+- A window with an mdp of its own whose grompp fails on *continue* is rebuilt from a neighbour's start with the template's mdp, not its own (T248, T397).
+- The other stages' steps have the same fault as the windows' before R1c: a value changed back isn't noticed, and a walker's centre isn't in its step's name (session 9; T260).
+- Compare can lose a press on *one graph* while its results still load: seen once, in one of two full Playwright runs of R4 (`e2e/compare-kinds.spec.ts:93`; 6 of 6 alone). The press had the focus and *each result* stayed chosen.
+- The windows' script name has no saccharide in it, so two saccharides share one file in `scripts/us/`.
+- A result made from one window's own trajectory (`9.us/<n>/<command>/`) moves with the window's folder on *rerun…* and *take out…*, and its page can't open it any more; WHAM's results are not affected. Found in batch 8c's Phase 0, question 8 there.
+
+## Batch 8c
+
+From [`batch-8c.md`](batch-8c.md) (session 9 of 11): change, reproduce and rerun anything that finished. Baseline `f88e39f` (cypher) in the-matrix `c6f3f92`, on `cypher-batch-8`. The Phase 0 report is [`batch-8c-phase0.md`](batch-8c-phase0.md).
+
+**Why this order:**
+- **What a step was made from first:** every other request compares with it.
+- **Say what would change before changing it:** R3 moves only what R2 has shown.
+- **Analyses last:** a stage that ran again is what makes them out of date.
+
+### Phase 0: Plan and design
+- [x] Baseline; section 3 confirmed after session 8 by running it; the record's new fields and how old records read; mock-ups (*what would change*, *change it*)
+- [x] Questions answered (T402–T411) — **stop**
+
+### Phase 1: What it was made from (R1, R2)
+- [x] R1 What each step was made from (T412–T415)
+- [x] R2 What would change (T416–T420) — **stop**
+
+### Phase 2: Change and reproduce (R3, R4)
+- [x] R3 Change it, or beside; with *rebuild* asking qq first (from batch 8b's backlog) (T421–T428)
+- [x] R4 Reproduce (T429–T432) — **stop**
+
+### Phase 3: Analyses (R5)
+- [x] R5 Out of date, and rerun in one batch (T433–T439)
+
+### Phase 4: Finish
+- [x] README, contract, a fresh-context review told to look first for a record that says something other than what ran (T440–T451), the report extended — **stop**
+
+### Backlog (Batch 8c: add to it, don't do it)
+- Running a stage longer (awh, the pull, the walkers together): needs batch 8b's R3, which waits for sample 3.
+- A hard stop (the computer turned off) after a step wrote its files and before `build.json` was written: *continue* then says that the file "exists, and this build did not write it". *rebuild*, or moving that file away by hand, goes on (older than this batch, found by the review).
+
+## Batch 8d
+
+From [`batch-8d.md`](batch-8d.md) (session 10 of 11): the four variants (original, fast water, hmr, hmr + fast water) as a choice, each complete to the PMF. Baseline `0b02791` (cypher) in the-matrix `c6f3f92`, on `cypher-batch-8`. The Phase 0 report is [`batch-8d-phase0.md`](batch-8d-phase0.md).
+
+**Why this order:**
+- **The variant and the check first:** no template is offered before a stage at 4 fs without hydrogen masses is stopped.
+- **2 fs files before the templates:** without them, two of the four can't run to the PMF.
+- **Several variants last:** it only puts together what the others made.
+
+### Phase 0: Plan and design
+- [x] Baseline; section 3 confirmed by running it; the format; the 2 fs rule tried on a real GROMACS; mock-ups (the variant in systems, the templates, the table in files, the overview by system)
+- [x] Questions answered (T452–T459) — **stop**
+
+### Phase 1: The variant (R1, R2a)
+- [x] R1 The variant is a choice (T460–T463)
+- [x] R2a mdp files per variant, and the build's check (T464–T470) — **stop**
+
+### Phase 2: Complete to the PMF (R3, R2b)
+- [x] R3 mdp files for 2 fs (T471–T475)
+- [x] R2b The four templates (T476–T480) — **stop**
+
+### Phase 3: Several variants, and finish (R4)
+- [x] R4 One system in several variants, built and compared (T481–T486)
+- [x] README, contract, a fresh-context review told to look first for a stage that could run at 4 fs without hydrogen masses, the final report of batch 8, the steps to merge (T487–T494) — **stop**
+
+### Backlog (Batch 8d: add to it, don't do it)
+- The charge check leaves a folder `gmx-cypher-charge-…` with one run input in the computer's temporary folder for each system (since batch 5).
+- A build done again in part and then stopped: until it is continued, the overview's *plan* column still counts the later stages as done (T488 puts the build itself right).
+- *All four variants of these systems* gives a method of one of the four names its own variant back, also when you had changed it in *systems* (the review's 11; the method's pills show it).
+- In the grids of *systems* and *overview* a cell's box stands left in its cell, and its column's box in the middle (since batch 7).
+- That the stages of a plan are in an order that can work is checked on the page only, not by the server (read by the reviewer, not tried).

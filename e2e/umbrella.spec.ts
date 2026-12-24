@@ -3,7 +3,7 @@
 // 8.pull), go on there; the windows prepared; the fixture set's real run inputs and pull forces in their place, as the
 // cluster would leave them; WHAM in set-up from the summary, run, its result; back to the summary's numbers and link.
 import { spawn, type ChildProcess } from 'node:child_process'
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
@@ -83,6 +83,8 @@ test('from a built system\'s pull to its WHAM result: go on in the cluster tab, 
     copyFileSync(join(f, 'umbrella.tpr'), win(n, '9.us.tpr')); copyFileSync(join(f, 'umbrella_pullf.xvg'), win(n, '9.us_pullf.xvg'))
     writeFileSync(win(n, '9.us.gro'), 'placeholder: the window ran\n')
   }
+  // A window's folder the plan doesn't have: WHAM names it and leaves it out until it is ticked (8b R1).
+  cpSync(join(base, S, '9.us/9'), join(base, S, '9.us/12'), { recursive: true })
   // The summary: WHAM in set-up, its windows found in 9.us/<n>/, run.
   await page.goto(url + '#symbuilder/summary')
   const umb = page.getByRole('region', { name: 'PMF · umbrella' })
@@ -90,6 +92,8 @@ test('from a built system\'s pull to its WHAM result: go on in the cluster tab, 
   await umb.getByRole('button', { name: 'WHAM of ' + NAME + ' in set-up' }).click()
   await expect(page).toHaveURL(/#setup\/command$/)
   await expect(page.getByText('9/9.us.tpr').first()).toBeVisible()
+  await expect(page.getByRole('row').filter({ hasText: '12/9.us.tpr' })).toContainText('not in the plan')
+  await expect(page.getByRole('checkbox', { name: 'use 12/9.us.tpr' })).not.toBeChecked()
   await page.getByRole('button', { name: 'run', exact: true }).click()
   await expect(page).toHaveURL(/#results\//)
   // The result: each window's centre and k from its run input, beside its histogram's peak.
@@ -104,8 +108,8 @@ test('from a built system\'s pull to its WHAM result: go on in the cluster tab, 
   await expect(charts.locator('pattern')).toHaveCount(0)
   await expect.poll(async () => { const [a, b] = await plots(); return a.join() === b.join() }).toBe(true)
   await charts.first().hover({ position: { x: 300, y: 120 } })
-  const said = await charts.locator('[data-slot="readout"] > div:first-child').allTextContents()
-  expect(said.map(t => /at (ξ = [\d.]+ nm)$/.exec(t)?.[1])).toEqual([expect.stringMatching(/^ξ/), /at (ξ = [\d.]+ nm)$/.exec(said[0])?.[1]])
+  // Both draw it, the second a moment after the first: the same place in each.
+  await expect.poll(async () => { const said = (await charts.locator('[data-slot="readout"] > div:first-child').allTextContents()).map(t => /at (ξ = [\d.]+ nm)$/.exec(t)?.[1]); return [said.length, !!said[0], new Set(said).size] }).toEqual([2, true, 1])
   // A threshold of its own, set in settings → charts: the pair below it is red, in the charts and in the table.
   await page.keyboard.press('Escape')
   await page.evaluate(() => localStorage.setItem('gmx-cypher-charts', JSON.stringify({ limits: { overlap: 0.37 } })))
@@ -124,11 +128,114 @@ test('from a built system\'s pull to its WHAM result: go on in the cluster tab, 
   await page.getByLabel('umbrella PMF from').fill('0,3')
   await page.getByLabel('umbrella PMF from').press('Enter')
   await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(umb.getByText('min -2.14 kJ/mol at 0.30 nm · area -0.09 · over 0.301–0.697 nm')).toBeVisible()
   await expect(umb.getByText("from 0.3 nm to the last window's centre, 0.7 nm · its minimum is at the edge of the range")).toBeVisible()
   await expect(umb.getByText(/9\.us\/wham\//).first()).toBeVisible()
   expect(await serious(page)).toEqual([])
   await umb.getByRole('button', { name: 'the WHAM result of ' + NAME }).click()
   await expect(page).toHaveURL(/#results\//)
+  // One window rerun with another k, from the system's row in the overview (8b R2): what it would do, the first press arms,
+  // the second moves its folder and prepares it; the other windows' files stay as they are.
+  const other = readFileSync(win(4, '9.us.tpr')), ran = readFileSync(win(3, '9.us.tpr'))
+  await page.goto(url + '#symbuilder/overview')
+  await page.getByRole('button', { name: 'windows of ' + NAME }).click()
+  const card = page.getByRole('table', { name: 'umbrella windows of ' + S })
+  await card.getByRole('button', { name: 'change window 3' }).click()
+  await card.getByRole('button', { name: 'rerun…' }).click()
+  const panel = page.getByRole('region', { name: 'rerun window 3' })
+  await expect(panel.getByText('the start frame it had')).toBeVisible()
+  // Armed for this reason only: another one asks for its own two presses.
+  await panel.getByRole('button', { name: 'move and prepare window 3', exact: true }).click()
+  await expect(panel.getByRole('button', { name: 'press once more: move and prepare window 3' })).toBeVisible()
+  await panel.getByRole('radio', { name: 'with another k or centre' }).click()
+  // At once, not when the first press runs out (2.6 s); and nothing is asked, or refused, before another value is typed.
+  await expect(panel.getByRole('button', { name: 'move and prepare window 3', exact: true })).toBeVisible({ timeout: 1000 })
+  await expect(panel.getByText('type another centre or another k')).toBeVisible()
+  await page.waitForTimeout(400)
+  await panel.getByLabel(/^k ·/).fill('1500')
+  await expect(panel.getByRole('row', { name: 'pull_coord1_k 1000 1500' })).toBeVisible()
+  await expect(panel.getByText(/9\.us\/3\/ → 9\.us\/replaced\/3_/)).toBeVisible()
+  expect(await serious(page)).toEqual([])
+  await panel.getByRole('button', { name: 'move and prepare window 3', exact: true }).click()
+  expect(existsSync(join(base, S, '9.us/replaced'))).toBe(false)
+  await panel.getByRole('button', { name: 'press once more: move and prepare window 3' }).click()
+  await expect(page.getByText(/^window 3 is prepared again; its last files are in 9\.us\/replaced\/3_/)).toBeVisible({ timeout: 30_000 })
+  await expect(card.getByRole('row').filter({ has: page.getByRole('button', { name: 'change window 3' }) })).toContainText(/1500.*prepared.*rerun .*, k 1000 → 1500/)
+  const [was] = readdirSync(join(base, S, '9.us/replaced'))
+  expect(readFileSync(join(base, S, '9.us/replaced', was, '9.us.tpr')).equals(ran)).toBe(true)
+  expect(existsSync(win(3, '9.us.gro'))).toBe(false)
+  expect(readFileSync(win(4, '9.us.tpr')).equals(other)).toBe(true)
+  // One added where the overlap is low, as offered; then taken out, and put back (8b R4).
+  await page.getByRole('button', { name: 'add a window…' }).click()
+  const adds = page.getByRole('region', { name: 'add a window' }), template = join(base, 'inputs/10.us.1.mdp'), its = readFileSync(template, 'utf8')
+  // With a template edited since: a neighbour's settings taken, then another offered centre, which starts from the template again.
+  writeFileSync(template, its.replace(/^(nsteps\s*=\s*)\d+/m, '$11000'))
+  await adds.getByLabel(/^centre/).fill('')
+  await expect(adds.getByText('type a centre and a k, both above 0')).toBeVisible()
+  await adds.getByLabel(/^centre/).fill('3.3')
+  await adds.getByRole('button', { name: "take window 9's settings instead" }).click()
+  await expect(adds.getByText("window 9's, with this centre and k")).toBeVisible()
+  await adds.getByRole('button', { name: /between 8 and 9/ }).click()
+  await expect(adds.getByText('inputs/10.us.1.mdp as it is now')).toBeVisible()
+  writeFileSync(template, its)
+  await expect(adds.getByLabel(/^centre/)).toHaveValue('3.25')
+  await expect(adds.getByText('with window 8, 3.00 nm, predicted')).toBeVisible()
+  await expect(adds.getByRole('button', { name: 'add window 13' })).toBeEnabled()
+  expect(await serious(page)).toEqual([])
+  await adds.getByRole('button', { name: 'add window 13' }).click()
+  await expect(page.getByText(/^window 13 is added and prepared · submit it from the base folder: qq submit .*_13\.sh$/)).toBeVisible({ timeout: 30_000 })
+  expect(existsSync(win(13, '9.us.tpr'))).toBe(true)
+  await card.getByRole('button', { name: 'change window 13' }).click()
+  await card.getByRole('button', { name: 'take it out' }).click()
+  await card.getByRole('button', { name: 'press once more: take out window 13' }).click()
+  await expect(page.getByText(/^window 13 is taken out: its folder is 9\.us\/removed\/13_/)).toBeVisible()
+  expect(existsSync(win(13, '9.us.tpr'))).toBe(false)
+  await expect(card.getByRole('button', { name: 'change window 13' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'put back window 13' }).click()
+  await expect(card.getByRole('button', { name: 'change window 13' })).toBeVisible()
+  expect(existsSync(win(13, '9.us.tpr'))).toBe(true)
+  await card.getByRole('button', { name: 'change window 2', exact: true }).click()
+  await card.getByRole('button', { name: 'leave it out of WHAM' }).click()
+  await expect(card.getByRole('row').filter({ has: page.getByRole('button', { name: 'change window 2', exact: true }) })).toContainText('left out of WHAM')
+  // progress and the summary have the same card.
+  await page.goto(url + '#symbuilder/progress')
+  await expect(card.getByText(/k 1000 → 1500/)).toBeVisible()
+  await page.goto(url + '#symbuilder/summary')
+  await umb.getByText('its windows, and changing one').click()
+  await expect(card.getByText(/k 1000 → 1500/)).toBeVisible()
+  // The PMF is older than its windows now (8b R5): what changed; set-up's WHAM names what hasn't finished and leaves it out.
+  await expect(umb.getByText(/^this PMF, of .*, is older than its windows: window 2 left out by you .* · window 3 rerun .*, k 1000 → 1500 · window 13 added /)).toBeVisible()
+  await expect(umb.getByText(/^7 of 10 windows ticked · not ticked: 2 \(left out by you\) · 3, 13 \(prepared\)/)).toBeVisible()
+  expect(await serious(page)).toEqual([])
+  await umb.getByRole('button', { name: 'WHAM of ' + NAME + ' in set-up' }).click()
+  const use = (n: number) => page.getByRole('checkbox', { name: 'use ' + n + '/9.us.tpr' })
+  await expect(page.getByRole('row').filter({ has: use(3) })).toContainText('not finished')
+  await expect(use(3)).not.toBeChecked()
+  // The cluster ran the two (the fixture's files); found again, they are ticked, and said to have started anew.
+  for (const n of [3, 13]) {
+    const f = join(RUNNER, 'test/fixtures/wham/win0' + (n === 3 ? 2 : 1))
+    copyFileSync(join(f, 'umbrella.tpr'), win(n, '9.us.tpr')); copyFileSync(join(f, 'umbrella_pullf.xvg'), win(n, '9.us_pullf.xvg'))
+    writeFileSync(win(n, '9.us.gro'), 'placeholder: the window ran\n')
+  }
+  await page.getByRole('button', { name: 'find windows' }).click()
+  await expect(use(13)).toBeChecked()
+  await expect(page.getByText(/^window 3 \(rerun .*\) and window 13 \(added .*\) started anew/)).toBeVisible()
+  expect(await serious(page)).toEqual([])
+  await page.getByRole('button', { name: 'run', exact: true }).click()
+  await expect(page).toHaveURL(/#results\//)
+  // The result says each window by its own number, not by its place in WHAM's lists.
+  await expect(each.getByRole('row')).toHaveCount(10)
+  await expect(each.getByRole('cell', { name: '13', exact: true })).toBeVisible()
+  await expect(each.getByRole('cell', { name: '2', exact: true })).toHaveCount(0)
+  // Both profiles on compare's one graph, in one press.
+  await page.goto(url + '#symbuilder/summary')
+  await expect(umb.getByRole('button', { name: 'compare the last two profiles' })).toBeVisible()
+  await expect(umb.getByText(/is older than its windows/)).toHaveCount(0)
+  await umb.getByRole('button', { name: 'compare the last two profiles' }).click()
+  await expect(page).toHaveURL(/#compare/)
+  const compare = page.getByRole('region', { name: 'compare', exact: true })
+  await expect(compare.getByRole('radio', { name: 'one graph' })).toBeChecked()
+  for (const name of ['wham_9.us', 'wham_9.us (2)']) await expect(compare.getByRole('complementary', { name: 'sources' }).getByText(name, { exact: true })).toBeVisible()
   expect(errors).toEqual([])
 })

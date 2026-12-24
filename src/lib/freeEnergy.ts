@@ -10,7 +10,7 @@ import { lastFrame } from './build/pmf'
 import { METHODS, methodKind, type PmfKind } from './displayName'
 import type { PullCoord } from './gmxText'
 import type { RunRecord } from './record'
-import { centresUsed, parseHistograms, poorIntervals, whamWarnings, windowRows, type Interval, type Limits } from './wham'
+import { centresUsed, ownNumbers, parseHistograms, poorIntervals, whamWarnings, windowRows, type Interval, type Limits } from './wham'
 
 /** What POST /api/pmf answers (server/pmf.ts): a PMF's record and files, each file as its job wrote it, or why not. */
 export interface PmfFiles {
@@ -83,7 +83,7 @@ export function pmfOf(f: PmfFiles, limits: Limits): Pmf {
     return {
       ...base, time: null, curve, lost, problem, unit, temp: temp > 0 ? temp : null, tempFrom: temp > 0 ? "the WHAM job's -temp" : 'no -temp in its record',
       centres: known.map(c => c.init).sort((a, b) => a - b),
-      marks: h && rows.length ? poorIntervals(h, centresUsed(rows, coords).at, whamWarnings(r.log ?? '').empty, limits, unit).intervals : [],
+      marks: h && rows.length ? poorIntervals(h, centresUsed(rows, coords).at, whamWarnings(r.log ?? '').empty, limits, unit, ownNumbers(r.windows)).intervals : [],
       ...(h ? {} : { unmarked: 'low overlap and poor sampling are not marked: ' + (f.histoProblem ?? 'its record names no histograms') }),
       band: n > 0 ? '± one standard deviation over ' + n + ' bootstraps' : 'none: no bootstraps',
       correction: suggested(first?.geometry ?? '', first?.dim ?? read?.coord?.dim, why || 'its record has none'),

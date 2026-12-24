@@ -30,13 +30,20 @@ Morpheus is the brief; the Matrix is the neighbour. Where gmx-cypher and the Mat
 | **stage** | one of the notebook's processes: solution builder · minimisation · nvt · npt · awh · pull · multiwalker · umbrella | a step |
 | **step** | one tile's work in a build (pdb2gmx, add water, …) | a stage; a job |
 | **build plan** | a saved stack of tiles, with the science values | a recipe |
-| **build record** | a system's `build.json`: every step, every file it wrote or replaced | a record |
+| **build record** | a system's `build.json`: every step with what it read, every file it wrote or replaced | a record |
 | **repeat** | a method again with `r`, `r1`, … in a new folder tree | a run (*repeated runs* → *repeats*) |
 | **qq script** | the script a heavy stage gets for the cluster; its **submit line** | a job script |
-| **window** | one umbrella window: a centre (nm) and a force constant k, numbered by centre, in `9.us/<n>` | a time span (*from … to … ps*); a walker |
+| **window** | one umbrella window: a centre (nm) and a force constant k, with a number of its own that never changes, in `9.us/<n>`; listed by centre | a time span (*from … to … ps*); a walker |
+| **rerun** (a window) | its folder moved to `9.us/replaced/`, the results in it left where they are (T409), and the window prepared anew, for one of four reasons: *as it was*, *from another start frame*, *with another k or centre*, *after I changed the mdp template* (T365) | *run again*; *retry* and *rebuild* (a failed system or walker); *repeat* |
+| **replaced** | what was there before: a window's folder in `9.us/replaced/<n>_<stamp>/`, a stage's in the system's `replaced/<stage>_<stamp>/`; yours to delete (T364) | deleted; *failed* (one that couldn't be prepared) |
+| **take out** · **put back** (a window) | its folder moved to `9.us/removed/`, and the system's own plan without it; and undone (8b R4) | *delete*, *remove* |
+| **left out of WHAM** (a window) | its files stay; set-up's WHAM names it, unticked, until you put it back there | *taken out* |
+| **older** (an umbrella PMF) | its windows are no longer those its WHAM job read; each difference is named, with its date where one is known (8b R5) | *outdated*, *stale* |
+| **started anew** (a window) | added or rerun on the page, so its first part is equilibration (T362) | *restarted* |
+| **sampled** (an overlap) | of two windows' histograms in the newest WHAM result; *half sampled*: one's histogram against the other's predicted curve (T371) | *predicted* |
 | **predicted overlap** | the shared area of two neighbouring windows' Gaussians, from k and kT alone, always with *predicted* | the overlap of sampled histograms (WHAM's, *overlap* with its source named) |
 | **go on** | continue a system from what the cluster left, on a press, preparing what its build plan has after the pull | resume (a failed system); rebuild |
-| **a window's state** | *done* (its `9.us.gro`), *running*, *queued*, *failed*, *prepared* (its `9.us.tpr`), *missing*, read as T263 and T268 say | qq's letters, which the cluster tab shows as qq's own words |
+| **a window's state** | *done* (its `9.us.gro`), *running*, *queued*, *failed*, *prepared* (its `9.us.tpr`), *missing*, read as T263 and T268 say; in set-up's WHAM *not finished* is one without its `9.us.gro` (T395) | qq's letters, which the cluster tab shows as qq's own words |
 | **centre** | a window's pull reference in nm: the plan's, or its run input's (pull-coord 0's `init`) where WHAM read it | where its histogram is highest |
 | **histogram's peak** | in WHAM's result, where a window's histogram is highest, always with *histogram's* in prose | a peak rule (*first shell*, *maximum*); a centre |
 | **overview** | SymBuilder's table of systems at `#symbuilder/overview`: every system under the base folder's `solutions/`, or under another root by a path template, with its stages, cluster jobs, PMFs and what is missing | a build's *summary*; *compare*; the *preview* of systems to build |
@@ -47,6 +54,23 @@ Morpheus is the brief; the Matrix is the neighbour. Where gmx-cypher and the Mat
 | **∫ from a to b** (of a PMF) | the trapezoids between two vertical lines on compare's one graph, above and below zero alike, named with a and b; *integral from a to b* in SVG, PDF and PNG (T282, T333) | *area*; a binding constant |
 | **area** (of a PMF) | the area below zero over its range, as the Matrix's `wellArea` | an integral between two lines |
 | **built here** / **found** | a system whose `build.json` is gmx-cypher's / one built elsewhere, shown in the overview and never claimed | *imported*, *foreign* |
+| **as the plan** / **differs** / **not known** | a system built here against the build plan open now: every value and input file the same / at least one other / its record doesn't say what its steps read | *up to date*, *modified*, *outdated*; an analysis (*out of date*) |
+| **what would change** | the panel with each difference and, stage by stage, what would run again; it writes and starts nothing until you press for *change it* | *preview* (of a build), *diff* (of two results) |
+| **still to do** / **not finished** (a stage of a system) | none of its steps is done / one of them failed or was stopped, so *continue* goes on with it (T444) | *missing* (a file), *incomplete*; a window's own state |
+| **variant** (of a method or a system): *original*, *fast water*, *hmr*, *hmr + fast water* | its hydrogen masses, as they are or repartitioned, and its water, TIP3P or TIP3PF; nothing else differs (8d R1, T455). In *build* the four stand side by side, and a tick makes one a method (R2b) | *template*, *type*, *mode*; a method's name |
+| **one file for all four** (of a stage's mdp file) | every variant reads it; a variant with another one has *its own* (`original: pull_2fs.mdp`) (8d R2a) | *common*, *default*, *override* |
+| **also different** (of systems of one saccharide and sequence) | what sets one apart from the first built here of them besides its variant; *nothing else differs*, once every one built here was compared (8d R4) | *differs* (against the build plan open now); *changed* |
+| **by its name** / **variant not known** (of a system found) | what its method's name says of its variant, never what it has / the name says none (8d R4) | *original*, for a name that says nothing |
+| **made for 2 fs** (of an mdp) | gmx-cypher's own text in the system's folder, from a file in `inputs/` with a longer time step: the same length and spacing in ps, every changed or added line listed (8d R3) | *converted*, *scaled*, *halved*; a file of yours |
+| **stops** (the build) | the word before why nothing can be built yet: a name against its variant, a time step over 2 fs without hydrogen masses | *flagged*, *blocked*; *check* (it builds, and you decide) |
+| **build it beside** / **change it here** | a new system with the change, under a name of its own / the change in the system's own folder, on the second press: what it replaces is set aside first (8c R3) | *overwrite*, *update*, *repeat* (the same again) |
+| **build it again exactly** | the system's next repeat, by its own record's plan and windows, on the same files; said before the press where it can't be the same (8c R4) | *repeat* as a verb, *clone*, *reproduce the trajectory* |
+| **out of date** | a result with an input that is another file than the one it read, or a PMF older than its windows or walkers (T433); in the list, on its page and in the filter | *stale*, *old*, *invalid*; a system (*differs*) |
+| **touched since** / **input gone** / **not checked** | an input with the size it had and another time, and no SHA-256 to compare / one no longer at its path / one that can't be looked at; on the result's page and in the filter, not in the list (T434) | *out of date* |
+| **rerun N in a batch** | the results listed or ticked, each by its own record on its inputs as they are now, on the second press; the old results stay (T436) | *update*, *refresh*, *again…* (a stage) |
+| **how it was built** | a readable text from a system's record alone, saved by the browser; not a script (T404) | *log*, *report* |
+| **again…** (a stage) | that stage and what comes of it done again, without a change (8c R3) | *rerun* (a window, an analysis), *resume*, *rebuild* |
+| **set aside** | moved to a `replaced/` folder in the system's folder and kept, but for the results in it, which stay where they are (T409) | *deleted*, *archived* |
 | **check** (overview) | *check N systems*: each stage's run input read by `gmx dump -s` (its temperature, pull coordinate and planned length) and how far its trajectory got, from the end of its `.log`; its report written once to `<base>/logs/check_<YYYYMMDD_HHMM>.log`. Its own findings carry the word *check*, and a system with none says *checked: nothing found* | a stage in a build plan (T272) |
 
 ## 2. Colour roles
@@ -139,6 +163,7 @@ Dot, word, then the text, all in the level's tone (each `-strong` tone is at lea
 
 ## 5. The order of a result page
 
+0. **Before all, when there is one:** what became of its inputs, and its rerun with *compare old and new* (8c R5).
 1. **Action bar:** compare (primary) · send · open in set-up · export ▾.
 2. **Charts** with their stat cards (first shell and maximum, both named).
 3. **The settings line and the groups** (reference outlined in ink).

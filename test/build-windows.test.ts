@@ -5,12 +5,14 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { checkInputs } from '../server/build-check';
-import { DEFAULT_PLAN } from '../src/lib/build/plan';
+import { DEFAULT_PLAN, numberWindows } from '../src/lib/build/plan';
 import { pills } from '../src/lib/build/tiles';
-import { boxLimit, boxProblems, byLevel, centreText, erfc, failedWindowText, lowPairs, overlap, overlapHow, predictedCurves, predictedLow, PRESETS, sigma, templateChecks, windowRows, windowsInOrder, windowState } from '../src/lib/build/windows';
+import { boxLimit, boxProblems, byLevel, centreText, erfc, failedWindowText, lowPairs, offers, overlap, overlapHow, overlapIn, predictedCurves, predictedLow, PRESETS, sigma, templateChecks, windowRows, windowsInOrder, windowState } from '../src/lib/build/windows';
 import { stateOf } from '../src/lib/cluster';
 import { baseFolder } from './helpers';
 
+/** Windows numbered from 1 by centre. */
+const num = (w: { at: number; k: number }[]) => numberWindows(w).windows;
 const T = 310.15, MDP = readFileSync(new URL('./fixtures/build/us/10.us.1.mdp', import.meta.url), 'utf8');
 /** The area two normal curves share, by the trapezoid rule on a fine grid: what overlap() must agree with. */
 function shared(m1: number, s1: number, m2: number, s2: number): number {
@@ -48,11 +50,17 @@ describe('the windows table', () => {
     expect(centreText(at)).toBe(text);
   });
   it('the umbrella tile\'s pills write the centres the same way, in order', () => {
-    const sc = { ...DEFAULT_PLAN.science, umbrella: { windows: [{ at: 0.425, k: 1000 }, { at: 0.4, k: 1000 }] } };
-    expect(pills('us', sc)).toEqual([sc.mdp.us, '2 windows', '0.40', '0.425', 'k 1000']);
+    const sc = { ...DEFAULT_PLAN.science, umbrella: { last: 2, windows: [{ n: 1, at: 0.425, k: 1000 }, { n: 2, at: 0.4, k: 1000 }] } };
+    expect(pills('us', sc)).toEqual([sc.mdp.us, 'original, fast water: for 2 fs', '2 windows', '0.40', '0.425', 'k 1000']);
   });
-  it('numbered by centre, whatever order the plan lists them in', () => {
-    expect(windowsInOrder([{ at: 1.0, k: 500 }, { at: 0.4, k: 1000 }, { at: 0.7, k: 800 }])).toEqual([{ at: 0.4, k: 1000 }, { at: 0.7, k: 800 }, { at: 1.0, k: 500 }]);
+  it('in order of centre, each with its own number, and its neighbour\'s beside the overlap (T356)', () => {
+    const w = [{ n: 1, at: 0.4, k: 1000 }, { n: 2, at: 1.0, k: 1000 }, { n: 5, at: 0.7, k: 500 }];
+    expect(windowsInOrder(w).map(x => x.n)).toEqual([1, 5, 2]);
+    expect(windowRows(w, T).map(r => [r.n, r.at, r.next?.n ?? null])).toEqual([[1, 0.4, 5], [5, 0.7, 2], [2, 1.0, null]]);
+    expect(lowPairs(w, T).map(t => t.slice(0, 15))).toEqual(['windows 1 and 5', 'windows 5 and 2']);
+    expect(predictedLow(w, T).map(b => b.more)).toEqual(['windows 1 and 5', 'windows 5 and 2']);
+    expect(predictedCurves(w, T).map(c => [c.n, c.at])).toEqual([[1, 0.4], [5, 0.7], [2, 1.0]]);
+    expect(overlapHow([w[0], { ...w[1], n: 7 }], T, 'x')[3]).toMatch(/^windows 1 and 7, one k: /);
   });
   it('the default windows (the walkers\' distances at k = 1000): every pair below 0.05, so every pair is named', () => {
     const rows = windowRows(DEFAULT_PLAN.science.umbrella.windows, T);
@@ -70,7 +78,7 @@ describe('the windows table', () => {
     expect(rows.slice(0, -1).every(r => r.next!.overlap.toFixed(3) === '0.325' && !r.next!.low)).toBe(true);
   });
   it('how the overlap is calculated, in words, with the numbers of a pair of each kind', () => {
-    const how = overlapHow([{ at: 0.4, k: 1000 }, { at: 0.6, k: 1000 }, { at: 0.8, k: 500 }], T, 'ref_t of inputs/10.us.1.mdp');
+    const how = overlapHow(num([{ at: 0.4, k: 1000 }, { at: 0.6, k: 1000 }, { at: 0.8, k: 500 }]), T, 'ref_t of inputs/10.us.1.mdp');
     expect(how).toEqual([
       'σ = √(kT/k) is a window\'s width on a flat profile: kT = 0.008314463 kJ mol⁻¹ K⁻¹ × 310.15 K = 2.579 kJ/mol (ref_t of inputs/10.us.1.mdp)',
       'at k = 1000 kJ mol⁻¹ nm⁻², σ = √(2.579 / 1000) = 0.0508 nm · at k = 500, σ = √(2.579 / 500) = 0.0718 nm',
@@ -79,6 +87,28 @@ describe('the windows table', () => {
       'windows 2 and 3, two k: the two Gaussians cross twice, and the shared area is summed between and beyond the crossings = 0.101',
       'an estimate for a flat profile: where the PMF slopes, a window\'s histogram moves off its centre, and WHAM\'s own histograms show the real overlap · pairs below 0.05 are named, and the build goes on',
     ]);
+  });
+});
+
+describe('the window offered between two whose overlap is low (8b R4)', () => {
+  it('one k: halfway between them; two: where both predicted overlaps are equal, with the smaller k', () => {
+    const one = offers(num([{ at: 0.8, k: 1000 }, { at: 0.9, k: 1000 }, { at: 1.35, k: 1000 }]), T, 0.05);
+    expect(one).toEqual([{ a: 2, b: 3, overlap: expect.closeTo(9.4e-6, 6), sampled: null, at: 1.125, k: 1000 }]);
+    const [two] = offers(num([{ at: 1, k: 4000 }, { at: 1.4, k: 1000 }]), T, 0.05), o = (at: number, k: number) => overlap({ at, k }, { at: two.at, k: two.k }, T);
+    expect(two).toMatchObject({ a: 1, b: 2, k: 1000 });
+    expect(two.at).toBeLessThan(1.2);
+    expect(o(1, 4000)).toBeCloseTo(o(1.4, 1000), 2);
+    expect(offers(num([{ at: 0.8, k: 1000 }, { at: 0.9, k: 1000 }]), T, 0.05)).toEqual([]);
+  });
+  it('from what WHAM sampled, where it has them: the pair\'s own overlap, and a centre moved to where the windows were', () => {
+    // Window 1 sampled around 0.60 nm, not its centre 0.50; window 2 where it was held, 0.90 nm.
+    const w = num([{ at: 0.5, k: 1000 }, { at: 0.9, k: 1000 }]), x = Array.from({ length: 200 }, (_, i) => 0.3 + 0.004 * i), bell = (m: number) => { const y = x.map(z => Math.exp(-((z - m) ** 2) / (2 * 0.03 ** 2))), s = y.reduce((a, v) => a + v, 0); return y.map(v => v / s); };
+    const [o] = offers(w, T, 0.05, { job: 'j', x, of: { 1: bell(0.6), 2: bell(0.9) } });
+    expect(o).toMatchObject({ a: 1, b: 2, sampled: 'both', k: 1000 });
+    expect(o.at).toBeCloseTo(0.75, 2);
+    // The new window has no histogram: its predicted curve against theirs.
+    expect(overlapIn(w[0], { n: 3, at: 0.6, k: 1000 }, T, { job: 'j', x, of: { 1: bell(0.6) } })).toEqual({ overlap: expect.closeTo(0.75, 1), sampled: 'one' });
+    expect(overlapIn(w[0], w[1], T, null)).toEqual({ overlap: overlap(w[0], w[1], T), sampled: null });
   });
 });
 
@@ -113,16 +143,16 @@ describe('the box', () => {
     const gro = 'npt\n    1\n    1SOL     OW    1   0.126   1.624   1.723\n   6.95300   7.10000   6.98000\n';
     expect(boxLimit(gro)).toBeCloseTo(3.40697, 5);
     expect(boxLimit('not a gro')).toBeNull();
-    expect(boxProblems([{ at: 3.0, k: 1000 }, { at: 3.5, k: 1000 }, { at: 0.4, k: 1000 }], 3.40697, 'hmr+fast+6 / o111 / hhhhhhhh')).toEqual([
-      'hmr+fast+6 / o111 / hhhhhhhh: window 3 at 3.5 nm is past 0.49 × the smallest box edge of 6.eqnpt.gro (3.407 nm): grompp refuses a longer distance',
+    expect(boxProblems([{ n: 1, at: 3.0, k: 1000 }, { n: 4, at: 3.5, k: 1000 }, { n: 2, at: 0.4, k: 1000 }], 3.40697, 'hmr+fast+6 / o111 / hhhhhhhh')).toEqual([
+      'hmr+fast+6 / o111 / hhhhhhhh: window 4 at 3.5 nm is past 0.49 × the smallest box edge of 6.eqnpt.gro (3.407 nm): grompp refuses a longer distance',
     ]);
   });
 });
 
 describe('the pairs below 0.05, in words', () => {
   it('your default windows: all 7 pairs, in one line; two pairs, one line each; the recommended set: none', () => {
-    expect(lowPairs(DEFAULT_PLAN.science.umbrella.windows, T)).toEqual(['7 of 7 pairs predicted below 0.05, marked in the table: windows 1–2, 2–3, 3–4, 4–5, 5–6, 6–7, 7–8 · a window between them, or a smaller k, widens it']);
-    expect(lowPairs([{ at: 0.4, k: 1000 }, { at: 0.6, k: 1000 }, { at: 0.7, k: 1000 }, { at: 1.2, k: 1000 }], T)).toEqual([
+    expect(lowPairs(DEFAULT_PLAN.science.umbrella.windows, T)).toEqual(['7 of 7 pairs predicted below 0.05, marked in the table: windows 1 and 2, 2 and 3, 3 and 4, 4 and 5, 5 and 6, 6 and 7, 7 and 8 · a window between them, or a smaller k, widens it']);
+    expect(lowPairs(num([{ at: 0.4, k: 1000 }, { at: 0.6, k: 1000 }, { at: 0.7, k: 1000 }, { at: 1.2, k: 1000 }]), T)).toEqual([
       'windows 1 and 2: 0.20 nm apart (3.9 σ), predicted overlap 0.049, below 0.05 · a window between them, or a smaller k, widens it',
       'windows 3 and 4: 0.50 nm apart (9.8 σ), predicted overlap 8.5e-7, below 0.05 · a window between them, or a smaller k, widens it']);
     expect(lowPairs(PRESETS[1].windows, T)).toEqual([]);
@@ -205,7 +235,7 @@ describe('a window\'s state on the cluster (R4b)', () => {
 describe('the predicted overlap as a picture (R4b): each window\'s Gaussian on a flat profile', () => {
   const sum = (x: number[], y: number[]) => y.reduce((s, v) => s + v, 0) * (x[1] - x[0]);
   it('one curve a window, in order of centre, on one grid; at its centre 1/(σ√2π), an area of 1', () => {
-    const c = predictedCurves([{ at: 0.6, k: 4000 }, { at: 0.4, k: 1000 }], T);
+    const c = predictedCurves(num([{ at: 0.6, k: 4000 }, { at: 0.4, k: 1000 }]), T);
     expect(c.map(w => [w.n, w.at])).toEqual([[1, 0.4], [2, 0.6]]);
     expect(c[0].x).toBe(c[1].x);
     // 4 σ of the wider window below the first centre.
@@ -214,26 +244,26 @@ describe('the predicted overlap as a picture (R4b): each window\'s Gaussian on a
     for (const w of c) expect(sum(w.x, w.y)).toBeCloseTo(1, 3);
   });
   it('the area two of them share is the overlap in the table, for one k and for two', () => {
-    for (const windows of [PRESETS[1].windows.slice(0, 2), [{ at: 0.4, k: 1000 }, { at: 0.55, k: 500 }], [{ at: 0.4, k: 1000 }, { at: 0.6, k: 1000 }]]) {
+    for (const windows of [PRESETS[1].windows.slice(0, 2), num([{ at: 0.4, k: 1000 }, { at: 0.55, k: 500 }]), num([{ at: 0.4, k: 1000 }, { at: 0.6, k: 1000 }])]) {
       const [a, b] = predictedCurves(windows, T);
       // The curves cross between two points of the grid, so to 0.001.
       expect(Math.abs(sum(a.x, a.y.map((v, i) => Math.min(v, b.y[i]))) - overlap(windows[0], windows[1], T))).toBeLessThan(0.001);
     }
   });
   it('64 stiff windows over a long pull stay a picture, not a file; one window, or none, is no error', () => {
-    const many = predictedCurves(Array.from({ length: 64 }, (_, i) => ({ at: 0.3 + i * 0.1, k: 20000 })), T);
+    const many = predictedCurves(Array.from({ length: 64 }, (_, i) => ({ n: i + 1, at: 0.3 + i * 0.1, k: 20000 })), T);
     expect(many).toHaveLength(64);
     expect(many[0].x.length).toBeLessThanOrEqual(2000);
-    expect(predictedCurves([{ at: 0.4, k: 1000 }], T)[0].x.length).toBeGreaterThan(40);
+    expect(predictedCurves([{ n: 1, at: 0.4, k: 1000 }], T)[0].x.length).toBeGreaterThan(40);
     expect(predictedCurves([], T)).toEqual([]);
   });
   it('low pairs as the WHAM result marks them: the middle half between the two centres, with the number (T303)', () => {
-    const low = predictedLow([{ at: 0.4, k: 1000 }, { at: 0.6, k: 1000 }, { at: 0.7, k: 1000 }], T);
+    const low = predictedLow(num([{ at: 0.4, k: 1000 }, { at: 0.6, k: 1000 }, { at: 0.7, k: 1000 }]), T);
     expect(low).toEqual([{ from: expect.closeTo(0.45, 9), to: expect.closeTo(0.55, 9), word: 'predicted 0.049', more: 'windows 1 and 2' }]);
     expect(predictedLow(PRESETS[1].windows, T)).toEqual([]);
     expect(predictedLow(PRESETS[1].windows, T, 0.33)).toHaveLength(7);
     // An overlap of 0 is low whatever the threshold (T315), as on a WHAM result.
-    expect(predictedLow([{ at: 0.4, k: 1e6 }, { at: 3, k: 1e6 }, { at: 3.001, k: 1e6 }], T, 0).map(b => b.word)).toEqual(['predicted 0.0']);
+    expect(predictedLow(num([{ at: 0.4, k: 1e6 }, { at: 3, k: 1e6 }, { at: 3.001, k: 1e6 }]), T, 0).map(b => b.word)).toEqual(['predicted 0.0']);
     expect(predictedLow(DEFAULT_PLAN.science.umbrella.windows, T)).toHaveLength(7);
   });
 });

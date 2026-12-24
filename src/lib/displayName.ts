@@ -45,6 +45,17 @@ export function displayName(j: Nameable, n: Naming | null): string {
 /** The local time a job started, for telling names apart: hours and minutes, with seconds when asked. */
 const localTime = (iso: string, seconds: boolean) => new Date(iso).toTimeString().slice(0, seconds ? 8 : 5)
 
+const distinct = (v: string[]) => new Set(v).size === v.length
+/** The names of the nearest folder that differs between them all; with `several`, where there is none, of every folder that differs between some, until no two are alike. Null when nothing tells them apart. */
+export function tellApart(cwds: string[], several = false): string[] | null {
+  const segs = cwds.map(c => c.split('/').filter(Boolean).reverse()), at = Array.from({ length: Math.max(...segs.map(s => s.length)) }, (_, d) => segs.map(s => s[d] ?? ''))
+  const one = at.find(v => distinct(v) && v.every(Boolean))
+  if (one || !several) return one ?? null
+  let names = cwds.map(() => '')
+  for (const v of at) if (new Set(v).size > 1) { names = names.map((n, i) => [v[i], n].filter(Boolean).join('/')); if (distinct(names)) return names }
+  return null
+}
+
 /**
  * Every job's display name; names that collide get the shortest part that tells them apart: the nearest folder
  * that differs between them all, else the time they started (with seconds if the minute is shared), else their
@@ -56,10 +67,7 @@ export function displayNames(jobs: Nameable[], n: Naming | null, time = localTim
   for (const j of jobs) byName.set(names.get(j.id)!, [...(byName.get(names.get(j.id)!) ?? []), j])
   for (const [name, group] of byName) {
     if (group.length < 2) continue
-    const segs = group.map(j => j.cwd.split('/').filter(Boolean).reverse()), deepest = Math.max(...segs.map(s => s.length))
-    let parts: string[] | null = null
-    for (let d = 0; d < deepest && !parts; d++) { const v = segs.map(s => s[d] ?? ''); if (new Set(v).size === v.length && v.every(Boolean)) parts = v }
-    const distinct = (v: string[]) => new Set(v).size === v.length
+    let parts = tellApart(group.map(j => j.cwd))
     for (const seconds of [false, true]) if (!parts) { const t = group.map(j => time(j.created, seconds)); if (distinct(t)) parts = t }
     if (!parts) parts = group.map((j, i) => String(j.meta?.stem ?? i + 1))
     group.forEach((j, i) => names.set(j.id, name + ' · ' + parts![i]))

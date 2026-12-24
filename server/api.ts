@@ -22,23 +22,30 @@ import { readPmf } from './pmf';
 import { listRecipes, readRecipe, saveRecipe } from './recipes';
 import { listPlans, readPlan, savePlan } from './builds';
 import { baseFolder, checkBuild, checkInputs as checkBuildInputs, checkLanding, readText } from './build-check';
-import { Builder, jobsExec } from './build-run';
+import { Builder, jobsExec, longIn, readRecord, type IfExists } from './build-run';
 import { reportOf, umbrellaRows } from './build-report';
+import { buildAgain, buildBeside, changeHere, previewAgain, previewChange, rebuild } from './change-system';
+import { baseOf, besides, planWord } from './compare-plan';
 import { listOverview } from './overview';
+import { Looks, staleOf } from './stale';
+import { add, leaveOut, previewAdd, previewRerun, putBack, rerun, takeOut, Unanswered, type At } from './window-actions';
+import type { AddAsk, RerunAsk } from '../src/lib/build/windows';
 import { checkSystems } from './syscheck';
-import { OVERVIEW_TEMPLATE } from '../src/lib/build/overview';
+import { OVERVIEW_MAX, OVERVIEW_TEMPLATE } from '../src/lib/build/overview';
 import { cleanRange } from '../src/lib/correct';
 import { stateOf } from '../src/lib/cluster';
 import { mdrunHead } from '../src/lib/build/mdrun';
 import { DEFAULT_PROFILES, DEFAULT_QUEUE, profileOf, profileProblem, SCRIPTED_STAGES } from '../src/lib/build/qq';
-import { BASE, type Systems } from '../src/lib/build/plan';
+import { howBuilt } from '../src/lib/build/howBuilt';
+import { BASE, planProblems, STAGES, upgradePlan, variantProblems, type BuildPlan, type Systems } from '../src/lib/build/plan';
 import { recipeFileProblems, type Recipe } from '../src/lib/recipe';
+import type { Stale } from '../src/lib/stale';
 import { cpus } from 'node:os';
 import { planRun, recordWritten, startRun } from './runs';
 import { keepRecord, sendToInbox } from './send';
 import { listRecords, listViews, readRecordCopy, readView, saveView } from './space';
 import { landingFor, listProjects, openVault, projectSummary, readProject } from './vault';
-import { findRuns, listVault, readRun, vaultFile } from './decypher';
+import { findRuns, listVault, readRun, recordAt, vaultFile } from './decypher';
 import type { Fields } from '../src/lib/landing';
 import type { RunRecord } from '../src/lib/record';
 import { saveConfig, type Config } from './state';
@@ -78,13 +85,17 @@ export function realFolders(paths: string[]): string[] {
   });
 }
 
+/** What POST /api/build/window/<action> takes (8b): a system's window by a build that has it, and what is asked. */
+interface WindowBody { run?: string; dir?: string; window?: number; ask?: RerunAsk | AddAsk; notRunning?: boolean }
+/** What POST /api/build/compare/system and /api/build/change take (8c): a system's folder, the plan, a stage to do again; how, and the name of one beside it. */
+interface ChangeBody { folder?: string; plan?: unknown; from?: string; how?: string; method?: string; seen?: string; notRunning?: boolean }
 const is = (req: IncomingMessage, method: string, url: URL, path: string) => req.method === method && url.pathname === path;
 
 export function makeApi(ctx: Ctx): Api {
   const state = () => ({ name: 'gmx-cypher', version: ctx.version, tokens: TOKENS, gmx: ctx.gmx, config: ctx.config });
   // Uploaded inputs are used like picked ones, so the uploads folder counts as allowed.
   const roots = () => [...ctx.config.allow, join(ctx.home, 'uploads')];
-  const batches = new Batches(ctx, roots);
+  const batches = new Batches(ctx, roots), looks = new Looks();
   const cluster = ctx.cluster ??= new Cluster(() => ({ qq: ctx.config.qq ?? null, gmxEta: ctx.config.gmxEta ?? null }));
   // The overview's check (R2b) runs one at a time (the review of 7a).
   let checking = false;
@@ -250,6 +261,18 @@ export function makeApi(ctx: Ctx): Api {
       return { body: { items, unread } };
     }
     if (is(req, 'GET', url, '/api/batches')) return { body: batches.list() };
+    // What became of some results' inputs (8c R5), each asked for answered; and some of them rerun, in one batch.
+    if (is(req, 'POST', url, '/api/jobs/stale') || is(req, 'POST', url, '/api/batches/again')) {
+      const b = await readJson<{ ids?: string[]; fresh?: boolean }>(req), again = url.pathname.endsWith('/again');
+      const of = [...new Set(b.ids ?? [])].map(id => { const j = ctx.jobs.get(id), record = j?.status === 'done' ? j.meta?.record : null; return { id, record: typeof record === 'string' ? record : null }; });
+      if (again) return { body: batches.again(of.map(({ id, record }) => { const r = record && recordAt(record); if (!r) throw new HttpError(404, 'no finished result ' + id); return { id, record, r }; }), Math.min(cpus().length, ctx.config.concurrency), looks) };
+      return { body: Object.fromEntries(await Promise.all(of.map(async ({ id, record }): Promise<[string, Stale]> => {
+        if (!record) return [id, { word: null, why: [], rerun: false }];
+        const not = (why: string): [string, Stale] => [id, { word: 'not checked', why: [why], rerun: false }];
+        await looks.turn();
+        try { const r = recordAt(record); return r ? [id, await staleOf(r, roots(), looks, b.fresh === true)] : not('its record can\'t be read'); } catch (e) { return not((e as Error).message); }
+      }))) };
+    }
     if (is(req, 'POST', url, '/api/batches')) {
       // The matches are found again: only paths the preview showed, and that still match, run.
       const b = await readJson<{ root: string; template: string; recipe: unknown; rels: string[]; concurrency?: number }>(req), recipe = batchable(checked(b.recipe)), rels = new Set(b.rels || []);
@@ -265,7 +288,7 @@ export function makeApi(ctx: Ctx): Api {
       if (!ctx.config.vault) throw new HttpError(409, 'no vault set');
       return { body: await sendAll(ctx, b, (await readJson<{ project: string }>(req)).project) };
     }
-    if (is(req, 'POST', url, '/api/build/check')) { const b = await readJson<{ plan: unknown; systems: Systems }>(req); return { body: checkBuildInputs(baseFolder(ctx.config.base, ctx.config.allow), b.plan, b.systems) }; }
+    if (is(req, 'POST', url, '/api/build/check')) { const b = await readJson<{ plan: unknown; systems: Systems; ifExists?: IfExists }>(req); return { body: checkBuildInputs(baseFolder(ctx.config.base, ctx.config.allow), b.plan, b.systems, b.ifExists) }; }
     if (is(req, 'POST', url, '/api/build/landing')) {
       if (!ctx.config.vault || !ctx.config.project) throw new HttpError(409, 'connect a project in settings → vault to see where each system lands');
       const v = await openVault(ctx.config.vault), b = await readJson<{ plan: unknown; systems: Systems }>(req);
@@ -276,16 +299,19 @@ export function makeApi(ctx: Ctx): Api {
     if (is(req, 'POST', url, '/api/build/start')) {
       const b = await readJson<{ plan: unknown; systems: Systems; ifExists?: string; onFailure?: string }>(req);
       const base = baseFolder(ctx.config.base, ctx.config.allow);
-      const plan = checkBuild(b.plan, b.systems);
+      const plan = checkBuild(b.plan, b.systems), cant = variantProblems(plan, b.systems);
+      if (cant.length) throw new HttpError(409, cant.join('\n'));
       if (!ctx.gmx.ok) throw new HttpError(409, 'no working gmx: set it in settings → gmx');
       const ifExists = (['continue', 'skip', 'repeat'] as const).find(x => x === b.ifExists) ?? 'continue', onFailure = b.onFailure === 'stop' ? 'stop' : 'next';
       try { const st = builder.start(plan, b.systems, { base, ifExists, onFailure }); st.done.catch(() => {}); return { body: st.run }; } catch (e) { throw new HttpError(409, (e as Error).message); }
     }
-    // A failed or cancelled system again (R6): resumed in its folder, or rebuilt after its folder moves to failed/.
+    // A build that a press starts: 503 when qq didn't answer, 409 when it is refused, in words, with nothing moved.
+    const started = async (go: () => Promise<ReturnType<Builder['start']>>) => { try { const st = await go(); st.done.catch(() => {}); return { body: st.run }; } catch (e) { throw new HttpError(e instanceof Unanswered ? 503 : e instanceof HttpError ? e.status : 409, (e as Error).message); } };
+    // A failed or cancelled system again (R6): resumed in its folder, or rebuilt after its folder moves to failed/, once qq says no job is there.
     if (is(req, 'POST', url, '/api/build/retry')) {
-      const b = await readJson<{ run?: string; dir?: string; how?: string }>(req);
+      const b = await readJson<{ run?: string; dir?: string; how?: string; notRunning?: boolean }>(req), run = String(b.run ?? ''), dir = String(b.dir ?? '');
       if (b.how !== 'resume' && b.how !== 'rebuild') throw new HttpError(400, 'how is resume or rebuild');
-      try { const st = builder.retry(String(b.run ?? ''), String(b.dir ?? ''), b.how); st.done.catch(() => {}); return { body: st.run }; } catch (e) { throw new HttpError(409, (e as Error).message); }
+      return started(async () => (b.how === 'rebuild' ? rebuild(builder, run, dir, b.notRunning === true) : builder.retry(run, dir, 'resume')));
     }
     // A system that waits for the cluster, taken on once its pull has ended (R7b): only when asked.
     if (is(req, 'POST', url, '/api/build/go-on')) {
@@ -305,6 +331,39 @@ export function makeApi(ctx: Ctx): Api {
       const table = read?.qq.ok ? read.qq.table.jobs : [], listed = table.map(j => ({ id: j.id, state: j.state, inputDir: j.inputDir }));
       const failed = (read?.ended ?? []).filter(e => e.word === 'failed' && !table.some(j => j.key === e.key)).map(e => ({ id: e.key, state: stateOf('X'), inputDir: e.inputDir }));
       return { body: { ...listing, read: read?.at ?? null, jobs: [...listed, ...failed] } };
+    }
+    // A built system against the build plan open on the page (8c R2): a word for each of the overview's, or all of one. Only read.
+    const openPlan = (raw: unknown) => { const wrong = planProblems(raw); if (wrong.length) throw new HttpError(400, wrong.join('\n')); return upgradePlan(raw) as BuildPlan; };
+    const changeOf = (b: ChangeBody) => { const from = STAGES.find(s => s.id === b.from)?.id; if (b.from != null && !from) throw new HttpError(400, 'no stage ' + b.from); return { folder: inside(String(b.folder ?? ''), roots()), plan: openPlan(b.plan), from, method: String(b.method ?? ''), seen: b.seen }; };
+    if (is(req, 'POST', url, '/api/build/compare')) {
+      const b = await readJson<{ root?: string; rels?: unknown; plan?: unknown; first?: Record<string, unknown> }>(req), plan = openPlan(b.plan), rels = Array.isArray(b.rels) ? b.rels.slice(0, OVERVIEW_MAX).map(String) : [], root = String(b.root ?? '');
+      const sums = new Map<string, string | null>(), systems: Record<string, ReturnType<typeof planWord>> = {};
+      // A pause now and then, so that 2,000 systems don't hold up the other tabs.
+      for (const [i, rel] of rels.entries()) { if (i % 10 === 9) await new Promise(r => setImmediate(r)); systems[rel] = planWord(inside(join(root, rel), roots()), plan, sums, roots()); }
+      // Each against the first of its group (8d R4).
+      const beside: Record<string, ReturnType<typeof besides>> = {}, at = (rel: unknown) => inside(join(root, String(rel)), roots());
+      for (const [i, [rel, first]] of Object.entries(b.first ?? {}).slice(0, OVERVIEW_MAX).entries()) { if (i % 10 === 9) await new Promise(r => setImmediate(r)); beside[rel] = besides(at(first), at(rel), sums, roots()); }
+      return { body: { systems, besides: beside } };
+    }
+    if (is(req, 'POST', url, '/api/build/compare/system')) {
+      const b = await readJson<ChangeBody>(req);
+      return { body: previewChange(builder, changeOf(b), roots()) };
+    }
+    // The same system once more (8c R4): what became of its inputs, its next repeat from its own record, and the text that says how it was built.
+    if (is(req, 'POST', url, '/api/build/again/check') || is(req, 'POST', url, '/api/build/again') || is(req, 'POST', url, '/api/build/how')) {
+      const b = await readJson<{ folder?: string; copies?: boolean }>(req), folder = inside(String(b.folder ?? ''), roots()), rec = readRecord(folder);
+      if (!rec) throw new HttpError(404, 'no build.json of gmx-cypher\'s in ' + folder);
+      if (url.pathname.endsWith('/check')) return { body: previewAgain(builder, folder, roots()) };
+      if (url.pathname.endsWith('/how')) return { body: { name: ['how', rec.system.method, rec.system.saccharide, rec.system.sequence].join('_') + '.txt', text: howBuilt(rec, ctx.version, baseOf(folder, rec)) } };
+      if (!ctx.gmx.ok) throw new HttpError(409, 'no working gmx: set it in settings → gmx');
+      return started(async () => { baseFolder(baseOf(folder, rec), roots()); return buildAgain(builder, { folder, copies: b.copies === true }); });
+    }
+    // That system changed (8c R3): built beside it, or in its folder, from the first step the change touches on.
+    if (is(req, 'POST', url, '/api/build/change')) {
+      const b = await readJson<ChangeBody>(req), ask = changeOf(b), rec = readRecord(ask.folder);
+      if (b.how !== 'here' && b.how !== 'beside') throw new HttpError(400, 'how is here or beside');
+      if (!ctx.gmx.ok) throw new HttpError(409, 'no working gmx: set it in settings → gmx');
+      return started(async () => { if (rec) baseFolder(baseOf(ask.folder, rec), roots()); return b.how === 'beside' ? buildBeside(builder, ask) : changeHere(builder, ask, b.notRunning === true); });
     }
     // The check (R2b, T272): the chosen systems' run inputs by gmx dump -s, its report written once to <base>/logs/.
     if (is(req, 'POST', url, '/api/build/overview/check')) {
@@ -334,7 +393,28 @@ export function makeApi(ctx: Ctx): Api {
       const r = builder.get(buildWindows[1]);
       if (!r) throw new HttpError(404, 'no build ' + buildWindows[1]);
       const read = cluster.jobsRead;
-      return { body: { read: read?.at ?? null, rows: umbrellaRows(r, read) } };
+      const long = Object.fromEntries(r.systems.flatMap(s => { const root = join(r.base, s.dir), rec = readRecord(root); return rec ? [[s.dir, longIn(root, rec.steps)]] : []; }));
+      return { body: { read: read?.at ?? null, rows: umbrellaRows(r, read), long } };
+    }
+    // One system's windows, by its folder (the overview's rows, 8b R2): the build that made it last, as this gmx-cypher knows it.
+    if (is(req, 'GET', url, '/api/build/windows')) {
+      const folder = inside(url.searchParams.get('system') ?? '', roots()), rec = readRecord(folder), r = rec && builder.get(rec.build), read = cluster.jobsRead;
+      if (!rec) throw new HttpError(404, 'no build.json of gmx-cypher\'s in ' + folder);
+      // A copy of a base folder has the same build.json: only the folder that build made is changed.
+      if (!r || real(join(r.base, rec.system.dir)) !== folder) throw new HttpError(409, 'this gmx-cypher didn\'t build ' + folder + ': continue the system first (systems, if a folder already exists: continue), then its windows can be changed here');
+      return { body: { run: r.id, read: read?.at ?? null, rows: umbrellaRows({ ...r, systems: r.systems.filter(s => s.dir === rec.system.dir) }, read, roots()) } };
+    }
+    // One window of a system (8b): rerun, added, taken out, left out of WHAM or put back, the first two with a preview. Refused in words, with nothing moved; 503 when qq didn't answer.
+    const windowAct = /^\/api\/build\/window\/([a-z-]+)$/.exec(url.pathname)?.[1] ?? '', can: Record<string, (b: WindowBody, at: At) => unknown> = {
+      preview: (b, at) => previewRerun(builder, at, b.ask as RerunAsk), rerun: (b, at) => rerun(builder, at, b.ask as RerunAsk, b.notRunning === true),
+      'preview-add': (b, at) => previewAdd(builder, at, b.ask as AddAsk), add: (b, at) => add(builder, at, b.ask as AddAsk),
+      'take-out': (b, at) => takeOut(builder, at, b.notRunning === true), 'leave-out': (_, at) => leaveOut(builder, at), 'put-back': (_, at) => putBack(builder, at),
+    };
+    if (req.method === 'POST' && Object.hasOwn(can, windowAct)) {
+      const b = await readJson<WindowBody>(req), at = { run: String(b.run ?? ''), dir: String(b.dir ?? ''), window: Number(b.window) }, adds = windowAct.endsWith('add'), asks = adds || windowAct === 'preview' || windowAct === 'rerun';
+      if (asks && (!b.ask || (!adds && !['same', 'start', 'values', 'template'].includes((b.ask as RerunAsk).why)))) throw new HttpError(400, 'ask says why a window is rerun (same, start, values or template), or the centre and k of one added');
+      try { return { body: await can[windowAct](b, at) }; }
+      catch (e) { throw new HttpError(e instanceof Unanswered ? 503 : 409, (e as Error).message); }
     }
     const buildRun = /^\/api\/build\/runs\/([\w-]+)\/cancel$/.exec(url.pathname);
     if (buildRun && req.method === 'POST') { try { builder.cancel(buildRun[1]); } catch (e) { throw new HttpError(409, (e as Error).message); } return { body: builder.get(buildRun[1]) }; }
@@ -502,7 +582,7 @@ export function newBuilder(ctx: Ctx, buildJobs: Jobs): Builder {
     profiles: () => Object.fromEntries(SCRIPTED_STAGES.map(st => [st, profileOf(ctx.config.qqBuild?.profiles?.[st] ?? DEFAULT_PROFILES[st])!])),
     submit: () => (ctx.config.qqBuild?.submit ? { qq: ctx.config.qq ?? 'qq', queue: ctx.config.qqBuild.queue } : null),
     queue: () => ctx.config.qqBuild?.queue ?? DEFAULT_QUEUE,
-    jobs: () => ctx.cluster?.jobsRead ?? null,
+    jobs: () => ctx.cluster?.jobsRead ?? null, jobsNow: () => ctx.cluster!.now(),
     wait: () => ({ every: (ctx.config.buildWait?.every ?? 10) * 1000, max: (ctx.config.buildWait?.max ?? 600) * 1000 }),
   });
 }

@@ -1,11 +1,14 @@
 // A built system's umbrella windows on the cluster (R4b), for progress and the summary: each window's state in words
 // (done by its 9.us.gro, running, queued, failed, prepared, missing), from its files and qq jobs as the cluster tab last
 // read them. A failed window says what to do; gmx-cypher neither clears nor submits it.
-import { centreText, countText, failedWindowText, marksText, readText, WINDOW_WORD, type UmbrellaRow, type WindowState } from '../lib/build/windows'
+import { centreText, failedWindowText, marksText, whamReady, windowsForWham, WINDOW_WORD, type UmbrellaRow, type WindowState } from '../lib/build/windows'
 import { toneSoft, type Tone } from '../lib/tones'
 import { cn } from '../lib/utils'
 import { Badge } from '../ui/badge'
+import { Button } from '../ui/button'
 import { Status } from '../ui/status'
+import type { OnGraph } from './FreeEnergy'
+import type { OnWham } from './Summary'
 
 export type { UmbrellaRow }
 
@@ -34,22 +37,30 @@ export function FailedWindows({ row }: { row: UmbrellaRow }) {
   ))}</>
 }
 
-/** progress: one system's windows, a line each (its centre, its state and the job that says so), then the failed ones' lines. */
-export function WindowList({ row, read }: { row: UmbrellaRow; read: string | null }) {
+/**
+ * Set-up's WHAM over a system's windows as they are now (R5a, 8b R5): how they differ from those its newest PMF was made
+ * of, which ones set-up ticks and why not the others, and its last two profiles on compare's one graph.
+ */
+export function WhamOffer({ row, onWham, onGraph }: { row: UmbrellaRow; onWham?: OnWham; onGraph?: OnGraph }) {
+  const p = row.pmf, older = !!p?.since.length, { ticked, out } = windowsForWham(row)
   return (
-    <div className="flex flex-col gap-2">
-      <ul aria-label={'umbrella windows of ' + row.dir} className="m-0 grid list-none grid-cols-2 gap-x-4 gap-y-1 p-0 text-caption max-[640px]:grid-cols-1">
-        {row.windows.map(w => (
-          <li key={w.n} className="flex items-center gap-2">
-            <span className="w-16 tabular-nums">window {w.n}</span>
-            <span className="w-16 tabular-nums text-muted-foreground">{centreText(w.at)} nm</span>
-            {w.state === 'failed' ? <Status inline level="error" word="failed" /> : <Badge tone={TONE[w.state] ?? undefined} className={TONE[w.state] ? undefined : 'bg-muted text-muted-foreground'}>{word(w)}</Badge>}
-            {w.job && <span className="tabular-nums text-muted-foreground">job {w.job.key}</span>}
-          </li>
-        ))}
-      </ul>
-      <FailedWindows row={row} />
-      <span className="text-caption text-muted-foreground">{countText(row)} · {readText(read)}</span>
+    <div className="flex flex-col gap-1.5 text-caption">
+      {older && <Status level="warning" word="older">this PMF, of {p!.when}, is older than its windows: {p!.since.join(' · ')}</Status>}
+      <div className="flex flex-wrap items-center gap-2">
+        {onWham && (!whamReady(row) ? <span className="text-muted-foreground">WHAM once two windows have 9.us_pullf.xvg: the cluster writes it as a window runs</span>
+          : row.refused ? <Status inline level="warning" word="check">{row.refused}</Status>
+          : <Button size="sm" variant={older ? 'default' : 'outline'} aria-label={'WHAM of ' + row.name + ' in set-up'} onClick={() => onWham(row.wham)}>WHAM in set-up</Button>)}
+        {onGraph && p?.before && <Button size="sm" variant="outline" onClick={() => onGraph([p.record, p.before!], p.how, {})}>compare the last two profiles</Button>}
+        {onWham && whamReady(row) && !row.refused && <span className="min-w-0 flex-1 basis-80 text-muted-foreground">{[ticked.length + ' of ' + row.windows.length + ' windows ticked', out, 'set-up finds them in 9.us/<n>/ and writes to 9.us/wham/', p ? 'this result stays' : ''].filter(Boolean).join(' · ')}</span>}
+      </div>
     </div>
   )
 }
+
+/** A window's state in its hue and its word, and the job that says so. */
+export const StateMark = ({ w }: { w: UmbrellaRow['windows'][number] }) => (
+  <span className="inline-flex flex-wrap items-center gap-x-2">
+    {w.state === 'failed' ? <Status inline level="error" word="failed" /> : <Badge tone={TONE[w.state] ?? undefined} className={TONE[w.state] ? undefined : 'bg-muted text-muted-foreground'}>{word(w)}</Badge>}
+    {w.job && <span className="text-muted-foreground">job {w.job.key}</span>}
+  </span>
+)

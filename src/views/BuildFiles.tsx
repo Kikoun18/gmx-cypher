@@ -2,12 +2,14 @@ import * as React from 'react'
 import { getJson } from '../api'
 import type { BuildCheck } from '../buildCheck'
 import type { BuildDraft } from '../buildDraft'
-import { stageMdp } from '../lib/build/mdp'
+import { DT_WITHOUT_HMR, forTwoFs, fs, stageFile } from '../lib/build/mdp'
 import type { AnswersCheck } from '../lib/build/pdb2gmx'
-import { STAGES, type BuildPlan } from '../lib/build/plan'
+import { FOR_2FS, MADE, madeFor2fs, mdpAsked, mdpFile, methodVariant, STAGES, variantKey, variantName, VARIANTS, withMdp, type MdpStage, type Science, type Variant } from '../lib/build/plan'
+import { STEP_FOLDER } from '../lib/build/qq'
 import { toneSoft } from '../lib/tones'
 import { cn } from '../lib/utils'
 import { Button } from '../ui/button'
+import { Input } from '../ui/input'
 import { Status } from '../ui/status'
 
 const Head = ({ label, n }: { label: string; n?: number }) => (
@@ -20,11 +22,11 @@ const int = (n: number) => n.toLocaleString('en-US')
 
 /**
  * What each mdp sets (R6), read only: the stages that grompp it, dt, nsteps as ns, and pull-nstxout (gmx's 50 when a
- * pulling mdp sets none). A # before a ; is part of the value to grompp, so a line with one is said, except in the
- * umbrella template, whose windows' mdp files write the comment with ; (T236).
+ * pulling mdp sets none). A # before a ; is part of the value to grompp, so a line with one is said, except in a file
+ * grompp doesn't read itself: the umbrella template (T236), and one made for 2 fs, whose text writes it with ;.
  */
-export function MdpSettings({ rows, plan }: { rows: BuildCheck['mdps']; plan: BuildPlan }) {
-  const template = 'inputs/' + plan.science.mdp.us, onlyTemplate = (r: BuildCheck['mdps'][number]) => r.path === template && r.stages.length === 1
+export function MdpSettings({ rows }: { rows: BuildCheck['mdps'] }) {
+  const windows = (s: string) => s.startsWith('the umbrella windows'), onlyMade = (r: BuildCheck['mdps'][number]) => r.stages.every(s => windows(s) || madeFor2fs(s))
   const read = rows.filter(r => r.summary)
   return (
     <section aria-label="what each mdp sets" className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4">
@@ -46,8 +48,8 @@ export function MdpSettings({ rows, plan }: { rows: BuildCheck['mdps']; plan: Bu
           </table>
         </div>
       )}
-      {read.filter(r => r.summary!.hashed.length).map(r => onlyTemplate(r)
-        ? <Status key={r.path} level="info" word="note">{r.path}, {lines(r.summary!.hashed)}: a # comment · each window&apos;s mdp writes it with ; instead</Status>
+      {read.filter(r => r.summary!.hashed.length).map(r => onlyMade(r)
+        ? <Status key={r.path} level="info" word="note">{r.path}, {lines(r.summary!.hashed)}: a # comment · {r.stages.every(windows) ? 'each window\'s mdp' : 'the text made of it'} writes it with ; instead</Status>
         : <Status key={r.path} level="warning" word="check">{r.path}, {lines(r.summary!.hashed)}: a # comment, which grompp would read as part of the value: write it after a ;</Status>)}
       {rows.filter(r => !r.summary).map(r => <Status key={r.path} level="info" word="note">{r.found ? r.unread ?? r.path + ' could not be read' : r.path + ' is not in the base folder'}</Status>)}
       <span className="text-caption text-muted-foreground">each mdp the build grompps, as it is in inputs/ · length is nsteps × dt · pull-nstxout is how often the pull coordinate is written to pullx</span>
@@ -82,6 +84,85 @@ export function Pdb2gmxAnswers({ check, forcefield, answers, onUse }: { check: A
   )
 }
 
+/** What a stage's file has otherwise once it is made for 2 fs (8d R3), line by line, before anything is built. */
+function MadeFor2fs({ stage, file, text }: { stage: MdpStage; file: string; text: string }) {
+  const m = forTwoFs(text), name = STEP_FOLDER[stage] + '.mdp', cells = 'px-2 py-1 font-normal'
+  return (
+    <section aria-label={STAGES.find(s => s.id === stage)!.name + ' for 2 fs'} className="flex flex-col gap-2 text-caption">
+      <span className="text-muted-foreground">written as {stage === 'us' ? STEP_FOLDER.us + '/<n>/' + name + ' in the system\'s folder, with each window\'s k and centre' : STEP_FOLDER[stage] + '/' + name + ' in the system\'s folder'}{m.changes.length ? ' · the same length and the same spacing in ps · every other line as it is' : ''}</span>
+      {m.why ? <Status level="error" word="stops">{file} can&apos;t be made for 2 fs: {m.why} · choose a 2 fs file of your own</Status>
+        : !m.changes.length ? <Status level="info" word="note">{file} has a time step of 2 fs at most already: it is used as it is</Status>
+        : <div className="grid grid-cols-2 items-start gap-4 max-[1100px]:grid-cols-1">
+          <table className="w-full tabular-nums">
+            <thead><tr className="border-b border-border text-left text-label uppercase text-muted-foreground">{['changed or added', fs(Number(m.changes.findLast(({ key }) => key === 'dt')?.was)), '2 fs'].map(h => <th key={h} scope="col" className={cells}>{h}</th>)}</tr></thead>
+            <tbody>{m.changes.map(c => <tr key={c.key} className="border-b border-border/60 last:border-0"><th scope="row" className={cells + ' text-left'}>{c.key}</th><td className={cells + ' text-muted-foreground'}>{c.added ? 'not set: GROMACS\'s ' + c.was : c.was}</td><td className={cells}>{c.now}</td></tr>)}</tbody>
+          </table>
+          {m.left.length > 0 && <div className="flex flex-col gap-1.5"><span className="text-label uppercase text-muted-foreground">left as they are, counted in steps</span><span>{m.left.map(l => l.key + ' ' + l.value).join(' · ')}</span><span className="text-muted-foreground">so each happens more often in ps: as careful as before or more, and a choice of yours. To change one, write your own 2 fs file: it is used instead</span></div>}
+        </div>}
+    </section>
+  )
+}
+
+/**
+ * The mdp file of each stage by variant (8d R2a): the file, its time step and length, found or missing; one that all four
+ * read stands once, across them. A press reads it, and there one variant can be given another. One with a longer time step than
+ * a variant holds can be made for 2 fs (8d R3). Your files stay as they are.
+ */
+function MdpFiles({ draft, setDraft, check, base }: { draft: BuildDraft; setDraft?: React.Dispatch<React.SetStateAction<BuildDraft>>; check: BuildCheck | null; base: string | null | undefined }) {
+  const sc = draft.plan.science, [sel, setSel] = React.useState<{ stage: MdpStage; v: Variant } | null>(null), [text, setText] = React.useState<{ path: string; text: string } | null>(null)
+  const used = (v: Variant) => draft.systems.methods.filter(m => variantKey(methodVariant(draft.systems, m)) === variantKey(v))
+  const path = sel && 'inputs/' + mdpFile(sc, sel.stage, sel.v), stages = STAGES.filter(s => s.id !== 'sb') as { id: MdpStage; name: string }[]
+  React.useEffect(() => {
+    if (!path || !base) return
+    let alive = true
+    const say = (t: string) => { if (alive) setText({ path, text: t }) }
+    getJson<{ text: string }>('/api/build/text?path=' + encodeURIComponent(path)).then(r => say(r.text), e => say((e as Error).message))
+    return () => { alive = false }
+  }, [path, base])
+  const change = (next: (sc: Science) => Science) => setDraft?.(d => ({ ...d, plan: { ...d.plan, science: next(d.plan.science) } }))
+  const cell = (stage: MdpStage, vs: Variant[]) => {
+    const at = vs.map(v => stageFile(sc, stage, v, check?.mdps)), { path: f, asked, row, made } = at[0], x = row?.summary, on = draft.plan.stages.some(s => s.id === stage && s.on), open = sel?.stage === stage && vs.some(v => variantKey(v) === variantKey(sel.v))
+    const long = vs.filter((_, i) => at[i].long), bad = on && (long.some(v => used(v).length) || (row?.found === false && row.stages.length > 0))
+    return <>
+      <button type="button" disabled={!base} aria-expanded={open} onClick={() => setSel(open ? null : { stage, v: vs[0] })} className={cn('flex w-full flex-col gap-0.5 rounded-lg border px-2.5 py-1.5 text-left', !on ? 'border-dashed border-border text-muted-foreground' : bad ? 'border-border bg-muted' : 'border-transparent ' + toneSoft[asked ? 'mint' : 'lilac'], open && 'outline outline-2 outline-[var(--state)]')}>
+        <span className="[overflow-wrap:anywhere]">{asked ? 'for 2 fs, from ' + f : f}</span>
+        <span>{[vs.length > 1 ? 'one file for all four' : '', on ? '' : 'off in the build plan', stage !== 'min' && x ? (x.dt != null ? fs(made ? DT_WITHOUT_HMR : x.dt) : 'no dt set') + (x.ns != null ? ' · ' + x.ns + ' ns' : '') : '', row?.found ? 'found' : ''].filter(Boolean).join(' · ')}{made && <> · <span className="underline">what changes</span></>}</span>
+        {row && !row.found && <Status inline level={bad ? 'error' : 'info'} word="missing" />}
+        {long.length > 0 && <Status inline level={bad ? 'error' : 'info'} word={'over ' + fs(DT_WITHOUT_HMR)}>{vs.length > 1 && 'not for ' + long.map(variantName).join(' or ')}</Status>}
+      </button>
+      {setDraft && !asked && long.length > 0 && MADE.includes(stage) && <Button size="sm" variant="outline" className="mt-1" aria-label={'make it for 2 fs: ' + f + ', ' + STAGES.find(s => s.id === stage)!.name + ' of ' + long.map(variantName).join(' and ')} onClick={() => change(s => long.reduce((n, v) => withMdp(n, stage, v, mdpFile(s, stage, v) + FOR_2FS), s))}>make it for 2 fs</Button>}
+    </>
+  }
+  return (
+    <section aria-label="mdp files by stage and variant" className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4">
+      <Head label="mdp files · stage by variant" />
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[680px] table-fixed border-separate border-spacing-x-1.5 border-spacing-y-1 text-caption">
+          <colgroup><col className="w-[104px]" />{VARIANTS.map(v => <col key={variantKey(v)} />)}</colgroup>
+          <thead><tr className="text-left align-top"><th scope="col" className="font-normal text-label uppercase text-muted-foreground">stage</th>{VARIANTS.map(v => (
+            <th key={variantKey(v)} scope="col" className="px-2.5 font-normal"><span className="text-label uppercase text-muted-foreground">{variantName(v)}</span><span className="block truncate text-muted-foreground">{used(v).join(', ') || 'no method in systems'}</span></th>
+          ))}</tr></thead>
+          <tbody>{stages.map(s => {
+            const one = VARIANTS.every(v => mdpAsked(sc, s.id, v) === mdpAsked(sc, s.id, VARIANTS[0]))
+            return <tr key={s.id} className="align-top"><th scope="row" className="pt-1.5 text-left">{s.name}</th>{one ? <td colSpan={4}>{cell(s.id, VARIANTS)}</td> : VARIANTS.map(v => <td key={variantKey(v)}>{cell(s.id, [v])}</td>)}</tr>
+          })}</tbody>
+        </table>
+      </div>
+      {check?.timestep.map(t => <Status key={t} level="error" word="stops">{t}</Status>)}
+      <span className="text-caption text-muted-foreground">your inputs/ files, used as they are and never changed · press one to read it{setDraft ? ' and to choose another for a variant' : ''} · without hydrogen masses a time step is {fs(DT_WITHOUT_HMR)} at most; a minimisation takes none · 2 fs is twice the steps of 4 fs for the same time, so about twice the cluster time</span>
+      {sel && path && <>
+        <Head label={STAGES.find(s => s.id === sel.stage)!.name + (madeFor2fs(mdpAsked(sc, sel.stage, sel.v)) ? ' for 2 fs, from ' : ' · ') + path} />
+        {madeFor2fs(mdpAsked(sc, sel.stage, sel.v)) && text?.path === path && check?.mdps.find(r => r.path === path)?.summary && <MadeFor2fs stage={sel.stage} file={path} text={text.text} />}
+        {setDraft && <div className="grid grid-cols-4 gap-3 max-[1100px]:grid-cols-2">{VARIANTS.map(v => {
+          const now = mdpFile(sc, sel.stage, v)
+          return <label key={variantKey(v) + now} className="flex flex-col gap-1 text-label uppercase text-muted-foreground">{variantName(v)}<Input size="sm" className="normal-case" defaultValue={now} onBlur={e => { const f = e.currentTarget.value.trim().replace(/^inputs\//, ''); if (f && f !== now) change(s => withMdp(s, sel.stage, v, f)) }} /></label>
+        })}</div>}
+        {text?.path === path && <pre className="m-0 max-h-[360px] overflow-auto rounded-xl border border-border bg-background px-3 py-2 text-caption">{text.text}</pre>}
+      </>}
+    </section>
+  )
+}
+
 /** symbuilder · files (R4): what a build reads from the base folder, each file found or missing; mdp files read in place. */
 export function BuildFilesView({ draft, setDraft, check, error, base }: { draft: BuildDraft; setDraft?: React.Dispatch<React.SetStateAction<BuildDraft>>; check: BuildCheck | null; error: string; base: string | null | undefined }) {
   const use = (sequence: string, answers: string | null) => setDraft?.(d => {
@@ -89,19 +170,16 @@ export function BuildFilesView({ draft, setDraft, check, error, base }: { draft:
     return { ...d, plan: { ...d.plan, science: { ...d.plan.science, answersBySequence: answers == null ? rest : { ...rest, [sequence]: answers } } } }
   })
   const found = (path: string) => check?.files.find(f => f.path === path)?.found
-  const [sel, setSel] = React.useState(draft.systems.saccharides[0] ?? ''), [text, setText] = React.useState<{ path: string; text: string } | null>(null)
-  const open = (path: string) => getJson<{ text: string }>('/api/build/text?path=' + encodeURIComponent(path)).then(r => setText({ path, text: r.text }), e => setText({ path, text: (e as Error).message }))
+  const [sel, setSel] = React.useState(draft.systems.saccharides[0] ?? '')
   const ff = check?.files.filter(f => f.kind === 'force field') ?? []
-  // The umbrella stage's template too (R6): the same mdp the build check and the steps use.
-  const mdpFor = (stage: (typeof STAGES)[number]['id'], method: string) => (stage === 'min' ? draft.plan.science.mdp.min : stageMdp(draft.plan, stage, method))
   const missing = Object.entries(check?.missing ?? {})
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-1"><h2 className="m-0 text-title">files</h2><p className="m-0 text-caption text-muted-foreground">what a build reads from the base folder{base ? ' (' + base + ')' : ''}: each saccharide's .gro and .itp, the force field and its includes, the mdp file of each stage per method · read only</p></div>
+      <div className="flex flex-col gap-1"><h2 className="m-0 text-title">files</h2><p className="m-0 text-caption text-muted-foreground">what a build reads from the base folder{base ? ' (' + base + ')' : ''}: each saccharide's .gro and .itp, the force field and its includes, the mdp file of each stage by variant · your files are only read</p></div>
       {!base && <Status level="info" word="note">no base folder yet: set it in settings → SymBuilder, and each file is looked for there</Status>}
       {error && <Status level="error">{error}</Status>}
       {missing.length > 0 && <Status level="warning" word="check">{missing.length === 1 ? 'one system is' : missing.length + ' systems are'} missing a file: {missing.slice(0, 3).map(([d, f]) => d.split('/').slice(1).join('/') + ' needs ' + f.join(', ')).join(' · ')}</Status>}
-      <div className="grid grid-cols-[260px_minmax(0,1fr)_minmax(0,1fr)] items-start gap-5 max-[1180px]:grid-cols-[240px_minmax(0,1fr)]">
+      <div className="grid grid-cols-[260px_minmax(0,1fr)] items-start gap-5">
         <div className="flex flex-col gap-2">
           <Head label="saccharides" n={draft.systems.saccharides.length} />
           <div className="overflow-hidden rounded-2xl border border-border bg-card">
@@ -130,21 +208,9 @@ export function BuildFilesView({ draft, setDraft, check, error, base }: { draft:
           <Head label="force field" n={ff.length} />
           <div className="flex flex-col gap-1">{ff.map(f => <Found key={f.path} found={f.found} path={f.path} />)}{!ff.length && <span className="text-caption text-muted-foreground">{draft.plan.science.forcefield}.ff in ff/</span>}</div>
         </section>
-        <section aria-label="mdp files by stage and method" className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 max-[1180px]:col-span-2">
-          <Head label="mdp files · stage × method" />
-          <div className="grid gap-x-3 gap-y-1.5 text-caption" style={{ gridTemplateColumns: '100px repeat(' + Math.max(1, draft.systems.methods.length) + ', minmax(0,1fr))' }}>
-            <span className="text-label uppercase text-muted-foreground">stage</span>{draft.systems.methods.map(m => <span key={m} className="truncate text-label uppercase text-muted-foreground">{m}</span>)}
-            {STAGES.filter(s => s.id !== 'sb').map(s => (
-              <React.Fragment key={s.id}><b>{s.name}</b>{draft.systems.methods.map(m => { const f = 'inputs/' + mdpFor(s.id, m), ok = found(f), on = draft.plan.stages.find(x => x.id === s.id)?.on
-                return <button key={m} disabled={!base} onClick={() => open(f)} className={cn('truncate rounded-md px-2 py-0.5 text-left', !on ? 'border border-dashed border-border text-muted-foreground' : ok === false ? 'border border-border bg-muted' : toneSoft.lilac)}>{f}{ok === false ? ' · missing' : ''}</button> })}</React.Fragment>
-            ))}
-          </div>
-          {check?.timestep.map(t => <Status key={t} level="warning" word="check">{t}</Status>)}
-          <span className="text-caption text-muted-foreground">your inputs/ files, used as they are · walkers use hmr_multi.mdp for every method, for now · click one to read it · a method without hmr is checked for a time step over 2 fs</span>
-          {text && <><Head label={text.path} /><pre className="m-0 max-h-[360px] overflow-auto rounded-xl border border-border bg-background px-3 py-2 text-caption">{text.text}</pre></>}
-        </section>
       </div>
-      {check && check.mdps.length > 0 && <MdpSettings rows={check.mdps} plan={draft.plan} />}
+      <MdpFiles draft={draft} setDraft={setDraft} check={check} base={base} />
+      {check && check.mdps.some(r => r.stages.length) && <MdpSettings rows={check.mdps.filter(r => r.stages.length)} />}
       {check?.pdb2gmx && <Pdb2gmxAnswers check={check.pdb2gmx} forcefield={draft.plan.science.forcefield} answers={draft.plan.science.answers} onUse={setDraft ? use : undefined} />}
     </div>
   )

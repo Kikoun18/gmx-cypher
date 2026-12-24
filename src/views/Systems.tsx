@@ -4,7 +4,7 @@ import type { BuildLanding } from '../buildCheck'
 import type { BuildDraft, IfExists } from '../buildDraft'
 import type { PmfLanding } from '../lib/build/landing'
 import type { AnswersCheck } from '../lib/build/pdb2gmx'
-import { cellsOf, cleanOnly, keepCells, nameProblem, repeatClashes, repeatName, STAGES, switches, systemsOf, tickCells, tickedCells, type Systems } from '../lib/build/plan'
+import { allFour, cellsOf, cleanOnly, END, endProblem, fourName, keepCells, methodVariant, nameAgainst, nameProblem, repeatClashes, repeatName, STAGES, systemsOf, tickCells, tickedCells, variantKey, variantName, variantProblems, VARIANTS, type Systems, type Variant } from '../lib/build/plan'
 import { systemsFromProject, type ProjectLike } from '../lib/build/project'
 import { orderProblems, planSystem } from '../lib/build/steps'
 import { toneSolid, toneSoft, toneText, type Tone } from '../lib/tones'
@@ -26,22 +26,43 @@ const Head = ({ label, n }: { label: string; n?: number }) => (
 const Panel = ({ className, ...p }: React.ComponentProps<'section'>) => <section className={cn('flex flex-col gap-3 rounded-2xl border border-border bg-card p-4', className)} {...p} />
 const HEAVY = [['min', 'minimise'], ['nvt', 'equilibrate nvt'], ['npt', 'equilibrate npt'], ['awh', 'awh'], ['pull', 'pull'], ['walkers', 'walker windows'], ['us', 'umbrella windows']] as const
 
-/** One list of names, as chips: each removable, a new one typed and checked (it lands in folders and arguments). */
-function Chips({ label, kind, items, tones, onChange }: { label: string; kind: 'method' | 'saccharide' | 'sequence'; items: string[]; tones: (i: number) => Tone; onChange: (v: string[]) => void }) {
+/** One list of names, as chips: each removable, a new one typed and checked (it lands in folders and arguments). `more`: what stands beside each, a line of its own then. */
+function Chips({ label, kind, items, tones, onChange, more }: { label: string; kind: 'method' | 'saccharide' | 'sequence'; items: string[]; tones: (i: number) => Tone; onChange: (v: string[]) => void; more?: (v: string) => React.ReactNode }) {
   const [text, setText] = React.useState(''), problem = text.trim() ? nameProblem(kind, text.trim()) : null
   const add = () => { const v = text.trim(); if (!v || problem || items.includes(v)) return; onChange([...items, v]); setText('') }
   return (
     <div className="flex flex-col gap-1.5">
       <span className="text-label uppercase text-muted-foreground">{label}</span>
       <div className="flex flex-wrap items-center gap-1.5">
-        {items.map((v, i) => (
-          <span key={v} className={cn('inline-flex items-center gap-1 rounded-md py-0.5 pl-2.5 pr-1 text-control font-bold', toneSolid[tones(i)])}>{v}
+        {items.map((v, i) => {
+          const chip = <span key={v} className={cn('inline-flex items-center gap-1 rounded-md py-0.5 pl-2.5 pr-1 text-control font-bold', toneSolid[tones(i)])}>{v}
             <button aria-label={'leave out ' + v} onClick={() => onChange(items.filter(x => x !== v))} className="grid size-5 place-items-center rounded hover:bg-background/30"><X className="size-3" /></button></span>
-        ))}
+          return more ? <div key={v} className="flex w-full flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border pb-2">{chip}{more(v)}</div> : chip
+        })}
         <Input size="sm" aria-label={'add a ' + kind} placeholder={'+ ' + kind} value={text} onChange={e => setText(e.target.value)} onKeyDown={e => pressed(e, 'enter') && add()} onBlur={add} className="w-[150px]" />
       </div>
       {problem && <Status inline level="error" word="not a name">{problem}</Status>}
     </div>
+  )
+}
+
+/** A method's variant (8d R1): its hydrogen masses and its water, and what its name says of them. */
+function VariantOf({ method, variant, onChange }: { method: string; variant: Variant; onChange: (v: Variant) => void }) {
+  const { stop, note } = nameAgainst(method, variant)
+  return (
+    <>
+      <span className="text-caption text-muted-foreground">{variantName(variant)}</span>
+      <span className="flex basis-full flex-wrap gap-2">
+        <ToggleGroup type="single" size="sm" value={variant.hmr ? 'hmr' : 'as'} onValueChange={v => v && onChange({ ...variant, hmr: v === 'hmr' })} aria-label={'hydrogen masses of ' + method}>
+          <ToggleGroupItem value="as">masses as they are</ToggleGroupItem><ToggleGroupItem value="hmr">hmr</ToggleGroupItem>
+        </ToggleGroup>
+        <ToggleGroup type="single" size="sm" value={variant.fast ? 'fast' : 'plain'} onValueChange={v => v && onChange({ ...variant, fast: v === 'fast' })} aria-label={'water of ' + method}>
+          <ToggleGroupItem value="plain">TIP3P</ToggleGroupItem><ToggleGroupItem value="fast">TIP3PF</ToggleGroupItem>
+        </ToggleGroup>
+      </span>
+      {stop.map(w => <Status key={w} inline level="error" word="stops" className="basis-full">{w}</Status>)}
+      {note.map(w => <Status key={w} inline level="info" word="note" className="basis-full">{w}</Status>)}
+    </>
   )
 }
 
@@ -92,7 +113,7 @@ export function SystemsView({ draft, setDraft, missing = null, answers = null, t
   React.useEffect(() => { if (dropped.length) setDraft(d => ({ ...d, systems: cleanOnly(d.systems).systems })) }, [dropped, setDraft])
   const cells = cellsOf(s), inGrid = tickedCells(s), ticked = cells.filter(c => inGrid.has(c)).length
   const sacTone = (c: string) => TONES[Math.max(0, s.saccharides.indexOf(c)) % TONES.length]
-  const plan = draft.plan
+  const plan = draft.plan, end = draft.end ?? END, four = allFour(s, end), endWrong = endProblem(end)
   const rows = React.useMemo(() => all.slice(0, 200).map(sys => { const steps = planSystem(plan, sys, { base: '{base}' }); return { sys, steps, problems: orderProblems(steps) } }), [all, plan])
   const here = rows[0]?.steps.filter(x => x.where === 'here').length ?? 0, scripts = rows[0]?.steps.filter(x => x.where === 'cluster').length ?? 0
   const inProject = !!(project || landing)
@@ -100,9 +121,10 @@ export function SystemsView({ draft, setDraft, missing = null, answers = null, t
   const answerOf = (q: string) => answers?.sequences.find(x => x.sequence === q)?.problems[0]
   const picks = s.sequences.filter(q => answerOf(q)), general = answers?.general[0]
   const us = plan.stages.some(x => x.id === 'us' && x.on), usCheck = umbrella ?? NO_UMBRELLA_CHECK, usErrors = us ? usCheck.checks.filter(c => c.level === 'error').length : 0
-  const why = !build ? 'building is not available here' : build.blocked ?? (!all.length ? 'no system yet' : short ? (short === 1 ? 'one system misses' : short + ' systems miss') + ' a file: see files'
+  const cant = variantProblems(plan, s)[0]
+  const why = !build ? 'building is not available here' : build.blocked ?? (!all.length ? 'no system yet' : cant ? cant : short ? (short === 1 ? 'one system misses' : short + ' systems miss') + ' a file: see files'
     : general ? 'pdb2gmx\'s answers: ' + general + ': see files' : picks.length ? (picks.length === 1 ? picks[0] + '\'s' : picks.length + ' sequences\'') + ' pdb2gmx answers pick another terminus: see files' : ordered ? 'a stack order can\'t work: see the check column'
-    : usErrors ? (usErrors === 1 ? 'an umbrella window\'s check' : usErrors + ' umbrella windows\' checks') + ' would stop grompp: see umbrella windows' : null)
+    : usErrors ? (usErrors === 1 ? 'an umbrella window\'s check' : usErrors + ' umbrella windows\' checks') + ' would stop grompp: see umbrella windows' : timestep.length ? 'a time step is too long without hydrogen masses: see files' : null)
   return (
     <div className="grid grid-cols-[300px_minmax(0,1fr)_minmax(0,1.15fr)] items-start gap-5 max-[1180px]:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <Panel aria-label="where heavy steps run">
@@ -127,10 +149,15 @@ export function SystemsView({ draft, setDraft, missing = null, answers = null, t
         <Head label="systems" n={all.length} />
         <Head label="from the project" />
         <FromProject project={project} set={v => setDraft(d => ({ ...d, systems: v }))} />
-        <Chips label="{method}" kind="method" items={s.methods} tones={() => 'coral'} onChange={v => set({ methods: v })} />
+        <Chips label="{method}" kind="method" items={s.methods} tones={() => 'coral'} onChange={v => set({ methods: v, variants: Object.fromEntries(Object.entries(s.variants ?? {}).filter(([m]) => v.includes(m))) })}
+          more={m => <VariantOf method={m} variant={methodVariant(s, m)} onChange={v => set({ variants: { ...s.variants, [m]: v } })} />} />
         <Chips label="{saccharide}" kind="saccharide" items={s.saccharides} tones={i => TONES[i % TONES.length]} onChange={v => set({ saccharides: v })} />
         <Chips label="{sequence}" kind="sequence" items={s.sequences} tones={() => 'coral'} onChange={v => set({ sequences: v })} />
-        <span className="text-caption text-muted-foreground">each method switches on what its name says: hmr · hydrogen masses by gromologist, fast · TIP3PF water · sequences keep your spelling in folder names, upper-case for PyMOL</span>
+        <span className="text-caption text-muted-foreground">a new method starts with what its name says: hmr · hydrogen masses by gromologist, fast · TIP3PF water · a method's repeats have its variant · sequences keep your spelling in folder names, upper-case for PyMOL</span>
+        <div className="flex flex-wrap items-center gap-2 text-caption">
+          <Button size="sm" disabled={!!endWrong || JSON.stringify(four) === JSON.stringify(s)} aria-describedby="four-names" onClick={() => setDraft(d => ({ ...d, systems: allFour(d.systems, end) }))}>all four variants of these systems</Button>
+          <span id="four-names" className="text-muted-foreground">{endWrong ?? VARIANTS.map(v => fourName(variantKey(v), end)).join(', ') + ': a system ticked in one is ticked in all four · the end of the four names is in build'}</span>
+        </div>
         {dropped.length > 0 && <Status inline level="warning" word="check">dropped {dropped.slice(0, 3).join(', ')}{dropped.length > 3 ? ' and ' + (dropped.length - 3) + ' more' : ''}: no longer in the lists</Status>}
         {cells.length > 0 && <>
           <Head label="which systems to build" />
@@ -139,14 +166,14 @@ export function SystemsView({ draft, setDraft, missing = null, answers = null, t
             <span className="flex gap-2"><Button size="sm" variant="outline" disabled={ticked === cells.length} onClick={() => tick(cells, true)}>tick all</Button>
               <Button size="sm" variant="outline" disabled={!ticked} onClick={() => tick(cells, false)}>untick all</Button></span>
           </div>
-          <CellGrid methods={s.methods} saccharides={s.saccharides} sequences={s.sequences} ticked={inGrid} onTick={tick} verb="build" />
+          <CellGrid methods={s.methods} saccharides={s.saccharides} sequences={s.sequences} ticked={inGrid} onTick={tick} verb="build" words={m => variantName(methodVariant(s, m))} />
           <span className="text-caption text-muted-foreground">a name added adds its cells unticked · a cell's repeats are built with it</span>
         </>}
         <Head label="if a folder already exists" />
         <ToggleGroup type="single" size="sm" value={draft.ifExists} onValueChange={v => v && setDraft(d => ({ ...d, ifExists: v as IfExists }))} aria-label="if a folder already exists">
           <ToggleGroupItem value="continue">continue</ToggleGroupItem><ToggleGroupItem value="skip">skip</ToggleGroupItem><ToggleGroupItem value="repeat">repeat (r, r1 …)</ToggleGroupItem>
         </ToggleGroup>
-        <span className="text-caption text-muted-foreground">{draft.ifExists === 'continue' ? 'a folder a gmx-cypher build made goes on from the first step that is new, changed or not done, and writes the files of that step and every later one again · it stops first, with nothing written, where one of them prepares a folder in which a cluster job already ran, runs or waits · a folder it did not make is left as it is' : draft.ifExists === 'skip' ? 'a system whose folder exists is left as it is' : 'a new folder tree beside it, with the next repeat\'s name'}</span>
+        <span className="text-caption text-muted-foreground">{draft.ifExists === 'continue' ? 'a folder a gmx-cypher build made goes on from the first step that is new, changed or not done, and writes the files of that step and every later one again; an umbrella window\'s steps go by themselves, and the other windows stay as they are · it stops first, with nothing written, where one of them prepares a folder in which a cluster job already ran, runs or waits · a folder it did not make is left as it is' : draft.ifExists === 'skip' ? 'a system whose folder exists is left as it is' : 'a new folder tree beside it, with the next repeat\'s name'}</span>
         <Head label="repeats" />
         <label className="flex items-center gap-3 text-control">build every system again, as repeats
           <Input size="sm" type="number" min={0} max={9} value={s.repeats} onChange={e => set({ repeats: Math.max(0, Math.min(9, Number(e.target.value) || 0)) })} className="w-[64px]" /></label>
@@ -172,16 +199,17 @@ export function SystemsView({ draft, setDraft, missing = null, answers = null, t
             <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-2 border-b border-border px-3 py-1.5 text-label uppercase text-muted-foreground"><span>system{inProject ? ' · in the project' : ''}</span><span>check</span></div>
             {rows.slice(0, 200).map(({ sys, problems }) => (
               <div key={sys.dir} className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] items-center gap-x-2 gap-y-0.5 border-b border-border px-3 py-1.5 text-caption last:border-0">
-                <span className="truncate">{sys.method} / <span className={toneText[sacTone(sys.saccharide)]}>{sys.saccharide}</span> / <b>{sys.sequence}</b>{switches(sys.method).hmr ? <span className={cn('ml-2 rounded px-1', toneSoft.sky)}>hmr</span> : null}{switches(sys.method).fast ? <span className={cn('ml-1 rounded px-1', toneSoft.aqua)}>fast</span> : null}</span>
+                <span className="truncate">{sys.method} / <span className={toneText[sacTone(sys.saccharide)]}>{sys.saccharide}</span> / <b>{sys.sequence}</b>{sys.variant.hmr && <span className={cn('ml-2 rounded px-1', toneSoft.sky)}>hmr</span>}{sys.variant.fast && <span className={cn('ml-1 rounded px-1', toneSoft.aqua)}>fast</span>}{variantName(sys.variant) === 'original' && <span className={cn('ml-2 rounded px-1', toneSoft.stone)}>original</span>}</span>
                 {missing?.[sys.dir] ? <Status inline level="error" word="missing" className="w-full"><span className="block truncate" title={missing[sys.dir].join(', ')}>{missing[sys.dir].join(', ')}</span></Status>
                   : answerOf(sys.sequence) ? <Status inline level="error" word="pdb2gmx" className="w-full"><span className="block truncate" title={answerOf(sys.sequence)}>{answerOf(sys.sequence)}</span></Status>
+                  : nameAgainst(sys.method, sys.variant).stop.length ? <Status inline level="error" word="variant" className="w-full"><span className="block truncate" title={nameAgainst(sys.method, sys.variant).stop.join(' · ')}>{nameAgainst(sys.method, sys.variant).stop[0]}</span></Status>
                   : problems.length ? <Status inline level="error" word="order" className="w-full"><span className="block truncate" title={problems[0]}>{problems[0]}</span></Status> : <Status inline level="ok" word="ready" />}
                 {inProject && <div className="col-span-2 pl-3"><InProject pmf={landing ? landing.systems[sys.dir] : undefined} /></div>}
               </div>
             ))}
           </div>
         )}
-        {timestep.length > 0 && <Status inline level="warning" word="check">{timestep[0]}{timestep.length > 1 ? ' · and ' + (timestep.length - 1) + ' more: see files' : ''}</Status>}
+        {timestep.length > 0 && <Status inline level="error" word="stops">{timestep[0]}{timestep.length > 1 ? ' · and ' + (timestep.length - 1) + ' more: see files' : ''}</Status>}
         {landing && <span className="text-caption text-muted-foreground">in the project: where each system's multiwalker PMF (gmx awh in 9.multiwalker/1) would land in {landing.project.name}, by the Matrix's own planBatch · name pattern {landing.project.pattern} · folder pattern {landing.project.pathPattern || 'none'}{landing.more ? ' · the first 200 systems are checked' : ''}</span>}
         <div className="flex flex-wrap items-center gap-2">
           <Button size="lg" disabled={!!why || starting} aria-describedby="build-why" onClick={() => { if (!build) return; setStarting(true); setFailed(''); build.start().catch(e => setFailed((e as Error).message)).finally(() => setStarting(false)) }}>build {all.length} {all.length === 1 ? 'system' : 'systems'}</Button>
@@ -203,8 +231,8 @@ export function SystemsView({ draft, setDraft, missing = null, answers = null, t
       {us && (
         <Panel aria-label="umbrella windows" className="col-span-full">
           <Head label="umbrella windows" n={plan.science.umbrella.windows.length} />
-          <span className="text-caption text-muted-foreground">each window's centre and force constant are the build plan's: change them on the umbrella windows tile in build · numbered by centre · each window starts from the pull's frame nearest its centre</span>
-          <WindowsTable windows={plan.science.umbrella.windows} temp={usCheck.temp} tempFrom={usCheck.tempFrom} />
+          <span className="text-caption text-muted-foreground">each window's centre and force constant are the build plan's: change them on the umbrella windows tile in build · listed by centre, each with its own number, which its folder has too · each window starts from the pull's frame nearest its centre</span>
+          <WindowsTable umbrella={plan.science.umbrella} temp={usCheck.temp} tempFrom={usCheck.tempFrom} />
           <WindowChecks windows={plan.science.umbrella.windows} temp={usCheck.temp} checks={usCheck.checks} />
         </Panel>
       )}

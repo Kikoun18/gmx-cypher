@@ -1,8 +1,8 @@
 // The texts a build computes or rewrites (R3b), each a port of the notebook's function of the same job, kept pure so
 // the golden tests compare them with the notebook's own output.
 
-import { mdpValue } from './mdp'
-import { switches, type Science, type System, type Window } from './plan'
+import { mdpSettings, mdpValue, withValues } from './mdp'
+import type { Science, System, Window } from './plan'
 import { windowsInOrder } from './windows'
 
 /**
@@ -95,7 +95,7 @@ export function carbGroup(n: number): string {
  * where the notebook includes a shared `ff/{sequence}.itp`.
  */
 export function topologyText(sys: System, sc: Pick<Science, 'forcefield'>): string {
-  const water = switches(sys.method).fast ? 'TIP3PF/TIP3PF_orig.itp' : sc.forcefield + '.ff/tip3p.itp'
+  const water = sys.variant.fast ? 'TIP3PF/TIP3PF_orig.itp' : sc.forcefield + '.ff/tip3p.itp'
   return [
     '; Include topology for ions',
     '#include "../../../../ff/' + sc.forcefield + '.ff/forcefield.itp"',
@@ -124,7 +124,7 @@ export function topologyText(sys: System, sc: Pick<Science, 'forcefield'>): stri
  */
 export function hmrTopology(top: string, sys: System): string {
   let t = top.replace('#include "' + sys.sequence + '.itp"', '#include "Protein.itp"').replace('#include "../../../../ff/' + sys.saccharide + '-ADD.itp"', '#include "CARB.itp"')
-  if (switches(sys.method).fast) t = t.replace('#include "../../../../ff/TIP3PF/TIP3PF_orig.itp"', '#include "../../../../ff/TIP3PF/TIP3PF_HMR.itp"')
+  if (sys.variant.fast) t = t.replace('#include "../../../../ff/TIP3PF/TIP3PF_orig.itp"', '#include "../../../../ff/TIP3PF/TIP3PF_HMR.itp"')
   return t
 }
 
@@ -158,36 +158,23 @@ export function walkerFrames(pull: { times: number[]; dists: number[] }, targets
 /**
  * The working walker (or window) nearest a failed one by target distance (retry_failed_walkers), or null when none
  * worked. Of two as near, the first: distances within 1e-9 nm are equal (|1.0 − 0.8| and |0.6 − 0.8| differ in floating point).
+ * `at`: the distance of a walker or window by its number.
  */
-export function nearestWalker(failed: number, working: number[], targets: number[]): number | null {
+export function nearestWalker(failed: number, working: number[], at: (n: number) => number): number | null {
   if (!working.length) return null
-  const off = (k: number) => Math.abs(targets[k - 1] - targets[failed - 1])
+  const off = (k: number) => Math.abs(at(k) - at(failed))
   return working.reduce((best, k) => (off(k) < off(best) - 1e-9 ? k : best))
 }
 
 /**
- * An umbrella window's mdp (T236): the template line by line, the values of pull-coord1-k and pull-coord1-init (in any
- * spelling: - or _, any case) the window's, and on every setting a `#` that starts its comment written as `;`, which
- * is grompp's only comment mark (a value runs to the `;`, so grompp would read `1000 # words` as the value). Every
- * other byte is kept. A template that sets either key nowhere is refused, in words, with its file.
+ * An umbrella window's mdp (T236): the template with the values of pull-coord1-k and pull-coord1-init the window's, and
+ * every other byte kept (withValues). A template that sets either key nowhere is refused, in words, with its file.
  */
-export function windowMdp(template: string, w: Window, file: string): string {
-  const seen = { k: false, init: false }
-  const out = template.split('\n').map(raw => {
-    const cr = raw.endsWith('\r') ? '\r' : '', line = cr ? raw.slice(0, -1) : raw
-    const semi = line.indexOf(';'), hash = line.indexOf('#'), cut = Math.min(...[semi, hash].filter(x => x >= 0), line.length)
-    const m = /^(\s*)([\w-]+)(\s*=\s*)(.*?)(\s*)$/.exec(line.slice(0, cut))
-    if (!m) return raw
-    const key = m[2].toLowerCase().replaceAll('-', '_'), which = key === 'pull_coord1_k' ? 'k' : key === 'pull_coord1_init' ? 'init' : null
-    if (which) seen[which] = true
-    const value = which === 'k' ? String(w.k) : which === 'init' ? String(w.at) : m[4]
-    // A # before any ; starts the comment: written as ;, the words kept.
-    const rest = line.slice(cut), comment = hash >= 0 && hash === cut ? ';' + rest.slice(1) : rest
-    return m[1] + m[2] + m[3] + value + m[5] + comment + cr
-  })
-  if (!seen.k) throw new Error(file + ' sets no pull-coord1-k: each window\'s mdp sets its own force constant there')
-  if (!seen.init) throw new Error(file + ' sets no pull-coord1-init: each window\'s mdp sets its own centre there')
-  return out.join('\n')
+export function windowMdp(template: string, w: Pick<Window, 'at' | 'k'>, file: string): string {
+  const own: Record<string, number> = { pull_coord1_k: w.k, pull_coord1_init: w.at }, sets = new Set(mdpSettings(template).map(s => s.key))
+  if (!sets.has('pull_coord1_k')) throw new Error(file + ' sets no pull-coord1-k: each window\'s mdp sets its own force constant there')
+  if (!sets.has('pull_coord1_init')) throw new Error(file + ' sets no pull-coord1-init: each window\'s mdp sets its own centre there')
+  return withValues(template, (key, was) => String(own[key] ?? was))
 }
 
 /**
@@ -203,18 +190,18 @@ export function xtcFrames(mdout: string, file: string): { tinit: number; every: 
 }
 
 /**
- * Each umbrella window's start (T239), numbered by centre: of the pull's rows at the .xtc's frame times, the one whose
+ * Each umbrella window's start (T239), in order of centre: of the pull's rows at the .xtc's frame times, the one whose
  * distance is nearest the centre, the first of equals, so that trjconv -dump writes the frame of that very row. `off`
  * is how far it is from the centre; above 0.10 nm it is said, as for the walkers.
  */
 export function windowFrames(pull: { times: number[]; dists: number[] }, frames: { tinit: number; every: number }, windows: Window[]) {
   const at = pull.times.flatMap((t, i) => (Math.abs(t - frames.tinit - Math.round((t - frames.tinit) / frames.every) * frames.every) < 1e-3 && t >= frames.tinit ? [i] : []))
   if (!at.length) throw new Error('8.pull/pullx.xvg has no row at the .xtc\'s frame times (every ' + frames.every + ' ps from ' + frames.tinit + ' ps): no frame to start the windows from')
-  return windowsInOrder(windows).map((w, k) => {
+  return windowsInOrder(windows).map(w => {
     // The first of equals: distances within 1e-9 nm are equal, as for the rebuilds' donors.
     const j = at.reduce((best, i) => (Math.abs(pull.dists[i] - w.at) < Math.abs(pull.dists[best] - w.at) - 1e-9 ? i : best))
     const off = Math.abs(pull.dists[j] - w.at)
-    return { window: k + 1, centre: w.at, k: w.k, time: pull.times[j], distance: pull.dists[j], off, far: off > 0.10 }
+    return { window: w.n, centre: w.at, k: w.k, time: pull.times[j], distance: pull.dists[j], off, far: off > 0.10 }
   })
 }
 

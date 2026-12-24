@@ -7,6 +7,7 @@ As the notebook's build_peptide(): PyMOL's fab, the C-terminal oxygen attached a
 sorted, saved as out.pdb; then an 800 x 600 picture of it as sticks. It writes those two files and nothing else, and
 gmx-cypher runs it only where neither exists.
 """
+import platform
 import sys
 
 
@@ -40,6 +41,8 @@ def main(argv):
     cmd.png(png)
     cmd.delete("all")
     print("built " + sequence + ": " + pdb + ", " + png)
+    # gmx-cypher keeps this line in the build record.
+    print("versions: python " + platform.python_version() + ", PyMOL " + cmd.get_version()[0])
 
 
 if __name__ == "__main__":

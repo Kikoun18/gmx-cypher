@@ -17,7 +17,7 @@ else if (name === 'build_peptide.py') {
   writeFileSync(pdb, 'REMARK fake: ' + sequence + ' as PyMOL would build it, of the right shape only\nEND\n');
   // The smallest PNG there is: one transparent pixel.
   writeFileSync(png, Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082', 'hex'));
-  process.stdout.write('built ' + sequence + ': ' + pdb + ', ' + png + '\n');
+  process.stdout.write('built ' + sequence + ': ' + pdb + ', ' + png + '\nversions: python 3.12.3, PyMOL 3.1.0\n');
   done(0);
 } else if (name === 'hmr.py') {
   const [top, out] = args;
@@ -25,6 +25,6 @@ else if (name === 'build_peptide.py') {
   writeFileSync(out, '; fake: gromologist\'s hydrogen-mass topology, of the right shape only\n' + readFileSync(top, 'utf8'));
   writeFileSync('Protein.itp', '; fake: the peptide split off by gromologist\n[ moleculetype ]\nProtein 3\n');
   writeFileSync('CARB.itp', '; fake: the saccharide split off by gromologist\n[ moleculetype ]\nCARB 3\n');
-  process.stdout.write(out + ' written, with Protein.itp and CARB.itp beside it\n');
+  process.stdout.write(out + ' written, with Protein.itp and CARB.itp beside it\nversions: python 3.12.3, gromologist 0.334\n');
   done(0);
 } else { process.stderr.write('fake python: no script ' + name + '\n'); done(2); }

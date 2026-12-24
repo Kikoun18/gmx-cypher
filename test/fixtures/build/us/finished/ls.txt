@@ -1,0 +1,20 @@
+total 200979
+drwx------  2 user1 group     4096 Dec 11 08:24 .
+drwx------ 12 user1 group     4096 Dec 11 09:31 ..
+-rw-------  1 user1 group   806956 Dec 11 08:24 9.us.cpt
+-rw-------  1 user1 group   157352 Dec 11 08:24 9.us.edr
+-rw-------  1 user1 group  2313433 Dec 11 08:24 9.us.gro
+-rw-------  1 user1 group   191176 Dec 11 08:24 9.us.log
+-rw-------  1 user1 group    12545 Dec 10 17:05 9.us_mdout.mdp
+-rw-------  1 user1 group     1711 Dec 10 17:05 9.us.mdp
+-rw-------  1 user1 group   806776 Dec 11 08:24 9.us_prev.cpt
+-rw-------  1 user1 group 51224369 Dec 11 08:24 9.us_pullf.xvg
+-rw-------  1 user1 group 51668104 Dec 11 08:24 9.us_pullx.xvg
+-rw-------  1 user1 group  1122392 Dec 10 17:05 9.us.tpr
+-rw-------  1 user1 group 30722388 Dec 11 08:24 9.us.xtc
+-rw-------  1 user1 group 65196209 Dec 11 08:24 hmr+fast+6r_us_rrrrrrrr_1.err
+-rw-------  1 user1 group     4052 Dec 10 17:31 hmr+fast+6r_us_rrrrrrrr_1.out
+-rw-------  1 user1 group      968 Dec 11 08:24 hmr+fast+6r_us_rrrrrrrr_1.qqinfo
+-rw-------  1 user1 group      662 Dec 11 08:24 hmr+fast+6r_us_rrrrrrrr_1.qqout
+-rwx------  1 user1 group      421 Dec 10 17:05 hmr+fast+6r_us_rrrrrrrr_1.sh
+-rw-------  1 user1 group  1508814 Dec 10 17:05 start.gro

@@ -3,6 +3,7 @@ import type { Config } from '../api'
 import { readBuildDraft } from '../buildDraft'
 import { firstSystem } from '../lib/build/tiles'
 import { DEFAULT_PROFILES, DEFAULT_QUEUE, PROFILES, profileOf, qqScript, SCRIPTED, SCRIPTED_STAGES, STAGE_NAME as NAME, STEP_FOLDER, type ScriptedStage } from '../lib/build/qq'
+import { windowsInOrder } from '../lib/build/windows'
 import { cn } from '../lib/utils'
 import { Status } from '../ui/status'
 
@@ -17,8 +18,8 @@ export function ClusterScriptsView({ config }: { config: Config | undefined }) {
   // The profile shown follows the settings until one is picked (they may load after this view does).
   const [stage, setStage] = React.useState<ScriptedStage>('awh'), [picked, setPicked] = React.useState<string | null>(null)
   const sys = firstSystem(draft), profile = profileOf(ids[stage]) ?? PROFILES[0], shown = (picked && profileOf(picked)) || profile
-  // An umbrella window's script is its own: window 1's stands for every window's (R4a).
-  const script = qqScript(stage, sys, profile, draft.plan.science.walkers.length, config?.qqBuild?.queue ?? DEFAULT_QUEUE, stage === 'us' ? 1 : undefined)!
+  // An umbrella window's script is its own: the first one's stands for every window's (R4a).
+  const script = qqScript(stage, sys, profile, draft.plan.science.walkers.length, config?.qqBuild?.queue ?? DEFAULT_QUEUE, stage === 'us' ? windowsInOrder(draft.plan.science.umbrella.windows)[0].n : undefined)!
   const until = (st: ScriptedStage) => st === 'walkers' ? 'every walker has 9.multiwalker.gro' : st === 'us' ? 'its window has 9.us.gro, one job per window' : SCRIPTED[st]!.deffnm + '.gro exists' + (['min', 'nvt', 'npt'].includes(st) ? ' · built here by default' : '')
   return (
     <div className="flex flex-col gap-5">

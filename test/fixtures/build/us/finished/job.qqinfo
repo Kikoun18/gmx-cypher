@@ -1,0 +1,36 @@
+# qq job info file
+batch_system: PBS
+qq_version: 0.10.1
+username: user1
+job_id: 1500375.robox.cluster.test
+job_name: hmr+fast+6r_us_rrrrrrrr_1.sh
+script_name: hmr+fast+6r_us_rrrrrrrr_1.sh
+queue: gpu
+job_type: continuous
+input_machine: login.cluster.test
+input_dir: /storage/group/user1/project/solutions/hmr+fast+6r/ha/rrrrrrrr/9.us/1
+job_state: finished
+submission_time: '2026-12-10 17:06:07'
+stdout_file: hmr+fast+6r_us_rrrrrrrr_1.out
+stderr_file: hmr+fast+6r_us_rrrrrrrr_1.err
+resources:
+  nnodes: 1
+  ncpus: 8
+  mem:
+    value: 31457280
+  ngpus: 1
+  walltime: '23:00:00'
+  work_dir: scratch_local
+  work_size_per_cpu:
+    value: 1048576
+  props:
+    cl_zero: 'true'
+transfer_mode:
+- success
+start_time: '2026-12-10 17:31:48'
+main_node: node9.cluster.test
+all_nodes:
+- node9.cluster.test
+work_dir: /scratch.ssd/user1/job_1500375.robox.cluster/main
+completion_time: '2026-12-11 08:24:13'
+job_exit_code: 0

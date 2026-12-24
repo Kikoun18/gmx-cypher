@@ -1,12 +1,12 @@
-// The umbrella windows (R2b, T234, T253): one row per window, numbered by centre, with its width on a flat profile,
+// The umbrella windows (R2b, T234, T253): one row per window by centre, with its own number (T356), its width on a flat profile,
 // the spacing to the next in nm and in σ, and the predicted overlap of the pair, with how that is worked out. In the
 // build tool's inspector the centres and force constants are edited (the whole build plan's); in systems, under the
 // preview, the same table is read with the checks of the template and the boxes.
 
 import * as React from 'react'
 import { X } from 'lucide-react'
-import type { Window } from '../lib/build/plan'
-import { centreText, lowPairs, overlapHow, overlapText, predictedCurves, predictedLow, PRESETS, windowRows, windowsInOrder, type Check } from '../lib/build/windows'
+import type { Umbrella, Window } from '../lib/build/plan'
+import { addWindow, centreText, leaveOut, lowPairs, overlapHow, overlapText, predictedCurves, predictedLow, PRESETS, windowRows, windowsInOrder, type Check } from '../lib/build/windows'
 import { ChartPicture, SeriesChart } from '../core/Chart'
 import { useChartPrefs } from '../core/chartPrefs'
 import { curvesOf, type Series } from '../core/index'
@@ -26,14 +26,14 @@ const MAX = 64
 
 /**
  * The predicted overlap as a picture (R4b): each window's Gaussian on a flat profile, the low pairs hatched red as on a
- * WHAM result. Small in the plan's windows; a press opens it larger, with a readout and each pair's number.
+ * WHAM result. Small in the plan's windows; a press opens it larger, with a readout and each pair's number. `fresh`: the window not added yet (8b R4), dashed.
  */
-function PredictedOverlap({ windows, temp, limit }: { windows: Window[]; temp: number; limit: number }) {
+export function PredictedOverlap({ windows, temp, limit, fresh }: { windows: Window[]; temp: number; limit: number; fresh?: number }) {
   const pal = PALETTES[usePageTheme()], axes = { xlabel: 'ξ (nm)', ylabel: 'P(ξ) (nm⁻¹)', y: 'zero' as const, rule: null }
   const { series, low } = React.useMemo(() => {
     const curves = predictedCurves(windows, temp), colors = rampColors(curves.length, TOKENS_BY_THEME)
-    return { low: predictedLow(windows, temp, limit), series: curves.map((c, i): Series => ({ label: 'window ' + c.n + ' (' + centreText(c.at) + ' nm)', points: c.x.map((x, j) => [x, c.y[j]]), tone: 'coral', colors: colors[i] })) }
-  }, [windows, temp, limit])
+    return { low: predictedLow(windows, temp, limit), series: curves.map((c, i): Series => ({ label: 'window ' + c.n + ' (' + centreText(c.at) + ' nm)', points: c.x.map((x, j) => [x, c.y[j]]), tone: 'coral', colors: colors[i], ...(c.n === fresh ? { dash: 1 } : {}) })) }
+  }, [windows, temp, limit, fresh])
   return (
     <Dialog>
       <DialogTrigger asChild>
@@ -67,9 +67,9 @@ export function OverlapHow({ windows, temp, tempFrom, limit }: { windows: Window
  * The windows as a table. With `onChange`, each centre and k is an input (a value is taken when it is a number above
  * 0 and no other window has that centre), a window can be added or left out, and a preset replaces them all.
  */
-export function WindowsTable({ windows, temp, tempFrom, onChange, compact }: { windows: Window[]; temp: number; tempFrom: string; onChange?: (w: Window[]) => void; compact?: boolean }) {
-  const [{ limits: { overlap: limit } }] = useChartPrefs(), rows = windowRows(windows, temp, limit), ordered = windowsInOrder(windows), [said, setSaid] = React.useState('')
-  const set = (i: number, field: keyof Window, text: string, input: HTMLInputElement) => {
+export function WindowsTable({ umbrella, temp, tempFrom, onChange, compact }: { umbrella: Umbrella; temp: number; tempFrom: string; onChange?: (u: Umbrella) => void; compact?: boolean }) {
+  const { windows } = umbrella, [{ limits: { overlap: limit } }] = useChartPrefs(), rows = windowRows(windows, temp, limit), ordered = windowsInOrder(windows), [said, setSaid] = React.useState('')
+  const set = (i: number, field: 'at' | 'k', text: string, input: HTMLInputElement) => {
     const v = Number(text), old = ordered[i][field]
     if (v === old) return
     if (!Number.isFinite(v) || v <= 0 || (field === 'at' && ordered.some((w, j) => j !== i && w.at === v))) {
@@ -78,11 +78,7 @@ export function WindowsTable({ windows, temp, tempFrom, onChange, compact }: { w
       return
     }
     setSaid('')
-    onChange!(windowsInOrder(ordered.map((w, j) => (j === i ? { ...w, [field]: v } : w))))
-  }
-  const add = () => {
-    const last = ordered[ordered.length - 1], step = ordered.length > 1 ? last.at - ordered[ordered.length - 2].at : 0.1
-    onChange!([...ordered, { at: +(last.at + step).toFixed(3), k: last.k }])
+    onChange!({ ...umbrella, windows: windowsInOrder(ordered.map((w, j) => (j === i ? { ...w, [field]: v } : w))) })
   }
   const cols = compact ? 'grid-cols-[14px_56px_56px_minmax(0,1fr)_20px] gap-1.5' : 'grid-cols-[56px_minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,0.6fr)_minmax(0,1.1fr)_minmax(0,1.4fr)]'
   const low = rows.filter(r => r.next?.low).length
@@ -90,8 +86,8 @@ export function WindowsTable({ windows, temp, tempFrom, onChange, compact }: { w
     <div className="flex flex-col gap-2">
       {onChange && (
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" disabled={ordered.length >= MAX} onClick={add}>+ window</Button>
-          <select aria-label="replace the windows with a preset" value="" onChange={e => { const p = PRESETS[Number(e.target.value)]; if (p) { setSaid(''); onChange(p.windows) } }}
+          <Button variant="outline" size="sm" disabled={ordered.length >= MAX} onClick={() => onChange(addWindow(umbrella))}>+ window</Button>
+          <select aria-label="replace the windows with a preset" value="" onChange={e => { const p = PRESETS[Number(e.target.value)]; if (p) { setSaid(''); onChange({ windows: p.windows, last: p.last }) } }}
             className="h-[26px] rounded-sm border border-input bg-background px-2 text-caption">
             <option value="" disabled>presets…</option>
             {PRESETS.map((p, i) => <option key={p.name} value={i}>{p.name}</option>)}
@@ -112,10 +108,10 @@ export function WindowsTable({ windows, temp, tempFrom, onChange, compact }: { w
             </> : <><span role="cell">{centreText(r.at)}</span><span role="cell">{r.k}</span></>}
             {!compact && <span role="cell">{r.sigma.toFixed(3)}</span>}
             {!compact && <span role="cell">{r.next ? r.next.d.toFixed(2) + ' nm · ' + r.next.inSigma.toFixed(1) + ' σ' : '–'}</span>}
-            <span role="cell" title={r.next ? 'windows ' + r.n + ' and ' + (r.n + 1) : undefined}>{r.next
+            <span role="cell" title={r.next ? 'windows ' + r.n + ' and ' + r.next.n : undefined}>{r.next
               ? (r.next.low ? <Status inline level="error" word="low">{overlapText(r.next.overlap) + (compact ? '' : ' · below ' + limit)}</Status> : overlapText(r.next.overlap))
               : '–'}</span>
-            {compact && <span role="cell">{onChange && <button aria-label={'leave out window ' + r.n} disabled={ordered.length < 2} onClick={() => onChange(ordered.filter((_, j) => j !== i))}
+            {compact && <span role="cell">{onChange && <button aria-label={'leave out window ' + r.n} disabled={ordered.length < 2} onClick={() => onChange(leaveOut(umbrella, r.n))}
               className="grid size-5 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40"><X className="size-3" aria-hidden /></button>}</span>}
           </div>
         ))}

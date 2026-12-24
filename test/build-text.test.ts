@@ -87,7 +87,7 @@ describe('the merged box', () => {
 });
 
 describe('the walkers', () => {
-  const targets = SCIENCE.walkers;
+  const targets = SCIENCE.walkers, at = (n: number) => targets[n - 1];
   it('each starts from the pull\'s frame nearest its distance, and says when that frame is far (> 0.10 nm)', () => {
     const pull = pullx('# gmx mdrun\n@ title "pull"\n0.000 0.81\n100.000 0.95\n200.000 1.48\n300.000 2.02\n400.000 2.49\n500.000 3.01\n');
     const f = walkerFrames(pull, targets);
@@ -95,12 +95,12 @@ describe('the walkers', () => {
     expect(f.filter(w => w.far).map(w => w.walker)).toEqual([1, 2]);
   });
   it('a failed walker is rebuilt from the nearest working one by distance: 8 (3.0 nm) ← 7 (2.5 nm), as the notebook did', () => {
-    expect(nearestWalker(8, [1, 2, 3, 4, 5, 6, 7], targets)).toBe(7);
-    expect(nearestWalker(1, [2, 3], targets)).toBe(2);
-    expect(nearestWalker(3, [], targets)).toBeNull();
+    expect(nearestWalker(8, [1, 2, 3, 4, 5, 6, 7], at)).toBe(7);
+    expect(nearestWalker(1, [2, 3], at)).toBe(2);
+    expect(nearestWalker(3, [], at)).toBeNull();
     // Of two as near, the first, though |1.0 − 0.8| < |0.6 − 0.8| in floating point.
-    expect(nearestWalker(3, [1, 2, 4, 5], targets)).toBe(2);
-    expect(nearestWalker(3, [4, 2], targets)).toBe(4);
+    expect(nearestWalker(3, [1, 2, 4, 5], at)).toBe(2);
+    expect(nearestWalker(3, [4, 2], at)).toBe(4);
   });
 });
 
@@ -274,15 +274,15 @@ describe('each window\'s start frame (R3b, T239): the pull\'s row nearest its ce
     // [centre, the frame's time, its distance]: the nearest row overall may be between frames; the frame's row is taken.
     [0.4, 3000, 0.4], [0.41, 3200, 0.41], [0.4105, 3200, 0.41], [0.4115, 3240, 0.412], [1.0, 15000, 1.0], [1.75, 30000, 1.75],
   ])('centre %d nm → the frame at %d ps (%d nm)', (at, time, dist) => {
-    const [w] = windowFrames(PULL, { tinit: 0, every: 40 }, [{ at, k: 1000 }]);
+    const [w] = windowFrames(PULL, { tinit: 0, every: 40 }, [{ n: 1, at, k: 1000 }]);
     expect([w.time, +w.distance.toFixed(4)]).toEqual([time, dist]);
   });
-  it('numbered by centre; a frame more than 0.10 nm from its centre is said', () => {
-    expect(windowFrames(PULL, { tinit: 0, every: 40 }, [{ at: 3.0, k: 1000 }, { at: 0.4, k: 500 }]).map(w => [w.window, w.centre, w.k, w.time, +w.distance.toFixed(4), w.far]))
-      .toEqual([[1, 0.4, 500, 3000, 0.4, false], [2, 3.0, 1000, 30000, 1.75, true]]);
+  it('in order of centre, each with its own number; a frame more than 0.10 nm from its centre is said', () => {
+    expect(windowFrames(PULL, { tinit: 0, every: 40 }, [{ n: 1, at: 3.0, k: 1000 }, { n: 4, at: 0.4, k: 500 }]).map(w => [w.window, w.centre, w.k, w.time, +w.distance.toFixed(4), w.far]))
+      .toEqual([[4, 0.4, 500, 3000, 0.4, false], [1, 3.0, 1000, 30000, 1.75, true]]);
   });
   it('no row at a frame time: said, with the times', () => {
-    expect(() => windowFrames({ times: [1, 3, 5], dists: [0.4, 0.5, 0.6] }, { tinit: 0, every: 40 }, [{ at: 0.4, k: 1000 }])).toThrow('8.pull/pullx.xvg has no row at the .xtc\'s frame times (every 40 ps from 0 ps): no frame to start the windows from');
+    expect(() => windowFrames({ times: [1, 3, 5], dists: [0.4, 0.5, 0.6] }, { tinit: 0, every: 40 }, [{ n: 1, at: 0.4, k: 1000 }])).toThrow('8.pull/pullx.xvg has no row at the .xtc\'s frame times (every 40 ps from 0 ps): no frame to start the windows from');
   });
 });
 

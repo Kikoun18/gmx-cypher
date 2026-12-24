@@ -19,7 +19,7 @@ afterEach(cleanTmp);
 
 const folder = (rel: string, o: Partial<ListedFolder> = {}): ListedFolder => {
   const [method, saccharide, sequence] = rel.split('/');
-  return { rel, method, saccharide, sequence, plan: null, files: [], stages: {}, parts: {}, pmfs: [], ...o };
+  return { rel, method, saccharide, sequence, plan: null, windows: null, files: [], stages: {}, parts: {}, pmfs: [], ...o };
 };
 const listing = (folders: ListedFolder[]): OverviewListing => ({ root: '/data/base/solutions', template: OVERVIEW_TEMPLATE, at: 'solutions', folders, unread: [], more: false });
 // A row's stages as one word each: d done, s started (with the walkers' or windows' count), - none, . not in its plan.
@@ -52,12 +52,20 @@ describe('overviewRows (R2a, T271)', () => {
     ];
     const { rows, skipped } = overviewRows(l, jobs);
     expect(table(rows)).toEqual([
-      'charmm+4/o111/MMMMMMMM | charmm+4 | 0 | found | d d d s - - - s1/3 | 3 stages done | 6.eqnpt: no .gro; 9.us: 1 of 3 windows done | 1374604 Q us/2 | —',
+      'm/ha/aa | m | 0 | found | s - - - - - - - | 0 stages done | no 3.salted.gro | — | —',
       'hmr+fast+6/ha/WRWYCR | hmr+fast+6 | 0 | built here | d d d d . d s1/2 . | 5 of 6 stages done | 9.multiwalker: 1 of 2 walkers done | 1374603 R walkers | multiwalker awh',
       'hmr+fast+6r/ha/WRWYCR | hmr+fast+6 | 1 | found | d d s - - - - - | 2 stages done | 5.eqnvt: no .gro | — | —',
-      'm/ha/aa | m | 0 | found | s - - - - - - - | 0 stages done | no 3.salted.gro | — | —',
+      'charmm+4/o111/MMMMMMMM | charmm+4 | 0 | found | d d d s - - - s1/3 | 3 stages done | 6.eqnpt: no .gro; 9.us: 1 of 3 windows done | 1374604 Q us/2 | —',
     ]);
     expect(skipped).toEqual([{ rel: 'notes/ha/old', why: 'not a system: no build.json, no 3.salted.gro, no stage folder' }]);
+  });
+
+  it('windows built here: those of the system\'s plan count, a folder it doesn\'t have is named beside them; with no plan, every folder counts (8b R1)', () => {
+    const parts = { '9.us': { 1: ['9.us.gro'], 2: ['9.us.tpr'], 4: ['9.us.gro'], 9: ['9.us.gro'], 12: [] } }, o = { files: ['3.salted.gro'], stages: { '9.us': [] }, parts };
+    const row = (more: Partial<ListedFolder>) => overviewRows(listing([folder('m/ha/aa', { ...o, ...more })])).rows[0], said = (r: OverviewRow) => [marks(r).split(' ').pop(), r.findings, r.notInPlan];
+    expect(said(row({ plan: ['sb', 'us'], windows: [1, 2, 3, 9] }))).toEqual(['s2/3', ['9.us: 2 of 3 windows done'], ['9.us/4', '9.us/12']]);
+    expect(said(row({ plan: ['sb', 'us'], windows: [1, 9] }))).toEqual(['d', [], ['9.us/2', '9.us/4', '9.us/12']]);
+    expect(said(row({}))).toEqual(['s3/5', ['9.us: 3 of 5 windows done'], []]);
   });
 
   it('a repeat is the method folder with r, r1, r2 … when the method itself is there (repeatName)', () => {
@@ -113,16 +121,22 @@ describe('listOverview (R2a): names only, inside the allowed folders, nothing wr
   it('lists each folder the template takes with its files, stage folders, walkers, windows and PMFs', () => {
     const { base, sol } = tree(), before = snapshot(base);
     const l = listOverview(sol, OVERVIEW_TEMPLATE, [base]);
+    expect(snapshot(base)).toEqual(before);
     expect(l).toMatchObject({ template: OVERVIEW_TEMPLATE, at: 'solutions', more: false, unread: ['out: a link out of the allowed folders'] });
     expect(l.folders.map(f => f.rel)).toEqual(['m/ha/aa', 'm/ha/bb', 'mr/ha/aa']);
     const [built, notes, found] = l.folders;
     expect(built).toMatchObject({ method: 'm', saccharide: 'ha', sequence: 'aa', plan: DEFAULT_PLAN.stages.filter(s => s.on).map(s => s.id), files: ['3.salted.gro', 'build.json'] });
     expect(built.stages).toEqual({ '4.minim': ['4.minim.gro'], '9.multiwalker': [] });
     expect(built.parts).toEqual({ '9.multiwalker': { 1: ['9.multiwalker.gro'], 2: ['9.multiwalker.tpr'] } });
+    // The windows' numbers of a plan that has the stage on; this one, the default, has it off.
+    expect([built.windows, notes.windows, found.windows]).toEqual([null, null, null]);
+    const rec = JSON.parse(readFileSync(join(sol, 'm/ha/aa/build.json'), 'utf8'));
+    rec.plan.stages.at(-1).on = true; writeFileSync(join(sol, 'm/ha/aa/build.json'), JSON.stringify(rec));
+    expect(listOverview(sol, OVERVIEW_TEMPLATE, [base]).folders[0].windows).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    writeFileSync(join(sol, 'm/ha/aa/build.json'), JSON.stringify({ ...rec, plan: DEFAULT_PLAN }));
     expect(built.pmfs).toEqual([{ kind: 'multiwalker awh', path: '9.multiwalker/1/awh/awh_t5000.xvg', record: '9.multiwalker/1/awh/awh.run.json', job: 'j1', ended: '2026-12-02T10:00:00Z' }]);
     expect(notes).toMatchObject({ plan: null, files: ['notes.txt'], stages: {} });
     expect(found).toMatchObject({ plan: null, pmfs: [{ kind: 'wham', path: '9.us/wham/wham_profile.xvg', job: 'j3' }], parts: { '9.us': { 1: ['9.us.gro'] } } });
-    expect(snapshot(base)).toEqual(before);
   });
 
   it('a link inside the allowed folders is followed; outside them the root is refused; a template with ** is refused', () => {
