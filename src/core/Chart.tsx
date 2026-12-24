@@ -7,6 +7,7 @@ import { Download } from 'lucide-react'
 import { download } from '../../../matrix/src/lib/export'
 import { formatHints } from '../../../matrix/src/lib/exportPrefs'
 import { nearestIndex, roundToAxis } from '../../../matrix/src/lib/interact'
+import type { Stretch } from '../../../matrix/src/lib/overlap'
 import { chartKey } from './gestures'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '../ui/select'
 import { Legend } from '../ui/legend'
@@ -16,7 +17,6 @@ import { charts, FiguresContext, LabelsContext, NO_PINS, type ChartExport, type 
 import { chartPrefs, useChartPrefs } from './chartPrefs'
 import { fileName, useExportPrefs, type NameFields } from './exportPrefs'
 import { chartTitle } from '../lib/displayName'
-import type { Interval } from '../lib/wham'
 import { curvesOf, kit, type Series } from './index'
 import type { ChartGeom, Curve, Marks, Palette, Pins, VNode } from './kit'
 import { pinNotes, withNotes } from '../lib/csv'
@@ -49,7 +49,7 @@ export interface ChartOptions {
   /** Marks and lines put on the chart (R11c), drawn, listed under it, and carried into its exports. */
   pins?: Pins
   /** Stretches of x marked with a word (R4a): poor sampling, and beyond the windows. */
-  bands?: Interval[]
+  bands?: Stretch[]
 }
 
 /** Charts one above the other (R4a): one x under the pointer, and the left margin the widest of them needs. */

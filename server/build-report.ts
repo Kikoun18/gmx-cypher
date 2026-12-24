@@ -12,7 +12,7 @@ import { jobSystem } from '../src/lib/build/jobs';
 import { afterPull, NAMES } from '../src/lib/build/plan';
 import { lastFrame, pmfNumbers, PMF_FROM, refT } from '../src/lib/build/pmf';
 import { GEOMETRY, type AwhUnit } from '../src/lib/awh';
-import { PMF_RANGE, umbrellaRange, type PmfNumbers, type PmfRange } from '../src/lib/correct';
+import { PMF_RANGE, umbrellaRange, type PmfNumbers, type PmfRange } from '../../matrix/src/lib/correct';
 import { molSections, pullReport, summaryText, TERMINI_HEAD, terminiFooter, terminiRow, termini, walkerMark, walkerReport, type SummaryRow, type WalkerMark } from '../src/lib/build/report';
 import { awhCorrection, startsWith, suggested } from '../src/lib/freeEnergy';
 import { pullx } from '../src/lib/build/text';

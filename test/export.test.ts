@@ -11,7 +11,7 @@ import { exportData, exportHtml } from '../src/decypher/export'
 import { csvMeta, xvgCsv } from '../src/lib/csv'
 import { peaks, resultSeries } from '../src/lib/rdf'
 import type { RunRecord } from '../src/lib/record'
-import type { Interval } from '../src/lib/wham'
+import type { Stretch } from '../../matrix/src/lib/overlap'
 import { RUNNER } from './helpers'
 
 // Every chart exports (R6a): figures through the Matrix's own pipeline, data as CSV at gmx's own precision, any result as HTML.
@@ -91,7 +91,7 @@ describe('SVG, PDF and PNG through the Matrix (graphScene, by import)', () => {
     expect(at([{ ...banded[0], err: undefined }]).note).toBeUndefined()
   })
   it("the stretches marked on the page (R4a): not in the figure, its note says them in words; the HTML export carries them", () => {
-    const bands: Interval[] = [{ from: -1, to: 0.3, word: 'beyond the windows', more: 'below 0.300 nm', quiet: true }, { from: 0.4, to: 0.5, word: 'low overlap 0.031', more: 'windows 5 and 6' }, { from: 0.6, to: 0.62, word: 'no samples', bins: 1 }]
+    const bands: Stretch[] = [{ from: -1, to: 0.3, word: 'beyond the windows', more: 'below 0.300 nm', quiet: true }, { from: 0.4, to: 0.5, word: 'low overlap 0.031', more: 'windows 5 and 6' }, { from: 0.6, to: 0.62, word: 'no samples', bins: 1 }]
     const g = (series: Series[]) => graphData({ title: 'p', file: 'p', xlabel: 'ξ (nm)', ylabel: 'E (kJ/mol)', curves: curvesOf(series, light), y: 'data', rule: 0, bands }, 'light')
     expect(g([{ ...banded[0], err: undefined }]).note).toBe('marked on the page: low overlap between windows 5 and 6; no samples in 1 bin; beyond the windows, below 0.300 nm')
     // Two sentences don't fit one line of a figure: σ's goes under the title.
@@ -99,7 +99,7 @@ describe('SVG, PDF and PNG through the Matrix (graphScene, by import)', () => {
     expect(resultAnalysis({ id: 'w', title: 'wham', sub: '', xlabel: 'ξ (nm)', ylabel: 'E (kJ/mol)', series: banded, y: 'data', rule: 0, bands })!.plot).toEqual({ y: 'data', rule: 0, bands })
   })
   it('a sentence that would be cut, or lose its place, is said shorter: no title, a narrow figure', () => {
-    const bands: Interval[] = [{ from: 0.2, to: 0.3, word: 'low overlap 0.031', more: 'windows 1 and 2' }, { from: 0.6, to: 0.62, word: 'no samples', bins: 1 }, { from: 0.7, to: 1, word: 'beyond the windows', more: 'above 0.700 nm', quiet: true }]
+    const bands: Stretch[] = [{ from: 0.2, to: 0.3, word: 'low overlap 0.031', more: 'windows 1 and 2' }, { from: 0.6, to: 0.62, word: 'no samples', bins: 1 }, { from: 0.7, to: 1, word: 'beyond the windows', more: 'above 0.700 nm', quiet: true }]
     const g = (layout: SceneOpts, o: object = { bands }) => graphData({ title: 'p', file: 'p', xlabel: 'ξ (nm)', ylabel: 'E (kJ/mol)', curves: curvesOf(banded, light), y: 'data', rule: 0, ...o }, 'light', layout), said = (layout: SceneOpts, o?: object) => { const d = g(layout, o); return [d.sub, d.note] }
     const long = 'marked on the page: low overlap between windows 1 and 2; no samples in 1 bin; beyond the windows, above 0.700 nm', sigma = '± σ from 10 bootstraps: not drawn in this format'
     expect(said({})).toEqual([sigma, long])
@@ -148,9 +148,6 @@ describe('SVG, PDF and PNG through the Matrix (graphScene, by import)', () => {
     })
     it('one point: its own tick, none beside the plot', () => {
       expect(graphData({ title: 't', file: 'f', xlabel: 'time (ps)', ylabel: 'E (kJ/mol)', curves: line([5], [3]), y: 'data', rule: null }, 'light').xTicks).toEqual([{ v: 5, label: '5' }])
-    })
-    it("a step set for kJ/mol holds however the file writes the unit (T308)", () => {
-      expect([kit.unitOf('E (kJ mol^{-1})'), kit.unitOf('(kJ mol^{-1})'), kit.unitOf('E (kJ/mol)')]).toEqual(['kJ/mol', 'kJ/mol', 'kJ/mol'])
     })
     it("a step that doesn't suit the figure's range, or a chart not on the page: about as many as the page would have", () => {
       for (const steps of [undefined, { x: 0.001, y: 0.01 }, { x: 5, y: 50 }]) {

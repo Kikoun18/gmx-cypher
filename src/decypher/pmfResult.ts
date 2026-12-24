@@ -1,11 +1,11 @@
 // The correction on AWH's and WHAM's result pages (R5b, T279): off until you ask, and then each file's PMF as compare
 // draws it alone, in the same words, so a result and its curve in compare can't disagree. The pages keep nothing.
 
+import type { PmfRange } from '../../../matrix/src/lib/correct'
+import type { Limits } from '../../../matrix/src/lib/overlap'
 import { resultAnalysis } from '../core/export'
-import type { PmfRange } from '../lib/correct'
 import { pmfOf, suggestions, type PmfFiles } from '../lib/freeEnergy'
 import type { RunRecord } from '../lib/record'
-import type { Limits } from '../lib/wham'
 import { oneGraph, type PmfView } from './pmfGraph'
 
 export interface ResultPmfs {

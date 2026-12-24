@@ -4,7 +4,8 @@ import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 import { DASH as MATRIX_DASH, DASH_NAMES as MATRIX_DASH_NAMES } from '../../matrix/src/lib/graph'
 import { elementOf, structFormat, toPdb } from '../../matrix/src/lib/structFile'
-import { DASH, DASH_NAMES, fromRanges, kit, niceTicks, parseStructure, readStructure, toRanges, TONES } from '../src/core/index'
+import { SHARED } from '../src/core/shared'
+import { DASH, DASH_NAMES, fromRanges, kit, parseStructure, readStructure, toRanges, TONES } from '../src/core/index'
 import type { Analysis } from '../src/core/kit'
 import { themeTokens } from '../src/core/tokens'
 import { RUNNER } from './helpers'
@@ -29,15 +30,30 @@ function declared(file: string): string[] {
   return out
 }
 
-const SHARED = ['TONES', 'DASH', 'DASH_NAMES', 'niceTicks', 'toRanges', 'fromRanges', 'ranges', 'TONES_FOR_TERMS', 'parseStructure', 'readStructure', 'parseGro', 'parsePdb', 'parseStruct', 'atomCoords']
+const CORE = ['TONES', 'DASH', 'DASH_NAMES', 'toRanges', 'fromRanges', 'ranges', 'TONES_FOR_TERMS', 'parseStructure', 'readStructure', 'parseGro', 'parsePdb', 'parseStruct', 'atomCoords']
+
+/** What gmx-cypher had a copy of, or would write again, and the Matrix has: by module (8a R1). A name that means another thing here is not among them: `tellApart` (folders), `peakOf`, `numbersOf`. */
+const MATRIX = {
+  axis: ['niceTicks', 'cleanSteps', 'stepRefused', 'axisUnit', 'axisOf', 'X_AXIS', 'Y_AXIS'], seq: ['placeWords', 'fmtValue', 'parsePath'],
+  correct: ['cleanRange', 'umbrellaRange', 'corrected', 'parseFormula', 'needsTemp', 'sharedRange', 'uncentred', 'zeroOf', 'differenceOf', 'integral', 'bandOf', 'PMF_RANGE', 'CORRECTIONS'],
+  overlap: ['neighbourOverlaps', 'poorIntervals', 'pairBand', 'isLow', 'LIMITS', 'limitsOf'], exportPrefs: ['fillTitle'], pmf: ['correctCurve', 'runStats', 'wellArea', 'BOLTZMANN'],
+}
 
 describe('one copy of each: tones, dashes, ticks, atom ranges (R5a) and the structure parser (R5b)', () => {
   it('defined only in src/core/, by the TypeScript scanner', () => {
     const files = [...sources(RUNNER + 'src'), ...sources(RUNNER + 'server')]
-    const where = files.flatMap(f => declared(f).filter(n => SHARED.includes(n)).map(n => n + ' in ' + relative(RUNNER, f)))
+    const where = files.flatMap(f => declared(f).filter(n => CORE.includes(n)).map(n => n + ' in ' + relative(RUNNER, f)))
     expect(where.filter(w => !w.includes(' in src/core/'))).toEqual([])
     // The scanner sees them where they are.
     expect(where.some(w => w.startsWith('TONES in src/core/'))).toBe(true)
+  })
+
+  it('what the Matrix has is imported from it, never defined again (8a R1)', () => {
+    const names: string[] = Object.values(MATRIX).flat(), files = [...sources(RUNNER + 'src'), ...sources(RUNNER + 'server')], found = files.flatMap(f => declared(f).filter(n => names.includes(n)).map(n => n + ' in ' + relative(RUNNER, f)))
+    // The kit takes a few of them out of what it is given.
+    expect(found.filter(w => !(Object.keys(SHARED).includes(w.split(' ')[0]) && w.endsWith(' in src/core/kit.ts')))).toEqual([])
+    // Each name is one the Matrix has, so that a rename there is seen here.
+    for (const [file, list] of Object.entries(MATRIX)) expect([file, list.filter(n => !declared(RUNNER + '../matrix/src/lib/' + file + '.ts').includes(n))]).toEqual([file, []])
   })
 
   it("the kit's dashes are the Matrix's ten, with their names", () => {
@@ -54,8 +70,7 @@ describe('one copy of each: tones, dashes, ticks, atom ranges (R5a) and the stru
     expect(kit.TONES).toBe(TONES)
   })
 
-  it('ticks and atom ranges as before', () => {
-    expect(niceTicks(0, 2.4, 5)).toEqual({ ticks: [0, 0.5, 1, 1.5, 2], minor: [0.25, 0.75, 1.25, 1.75, 2.25], step: 0.5, decimals: 1 })
+  it('atom ranges as before', () => {
     expect(toRanges([5, 43, 47, 51, 55])).toBe('5, 43-55:4')
     expect(fromRanges('43-55:4, 5')).toEqual([5, 43, 47, 51, 55])
     expect(() => fromRanges('1-x')).toThrow('not an atom number or range: 1-x')

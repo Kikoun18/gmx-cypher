@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { PMF_VIEW, type PmfView } from '../src/decypher/pmfGraph';
 import { resultPmfs } from '../src/decypher/pmfResult';
-import { PMF_RANGE } from '../src/lib/correct';
+import { PMF_RANGE } from '../../matrix/src/lib/correct';
 import type { RunRecord } from '../src/lib/record';
 
 const F = (n: string) => readFileSync(new URL('./fixtures/' + n, import.meta.url), 'utf8');

@@ -5,6 +5,9 @@
 
 import * as React from 'react'
 import { ChevronLeft, ChevronRight, Download, RefreshCw } from 'lucide-react'
+import { axisUnit } from '../../../matrix/src/lib/axis'
+import { download as downloadBlob } from '../../../matrix/src/lib/export'
+import { fileBase } from '../../../matrix/src/lib/exportPrefs'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
 import { Checkbox } from '../ui/checkbox'
@@ -31,12 +34,10 @@ import { charts, type ChartExport } from '../core/chartState'
 import { curvesCsv, groupNotes } from '../lib/csv'
 import { Choice, CorrectionChoice, FreeEnergyTable } from '../views/FreeEnergy'
 import { alsoOf, linesOf, oneGraph, pinsBack, pinsOn, type OneGraph, type PmfView } from './pmfGraph'
-import { download as downloadBlob } from '../../../matrix/src/lib/export'
 import { figureFiles, type Figure, type MatrixFigure } from '../core/export'
 import { useChartPrefs } from '../core/chartPrefs'
 import { fileName, useExportPrefs } from '../core/exportPrefs'
 import { chartTitle, type Naming } from '../lib/displayName'
-import { fileBase } from '../../../matrix/src/lib/exportPrefs'
 import { interactionMatrix, isRdf, matrixFigureOf, printsOf, rulesOf } from './matrix'
 import { MatrixCard } from './MatrixView'
 import { CellView } from './CellView'
@@ -498,7 +499,7 @@ function ExportDialog({ open, onOpenChange, analyses, structs, view, theme, tone
       // Each card drawn as its chart is: a result that is not an RDF by its own range and rule; the shared y (R11a) kept.
       const shares = view.mode === 'each' ? cardShares(cards, selectedOf, pal, tones, view) : {}
       const fig = (title: string, file: string, on: string, a: Analysis, curves: Curve[], share?: Share, pins?: Pins, said = a.pmf && scrub(a.sub), also?: string[]) => ({ figure: { title, said, also, file, xlabel: a.xlabel, ylabel: a.ylabel, curves, ...chartOf(a, view.marks), share, pins,
-        steps: charts.steps.get(on) ?? { x: steps[kit.unitOf(a.xlabel)], y: steps[kit.unitOf(a.ylabel)] } }, name: fileName(prefs.name, { file, command: a.command ?? 'rdf' }, ext, taken) })
+        steps: charts.steps.get(on) ?? { x: steps[axisUnit(a.xlabel)], y: steps[axisUnit(a.ylabel)] } }, name: fileName(prefs.name, { file, command: a.command ?? 'rdf' }, ext, taken) })
       const gs: { figure: Figure | MatrixFigure; name: string }[] = topped ? [rdfs].map(l => matrixFigureOf(l, rulesOf(l).includes(view.matrix) ? view.matrix : 'peak', template, pal, view.matrixR, printsOf(interactionMatrix(l), view))).map(f => ({ figure: f, name: fileName(prefs.name, { file: f.file, command: 'rdf' }, ext, taken) })) : []
       gs.push(...cards.map(c => fig((titles[c.lead.id] ?? '').trim() || chartTitle(template, c.members.map(m => m.place), cardTitle(c.members)), c.lead.label, c.lead.id, c.lead,
         cardCurves(c.members, c.on, selectedOf(c.lead), tones, view, pal), shares[c.lead.id], view.pins[c.lead.id])))

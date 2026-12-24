@@ -1,5 +1,7 @@
 import * as React from 'react'
 import { TriangleAlert } from 'lucide-react'
+import { neighbourOverlaps } from '../../../matrix/src/lib/overlap'
+import { parseTable } from '../../../matrix/src/lib/seq'
 import { Alert, AlertDescription, AlertTitle } from '../ui/alert'
 import { Button } from '../ui/button'
 import { Stat } from '../ui/card'
@@ -18,12 +20,11 @@ import { awhAxis, awhTargetError, whamUnit, type AwhConvergence } from '../lib/a
 import { PMF_VIEW, type PmfView } from '../decypher/pmfGraph'
 import { resultPmfs, type ResultPmfs } from '../decypher/pmfResult'
 import type { PmfFiles } from '../lib/freeEnergy'
-import { bhistCaveat, binNotes, centresUsed, neighbourOverlaps, overlapNotes, ownNumbers, parseBootstrap, parseHistograms, poorIntervals, whamWarnings, windowRows, windowsInOrder } from '../lib/wham'
+import { bhistCaveat, binNotes, centresUsed, overlapNotes, ownNumbers, parseBootstrap, parseHistograms, poorStretches, whamWarnings, windowRows, windowsInOrder } from '../lib/wham'
 import { COMMANDS } from '../lib/commands'
 import { driftLarger, type EnergyRow } from '../lib/energy'
 import { curveStats } from '../lib/curves'
 import { peaks, resultSeries, shellIn } from '../lib/rdf'
-import { parseTable } from '../../../matrix/src/lib/seq'
 import { csvMeta, curvesCsv, xvgCsv } from '../lib/csv'
 import { scdByCarbon } from '../lib/order'
 import type { RunRecord } from '../lib/record'
@@ -326,7 +327,7 @@ function WhamChart({ job, record }: { job: Job; record: RunRecord }) {
   const hist: Series[] = ordered.map((w, k) => ({ label: 'window ' + label(w.window), points: w.x.map((x, i) => [x, w.y[i]] as [number, number]), tone: 'coral', colors: colors[k] }))
   // Where the windows are: their centres from the run inputs (R5b), else, in a record from before, the histograms' peaks.
   const coords = (record.windows ?? []).map(w => w.coord), rows = windowRows(h!, coords), where = centresUsed(rows, coords, own)
-  const unit = whamUnit(coords), xlabel = 'ξ (' + unit + ')', poor = poorIntervals(h!, where.at, whamWarnings(record.log ?? '').empty, limits, unit, own), bins = binNotes(poor, [Math.min(...where.at), Math.max(...where.at)], where.by, unit)
+  const unit = whamUnit(coords), xlabel = 'ξ (' + unit + ')', poor = poorStretches(h!, where.at, whamWarnings(record.log ?? '').empty, limits, unit, own), bins = binNotes(poor, [Math.min(...where.at), Math.max(...where.at)], where.by, unit)
   const caveat = bhistCaveat(h!, Number(option('nBootstrap') ?? 0), String(option('bs-method') ?? 'b-hist'))
   // Both charts on one x range: the profile's bins and the histograms' together.
   const x = [...prof.map(p => p[0]), ...h!.x], shared = { bands: poor.intervals, share: { x: [Math.min(...x), Math.max(...x)] as [number, number] } }

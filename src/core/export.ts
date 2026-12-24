@@ -1,12 +1,14 @@
 // Every chart exports (R6a): the core's curves as the Matrix's GraphData, drawn by its own graphScene into SVG, PDF and
 // PNG (imported, so gmx-cypher's figures are the Matrix's, question 13); a result as the (de)Cypher HTML page.
 
+import { axisOf, axisUnit, X_AXIS, Y_AXIS } from '../../../matrix/src/lib/axis'
 import { graphScene, grey, gridScene, textW, toPDF, toPNG, toSVG, type GraphData, type Scene } from '../../../matrix/src/lib/export'
 import { exportLayout, type ExportPrefs, type SceneOpts } from '../../../matrix/src/lib/exportPrefs'
+import type { Stretch } from '../../../matrix/src/lib/overlap'
 import { fmtValue } from '../../../matrix/src/lib/seq'
 import { kit, type Series } from './index'
 import type { Analysis, Curve, Marks, Matrix, Palette, Pins, Plot, Prints, Rule } from './kit'
-import { poorNote, poorWords, type Interval } from '../lib/wham'
+import { poorNote, poorWords } from '../lib/wham'
 
 /** A chart as a figure: its title and file name, axes, curves (in the export theme's palette) and how it is drawn. */
 export interface Figure { title: string; sub?: string; /** What its numbers rest on (R5a: a PMF's correction, zero and range): in place of `sub`, or in rows under the figure where there is no title or it is too long for one line. */ said?: string; /** More rows under the figure: each PMF's range, an integral (R5c). */ also?: string[]; file: string; xlabel: string; ylabel: string; curves: Curve[]; y?: 'zero' | 'data'; rule?: number | null; marks?: Marks; xDigits?: number
@@ -17,7 +19,7 @@ export interface Figure { title: string; sub?: string; /** What its numbers rest
   /** The steps between the ticks of its chart on the page; one not drawn there: those set in settings, if any. */
   steps?: { x?: number; y?: number }
   /** The stretches marked on the page (R4a): the Matrix draws none, so the note says them. */
-  bands?: Interval[] }
+  bands?: Stretch[] }
 
 /** A sentence in rows of `max` px, at its spaces; a word longer than a row, as a formula typed without them, is broken after its signs, and a number longer than a row where the row ends. */
 export function rowsOf(s: string, max: number): string[] {
@@ -79,10 +81,10 @@ export function graphData(f: Figure, theme: ExportPrefs['theme'], layout: SceneO
   // legend at its right; 420 px high, or what a height asked for leaves; a y range of its own is the data's and 8 % on each side.
   const w = (layout.w ?? 820) - 102 - (layout.legend?.at === 'right' ? 260 : 0), h = layout.h ? Math.max(80, 420 + layout.h - graphScene(g, { ...layout, h: 0 }).h) : 420
   const room = (hi - lo) * 0.08 || 1, [y0, y1] = g.domain ? [g.domain.lo, g.domain.hi] : [lo - room, hi + room]
-  const set = (label: string, whole: boolean, step?: number) => ({ label, whole, steps: step ? { [kit.unitOf(label)]: step } : {} })
-  const xt = kit.axisOf(x0, x1, w, { ...kit.X_AXIS, ...set(f.xlabel, kit.xDigitsOf(f.curves[0].x) === 0, f.steps?.x) }), yt = kit.axisOf(y0, y1, h, { ...kit.Y_AXIS, ...set(f.ylabel, whole, f.steps?.y) })
+  const set = (label: string, whole: boolean, step?: number) => ({ label, whole, steps: step ? { [axisUnit(label)]: step } : {} })
+  const xt = axisOf(x0, x1, w, { ...X_AXIS, ...set(f.xlabel, kit.xDigitsOf(f.curves[0].x) === 0, f.steps?.x) }), yt = axisOf(y0, y1, h, { ...Y_AXIS, ...set(f.ylabel, whole, f.steps?.y) })
   // The Matrix writes every y label, so its step is that of the labels.
-  return { ...g, xTicks: xt.ticks.map(v => ({ v, label: xt.shown.includes(v) ? v.toFixed(xt.decimals) : '' })), yStep: +(yt.step * yt.every).toPrecision(12) }
+  return { ...g, xTicks: xt.ticks.map(v => ({ v, label: xt.shown.includes(v) ? v.toFixed(xt.decimals) : '' })), yStep: +(yt.shown.length > 1 ? yt.shown[1] - yt.shown[0] : yt.step).toPrecision(12) }
 }
 
 /** The interaction matrix as a figure (R6a), in the export theme's palette; its fingerprints each by itself, or one less another (R6c). */
@@ -160,7 +162,7 @@ export function resultPins(pins: Pins, series: Series[]): Record<string, Pins> {
   return { result: { points: pins.points.flatMap(p => { const k = key(p.key); return k ? [{ ...p, key: k }] : [] }), lines: pins.lines } }
 }
 
-export function resultAnalysis(o: { id: string; title: string; sub: string; xlabel: string; ylabel: string; series: Series[]; y?: Plot['y']; rule?: number | null; xDigits?: number; bands?: Interval[] }): Analysis | null {
+export function resultAnalysis(o: { id: string; title: string; sub: string; xlabel: string; ylabel: string; series: Series[]; y?: Plot['y']; rule?: number | null; xDigits?: number; bands?: Stretch[] }): Analysis | null {
   const x = o.series[0]?.points.map(p => p[0]) ?? []
   if (!o.series.length || o.series.some(s => s.points.length !== x.length || s.points.some((p, i) => p[0] !== x[i]))) return null
   const plot: Plot | undefined = o.y || o.rule !== undefined ? { y: o.y ?? 'zero', rule: o.rule === undefined ? 1 : o.rule, ...(o.xDigits != null ? { xDigits: o.xDigits } : {}), ...(o.bands?.length ? { bands: o.bands } : {}) } : undefined

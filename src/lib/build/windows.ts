@@ -3,10 +3,10 @@
 // once built, each window's state on the cluster (R4b). Pure: the preview, the tile, progress, the summary and the
 // server read them. kB is the Matrix's own (its PMF correction's).
 
+import type { Correction, PmfNumbers } from '../../../../matrix/src/lib/correct'
+import { isLow, LIMITS, pairBand, type Stretch } from '../../../../matrix/src/lib/overlap'
 import { BOLTZMANN } from '../../../../matrix/src/lib/pmf'
 import type { JobState } from '../cluster'
-import type { Correction, PmfNumbers } from '../correct'
-import { isLow, LIMITS, pairBand, type Interval } from '../wham'
 import { mdpSettings } from './mdp'
 import { numberWindows, SCIENCE, type Umbrella, type Window } from './plan'
 
@@ -108,7 +108,7 @@ export function predictedCurves(windows: Window[], temp: number): { n: number; a
   return w.map(v => ({ n: v.n, at: v.at, x, y: x.map(z => Math.exp(-((z - v.at) ** 2) / (2 * v.s ** 2)) / (v.s * Math.sqrt(2 * Math.PI))) }))
 }
 /** The pairs predicted low, as the stretches a chart marks (T303). */
-export const predictedLow = (windows: Window[], temp: number, limit = LIMITS.overlap): Interval[] =>
+export const predictedLow = (windows: Window[], temp: number, limit = LIMITS.overlap): Stretch[] =>
   windowRows(windows, temp, limit).flatMap(r => (r.next?.low ? [{ ...pairBand(r.at, r.at + r.next.d), word: 'predicted ' + overlapText(r.next.overlap), more: 'windows ' + r.n + ' and ' + r.next.n }] : []))
 
 /** A centre as the page writes it: two decimals, up to four when it has them (0.40, 0.425), never rounded to two (batch 6 review, finding 6). */

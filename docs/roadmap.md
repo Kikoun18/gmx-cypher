@@ -429,7 +429,7 @@ From [`batch-8a.md`](batch-8a.md) (session 7 of 11, run after 8b to 8d): everyth
 - [x] Questions answered (T495–T504) — **stop**
 
 ### Phase 1: The same rules and figures (R1, R2)
-- [ ] R1 One copy
+- [x] R1 One copy (T505–T507)
 - [ ] R2 Figures — **stop**
 
 ### Phase 2: A result as a set (R3)

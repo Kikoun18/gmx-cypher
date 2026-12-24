@@ -2,9 +2,9 @@
 // called poor; which points of an umbrella PMF count (R5a), and where an RDF's first shell is sought (T343);
 // kept in this browser.
 
-import { PMF_RANGE } from '../lib/correct'
+import { PMF_RANGE } from '../../../matrix/src/lib/correct'
+import { LIMITS } from '../../../matrix/src/lib/overlap'
 import { cleanShell } from '../lib/rdf'
-import { LIMITS } from '../lib/wham'
 import { STEP_UNITS, useChartPrefs } from '../core/chartPrefs'
 import { FieldHint } from '../ui/label'
 import { NumberField } from '../ui/number-field'

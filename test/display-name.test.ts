@@ -73,10 +73,10 @@ describe('a chart named from the title template (R3b, T273, T302)', () => {
     expect([[m, p], [m, pg], [p, pg], [w, a], [m, undefined]].map(l => chartTitle(TITLE, l, today))).toEqual(['RDF – o111', 'RDF – MMMMMMMM', 'RDF', 'PMF – o111/MMMMMMMM', today]);
   });
 
-  it('a template of your own: an empty field takes the words before it with it', () => {
+  it('a template of your own, by the Matrix\'s rule (T501): an empty field takes the separators before it with it, a word stays', () => {
     const f = at('/s/hmr/o111/MMMMMMMM/9.us/3'), none = { ...f, run: '' };
     expect(chartTitle('{sequence} on {column}, run {run} ({analysis}, {method})', [f], today)).toBe('MMMMMMMM on o111, run c (RDF, hmr)');
-    expect(chartTitle('{analysis} – run {run} – {project}/{sequence}', [none], today)).toBe('RDF – Peptides/MMMMMMMM');
+    expect(chartTitle('{analysis} – run {run} – {project}/{sequence}', [none], today)).toBe('RDF – run – Peptides/MMMMMMMM');
     expect(chartTitle('{column} – {analysis}', [{ ...f, column: '' }], today)).toBe('RDF');
     expect(chartTitle('{nothing} {analysis}', [f], today)).toBe('{nothing} RDF');
   });

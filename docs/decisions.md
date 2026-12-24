@@ -637,3 +637,11 @@ The questions are in [`batch-8a-phase0.md`](batch-8a-phase0.md), section 10. The
 | T502 | **Beside a system gmx-cypher didn't build, the `.mdp` file whose every setting has the value the run had starts ticked** (question 8 a); any other starts unticked, with what differs. | The file that ran goes along without a press, and you see it before sending. |
 | T503 | **The mdp reader is the Matrix's, with GROMACS's rule on `-`, `_` and empty lines (T490) applied to the text before it.** | One parser, `matrix/` unchanged, and T490 stays. |
 | T504 | **The kit gets the Matrix's functions as an argument, and the HTML export writes them as text beside it**, each with the helpers it calls under the names of that build. | `toString()` of the kit carries only what is inside it, and of one function alone it fails in a built page (tried). |
+
+### Phase 1 (R1, R2), 2026-12-24
+
+| ID | Decision | Why |
+|---|---|---|
+| T505 | **What gmx-cypher shares with the Matrix has its tests there** (R1): the 87 tests of `correct.ts` and the tick table went with the copies, since the Matrix runs the same ones on the same files. In their place `test/numbers.test.ts` compares 636 results (every xvg fixture's chart, WHAM's overlaps and marks, each correction, zero and range, the plans, the mdp files, legends and titles) with what batch 8d's code gave, saved once in `test/fixtures/numbers-8d.json`. | One copy of the tests too, and a check that no number changed. |
+| T506 | **The words of marked stretches stand where the Matrix puts them**, 2 to 4 px lower than before (R1). Which words are written, and where the stretches are, is as before. | One rule in both apps. |
+| T507 | **`mdpValue`, `mdpSettings` and `mdpSummary` keep their names here** (R1), each one line over the Matrix's: the text first gets T490's rule (T503). `tellApart`, `peakOf` and `numbersOf` stay too: they share a name with the Matrix's and do something else. | No caller changes, and the test that nothing is defined twice says why these are left out. |

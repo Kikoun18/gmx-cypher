@@ -13,9 +13,9 @@ import { fromFiles, fromRecord, type RecordLike } from '../src/decypher/parse';
 import { asPmf, calledPmf, cleanPmfView, oneGraph, pinsBack, pinsOn, PMF_VIEW, WRITTEN, type PmfView } from '../src/decypher/pmfGraph';
 import { checkView, DEFAULT_VIEW, viewOf } from '../src/decypher/state';
 import { pmfNumbers } from '../src/lib/build/pmf';
-import { PMF_RANGE, umbrellaRange } from '../src/lib/correct';
+import { PMF_RANGE, umbrellaRange } from '../../matrix/src/lib/correct';
 import type { PmfFiles } from '../src/lib/freeEnergy';
-import { LIMITS } from '../src/lib/wham';
+import { LIMITS } from '../../matrix/src/lib/overlap';
 import { RUNNER } from './helpers';
 
 const text = (f: string) => readFileSync(RUNNER + 'test/fixtures/' + f, 'utf8'), W = [0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7];

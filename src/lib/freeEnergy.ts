@@ -1,16 +1,17 @@
 // A free energy as its job's record says it (R5a), whichever method gave it: one name per method, the curve, its
 // temperature, coordinate and windows, the marks where its sampling is poor, and the numbers with what stands beside
-// them. For the overview's card and compare; the arithmetic is correct.ts's.
+// them. For the overview's card and compare; the arithmetic is the Matrix's correct.ts.
 
+import { CORRECTIONS, leftOut, needsTemp, numbersOf, rangeText, sharedRange, shifted, umbrellaRange, uncentred, within, zeroOf, type Correction, type Curve, type How, type PmfNumbers, type PmfRange, type Zero } from '../../../matrix/src/lib/correct'
+import type { Limits, Stretch } from '../../../matrix/src/lib/overlap'
 import { quantityOf } from '../core/cards'
 import { parseXvg } from '../decypher/parse'
-import { CORRECTIONS, leftOut, needsTemp, numbersOf, rangeText, sharedRange, shifted, umbrellaRange, uncentred, within, zeroOf, type Correction, type Curve, type How, type PmfNumbers, type PmfRange, type Zero } from './correct'
 import { whamUnit, type AwhUnit } from './awh'
 import { lastFrame } from './build/pmf'
 import { METHODS, methodKind, type PmfKind } from './displayName'
 import type { PullCoord } from './gmxText'
 import type { RunRecord } from './record'
-import { centresUsed, ownNumbers, parseHistograms, poorIntervals, whamWarnings, windowRows, type Interval, type Limits } from './wham'
+import { centresUsed, ownNumbers, parseHistograms, poorStretches, whamWarnings, windowRows } from './wham'
 
 /** What POST /api/pmf answers (server/pmf.ts): a PMF's record and files, each file as its job wrote it, or why not. */
 export interface PmfFiles {
@@ -34,7 +35,7 @@ export interface Pmf {
   /** The windows' centres; empty for AWH. */
   centres: number[]
   /** Where the sampling is poor, as the WHAM result marks it, or why nothing is marked. */
-  marks: Interval[]; unmarked?: string
+  marks: Stretch[]; unmarked?: string
   /** What its band means. */
   band: string
   correction: { how: Correction; why: string }
@@ -83,7 +84,7 @@ export function pmfOf(f: PmfFiles, limits: Limits): Pmf {
     return {
       ...base, time: null, curve, lost, problem, unit, temp: temp > 0 ? temp : null, tempFrom: temp > 0 ? "the WHAM job's -temp" : 'no -temp in its record',
       centres: known.map(c => c.init).sort((a, b) => a - b),
-      marks: h && rows.length ? poorIntervals(h, centresUsed(rows, coords).at, whamWarnings(r.log ?? '').empty, limits, unit, ownNumbers(r.windows)).intervals : [],
+      marks: h && rows.length ? poorStretches(h, centresUsed(rows, coords).at, whamWarnings(r.log ?? '').empty, limits, unit, ownNumbers(r.windows)).intervals : [],
       ...(h ? {} : { unmarked: 'low overlap and poor sampling are not marked: ' + (f.histoProblem ?? 'its record names no histograms') }),
       band: n > 0 ? '± one standard deviation over ' + n + ' bootstraps' : 'none: no bootstraps',
       correction: suggested(first?.geometry ?? '', first?.dim ?? read?.coord?.dim, why || 'its record has none'),
@@ -102,7 +103,7 @@ export interface PmfRow { p: Pmf; temp: number | null; tempFrom: string; range: 
   curve: Curve; span: { from: number; to: number } | null }
 
 /** What stands beside a minimum: below the first window, where the chart is marked, or at the end of its range. */
-export function minimumNotes(n: PmfNumbers, first: number | null, unit = 'nm', marks: Interval[] = []): string[] {
+export function minimumNotes(n: PmfNumbers, first: number | null, unit = 'nm', marks: Stretch[] = []): string[] {
   const at = marks.filter(m => !m.quiet && n.at >= m.from && n.at <= m.to).map(m => m.word)
   return [
     ...(first != null && n.at < first ? ["its minimum lies below the first window's centre, " + first + ' ' + unit + ', where few or no samples may be'] : n.edge ? ['its minimum is at the edge of the range'] : []),

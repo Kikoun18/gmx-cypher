@@ -2,12 +2,12 @@
 // correction, the points, and one PMF's difference from the others; each of these in words. The page, its figures, its
 // CSV and the HTML page all draw what oneGraph says, so none can leave out what another names. The arithmetic is correct.ts's.
 
+import { CORRECTIONS, differenceOf, integral, leftOut, needsTemp, parseFormula, rangeText, within, type Correction, type How, type PmfRange, type Zero } from '../../../matrix/src/lib/correct'
+import type { Limits } from '../../../matrix/src/lib/overlap'
 import { likeOf } from '../core/cards'
 import { kit } from '../core/index'
 import type { Analysis, Pins } from '../core/kit'
-import { CORRECTIONS, differenceOf, integral, leftOut, needsTemp, parseFormula, rangeText, within, type Correction, type How, type PmfRange, type Zero } from '../lib/correct'
 import { pmfOf, pmfRows, suggestions, temperatures, without, type PmfFiles, type PmfRow } from '../lib/freeEnergy'
-import type { Limits } from '../lib/wham'
 import { facts } from './parse'
 
 /** How the graph shows PMFs, kept with the view: `zero` null: the one it starts with (T321); `minus`: the result the others are shown minus; `temps`: typed, by result; `called`: dropped files called a PMF, with their names. */

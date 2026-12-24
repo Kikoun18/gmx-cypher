@@ -32,7 +32,7 @@ import { add, leaveOut, previewAdd, previewRerun, putBack, rerun, takeOut, Unans
 import type { AddAsk, RerunAsk } from '../src/lib/build/windows';
 import { checkSystems } from './syscheck';
 import { OVERVIEW_MAX, OVERVIEW_TEMPLATE } from '../src/lib/build/overview';
-import { cleanRange } from '../src/lib/correct';
+import { cleanRange } from '../../matrix/src/lib/correct';
 import { stateOf } from '../src/lib/cluster';
 import { mdrunHead } from '../src/lib/build/mdrun';
 import { DEFAULT_PROFILES, DEFAULT_QUEUE, profileOf, profileProblem, SCRIPTED_STAGES } from '../src/lib/build/qq';

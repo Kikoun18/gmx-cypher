@@ -3,10 +3,11 @@
 // job's g(r) and groups, its structure without solvent, and the comparison graph as it was. Paths of this
 // machine stay out: structures and jobs are named s1, a1….
 
+import { PMF_RANGE, type PmfRange } from '../../../matrix/src/lib/correct'
 import { KIT_DATA, kit, toRanges } from '../core/index'
+import { sharedSource } from '../core/shared'
 import { decypherKit, type Analysis, type ColorBy, type ExportAnalysis, type ExportData, type Peak, type Pins, type Prints, type Rule, type Struct, type Tone } from '../core/kit'
 import type { ThemeTokens } from '../core/tokens'
-import { PMF_RANGE, type PmfRange } from '../lib/correct'
 import { interactionMatrix, isRdf, rowNotes, rulesOf } from './matrix'
 import { linesOf, oneGraph, PMF_VIEW, pinsOn, type PmfView } from './pmfGraph'
 import { chartTitle, TITLE } from '../lib/displayName'
@@ -217,10 +218,10 @@ button:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
 const vars = (t: Record<string, string>) => Object.entries(t).map(([k, v]) => '--' + k + ':' + v).join(';')
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
-/** The whole page: fonts as data, both themes' tokens, the kit's source and the data, inline. */
+/** The whole page: fonts as data, both themes' tokens, the kit's source, the Matrix's functions it draws with, and the data, inline. */
 export function exportHtml(data: ExportData, fonts: Fonts = {}): string {
-  const src = decypherKit.toString()
-  if (/<\/script/i.test(src)) throw new Error('the kit\'s source holds </script>: it cannot be put inline')
+  const src = decypherKit.toString(), shared = sharedSource()
+  if (/<\/script/i.test(src + shared)) throw new Error('the kit\'s source holds </script>: it cannot be put inline')
   const face = (b64: string | undefined, weight: number, family = 'mononoki', range = '') => (b64 ? '@font-face{font-family:' + family + ';src:url(data:font/woff2;base64,' + b64 + ') format("woff2");font-weight:' + weight + ';font-style:normal;font-display:swap' + (range ? ';unicode-range:' + range : '') + '}\n' : '')
   const title = data.header && data.header !== DEFAULT_HEADER ? data.header : DEFAULT_HEADER + ' · ' + (data.analyses.length === 1 ? data.analyses[0].title : data.analyses.length + ' RDFs')
   return '<!doctype html>\n<html lang="en" data-theme="' + data.theme + '">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n'
@@ -229,7 +230,7 @@ export function exportHtml(data: ExportData, fonts: Fonts = {}): string {
     + ':root,[data-theme="light"]{' + vars(data.tokens.light) + ';color-scheme:light}\n[data-theme="dark"]{' + vars(data.tokens.dark) + ';color-scheme:dark}\n' + CSS + '\n</style>\n</head>\n<body>\n'
     + '<div id="app"><p style="padding:20px">This page draws with JavaScript: turn it on to see the structures and charts.</p></div>\n'
     + '<script type="application/json" id="dc-data">' + JSON.stringify(data).replace(/</g, '\\u003c') + '</script>\n'
-    + '<script>\n(function () {\nvar kit = (' + src + ')(' + JSON.stringify(KIT_DATA).replace(/</g, '\\u003c') + ');\nkit.mount(document.getElementById("app"), JSON.parse(document.getElementById("dc-data").textContent));\n})();\n</script>\n</body>\n</html>\n'
+    + '<script>\n(function () {\nvar kit = (' + src + ')(' + JSON.stringify(KIT_DATA).replace(/</g, '\\u003c') + ', ' + shared + ');\nkit.mount(document.getElementById("app"), JSON.parse(document.getElementById("dc-data").textContent));\n})();\n</script>\n</body>\n</html>\n'
 }
 
 /** The page's fonts as base64: mononoki 400 and 700, and Archivo 800 for titles (T160), latin and latin-ext. */
