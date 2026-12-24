@@ -504,7 +504,7 @@ From [`batch-8d.md`](batch-8d.md) (session 10 of 11): the four variants (origina
 
 ### Phase 2: Complete to the PMF (R3, R2b)
 - [x] R3 mdp files for 2 fs (T471–T475)
-- [ ] R2b The four templates — **stop**
+- [x] R2b The four templates (T476–T480) — **stop**
 
 ### Phase 3: Several variants, and finish (R4)
 - [ ] R4 One system in several variants, built and compared

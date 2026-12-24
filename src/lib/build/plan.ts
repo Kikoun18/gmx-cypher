@@ -60,7 +60,11 @@ export interface Science {
   umbrella: Umbrella
 }
 
-export interface BuildPlan { format: typeof PLAN_FORMAT; version: number; name: string; science: Science; stages: Stage[] }
+export interface BuildPlan { format: typeof PLAN_FORMAT; version: number; name: string; science: Science; stages: Stage[]
+  /** In a saved plan: which of the four variants are ticked (T457). The plan being built has its methods in the systems. */
+  variants?: Four }
+/** The four variants as methods (T452): the end of their names, one for all, and the ones ticked. */
+export interface Four { end: string; ticked: VariantKey[] }
 
 const t = (type: TileType, mol?: Molecule, on = true): Tile => (mol ? { type, on, mol } : { type, on })
 const WALKERS = [0.4, 0.6, 0.8, 1.0, 1.5, 2.0, 2.5, 3.0]
@@ -213,6 +217,28 @@ export function systemsOf(s: Systems): System[] {
   return out
 }
 
+/** The four as methods (8d R2b): `original+6`, `fast+6`, `hmr+6`, `hmr+fast+6`, the 6 typed once for all (T452). */
+export const END = '6'
+export const fourName = (v: VariantKey, end: string) => v + '+' + end
+/** Why the four names can't end so, or null. */
+export function endProblem(end: string): string | null {
+  if (!end) return 'the four names need an end'
+  const why = (v: Variant, m: string) => { const says = nameAgainst(m, v).stop[0]; return nameProblem('method', m) ?? (says ? m + ': ' + says : null) }
+  return VARIANTS.reduce<string | null>((no, v) => no ?? why(v, fourName(variantKey(v), end)), null)
+}
+/** Which of the four are methods of the systems, each in its own variant. */
+export const tickedFour = (s: Systems, end: string): VariantKey[] => VARIANTS.map(variantKey).filter(k => s.methods.includes(fourName(k, end)) && variantKey(methodVariant(s, fourName(k, end))) === k)
+/**
+ * The systems with these of the four ticked: a method added is ticked for every saccharide and sequence another method
+ * is, one left out goes with its cells, and every other method stays. `was`: the end their names had, when it is another.
+ */
+export function tickFour(s: Systems, { end, ticked }: Four, was = end): Systems {
+  const names = new Map(tickedFour(s, was).map(k => [fourName(k, was), fourName(k, end)])), named = (m: string) => names.get(m) ?? m, had = [...names.values()], want = ticked.map(k => fourName(k, end))
+  const cells = [...tickedCells(s)].map(c => { const i = c.indexOf('/'); return named(c.slice(0, i)) + c.slice(i) }), kept = [...new Set(s.methods.map(named))], fresh = want.filter(m => !kept.includes(m))
+  const next = { ...s, methods: [...kept.filter(m => !had.includes(m) || want.includes(m)), ...fresh], ...(s.variants && { variants: Object.fromEntries(Object.entries(s.variants).filter(([m]) => !names.has(m) && !had.includes(m) && !want.includes(m))) }) }
+  return cellsOf(s).length ? withTicked(next, new Set([...cells, ...fresh.flatMap(m => cells.map(c => m + c.slice(c.indexOf('/'))))])) : withoutOnly(next)
+}
+
 /** Every cell of the lists, methods × saccharides × sequences, in build order (T270). */
 export const cellsOf = (s: Pick<Systems, 'methods' | 'saccharides' | 'sequences'>) => s.methods.flatMap(m => s.saccharides.flatMap(c => s.sequences.map(q => cellKey(m, c, q))))
 /** The cells ticked in the grid: `only`, or every cell without it. */
@@ -286,6 +312,8 @@ export function planProblems(raw: unknown): string[] {
   if (o.version > PLAN_VERSION) return ['this build plan was made by a newer gmx-cypher (version ' + o.version + '); this one reads version ' + PLAN_VERSION]
   const out: string[] = []
   if (typeof o.name !== 'string' || !o.name.trim()) out.push('a build plan needs a name')
+  const four: unknown = o.variants
+  if (four !== undefined && !(isObject(four) && typeof four.end === 'string' && !endProblem(four.end) && Array.isArray(four.ticked) && four.ticked.every(k => VARIANTS.some(v => variantKey(v) === k)))) out.push('its variants are not the end of the four names and which are ticked')
   if (!Array.isArray(o.stages) || o.stages.map(s => s?.id).join() !== STAGES.map(s => s.id).join()) out.push('its stages are not ' + STAGES.map(s => s.name).join(', '))
   else for (const s of o.stages) if (!Array.isArray(s.tiles) || s.tiles.some(x => !x || typeof x.type !== 'string' || typeof x.on !== 'boolean')) out.push('stage ' + s.id + ' has a tile without a type')
   const sc = o.science as Partial<Science> | undefined

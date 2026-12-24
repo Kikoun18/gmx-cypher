@@ -1,13 +1,16 @@
 import * as React from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, GripVertical, Plus, X } from 'lucide-react'
 import { getJson, postJson } from '../api'
-import type { BuildDraft } from '../buildDraft'
-import { ownMdps, planProblems, STAGES, systemsOf, upgradePlan, type BuildPlan, type MdpStage, type Science, type StageId, type System } from '../lib/build/plan'
+import { opened, toSave, type BuildDraft } from '../buildDraft'
+import type { BuildCheck } from '../buildCheck'
+import { DT_WITHOUT_HMR, fs, stageFile } from '../lib/build/mdp'
+import { afterPull, alone, END, endProblem, fourName, ownMdps, planProblems, STAGES, systemsOf, tickedFour, tickFour, upgradePlan, variantKey, variantName, variantProblems, VARIANTS, type BuildPlan, type Four, type MdpStage, type Science, type StageId, type System, type Variant } from '../lib/build/plan'
 import { orderProblems, planSystem } from '../lib/build/steps'
 import { CATS, firstSystem, keyOf, KINDS, pills, stepLine, tileSteps, toneOf, where } from '../lib/build/tiles'
 import { toneSoft, toneSolid, toneText } from '../lib/tones'
 import { cn } from '../lib/utils'
 import { Button } from '../ui/button'
+import { Checkbox } from '../ui/checkbox'
 import { Input } from '../ui/input'
 import { Status } from '../ui/status'
 import { NO_UMBRELLA_CHECK, type UmbrellaCheck } from '../lib/build/windows'
@@ -44,10 +47,50 @@ function Palette({ onAdd }: { onAdd: (key: string) => void }) {
   )
 }
 
-/** symbuilder · build (R3c): the palette, the stack by stage, and the selected tile with its commands for the first system. */
-export function BuildView({ draft, setDraft, gmx, umbrella = null }: { draft: BuildDraft; setDraft: React.Dispatch<React.SetStateAction<BuildDraft>>; gmx: string
-  /** The umbrella windows' checks, for the temperature their widths are worked out at (R2b). */
-  umbrella?: UmbrellaCheck | null }) {
+/** Whether a variant can be built with this plan's mdp files, by the build check: no hydrogen masses tile, a time step it doesn't hold, a file missing, or ready. */
+function Ready({ plan, v, name, check }: { plan: BuildPlan; v: Variant; name: string; check: BuildCheck }) {
+  const files = STAGES.flatMap(s => (s.id !== 'sb' && plan.stages.some(x => x.id === s.id && x.on) ? [{ stage: s.name, ...stageFile(plan.science, s.id, v, check.mdps) }] : []))
+  const tile = variantProblems(plan, alone({ method: name, saccharide: 'x', sequence: 'a', variant: v }))[0], long = files.filter(f => f.long), gone = files.filter(f => f.row?.found === false), made = files.filter(f => f.made).length
+  return tile ? <Status level="error" word="stops">{tile.replace(name + ': ', '')}</Status>
+    : long.length ? <Status level="error" word="stops">over {fs(DT_WITHOUT_HMR)}: {long.map(f => f.stage).join(', ')} · see files</Status>
+    : gone.length ? <Status level="warning" word="missing">{gone.map(f => f.path).join(', ')}</Status>
+    : <Status level="ok" word="ready">{made ? made + (made === 1 ? ' file' : ' files') + ' made for ' + fs(DT_WITHOUT_HMR) + ', yours unchanged' : 'your files, as they are'}</Status>
+}
+
+/** The four variants of the build plan side by side (8d R2b): a tick makes one a method in systems, under a name whose end is typed once for all; and what they share. */
+function Variants({ draft, setDraft, check }: { draft: BuildDraft; setDraft: React.Dispatch<React.SetStateAction<BuildDraft>>; check: BuildCheck | null }) {
+  const { plan, systems } = draft, sc = plan.science, end = draft.end ?? END, on = tickedFour(systems, end), after = afterPull(plan), [typed, setTyped] = React.useState<string | null>(null), wrong = typed == null ? null : endProblem(typed)
+  const tick = (four: Four) => setDraft(d => ({ ...d, end: four.end, systems: tickFour(d.systems, four, d.end ?? END) }))
+  const range = (v: number[], unit = '') => { const [a, b] = [Math.min(...v), Math.max(...v)]; return (a === b ? a : a + ' to ' + b) + unit }
+  return (
+    <section aria-label="variants of this build plan" className="mb-5 flex flex-col gap-3 rounded-2xl border border-border bg-card p-4">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex flex-1 flex-col gap-1"><h2 className="m-0 text-heading">variants of this build plan</h2><p className="m-0 text-caption text-muted-foreground">tick the ones to build: each becomes a method in systems, with its own folder, for the saccharides and sequences ticked there</p></div>
+        <label className="flex items-center gap-2 text-caption text-muted-foreground">their names end in<Input size="sm" aria-label="the end of the four names" value={typed ?? end} onChange={e => setTyped(e.target.value.trim())} onBlur={() => { if (typed == null || wrong) return; tick({ end: typed, ticked: on }); setTyped(null) }} className="w-[72px]" /></label>
+        <Button size="sm" variant="outline" disabled={on.length === VARIANTS.length} onClick={() => tick({ end, ticked: VARIANTS.map(variantKey) })}>all four</Button>
+      </div>
+      {wrong && <Status level="error" word="not a name">{wrong}</Status>}
+      <div className="grid grid-cols-4 gap-3 max-[1100px]:grid-cols-2">{VARIANTS.map(v => {
+        const k = variantKey(v), ticked = on.includes(k), name = fourName(k, end)
+        return (
+          <div key={k} className={cn('flex flex-col gap-2 rounded-xl border bg-background/40 p-3 text-caption', ticked ? 'border-[var(--state)] ring-1 ring-[var(--state)]' : 'border-border')}>
+            <label className="flex cursor-pointer items-center gap-2.5 text-control"><Checkbox checked={ticked} onCheckedChange={c => tick({ end, ticked: c ? [...on, k] : on.filter(x => x !== k) })} />{variantName(v)}</label>
+            <dl className="m-0 grid grid-cols-[58px_minmax(0,1fr)] gap-y-1">
+              {[['folder', name], ['masses', v.hmr ? 'hydrogen masses repartitioned (gromologist)' : 'as the force field has them'], ['water', v.fast ? 'TIP3PF' : 'TIP3P'], ['step', 'up to ' + (v.hmr ? '4 fs' : fs(DT_WITHOUT_HMR))], ['500 ns', v.hmr ? '125,000,000 steps' : '250,000,000 steps, twice those at 4 fs']].map(([a, b]) => <React.Fragment key={a}><dt className="text-muted-foreground">{a}</dt><dd className="m-0 [overflow-wrap:anywhere]">{b}</dd></React.Fragment>)}
+            </dl>
+            {check && <Ready plan={plan} v={v} name={name} check={check} />}
+          </div>
+        )
+      })}</div>
+      <div className="flex items-center gap-2"><span className="text-label uppercase text-muted-foreground">the same in all of them</span><span className="h-px flex-1 bg-border" /></div>
+      <span className="flex flex-wrap gap-x-4 gap-y-1 text-caption">{['box ' + sc.box + ' nm', 'salt ' + sc.salt + ' M', 'ions ±' + sc.ionCharge + ' e', ...(after.includes('walkers') ? [sc.walkers.length + ' walkers, ' + range(sc.walkers, ' nm')] : []), ...(after.includes('us') ? [sc.umbrella.windows.length + ' windows, k ' + range(sc.umbrella.windows.map(w => w.k))] : []), sc.forcefield].map(x => <span key={x}>{x}</span>)}</span>
+      <span className="text-caption text-muted-foreground">one plan holds all four, so a change to any of these is made in all of them at once · what differs is the mdp file of each stage: <a href="#symbuilder/files" className="underline underline-offset-[3px]">files</a></span>
+    </section>
+  )
+}
+
+/** symbuilder · build (R3c): the four variants, the palette, the stack by stage, and the selected tile with its commands for the first system. */
+export function BuildView({ draft, setDraft, gmx, check = null }: { draft: BuildDraft; setDraft: React.Dispatch<React.SetStateAction<BuildDraft>>; gmx: string; check?: BuildCheck | null }) {
   const plan = draft.plan, sys = firstSystem(draft), all = React.useMemo(() => planSystem(plan, sys, { base: '{base}' }), [plan, sys])
   const [sel, setSel] = React.useState<Sel>({ s: 0, t: plan.stages[0].tiles.findIndex(t => t.type === 'pdb2gmx') })
   const [folded, setFolded] = React.useState<StageId[]>([])
@@ -70,11 +113,12 @@ export function BuildView({ draft, setDraft, gmx, umbrella = null }: { draft: Bu
     else if (drag && plan.stages[drag.s].id === plan.stages[to.s].id) { setPlan(move(plan, drag, to)); setSel(to) }
     setDrag(null)
   }
-  return (
+  return (<>
+    <Variants draft={draft} setDraft={setDraft} check={check} />
     <div className="grid grid-cols-[250px_minmax(0,1fr)_360px] items-start gap-5 max-[1180px]:grid-cols-[minmax(0,1fr)_330px]">
       <div className="max-[1180px]:hidden"><Palette onAdd={k => add(k)} /></div>
       <div className="flex flex-col gap-3">
-        <PlanBar draft={draft} setPlan={setPlan} />
+        <PlanBar draft={draft} setDraft={setDraft} />
         <div className="flex flex-col gap-1 rounded-xl border border-border bg-card px-4 py-3 text-control">
           <span className="flex flex-wrap items-center gap-2">for each system
             <span className={cn('rounded-full px-2 py-px text-caption', toneSoft.coral)}>{'{method}'} × {draft.systems.methods.length}</span>
@@ -125,9 +169,9 @@ export function BuildView({ draft, setDraft, gmx, umbrella = null }: { draft: Bu
           )
         })}
       </div>
-      {tileOf(current) && <Inspector plan={plan} setPlan={setPlan} si={current.s} ti={current.t} sys={sys} gmx={gmx} umbrella={umbrella ?? NO_UMBRELLA_CHECK} />}
+      {tileOf(current) && <Inspector plan={plan} setPlan={setPlan} si={current.s} ti={current.t} sys={sys} gmx={gmx} umbrella={check?.umbrella ?? NO_UMBRELLA_CHECK} />}
     </div>
-  )
+  </>)
 }
 
 /** Removing a tile is armed on the first click and done on the second (Morpheus). */
@@ -138,24 +182,25 @@ function RemoveTile({ label, onRemove }: { label: string; onRemove: () => void }
 }
 
 /** The plan's name, saved build plans, and the plan as a JSON file (T209). */
-function PlanBar({ draft, setPlan }: { draft: BuildDraft; setPlan: (p: BuildPlan) => void }) {
+function PlanBar({ draft, setDraft }: { draft: BuildDraft; setDraft: React.Dispatch<React.SetStateAction<BuildDraft>> }) {
+  const open = (p: BuildPlan) => setDraft(d => opened(d, p))
   const [saved, setSaved] = React.useState<{ id: string; name: string; problems: string[] }[]>([])
   const [said, setSaid] = React.useState(''), [clash, setClash] = React.useState(false)
   const list = React.useCallback(() => { getJson<typeof saved>('/api/builds').then(setSaved, () => {}) }, [])
   React.useEffect(list, [list])
   const save = async (replace = false) => {
-    try { await postJson('/api/builds' + (replace ? '?replace=1' : ''), draft.plan); setSaid('saved'); setClash(false); list() }
+    try { await postJson('/api/builds' + (replace ? '?replace=1' : ''), toSave(draft)); setSaid('saved'); setClash(false); list() }
     catch (e) { const m = (e as Error).message; setSaid(m); setClash((e as { status?: number }).status === 409) }
   }
-  const load = async (id: string) => { try { setPlan(await getJson<BuildPlan>('/api/builds/' + encodeURIComponent(id))); setSaid('loaded ' + id) } catch (e) { setSaid((e as Error).message) } }
-  const exportJson = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(draft.plan, null, 2) + '\n'], { type: 'application/json' })); a.download = draft.plan.name + '.build.json'; a.click(); URL.revokeObjectURL(a.href) }
+  const load = async (id: string) => { try { open(await getJson<BuildPlan>('/api/builds/' + encodeURIComponent(id))); setSaid('loaded ' + id) } catch (e) { setSaid((e as Error).message) } }
+  const exportJson = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(toSave(draft), null, 2) + '\n'], { type: 'application/json' })); a.download = draft.plan.name + '.build.json'; a.click(); URL.revokeObjectURL(a.href) }
   const importJson = async (f: File | undefined) => {
     if (!f) return
-    try { const p = upgradePlan(JSON.parse(await f.text())) as BuildPlan, problems = planProblems(p); if (problems.length) setSaid(problems.join('; ')); else { setPlan(p); setSaid('opened ' + f.name) } } catch { setSaid(f.name + ' is not JSON') }
+    try { const p = upgradePlan(JSON.parse(await f.text())) as BuildPlan, problems = planProblems(p); if (problems.length) setSaid(problems.join('; ')); else { open(p); setSaid('opened ' + f.name) } } catch { setSaid(f.name + ' is not JSON') }
   }
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Input aria-label="build plan name" value={draft.plan.name} onChange={e => setPlan({ ...draft.plan, name: e.target.value })} className="w-[300px]" />
+      <Input aria-label="build plan name" value={draft.plan.name} onChange={e => { const name = e.target.value; setDraft(d => ({ ...d, plan: { ...d.plan, name } })) }} className="w-[300px]" />
       <Button variant="outline" size="sm" onClick={() => save()}>save build plan</Button>
       {clash && <Button variant="outline" size="sm" onClick={() => save(true)}>replace it</Button>}
       {saved.length > 0 && (
@@ -166,6 +211,7 @@ function PlanBar({ draft, setPlan }: { draft: BuildDraft; setPlan: (p: BuildPlan
       <Button variant="ghost" size="sm" onClick={exportJson}>export json</Button>
       <label className="cursor-pointer text-caption underline-offset-[3px] hover:underline">import json<input type="file" accept=".json,application/json" className="sr-only" onChange={e => importJson(e.target.files?.[0])} /></label>
       <span className="text-caption text-muted-foreground" aria-live="polite">{said}</span>
+      <span className="basis-full text-caption text-muted-foreground">saved with the variants ticked; opening it ticks them again · a plan saved before opens as it did and leaves your methods alone</span>
     </div>
   )
 }

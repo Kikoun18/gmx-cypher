@@ -41,6 +41,27 @@ describe('symbuilder · build', () => {
     expect(html.match(/>in this build</g)).toHaveLength(6);
     expect(html.match(/>left out</g)).toHaveLength(2);
   });
+  it('the four variants: the ones that are methods ticked, what each has, and whether its files are ready (8d R2b)', () => {
+    const row = (path: string, dt: number | null, found = true) => ({ path: 'inputs/' + path, stages: [], found, summary: found ? { hashed: [], dt, nsteps: null, ns: null, pull: false, pullNstxout: null } : null });
+    const rows = [row('minim.mdp', null), row('eq_nvt.mdp', 0.001), row('eq_npt.mdp', 0.001), row('awh.mdp', 0.002), row('awh_hmr.mdp', 0.004), row('pull.mdp', 0.004)];
+    const cards = (mdps: typeof rows, plan = draft.plan) => {
+      const text = renderToStaticMarkup(createElement(BuildView, { draft: { ...draft, plan }, setDraft: noop, gmx: 'gmx', check: { mdps, umbrella: null } as never })).split('aria-label="variants of this build plan"')[1].split('the same in all of them')[0];
+      return text.split('<label').slice(2).map(c => [/aria-checked="(\w+)"/.exec(c)![1], c.replace(/<svg.*?<\/svg>/g, '').replace(/^[^>]*>/, '').replace(/<[^>]+>/g, ' ').replace(/ +/g, ' ').trim()]);
+    };
+    expect(cards(rows)).toEqual([
+      ['false', 'original folder original+6 masses as the force field has them water TIP3P step up to 2 fs 500 ns 250,000,000 steps, twice those at 4 fs ready 1 file made for 2 fs, yours unchanged'],
+      ['false', 'fast water folder fast+6 masses as the force field has them water TIP3PF step up to 2 fs 500 ns 250,000,000 steps, twice those at 4 fs ready 1 file made for 2 fs, yours unchanged'],
+      ['false', 'hmr folder hmr+6 masses hydrogen masses repartitioned (gromologist) water TIP3P step up to 4 fs 500 ns 125,000,000 steps ready your files, as they are'],
+      ['true', 'hmr + fast water folder hmr+fast+6 masses hydrogen masses repartitioned (gromologist) water TIP3PF step up to 4 fs 500 ns 125,000,000 steps ready your files, as they are'],
+    ]);
+    const says = (c: string[][]) => c.map(([, t]) => /(ready|stops|missing) .*$/.exec(t)![0]);
+    expect(says(cards([row('awh.mdp', 0.004), row('awh_hmr.mdp', 0.004, false), row('eq_npt.mdp', 0.004), row('pull.mdp', 0.002)]))).toEqual(['stops over 2 fs: npt, awh · see files', 'stops over 2 fs: npt, awh · see files', 'missing inputs/awh_hmr.mdp', 'missing inputs/awh_hmr.mdp']);
+    const noTile = { ...draft.plan, stages: draft.plan.stages.map(s => ({ ...s, tiles: s.tiles.map(t => (t.type === 'hmr' ? { ...t, on: false } : t)) })) };
+    expect(says(cards(rows, noTile)).map(t => t.split(' ')[0])).toEqual(['ready', 'ready', 'stops', 'stops']);
+    // What all four share: only what this plan builds, so no walkers and no windows here.
+    const shared = html.split('the same in all of them')[1].split('one plan holds all four')[0].replace(/<[^>]+>/g, ' ').replace(/ +/g, ' ').trim();
+    expect(shared).toBe('box 7 nm salt 0.15 M ions ±0.75 e charmm36s-jul2022-prosECCo75');
+  });
   it('the selected tile (pdb2gmx) with its command for the first system, its answers and its files', () => {
     expect(html).toContain('the selected tile: pdb2gmx');
     expect(html).toContain('gmx_mpi pdb2gmx -f ../solutions/hmr+fast+6/o111/aaaaaaaa/aaaaaaaa.gro -v -ignh');

@@ -2,7 +2,7 @@
 // are the same (ref-t is ref_t). Used to check what a stage's mdp sets before anything runs (T231).
 
 import { repartitioned, type MadeStep } from './made'
-import { MADE, STAGES, type StageId, type System } from './plan'
+import { BASE, MADE, madeFor2fs, mdpAsked, mdpFile, STAGES, type MdpStage, type Science, type StageId, type System, type Variant } from './plan'
 import { STEP_FOLDER } from './qq'
 import type { Step } from './steps'
 
@@ -99,6 +99,12 @@ export function forTwoFs(text: string): TwoFs {
     text: added.length ? out + (out.endsWith('\n') ? '' : eol) + added.map(a => a.key + ' = ' + a.now + ' ; GROMACS\'s ' + a.was + ' steps at ' + fs(dt) + eol).join('') : out,
     changes: [...changes, ...added], left: set.filter(s => !IN_STEPS.includes(s.key) && LEFT.test(s.key)).map(s => ({ key: name(s.key), value: s.value })),
   }
+}
+/** A stage's file in a variant, by the build check's rows: `asked` to be made for 2 fs, `made` where its step is longer, `long` where a step it has isn't one the variant holds. */
+export function stageFile<R extends { path: string; summary: { dt: number | null } | null }>(sc: Science, stage: MdpStage, v: Variant, rows: R[] = []) {
+  const path = BASE.inputs + '/' + mdpFile(sc, stage, v), asked = madeFor2fs(mdpAsked(sc, stage, v)), row = rows.find(r => r.path === path), dt = row?.summary?.dt ?? 0, over = stage !== 'min' && dt > DT_WITHOUT_HMR
+  const why = asked && over ? forTwoFs('dt = ' + dt).why : undefined, made = asked && over && !why
+  return { path, asked, row, why, made, long: over && !made && !v.hmr }
 }
 /** The same in lines, for the record and the export. */
 export const madeText = (m: TwoFs): string[] => [...m.changes.map(c => c.key + ' ' + (c.added ? 'not set, GROMACS\'s ' : '') + c.was + ' → ' + c.now), ...(m.left.length ? ['left as they are, counted in steps: ' + m.left.map(l => l.key + ' ' + l.value).join(' · ')] : [])]

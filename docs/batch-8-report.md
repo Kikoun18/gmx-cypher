@@ -159,16 +159,17 @@ R3: +491 −149 lines, of a budget of 320, so 53 % over by the lines added and 3
 
 ## 7. Batch 8d
 
-The spec is [`batch-8d.md`](batch-8d.md), the plan and questions are in [`batch-8d-phase0.md`](batch-8d-phase0.md), and the decisions start at T452. **R1, R2a and R3 are done; R2b and R4 are still to do.**
+The spec is [`batch-8d.md`](batch-8d.md), the plan and questions are in [`batch-8d-phase0.md`](batch-8d-phase0.md), and the decisions start at T452. **Phases 1 and 2 are done (R1, R2a, R3, R2b); R4 is still to do.**
 
 | Item | Status | Commit | Code lines (src, server) | Test lines (test, e2e) | Tests passing after it | Decisions |
 |---|---|---|---|---|---|---|
 | Phase 0 | done; answered on 2026-12-24 | `fc00bac` | 0 | 0 | the same as 8c's | T452–T459 |
 | R1 The variant is a choice | done | `2016089` | +140 −75 | +2383 −15, most of it a plan, a `build.json` and every step's command kept as they were before 8d | Vitest 2169, 1 skipped; Playwright 37 | T460–T463 |
 | R2a mdp files per variant, and the build's check | done | `173856f` | +293 −158 | +272 −70 | Vitest 2185, 1 skipped; Playwright 38 | T464–T470 |
-| R3 mdp files made for 2 fs | done | the commit "8d R3" | +211 −100 | +292 −49 | Vitest 2207, 1 skipped; Playwright 38 | T471–T475 |
+| R3 mdp files made for 2 fs | done | `795b910` | +211 −100 | +292 −49 | Vitest 2207, 1 skipped; Playwright 38 | T471–T475 |
+| R2b The four variants in *build* | done | the commit "8d R2b" | +112 −28 | +551 −0, 369 of them every step of the four variants of a new plan | Vitest 2225, 1 skipped; Playwright 39 | T476–T480 |
 
-R1's budget was 160 lines and R2a's 210. R2a is 40 % over by the lines added: the check stands at every place that prepares a run input (T466), and a system from before the check had to be told apart from one that is being built (T459, T467). R3's budget was 170 lines, and it is 24 % over: continuing, comparing and building again each had to know that a text was made.
+R1's budget was 160 lines and R2a's 210. R2a is 40 % over by the lines added: the check stands at every place that prepares a run input (T466), and a system from before the check had to be told apart from one that is being built (T459, T467). R3's budget was 170 lines, and it is 24 % over: continuing, comparing and building again each had to know that a text was made. R2b's was 110.
 
 **What R2a changes for you:** a method without hydrogen masses can't be built with your `pull.mdp`, `hmr_multi.mdp` or `10.us.1.mdp` as they are, since each sets 4 fs. R3 makes a 2 fs text from each, or you choose a 2 fs file of your own for the variant in *files*. Nothing changes for `hmr+6` and `hmr+fast+6`.
 
@@ -181,7 +182,9 @@ R1's budget was 160 lines and R2a's 210. R2a is 40 % over by the lines added: th
 | 3 | A system left as it is, or one that reads its own kept copy, could stop a build for a file it doesn't read | doesn't count (T467) |
 | 4 | *files* marked a 4 fs file in red when no method in *systems* used the variant | red only where it stops this build |
 
-**What R3 changes for you:** a new build plan has the pull, the walkers and the windows made for 2 fs for a method without hydrogen masses, so `original+6` and `fast+6` can be built up to the PMF from your files as they are. A plan you saved before has it nowhere: there the build stops, and *make it for 2 fs* in *files* is one press for each stage.
+**What R3 changes for you:** a new build plan has the pull, the walkers and the windows made for 2 fs for a method without hydrogen masses, so `original+6` and `fast+6` can be built up to the PMF without a file of your own for those three. Their awh reads your `awh.mdp`, whose time step isn't known here: over 2 fs it stops the build, and *make it for 2 fs* is one press. A plan you saved before has it nowhere: there the build stops, and *make it for 2 fs* in *files* is one press for each stage.
+
+**What R2b changes for you:** *build* begins with the four variants. Ticking `original` adds the method `original+6` in *systems*, for the saccharides and sequences you have ticked there. A plan saved with the ticks opens with them. The steps of `hmr+6` and `hmr+fast+6` are still, argument for argument, those from before 8d; `original+6` and `fast+6` have two steps more each, the mdp made for the pull and the one for the walkers.
 
 **R3 on a real GROMACS** (2025.4, here): the texts made from your `10.us.1.mdp` and from two AWH files written for the test were read by `gmx grompp`. In the run input made from your file, compared with the 4 fs one, `dt`, `nsteps` and the output intervals are different as listed, the random seed is new, and `rlist` is 1.227 nm instead of 1.283: GROMACS sets that itself from the time step.
 

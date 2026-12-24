@@ -78,7 +78,12 @@ see each command before anything runs. *build N systems* then builds them in the
 minimisation, nvt and npt run here, and awh, the pull, the walkers and each umbrella window are prepared and get their
 qq script and `qq submit` line (nothing is submitted for you unless you turn on *submit them for me*).
 
-- **build**: the build plan as tiles in stages (solution builder, minimisation, nvt, npt, awh, pull, multiwalker,
+- **build**: at the top **the four variants of the plan** side by side, *original*, *fast water*, *hmr* and *hmr + fast
+  water*: the folder, the masses, the water, the longest time step, and whether your mdp files are ready for it. Tick the
+  ones to build: each becomes a method in *systems* (`original+6`, `fast+6`, `hmr+6`, `hmr+fast+6`; the end of the names is
+  typed once for all four), for the saccharides and sequences ticked there. One plan holds all four, so a change to the
+  box, the salt, the distances or the windows is made in all of them. A saved plan keeps the ticks; one saved before
+  leaves your methods alone. Below them the build plan as tiles in stages (solution builder, minimisation, nvt, npt, awh, pull, multiwalker,
   umbrella), each stage checkable, tiles dragged (or moved with ↑ ↓) within a stage and from the palette. The selected
   tile shows its exact command for the first system, the answers it types (pdb2gmx's `1 8 0 0`, per sequence if they
   differ), and the files it reads and writes. The umbrella tile edits the windows (see *Umbrella windows* below) and

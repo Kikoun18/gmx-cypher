@@ -2,7 +2,7 @@ import * as React from 'react'
 import { getJson } from '../api'
 import type { BuildCheck } from '../buildCheck'
 import type { BuildDraft } from '../buildDraft'
-import { DT_WITHOUT_HMR, forTwoFs, fs } from '../lib/build/mdp'
+import { DT_WITHOUT_HMR, forTwoFs, fs, stageFile } from '../lib/build/mdp'
 import type { AnswersCheck } from '../lib/build/pdb2gmx'
 import { FOR_2FS, MADE, madeFor2fs, mdpAsked, mdpFile, methodVariant, STAGES, variantKey, variantName, VARIANTS, withMdp, type MdpStage, type Science, type Variant } from '../lib/build/plan'
 import { STEP_FOLDER } from '../lib/build/qq'
@@ -121,17 +121,16 @@ function MdpFiles({ draft, setDraft, check, base }: { draft: BuildDraft; setDraf
   }, [path, base])
   const change = (next: (sc: Science) => Science) => setDraft?.(d => ({ ...d, plan: { ...d.plan, science: next(d.plan.science) } }))
   const cell = (stage: MdpStage, vs: Variant[]) => {
-    const f = 'inputs/' + mdpFile(sc, stage, vs[0]), made = madeFor2fs(mdpAsked(sc, stage, vs[0])), row = check?.mdps.find(r => r.path === f), x = row?.summary, on = draft.plan.stages.some(s => s.id === stage && s.on), open = sel?.stage === stage && vs.some(v => variantKey(v) === variantKey(sel.v))
-    const over = stage !== 'min' && x?.dt != null && x.dt > DT_WITHOUT_HMR, why = made && over ? forTwoFs('dt = ' + x.dt).why : undefined
-    const long = over && (!made || why) ? vs.filter(v => !v.hmr) : [], bad = on && (long.some(v => used(v).length) || (row?.found === false && row.stages.length > 0))
+    const at = vs.map(v => stageFile(sc, stage, v, check?.mdps)), { path: f, asked, row, made } = at[0], x = row?.summary, on = draft.plan.stages.some(s => s.id === stage && s.on), open = sel?.stage === stage && vs.some(v => variantKey(v) === variantKey(sel.v))
+    const long = vs.filter((_, i) => at[i].long), bad = on && (long.some(v => used(v).length) || (row?.found === false && row.stages.length > 0))
     return <>
-      <button type="button" disabled={!base} aria-expanded={open} onClick={() => setSel(open ? null : { stage, v: vs[0] })} className={cn('flex w-full flex-col gap-0.5 rounded-lg border px-2.5 py-1.5 text-left', !on ? 'border-dashed border-border text-muted-foreground' : bad ? 'border-border bg-muted' : 'border-transparent ' + toneSoft[made ? 'mint' : 'lilac'], open && 'outline outline-2 outline-[var(--state)]')}>
-        <span className="[overflow-wrap:anywhere]">{made ? 'for 2 fs, from ' + f : f}</span>
-        <span>{[vs.length > 1 ? 'one file for all four' : '', on ? '' : 'off in the build plan', stage !== 'min' && x ? (x.dt != null ? fs(made && !why ? Math.min(x.dt, DT_WITHOUT_HMR) : x.dt) : 'no dt set') + (x.ns != null ? ' · ' + x.ns + ' ns' : '') : '', row?.found ? 'found' : ''].filter(Boolean).join(' · ')}{made && over && !why && <> · <span className="underline">what changes</span></>}</span>
+      <button type="button" disabled={!base} aria-expanded={open} onClick={() => setSel(open ? null : { stage, v: vs[0] })} className={cn('flex w-full flex-col gap-0.5 rounded-lg border px-2.5 py-1.5 text-left', !on ? 'border-dashed border-border text-muted-foreground' : bad ? 'border-border bg-muted' : 'border-transparent ' + toneSoft[asked ? 'mint' : 'lilac'], open && 'outline outline-2 outline-[var(--state)]')}>
+        <span className="[overflow-wrap:anywhere]">{asked ? 'for 2 fs, from ' + f : f}</span>
+        <span>{[vs.length > 1 ? 'one file for all four' : '', on ? '' : 'off in the build plan', stage !== 'min' && x ? (x.dt != null ? fs(made ? DT_WITHOUT_HMR : x.dt) : 'no dt set') + (x.ns != null ? ' · ' + x.ns + ' ns' : '') : '', row?.found ? 'found' : ''].filter(Boolean).join(' · ')}{made && <> · <span className="underline">what changes</span></>}</span>
         {row && !row.found && <Status inline level={bad ? 'error' : 'info'} word="missing" />}
         {long.length > 0 && <Status inline level={bad ? 'error' : 'info'} word={'over ' + fs(DT_WITHOUT_HMR)}>{vs.length > 1 && 'not for ' + long.map(variantName).join(' or ')}</Status>}
       </button>
-      {setDraft && !made && long.length > 0 && MADE.includes(stage) && <Button size="sm" variant="outline" className="mt-1" aria-label={'make it for 2 fs: ' + f + ', ' + STAGES.find(s => s.id === stage)!.name + ' of ' + long.map(variantName).join(' and ')} onClick={() => change(s => long.reduce((n, v) => withMdp(n, stage, v, mdpFile(s, stage, v) + FOR_2FS), s))}>make it for 2 fs</Button>}
+      {setDraft && !asked && long.length > 0 && MADE.includes(stage) && <Button size="sm" variant="outline" className="mt-1" aria-label={'make it for 2 fs: ' + f + ', ' + STAGES.find(s => s.id === stage)!.name + ' of ' + long.map(variantName).join(' and ')} onClick={() => change(s => long.reduce((n, v) => withMdp(n, stage, v, mdpFile(s, stage, v) + FOR_2FS), s))}>make it for 2 fs</Button>}
     </>
   }
   return (
