@@ -132,19 +132,18 @@ describe('SVG, PDF and PNG through the Matrix (graphScene, by import)', () => {
     expect(kit.buildCurves({ focus: a, plotted: [a], selected: ['profile'], colorBy: 'group', pal: light, tones: {} })[0].err).toEqual([0.5, 1])
   })
 
-  describe("the page's ticks (T293)", () => {
+  describe("a figure's ticks (T511)", () => {
     const line = (x: number[], y: number[]) => curvesOf([{ label: 'c', points: x.map((v, i) => [v, y[i]] as [number, number]), tone: 'coral' }], light)
     const at = (o: object) => graphData({ title: 't', file: 'f', xlabel: 'r (nm)', ylabel: 'E (kJ/mol)', curves: line([0.03, 1.72], [-10, 2]), y: 'data', rule: 0, ...o }, 'light')
     const grid = (g: ReturnType<typeof at>, layout: SceneOpts = {}) => { const { items } = graphScene(g, layout); return { words: items.flatMap(i => (i.t === 'text' ? [i.s] : [])), up: items.filter(i => i.t === 'line' && i.sw === 1 && i.x1 === i.x2).length } }
-    it("its ticks at the page's steps, written as on the page, with the light lines halfway between", () => {
+    it("at the steps set in settings, with the light lines halfway between", () => {
       const { words, up } = grid(at({ steps: { nm: 0.1, 'kJ/mol': 2.5 } }))
       expect(words).toEqual(expect.arrayContaining(['-10.0', '-7.5', '-5.0', '-2.5', '0.0', '0.1', '0.2', '1.6', '1.7']))
       expect(up).toBe(17 + 17)
     })
-    it("the page's steps are the chart's own: what it drew is what the figure gets", () => {
-      const curves = line([0.03, 1.72], [-10, 2]), drawn = (W: number) => kit.chart({ W, H: 300, curves, grid: curves[0].x, xlabel: 'r (nm)', ylabel: 'E (kJ/mol)', hover: null, marks: 'none', pal: light, y: 'data', rule: 0 }).geom.steps
-      expect([drawn(1000), drawn(300)]).toEqual([{ x: 0.1, y: 2 }, { x: 0.5, y: 2 }])
-      expect(grid(at({ steps: { nm: drawn(300).x } })).words.filter(w => /^[01]\.\d$/.test(w))).toEqual(['0.5', '1.0', '1.5'])
+    it('else as many as suit its size, by the rule the page has', () => {
+      const x = (layout: SceneOpts) => { const g = grid(at({ steps: {} }), layout); return [g.words.filter(w => /^[01]\.\d+$/.test(w)).join(' '), g.up] }
+      expect([x({}), x({ w: 241 })]).toEqual([['0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1 1.2 1.3 1.4 1.5 1.6 1.7', 17 + 17], ['0.5 1.0 1.5', 3 + 3]])
     })
     it('labels that would meet are left out, their lines kept', () => {
       const wide = grid(at({ steps: { nm: 0.02 } })), small = grid(at({ steps: { nm: 0.1 } }), { w: 300, h: 300 }), labels = (g: ReturnType<typeof grid>) => g.words.filter(w => /^[01]\.\d+$/.test(w))
@@ -154,8 +153,8 @@ describe('SVG, PDF and PNG through the Matrix (graphScene, by import)', () => {
     it('one point: its own tick', () => {
       expect(grid(graphData({ title: 't', file: 'f', xlabel: 'time (ps)', ylabel: 'E (kJ/mol)', curves: line([5], [3]), y: 'data', rule: null }, 'light')).words).toContain('5')
     })
-    it("a step that doesn't suit the figure's range, or none: about as many ticks as the page would have", () => {
-      for (const steps of [undefined, { nm: 0.001, 'kJ/mol': 0.01 }, { nm: 5, 'kJ/mol': 50 }]) expect(grid(at({ steps })).words).toEqual(expect.arrayContaining(['0.1', '0.2', '0.3', '-9', '-10']))
+    it("a set step that doesn't suit the figure's range is not used", () => {
+      for (const steps of [{ nm: 0.001, 'kJ/mol': 0.01 }, { nm: 5, 'kJ/mol': 50 }]) expect(grid(at({ steps })).words).toEqual(expect.arrayContaining(['0.1', '0.2', '0.3', '-9', '-10']))
     })
   })
 })

@@ -14,7 +14,7 @@ export interface Figure { title: string; sub?: string; /** What its numbers rest
   share?: { x?: [number, number]; y?: [number, number] }
   /** Marks and lines put on the chart (R11c), as the Matrix's pins: on their curve, named in the legend. */
   pins?: Pins
-  /** The steps between ticks, by the axis's unit: those of its chart on the page, else those set in settings. */
+  /** The steps between ticks set in settings, by the axis's unit; an axis without one has as many ticks as suit its size (T511). */
   steps?: Record<string, number>
   /** The stretches marked on the page (R4a). */
   bands?: Stretch[]
@@ -42,7 +42,7 @@ export const bandWords = (curves: { err?: number[]; errFrom?: string }[]) => { c
 
 /**
  * A figure as the Matrix's graph: each curve a series in its colour (grey for print) and dash, with its error band; the
- * peaks pinned as marks; g = 1 a reference line (the Matrix draws 0 itself); from 0 when asked; the page's ticks (T293),
+ * peaks pinned as marks; g = 1 a reference line (the Matrix draws 0 itself); from 0 when asked; the page's
  * ranges and marked stretches. One curve has no legend: its name stands under the title. `layout`: how it will be drawn.
  */
 export function graphData(f: Figure, theme: ExportPrefs['theme'], layout: SceneOpts = {}): GraphData {

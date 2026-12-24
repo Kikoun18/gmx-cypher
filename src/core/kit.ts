@@ -173,7 +173,7 @@ export interface Curve {
 export type VNode = [string, Record<string, unknown>, ...(VNode | string)[]]
 /** Where a chart drew: margins, plot size, the x and y domains, the x values the pointer stops at (each curve's), and the digits its x values and readings need. */
 export interface ChartGeom { m: { l: number; r: number; t: number; b: number }; iw: number; ih: number; x0: number; x1: number; y0: number; y1: number; grids: number[][]; xDigits: number; yDigits: number
-  /** The steps between its ticks, for its SVG, PDF and PNG (T293). */
+  /** The steps between its ticks. */
   steps: { x: number; y: number }
   /** Why a tick step from settings is not used here (R3a), in words; null when each is. */
   refused: string | null }

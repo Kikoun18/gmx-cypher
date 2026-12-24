@@ -430,7 +430,7 @@ From [`batch-8a.md`](batch-8a.md) (session 7 of 11, run after 8b to 8d): everyth
 
 ### Phase 1: The same rules and figures (R1, R2)
 - [x] R1 One copy (T505–T507)
-- [x] R2 Figures (T508–T510) — **stop**
+- [x] R2 Figures (T508–T511) — **stop**
 
 ### Phase 2: A result as a set (R3)
 - [ ] R3a The set's files

@@ -327,4 +327,4 @@ Each chart was exported as SVG from its page and the two were looked at side by 
 
 In all of them the letters are the Matrix's font, the y range has 8 % of room above and below (6 % on the page), and every curve of a result page is exported, also one hidden there. In the print theme two curves whose colours give the same grey look alike, as before this batch.
 
-At 85 mm the page's tick step is kept (T293, T313), so an x axis can have a line every 8 px and a light one between.
+The ticks suit the figure's size, by the page's rule, so a figure can have another step than the page; a step set in settings is kept (T511, the user's answer after seeing both at 85 mm).

@@ -594,13 +594,13 @@ each cell with both values and their r. In SVG, PDF and PNG its column names sta
 these formats' writer can't turn text. The export takes the view shown: all fingerprints in one, side by side (one below
 another), or the difference, whose CSV has both values, each with its r, and the difference.
 
-A file has its chart's title and tick steps. The HTML page draws what the page does, except that an RDF there always
-has both its marks, the maximum and the first shell, whatever compare's *marks* says. SVG, PDF and PNG draw the page's
-chart too, with its error band, its marked stretches and its light lines; the words of marks that have no room in a
-narrow figure stand below the plot. One curve has no legend: its name is under the title. A WHAM profile's figure has the
-histograms under it, on one x axis; the histograms' own *export* gives them alone. What a free energy's numbers rest on
-(its correction, temperature, zero and range) and an integral stand below the figure over its whole width, wherever the
-legend is.
+A file has its chart's title. Its ticks suit its size, by the page's rule; a step set in settings → charts counts
+everywhere. The HTML page draws what the page does, except that an RDF there always has both its marks, the maximum and
+the first shell, whatever compare's *marks* says. SVG, PDF and PNG draw the page's chart too, with its error band, its
+marked stretches and its light lines; the words of marks that have no room in a narrow figure stand below the plot. One
+curve has no legend: its name is under the title. A WHAM profile's figure has the histograms under it, on one x axis;
+the histograms' own *export* gives them alone. What a free energy's numbers rest on (its correction, temperature, zero
+and range) and an integral stand below the figure over its whole width, wherever the legend is.
 
 *Settings → export* (the Matrix's own export preferences): the default format, the size and text size, the theme (light,
 dark or print), where the legend goes, the PNG resolution, several charts as one PDF of pages, a file each or one grid,
