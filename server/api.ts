@@ -27,6 +27,7 @@ import { reportOf, umbrellaRows } from './build-report';
 import { buildAgain, buildBeside, changeHere, previewAgain, previewChange, rebuild } from './change-system';
 import { baseOf, planWord } from './compare-plan';
 import { listOverview } from './overview';
+import { Looks, staleOf } from './stale';
 import { add, leaveOut, previewAdd, previewRerun, putBack, rerun, takeOut, Unanswered, type At } from './window-actions';
 import type { AddAsk, RerunAsk } from '../src/lib/build/windows';
 import { checkSystems } from './syscheck';
@@ -38,12 +39,13 @@ import { DEFAULT_PROFILES, DEFAULT_QUEUE, profileOf, profileProblem, SCRIPTED_ST
 import { howBuilt } from '../src/lib/build/howBuilt';
 import { BASE, planProblems, STAGES, upgradePlan, type BuildPlan, type Systems } from '../src/lib/build/plan';
 import { recipeFileProblems, type Recipe } from '../src/lib/recipe';
+import type { Stale } from '../src/lib/stale';
 import { cpus } from 'node:os';
 import { planRun, recordWritten, startRun } from './runs';
 import { keepRecord, sendToInbox } from './send';
 import { listRecords, listViews, readRecordCopy, readView, saveView } from './space';
 import { landingFor, listProjects, openVault, projectSummary, readProject } from './vault';
-import { findRuns, listVault, readRun, vaultFile } from './decypher';
+import { findRuns, listVault, readRun, recordAt, vaultFile } from './decypher';
 import type { Fields } from '../src/lib/landing';
 import type { RunRecord } from '../src/lib/record';
 import { saveConfig, type Config } from './state';
@@ -93,7 +95,7 @@ export function makeApi(ctx: Ctx): Api {
   const state = () => ({ name: 'gmx-cypher', version: ctx.version, tokens: TOKENS, gmx: ctx.gmx, config: ctx.config });
   // Uploaded inputs are used like picked ones, so the uploads folder counts as allowed.
   const roots = () => [...ctx.config.allow, join(ctx.home, 'uploads')];
-  const batches = new Batches(ctx, roots);
+  const batches = new Batches(ctx, roots), looks = new Looks();
   const cluster = ctx.cluster ??= new Cluster(() => ({ qq: ctx.config.qq ?? null, gmxEta: ctx.config.gmxEta ?? null }));
   // The overview's check (R2b) runs one at a time (the review of 7a).
   let checking = false;
@@ -259,6 +261,18 @@ export function makeApi(ctx: Ctx): Api {
       return { body: { items, unread } };
     }
     if (is(req, 'GET', url, '/api/batches')) return { body: batches.list() };
+    // What became of some results' inputs (8c R5), each asked for answered; and some of them rerun, in one batch.
+    if (is(req, 'POST', url, '/api/jobs/stale') || is(req, 'POST', url, '/api/batches/again')) {
+      const b = await readJson<{ ids?: string[]; fresh?: boolean }>(req), again = url.pathname.endsWith('/again');
+      const of = [...new Set(b.ids ?? [])].map(id => { const j = ctx.jobs.get(id), record = j?.status === 'done' ? j.meta?.record : null; return { id, record: typeof record === 'string' ? record : null }; });
+      if (again) return { body: batches.again(of.map(({ id, record }) => { const r = record && recordAt(record); if (!r) throw new HttpError(404, 'no finished result ' + id); return { id, record, r }; }), Math.min(cpus().length, ctx.config.concurrency), looks) };
+      return { body: Object.fromEntries(await Promise.all(of.map(async ({ id, record }): Promise<[string, Stale]> => {
+        if (!record) return [id, { word: null, why: [], rerun: false }];
+        const not = (why: string): [string, Stale] => [id, { word: 'not checked', why: [why], rerun: false }];
+        await looks.turn();
+        try { const r = recordAt(record); return r ? [id, await staleOf(r, roots(), looks, b.fresh === true)] : not('its record can\'t be read'); } catch (e) { return not((e as Error).message); }
+      }))) };
+    }
     if (is(req, 'POST', url, '/api/batches')) {
       // The matches are found again: only paths the preview showed, and that still match, run.
       const b = await readJson<{ root: string; template: string; recipe: unknown; rels: string[]; concurrency?: number }>(req), recipe = batchable(checked(b.recipe)), rels = new Set(b.rels || []);

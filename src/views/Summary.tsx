@@ -30,7 +30,7 @@ export interface BuildReport {
 /** A system's multiwalker PMF (server/build-report.ts). */
 export interface PmfRow {
   name: string; dir: string; edr: string | null; tpr: string | null; refused: string | null
-  pmf: { file: string; time: number; job: string; temp: number; tempFrom: string; correction: string; unit: string; numbers: PmfNumbers | null; problem: string | null } | null
+  pmf: { file: string; time: number; job: string; temp: number; tempFrom: string; correction: string; unit: string; numbers: PmfNumbers | null; problem: string | null; since: string | null } | null
 }
 /** Set-up on a system's walker 1: its energy file and run input, and the system's name. */
 export type OnPmf = (edr: string, tpr: string, name: string) => void
@@ -65,7 +65,7 @@ export function PmfReport({ rows, onPmf }: { rows: PmfRow[]; onPmf?: OnPmf }) {
                 <td className="whitespace-nowrap px-3 tabular-nums">{n ? n.at.toFixed(2) + ' ' + p.pmf!.unit : ''}</td>
                 <td className="px-3 tabular-nums">{n ? n.area.toFixed(2) : ''}</td>
                 <td className="whitespace-nowrap px-3 tabular-nums">{n ? rangeText(n, p.pmf!.unit) : ''}</td>
-                <td className="px-3">{p.pmf ? (p.pmf.problem ? <Status inline level="warning" word="check">{p.pmf.problem}</Status> : <span className="text-muted-foreground">{p.pmf.file.split('/').pop()} · {p.pmf.temp} K, {p.pmf.tempFrom} · {[p.pmf.correction, ...(n?.edge ? ['its minimum is at the edge of the range'] : []), ...leftOut(n?.lost)].join(' · ')}</span>) : <span className="text-muted-foreground">{p.edr ? 'no PMF from set-up yet' : 'the walkers have not made 9.multiwalker/1/9.multiwalker.edr'}</span>}</td>
+                <td className="px-3">{p.pmf ? (p.pmf.problem ? <Status inline level="warning" word="check">{p.pmf.problem}</Status> : <span className="text-muted-foreground">{p.pmf.file.split('/').pop()} · {p.pmf.temp} K, {p.pmf.tempFrom} · {[p.pmf.correction, ...(n?.edge ? ['its minimum is at the edge of the range'] : []), ...leftOut(n?.lost)].join(' · ')}{p.pmf.since && <Status inline level="warning" word="older" className="ml-2">{p.pmf.since}</Status>}</span>) : <span className="text-muted-foreground">{p.edr ? 'no PMF from set-up yet' : 'the walkers have not made 9.multiwalker/1/9.multiwalker.edr'}</span>}</td>
                 <td className="px-3 py-1 text-right">{p.edr && p.tpr && (p.refused ? <Status inline level="warning" word="check">{p.refused}</Status>
                   : onPmf && <Button size="sm" variant="outline" aria-label={'PMF of ' + p.name + ' in set-up'} onClick={() => onPmf(p.edr!, p.tpr!, p.name)}>PMF in set-up</Button>)}</td>
               </tr>

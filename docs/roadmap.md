@@ -476,7 +476,7 @@ From [`batch-8c.md`](batch-8c.md) (session 9 of 11): change, reproduce and rerun
 - [x] R4 Reproduce (T429–T432) — **stop**
 
 ### Phase 3: Analyses (R5)
-- [ ] R5 Out of date, and rerun in one batch — **stop**
+- [x] R5 Out of date, and rerun in one batch (T433–T439)
 
 ### Phase 4: Finish
 - [ ] README, contract, a fresh-context review told to look first for a record that says something other than what ran, the report extended — **stop**

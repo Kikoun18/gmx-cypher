@@ -385,6 +385,19 @@ refused: matching it could take minutes. The queue runs a few at a time
   defaults, frames, inputs, groups with the atoms added and removed, gmx and its environment); the equal fields are
   counted and shown on asking. A result's *compare with…* does the same against another job, a record on disk, or a
   record copy in the vault. An input moved but the same (by SHA-256, else size and time) is equal.
+- **Out of date**: a result whose input is another file by now says so in the list and on its page: "out of date: its
+  trajectory is newer, 41 GB → 96 GB". So does an umbrella PMF whose windows were rerun, added or ran longer, and the
+  summary marks a walkers' PMF older than walker 1's energy file. Sizes and times are compared first, then the SHA-256
+  where the record has one. An input with the size it had and another time, and no SHA-256, is *touched since*: a copy,
+  or a rerun of the same length. *input gone* is one no longer at its path. These two are on the result's page and in
+  the filter, not in the list.
+- **The filter *inputs*** lists the results by those words, and says how many it has checked so far: the ones listed
+  first, at most 300 files a second. They are looked at anew when you open *results*, and a result when you open it.
+- **rerun N in a batch**, under that filter, runs the listed (or ticked) results again, each by its own record: the same
+  command, groups and options on the inputs as they are now, beside the old result, which stays. An energy's terms are
+  found by their names. Left out, and said: one whose input isn't there, one rerun already, one whose groups are picked
+  by number while the structure changed, and a WHAM with a window that hasn't finished; use *open in set-up* for those.
+  Afterwards both pages offer *compare old and new*.
 - **Archive**: select jobs that have ended and press *archive*: their files move to the jobs folder's `archive/`
   (a move, never a copy or a delete, never over another file), and they are not read at start. *archived* lists them,
   each with *unarchive*.

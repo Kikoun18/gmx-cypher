@@ -135,6 +135,8 @@ function energy() {
   backUp(o, []);
   writeFileSync(o, read('energy-potential.xvg'));
   const stats = read('energy-stats.txt');
+  // As 2025.4: its list of terms on stderr, then the statistics on stdout.
+  process.stderr.write(stats.slice(0, stats.indexOf('Statistics over')));
   process.stdout.write(stats.slice(stats.indexOf('Statistics over')));
 }
 

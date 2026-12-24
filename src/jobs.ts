@@ -17,6 +17,8 @@ export interface Job {
   meta?: Record<string, unknown>
   /** Found running at start, its end never seen: it runs on, and nothing follows it (R2a). */
   unfollowed?: boolean
+  /** What became of its inputs (8c R5), once looked at: a StaleWord. */
+  stale?: string
   /** Its display name (R3c), computed on the page from its folder and the connected project; `title` is its own. */
   name?: string
   /** Its place in the connected project, for export file names (R6b). */

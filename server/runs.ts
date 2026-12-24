@@ -44,6 +44,8 @@ export interface RunRequest {
   retryNames?: boolean;
   /** The batch that started it (R12b): its id and its recipe's name, kept with the job for the jobs list's filter. */
   batch?: { id: string; name: string };
+  /** The job it is a rerun of (8c R5), kept with the new one: compare shows both. */
+  again?: string;
   /** gmx wham's windows (R6): each window's run input and pull file, in the order of the lists. */
   windows?: { tpr: string; pull: string }[];
   /** gmx wham: positions (pullx) or forces (pullf). */
@@ -282,7 +284,7 @@ export async function startRun(ctx: Ctx, req: RunRequest, roots: string[]): Prom
   const job = ctx.jobs.start({
     // Groups of one kind (density's groups, order's carbons, R16) are listed; a first that measures the others leads with →.
     kind: plan.tool, title: !cmd.groups ? plan.stem + ' · gmx ' + plan.tool : plan.stem + ' · ' + req.groups[0].name + (req.groups.length > 1 ? (rolesOf(cmd).first === rolesOf(cmd).rest ? ', ' : ' → ') + req.groups.slice(1).map(g => g.name).join(', ') : ''),
-    file: plan.file, args: plan.argv, cwd: plan.cwd, env: plan.env, meta: { stem: plan.stem, outDir: plan.outDir, record: recordPath, names: plan.names, estimate, ...(req.batch ? { batch: req.batch.id, batchName: req.batch.name } : {}) },
+    file: plan.file, args: plan.argv, cwd: plan.cwd, env: plan.env, meta: { stem: plan.stem, outDir: plan.outDir, record: recordPath, names: plan.names, estimate, ...(req.batch ? { batch: req.batch.id, batchName: req.batch.name } : {}), ...(req.again ? { again: req.again } : {}) },
     ...(plan.stdin != null ? { stdin: plan.stdin } : {}),
   });
   // The record from the start (R2b): what is known now, the job running. A command with groups writes it new under its

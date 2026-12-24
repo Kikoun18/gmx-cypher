@@ -5,6 +5,7 @@ import * as React from 'react'
 import type { Job } from '../jobs'
 import { filterOptions, type JobFilter } from '../lib/jobFilter'
 import { shortPath } from '../lib/paths'
+import { STALE } from '../lib/stale'
 import { Input } from '../ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
 
@@ -22,8 +23,10 @@ function Pick({ label, value, options, onChange }: { label: string; value: strin
   )
 }
 
-export function JobFilters({ jobs, filter, onFilter, shown, allow }: {
+export function JobFilters({ jobs, filter, onFilter, shown, allow, checked }: {
   jobs: Job[]; filter: JobFilter; shown: number; allow: string[]
+  /** How many finished results' inputs were looked at so far, in words (8c R5). */
+  checked?: string
   /** A new filter; `typing` while the search is typed (the address is replaced, not stepped). */
   onFilter: (f: JobFilter, typing?: boolean) => void
 }) {
@@ -46,6 +49,8 @@ export function JobFilters({ jobs, filter, onFilter, shown, allow }: {
         <div role="group" aria-label="filters" className="flex flex-col gap-1.5">
           <Pick label="command" value={filter.command} options={o.commands.map(([v, c]) => [v, 'gmx ' + v + n(c)])} onChange={v => set('command', v)} />
           <Pick label="status" value={filter.status} options={o.statuses.map(([v, c]) => [v, v + n(c)])} onChange={v => set('status', v)} />
+          {checked && <><Pick label="inputs" value={filter.inputs} options={STALE.map(v => [v, v + n(o.inputs.find(x => x[0] === v)?.[1] ?? 0)])} onChange={v => set('inputs', v)} />
+            <span className="text-caption text-muted-foreground" aria-live="polite">inputs: {checked}</span></>}
           {o.batches.length > 0 && <Pick label="batch" value={filter.batch} options={o.batches.map(([v, name, c]) => [v, name + n(c)])} onChange={v => set('batch', v)} />}
           <Pick label="folder" value={filter.folder} options={o.folders.map(([v, c]) => [v, shortPath(v, allow) + n(c)])} onChange={v => set('folder', v)} />
           <div className="grid grid-cols-2 gap-1.5">

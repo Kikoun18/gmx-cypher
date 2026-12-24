@@ -81,12 +81,13 @@ The spec is [`batch-8c.md`](batch-8c.md), the plan, trials and questions are in 
 | R2 What would change | done | `6219886` | +398 −32 | +233 −1 | Vitest 2065, 1 skipped; Playwright 35 | T416–T420 |
 | R3 Change it here, or build it beside | done | `896f472` | +491 −149 | +392 −12 | Vitest 2103, 1 skipped; Playwright 35 | T421–T428 |
 | R4 Build it again exactly, and how it was built | done | `0ebae8b` | +200 −22 | +169 −0 | Vitest 2112, 1 skipped; Playwright 35 | T429–T432 |
+| R5 Out of date, and rerun in one batch | done | the commit "8c R5" | +286 −34 | +276 −3 | Vitest 2125, 1 skipped; Playwright 36 | T433–T439 |
 
 R1 in code: +188 −23 lines, of a budget of 190. R2: +398 −32, of 260, so 53 % over by the lines added, as 8b counted them (41 % net). That is 8 lines past the 50 % at which the spec says to ask first; it was counted net while working, and seen only here. The comparison itself is larger than planned: a record from before R1 has to be compared by its commands, and *also different* and the walkers and windows have their own rules. The panel stands in two places.
 
-R3: +491 −149 lines, of a budget of 320, so 53 % over by the lines added and 342 net. You were asked before the commit and chose to keep it. The largest parts are what may be moved and what must be refused first (qq, links, an input gone, more to set aside than shown). R4: +200 −22, of 200.
+R3: +491 −149 lines, of a budget of 320, so 53 % over by the lines added and 342 net. You were asked before the commit and chose to keep it. The largest parts are what may be moved and what must be refused first (qq, links, an input gone, more to set aside than shown). R4: +200 −22, of 200. R5: +286 −34, of 250.
 
-**Checked:** each commit alone in a clone of the repository (lint, build, Vitest). The overview and progress were looked at in Chromium, light and dark, at 1280 and 1024 px, with nothing in the console. The overview's words for 2,000 copies of a system with eight walkers and eight windows took 4.9 s here, after its rows are shown.
+**Checked:** each commit alone in a clone of the repository (lint, build, Vitest). The overview and progress were looked at in Chromium, light and dark, at 1280 and 1024 px, with nothing in the console; so were R5's list, filter, result and batch. With 2,000 finished results on 40 changing folders the list was on the screen after 0.9 s and all were checked after 13 s, while the page stayed responsive (three tasks over 50 ms, the first of them the list itself). The overview's words for 2,000 copies of a system with eight walkers and eight windows took 4.9 s here, after its rows are shown.
 
 **Not run:** your GROMACS, the cluster, qq and your data. `build_peptide.py` was run with the real PyMOL; `hmr.py` was only compiled, and its version read from the real gromologist.
 
@@ -99,10 +100,14 @@ R3: +491 −149 lines, of a budget of 320, so 53 % over by the lines added and 3
 - **An input read from a kept copy is first copied into the new system** (T430), so that system doesn't depend on the old one's folder. The plan had it read where it was kept.
 - **The exported text writes `BASE` for the base folder** (T432). The plan didn't say so; the commands hold the whole path, often with a name in it.
 
+- **Two of R5's results go to set-up, not to a batch** (T437): groups picked by number on a structure of another size, and a WHAM with a window still to come. The plan didn't have them.
+- **An energy's terms are matched by name** (T436); the plan had them taken over as they are.
+
 **To know when using it:**
 
 - A job submitted in the second between qq's answer and the move can't be seen.
 - *rebuild* still moves the whole folder, its results included, to `failed/`.
 - After a change here from inside the solution builder, its count of grompp warnings is of both builds.
 - A qq script already in `scripts/` is kept and used, also when the profile changed since; the panel says which.
-- The summary may show a PMF that is older than the change until R5 marks it.
+- A result is looked at when you open *results* or its page, not while the page stays open. A trajectory that is still being written makes its results out of date again and again.
+- With `hashTrajectories` on, opening a result whose trajectory has another time reads all of it, once.

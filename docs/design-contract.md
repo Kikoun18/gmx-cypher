@@ -58,6 +58,9 @@ Morpheus is the brief; the Matrix is the neighbour. Where gmx-cypher and the Mat
 | **what would change** | the panel with each difference and, stage by stage, what would run again; it writes and starts nothing until you press for *change it* | *preview* (of a build), *diff* (of two results) |
 | **build it beside** / **change it here** | a new system with the change, under a name of its own / the change in the system's own folder, on the second press: what it replaces is set aside first (8c R3) | *overwrite*, *update*, *repeat* (the same again) |
 | **build it again exactly** | the system's next repeat, by its own record's plan and windows, on the same files; said before the press where it can't be the same (8c R4) | *repeat* as a verb, *clone*, *reproduce the trajectory* |
+| **out of date** | a result with an input that is another file than the one it read, or a PMF older than its windows or walkers (T433); in the list, on its page and in the filter | *stale*, *old*, *invalid*; a system (*differs*) |
+| **touched since** / **input gone** / **not checked** | an input with the size it had and another time, and no SHA-256 to compare / one no longer at its path / one that can't be looked at; on the result's page and in the filter, not in the list (T434) | *out of date* |
+| **rerun N in a batch** | the results listed or ticked, each by its own record on its inputs as they are now, on the second press; the old results stay (T436) | *update*, *refresh*, *again…* (a stage) |
 | **how it was built** | a readable text from a system's record alone, saved by the browser; not a script (T404) | *log*, *report* |
 | **again…** (a stage) | that stage and what comes of it done again, without a change (8c R3) | *rerun* (a window, an analysis), *resume*, *rebuild* |
 | **set aside** | moved to a `replaced/` folder in the system's folder and kept, but for the results in it, which stay where they are (T409) | *deleted*, *archived* |
@@ -153,6 +156,7 @@ Dot, word, then the text, all in the level's tone (each `-strong` tone is at lea
 
 ## 5. The order of a result page
 
+0. **Before all, when there is one:** what became of its inputs, and its rerun with *compare old and new* (8c R5).
 1. **Action bar:** compare (primary) · send · open in set-up · export ▾.
 2. **Charts** with their stat cards (first shell and maximum, both named).
 3. **The settings line and the groups** (reference outlined in ink).

@@ -203,7 +203,7 @@ export function sha256File(path: string): Promise<string> {
 
 /** The SHA-256 of the files a build's steps read, each once while its size and time stay the same: every walker and window reads the pull's .xtc. */
 const sums = new Map<string, { mark: string | null; sha256: string }>();
-async function sumOf(path: string): Promise<string> {
+export async function sumOf(path: string): Promise<string> {
   const at = mark(path), had = sums.get(path);
   if (had && had.mark === at) return had.sha256;
   const sha256 = await sha256File(path);

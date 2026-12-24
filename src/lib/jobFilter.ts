@@ -3,10 +3,12 @@
 
 export interface JobFilter { q?: string; command?: string; status?: string; batch?: string; folder?: string; from?: string; to?: string
   /** '1': the archived jobs (R12c), listed only so. */
-  archive?: string }
-type Filterable = { id: string; kind: string; status: string; cwd: string; created: string; title: string; name?: string; meta?: Record<string, unknown> }
+  archive?: string
+  /** What became of its inputs (8c R5): a StaleWord. */
+  inputs?: string }
+type Filterable = { stale?: string; id: string; kind: string; status: string; cwd: string; created: string; title: string; name?: string; meta?: Record<string, unknown> }
 
-const KEYS = ['archive', 'q', 'command', 'status', 'batch', 'folder', 'from', 'to'] as const
+const KEYS = ['archive', 'q', 'command', 'status', 'inputs', 'batch', 'folder', 'from', 'to'] as const
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
 /** A filter from an address's query: known keys with a value, days as YYYY-MM-DD. */
@@ -27,7 +29,7 @@ const inFolder = (path: string, folder: string) => path === folder || path.start
 export function filterJobs<J extends Filterable>(jobs: J[], f: JobFilter): J[] {
   const words = (f.q ?? '').toLowerCase().split(/\s+/).filter(Boolean)
   return jobs.filter(j => {
-    if ((f.command && j.kind !== f.command) || (f.status && j.status !== f.status) || (f.batch && j.meta?.batch !== f.batch)) return false
+    if ((f.command && j.kind !== f.command) || (f.status && j.status !== f.status) || (f.inputs && j.stale !== f.inputs) || (f.batch && j.meta?.batch !== f.batch)) return false
     if (f.folder && !inFolder(j.cwd, f.folder)) return false
     const day = dayOf(j.created)
     if ((f.from && day < f.from) || (f.to && day > f.to)) return false
@@ -45,7 +47,7 @@ export function filterOptions(jobs: Filterable[]) {
   }
   const names = new Map(jobs.filter(j => j.meta?.batch).map(j => [String(j.meta!.batch), String(j.meta!.batchName ?? j.meta!.batch)]))
   return {
-    commands: count(j => j.kind), statuses: count(j => j.status), folders: count(j => j.cwd),
+    commands: count(j => j.kind), statuses: count(j => j.status), inputs: count(j => j.stale), folders: count(j => j.cwd),
     batches: count(j => (j.meta?.batch ? String(j.meta.batch) : undefined)).map(([id, n]) => [id, names.get(id)!, n] as [string, string, number]),
   }
 }

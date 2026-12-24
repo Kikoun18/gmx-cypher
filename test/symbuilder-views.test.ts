@@ -498,7 +498,7 @@ describe('symbuilder · summary (R9)', () => {
     expect(html([ran], noop)).toContain('no PMF from set-up yet');
     expect(html([ran])).not.toContain('PMF in set-up');
     expect(html([{ ...ran, refused: 'not offered: x is outside the allowed folders' }], noop)).toContain('not offered: x is outside the allowed folders');
-    const pmf = { file: 'solutions/hmr+fast+6/o111/hhhhhhhh/9.multiwalker/1/awh/awh_9.multiwalker_t20.xvg', time: 20, job: 'j1', temp: 310.15, tempFrom: 'ref_t of 9.multiwalker_mdout.mdp', correction: '+2kT ln r: a distance in space (dim 1 1 1)', unit: 'nm', problem: null };
+    const pmf = { file: 'solutions/hmr+fast+6/o111/hhhhhhhh/9.multiwalker/1/awh/awh_9.multiwalker_t20.xvg', time: 20, job: 'j1', temp: 310.15, tempFrom: 'ref_t of 9.multiwalker_mdout.mdp', correction: '+2kT ln r: a distance in space (dim 1 1 1)', unit: 'nm', problem: null, since: null };
     const h = html([{ ...ran, pmf: { ...pmf, numbers: { min: -5.6527, at: 0.3, area: -0.9671, points: 115, from: 0.3, to: 0.8, edge: true } } }], noop);
     expect(h).toContain('-5.65');
     expect(h).toContain('0.30 nm');
@@ -507,6 +507,9 @@ describe('symbuilder · summary (R9)', () => {
     expect(h).toContain('-0.97');
     expect(h).toContain('awh_9.multiwalker_t20.xvg · 310.15 K, ref_t of 9.multiwalker_mdout.mdp · +2kT ln r: a distance in space (dim 1 1 1)');
     expect(html([{ ...ran, pmf: { ...pmf, numbers: null, problem: 'awh_9.multiwalker_t20.xvg changed since its job wrote it' } }], noop)).toContain('changed since its job wrote it');
+    // Walker 1 ran longer since (8c R5).
+    expect(h).not.toContain('older');
+    expect(html([{ ...ran, pmf: { ...pmf, numbers: null, since: 'walker 1\'s energy file is newer, of 2026-12-24 10:00' } }], noop)).toMatch(/older[\s\S]*energy file is newer, of 2026-12-24 10:00/);
   });
 });
 
