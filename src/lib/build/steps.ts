@@ -30,6 +30,12 @@ export type Make = 'moleculetype' | 'merge' | 'topology' | 'water-tip3f' | 'wate
 /** Joined and normalised: `a/7.awh/../6.eqnpt` is `a/6.eqnpt`. */
 const join = (...p: string[]) => p.filter(Boolean).join('/').split('/').reduce<string[]>((out, x) => (x === '..' && out.length && out[out.length - 1] !== '..' ? out.slice(0, -1) : x === '.' ? out : [...out, x]), []).join('/')
 
+/** Steps that read an input from a copy instead (8c R4): `from`, { "inputs/eq_nvt.mdp": "<system>/inputs/eq_nvt.mdp" }, both below the base folder. */
+export const readFrom = (steps: Step[], base: string, from: Record<string, string> = {}): Step[] => steps.map(s => {
+  const p = s.reads.find(r => from[r])
+  return p ? { ...s, reads: s.reads.map(r => from[r] ?? r), argv: s.argv.map(a => (a === base + '/' + p ? base + '/' + from[p] : a)) } : s
+})
+
 /** Every step of one system under a plan, in order; a stage or tile that is off has none. `script`: the text of one in scripts/ now, or null (walkersScript). */
 export function planSystem(plan: BuildPlan, sys: System, o: { base: string; profile?: Profile; profiles?: Partial<Record<StageId, Profile>>; script?: (file: string) => string | null } = { base: '' }): Step[] {
   const sc = plan.science, { hmr, fast } = switches(sys.method), d = sys.dir, q = sys.sequence, c = sys.saccharide

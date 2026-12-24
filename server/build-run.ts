@@ -21,7 +21,7 @@ import { mdpSettings } from '../src/lib/build/mdp';
 import { freeRepeat, hint, needed, quarantineName, stepsLeft } from '../src/lib/build/retry';
 import { DEFAULT_QUEUE, PROFILES, qqScript, qqSubmit, type Profile } from '../src/lib/build/qq';
 import type { StageId } from '../src/lib/build/plan';
-import { planSystem, type Step } from '../src/lib/build/steps';
+import { planSystem, readFrom, type Step } from '../src/lib/build/steps';
 import { carbGroup, gromppPull, hmrTopology, ionCounts, mergeGro, moleculetype, nearestWalker, netCharge, ownIncludes, pullx, renameWater, topologyText, walkerFrames, waters, windowFrames, windowMdp, xtcFrames } from '../src/lib/build/text';
 import { windowsInOrder, windowState } from '../src/lib/build/windows';
 import type { ClusterRead } from './cluster';
@@ -101,6 +101,8 @@ export interface BuildRecord {
   moved?: Moved[];
   /** When its windows were last changed on the page (8b R2): it keeps its own when another plan continues it (T366). */
   windowsChanged?: string;
+  /** The inputs read from this system's own copy, whatever inputs/ has now (8c R4, built again exactly): { "inputs/eq_nvt.mdp": "<system>/inputs/eq_nvt.mdp" }. */
+  from?: Record<string, string>;
   /** The windows left out of WHAM on the page (8b R4), and when: their folders stay where they are. */
   whamWithout?: { window: number; when: string }[];
   /**
@@ -310,8 +312,8 @@ export class Builder extends EventEmitter {
   private alone() { if (this.current) throw new Error((this.current.changing ? this.current.changing + ' is being changed' : 'a build is running') + ': one at a time'); }
   private save(r: BuildRun) { writeJson(join(this.dir, r.id + '.json'), r); this.emit('build', r); }
 
-  /** Starts a build of every system (one at a time); `done` resolves when it ends. Refused while one runs. */
-  start(plan: BuildPlan, systems: Systems, o: { base: string; ifExists: IfExists; onFailure: 'next' | 'stop' }): { run: BuildRun; done: Promise<BuildRun> } {
+  /** Starts a build of every system (one at a time); `done` resolves when it ends. Refused while one runs. `copies`: inputs a new system reads from the texts kept of them, each copied into its folder first (8c R4). */
+  start(plan: BuildPlan, systems: Systems, o: { base: string; ifExists: IfExists; onFailure: 'next' | 'stop'; copies?: Record<string, string> }): { run: BuildRun; done: Promise<BuildRun> } {
     this.alone();
     const id = 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     const list = systemsOf(systems);
@@ -328,7 +330,7 @@ export class Builder extends EventEmitter {
         const s = run.systems[i];
         if (this.current?.cancelled) { s.status = 'cancelled'; continue; }
         // Whatever goes wrong outside a step (a folder moved away, a record unreadable) stops this system, not gmx-cypher.
-        try { await this.system(run, plan, list[i], s); }
+        try { await this.system(run, plan, list[i], s, o.copies); }
         catch (e) { s.status = 'failed'; s.error = 'gmx-cypher could not go on with ' + s.dir + ': ' + (e as Error).message; s.ended = now(); s.job = undefined; }
         if (s.status === 'failed' && run.onFailure === 'stop') {
           for (const t of run.systems.slice(i + 1)) { t.status = 'skipped'; t.notes.push('the build stopped at ' + s.dir); }
@@ -369,15 +371,17 @@ export class Builder extends EventEmitter {
     if (rec.build !== runId) throw new Error(dir + ' was taken again by build ' + rec.build + ': retry that one');
     const link = linkIn(old.base, root);
     if (link) throw new Error(link + ' is a link: nothing is moved or written through it');
+    let copies: Record<string, string> | undefined;
     if (how === 'rebuild') {
       if (!rec.folders.includes(dir)) throw new Error(dir + ' was not created by a gmx-cypher build: it is not moved');
       const to = join(dirname(root), 'failed', quarantineName(rec.system.sequence, new Date()));
       mkdirSync(dirname(to), { recursive: true });
       renameSync(root, to);
+      copies = rec.from && Object.fromEntries(Object.keys(rec.from).map(p => [p, relative(old.base, join(to, p))]));
       writeFileSync(join(to, 'FAILED.txt'), (s.error ?? s.status) + '\n\nbuild ' + runId + ', ' + (s.ended ?? '') + '; moved here by gmx-cypher to build ' + dir + ' anew\n', { flag: 'wx' });
     }
     const systems: Systems = { methods: [rec.system.method], saccharides: [rec.system.saccharide], sequences: [rec.system.sequence], repeats: 0 };
-    const started = this.start(rec.plan, systems, { base: old.base, ifExists: 'continue', onFailure: 'next' });
+    const started = this.start(rec.plan, systems, { base: old.base, ifExists: 'continue', onFailure: 'next', copies });
     started.run.systems[0].attempt = (s.attempt ?? 1) + 1;
     if (how === 'rebuild') started.run.systems[0].notes.push('the failed folder was moved to ' + relative(old.base, join(dirname(root), 'failed')) + '/');
     return this.taken(old, s, 'retried', started);
@@ -503,7 +507,7 @@ export class Builder extends EventEmitter {
       ...(lost.length ? lost : ['the plan these were prepared with still continues' + (held.some(h => h.x.stage === 'us') ? ', and so does it with windows added or taken out' : '')])].join('\n');
   }
 
-  private async system(run: BuildRun, plan: BuildPlan, asked: System, s: SystemRun) {
+  private async system(run: BuildRun, plan: BuildPlan, asked: System, s: SystemRun, copies: Record<string, string> = {}) {
     const base = run.base, rel = (abs: string) => relative(base, abs);
     let sys = asked, root = join(base, sys.dir), prev: BuildRecord | null = null;
     s.status = 'building'; s.started = now(); this.save(run);
@@ -527,8 +531,9 @@ export class Builder extends EventEmitter {
     // Its windows changed on the page: it keeps its own, whatever the plan says of them (T366).
     const own = prev && ownWindows(prev, plan);
     if (prev?.windowsChanged) plan = { ...plan, science: { ...plan.science, umbrella: prev.plan.science.umbrella } };
+    const from = prev?.from ?? Object.fromEntries(Object.keys(copies).map(p => [p, sys.dir + '/' + p]));
     // Continue: the steps the record does not have as done, or whose output is gone (T376).
-    const toDo = (p: BuildPlan) => { const steps = planSystem(p, sys, { base, profiles: this.o.profiles?.() ?? {}, script: f => { try { return readFileSync(join(base, f), 'utf8'); } catch { return null; } } }); return { steps, left: prev ? stepsLeft(steps, prev, f => existsSync(resolve(base, f))) : steps.map((_, i) => i) }; };
+    const toDo = (p: BuildPlan) => { const steps = readFrom(planSystem(p, sys, { base, profiles: this.o.profiles?.() ?? {}, script: f => { try { return readFileSync(join(base, f), 'utf8'); } catch { return null; } } }), base, from); return { steps, left: prev ? stepsLeft(steps, prev, f => existsSync(resolve(base, f))) : steps.map((_, i) => i) }; };
     let { steps, left } = toDo(plan);
     // What is done keeps the values it ran with, and the record's plan with it (T407).
     const goes = prev && continuedPlan(prev, plan, left.map(i => steps[i]));
@@ -554,7 +559,13 @@ export class Builder extends EventEmitter {
       };
       try { made(dirname(root)); mkdirSync(root); record.folders.push(sys.dir); }
       catch (e) { s.status = 'failed'; s.error = 'could not create ' + sys.dir + ': ' + (e as Error).message; s.ended = now(); this.save(run); return; }
+      if (Object.keys(copies).length) { record.from = from; mkdirSync(join(root, NAMES.inputs)); record.folders.push(sys.dir + '/' + NAMES.inputs); }
       writeFileSync(recordFile, JSON.stringify(record, null, 2) + '\n', { flag: 'wx' });
+      for (const [p, copy] of Object.entries(copies)) {
+        copyFileSync(join(base, copy), join(base, from[p]), constants.COPYFILE_EXCL);
+        record.files[from[p]] = await fileRecord(join(base, from[p]), -1);
+        s.notes.push(p + ' is read from the copy kept of the text it had: ' + from[p]);
+      }
     }
     s.steps = steps.length;
     const values: Record<string, string> = { ...(prev?.values ?? {}) };

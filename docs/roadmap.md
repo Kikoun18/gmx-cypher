@@ -473,7 +473,7 @@ From [`batch-8c.md`](batch-8c.md) (session 9 of 11): change, reproduce and rerun
 
 ### Phase 2: Change and reproduce (R3, R4)
 - [x] R3 Change it, or beside; with *rebuild* asking qq first (from batch 8b's backlog) (T421–T428)
-- [ ] R4 Reproduce — **stop**
+- [x] R4 Reproduce (T429–T432) — **stop**
 
 ### Phase 3: Analyses (R5)
 - [ ] R5 Out of date, and rerun in one batch — **stop**

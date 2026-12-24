@@ -21,22 +21,24 @@ import { ofStage, resultsIn, weigh } from './set-aside';
 type Profiles = Partial<Record<StageId, Profile>>;
 
 const text = (path: string) => { try { return readFileSync(path, 'utf8'); } catch { return null; } };
-const shaOf = (path: string) => { try { return createHash('sha256').update(readFileSync(path)).digest('hex'); } catch { return null; } };
+export const shaOf = (path: string) => { try { return createHash('sha256').update(readFileSync(path)).digest('hex'); } catch { return null; } };
 /** The base folder a system is in: its record names its folder below it. Its inputs are read, so it has to be in the allowed folders too. */
 export const baseOf = (root: string, rec: BuildRecord, allowed?: string[]) => { const base = root.replace(/\/+$/, '').slice(0, -rec.system.dir.length - 1); return allowed ? inside(base, allowed) : base; };
+/** Where a system keeps the text an input had (T402), below the base folder; null: no copy of it. */
+export function keptAt(base: string, rec: BuildRecord, p: string, sha: string): string | null {
+  for (let n = 1; ; n++) {
+    const at = keptMdp(rec.system.dir, basename(p), n);
+    if (!existsSync(join(base, at))) return null;
+    if (shaOf(join(base, at)) === sha) return at;
+  }
+}
 /** The files as they are now; `sums` keeps the inputs' SHA-256 between the systems of one overview. */
 function filesOf(root: string, rec: BuildRecord, sums: Map<string, string | null>, allowed?: string[]): FilesNow {
   const base = baseOf(root, rec, allowed);
   return {
     sha: p => { const at = join(base, p); if (!sums.has(at)) sums.set(at, shaOf(at)); return sums.get(at)!; },
     text: p => text(join(base, p)),
-    kept: (p, sha) => {
-      for (let n = 1; ; n++) {
-        const at = join(base, keptMdp(rec.system.dir, basename(p), n));
-        if (!existsSync(at)) return null;
-        if (shaOf(at) === sha) return text(at);
-      }
-    },
+    kept: (p, sha) => { const at = keptAt(base, rec, p, sha); return at && text(join(base, at)); },
     top: text(join(root, rec.system.sequence + '.top')),
   };
 }

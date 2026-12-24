@@ -7,13 +7,16 @@ import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { asideText, besideName, differText, GONE, setAside, stageName, type ChangeAsk, type StageRow, type SystemComparison } from '../src/lib/build/compare';
 import { jobSystem } from '../src/lib/build/jobs';
+import { edited, inputsRead, type AgainCheck, type InputThen } from '../src/lib/build/howBuilt';
+import { newest, work } from '../src/lib/build/made';
 import { repeatOf } from '../src/lib/build/overview';
-import { BASE, nameProblem, switches, type BuildPlan, type StageId } from '../src/lib/build/plan';
+import { BASE, nameProblem, switches, systemsOf, type BuildPlan, type StageId } from '../src/lib/build/plan';
 import { STEP_FOLDER } from '../src/lib/build/qq';
-import { stamp } from '../src/lib/build/retry';
+import { freeRepeat, stamp } from '../src/lib/build/retry';
+import { planSystem } from '../src/lib/build/steps';
 import { local } from './build-report';
 import { readRecord, TAG, undoReplacing, writeJson, type Builder, type BuildRecord, type BuildRun, type SystemWindows } from './build-run';
-import { allSteps, baseOf, comparePlan } from './compare-plan';
+import { allSteps, baseOf, comparePlan, keptAt, shaOf } from './compare-plan';
 import { HttpError } from './http';
 import { ofStage, renameAll } from './set-aside';
 import { jobIn, linked, noJob, noLinkOut, wasIn, type Untouched } from './window-actions';
@@ -80,6 +83,7 @@ function replace(w: SystemWindows, stages: StageRow[], why: string, when: Date) 
     steps: was.steps.filter(s => { const x = of(s.stage); return !x || (s.stage === 'sb' && s.i < (x.from ?? 1) - 1); }),
     files: Object.fromEntries(Object.entries(was.files).map(([p, f]) => [named(p), f])), backups: was.backups.map(named), folders: [...new Set([...was.folders.map(named), S + 'replaced', ...stages.map(to)])],
     submit: was.submit.filter(l => !of(jobSystem(dirname(l.split(' ').pop()!), [w.sys])?.stage)), values: Object.fromEntries(Object.entries(was.values ?? {}).filter(([k]) => kept(k))),
+    ...(was.from ? { from: Object.fromEntries(Object.entries(was.from).filter(([p]) => !steps.some(x => of(x.stage) && x.reads.includes(p)))) } : {}),
     warnings: Object.fromEntries(Object.entries(was.warnings ?? {}).filter(([tag]) => !stages.some(s => TAG[s.stage] === tag && !(s.from! > 1)))), ...(of('us') ? { windows: undefined, whamWithout: undefined } : {}),
     moved: [...(was.moved ?? []), ...stages.map(s => ({ from: (S + here(s)).replace(/\/$/, ''), to: to(s), stage: s.stage, when: when.toISOString(), why }))],
     notes: [...was.notes, 'changed ' + local(when.toISOString()).day + ' ' + local(when.toISOString()).hm + ' (' + why + '): what it replaces is in replaced/, and the notes above are from before'],
@@ -112,4 +116,40 @@ export async function rebuild(b: Builder, run: string, dir: string, notRunning =
   const old = b.get(run), root = old ? join(old.base, dir) : '', rec = old && readRecord(root);
   if (rec) { const u = untouched(rec.system, root, ['min', 'nvt', 'npt', 'awh', 'pull', 'walkers', 'us']); await noJob(b.o, u, notRunning, submitted(u)); }
   return b.retry(run, dir, 'rebuild');
+}
+
+/** The plan a system was built with: its record's, with every stage that was done on, since the last plan it was continued with may have some off. */
+const planThen = (rec: BuildRecord): BuildPlan => ({ ...rec.plan, stages: rec.plan.stages.map(s => ({ ...s, on: s.on || rec.steps.some(x => x.stage === s.id && x.status === 'done') })) });
+
+/** The check before a system is built again exactly (8c R4): what became of each input its steps read, and what one build can't do as it was done. */
+export function previewAgain(b: Builder, folder: string, allowed?: string[]): AgainCheck {
+  const rec = recordIn(folder), base = baseOf(folder, rec, allowed), plan = planThen(rec), was = rec.system.method, done = newest(rec.steps), read = inputsRead(rec);
+  const c = comparePlan(folder, plan, b.o.profiles?.() ?? {}, allowed), steps = planSystem(plan, systemsOf(one(rec.system))[0]), short = (a: string) => a.replace(/^.*\/inputs\//, 'inputs/').replace(rec.system.dir + '/', '');
+  const planned = new Map(steps.flatMap(s => s.reads.filter(p => !/^(solutions|scripts)\//.test(p)).map(p => [p, done.has(work(s))])));
+  const inputs = [...new Set([...planned.keys(), ...read.keys()])].sort().map((path): InputThen => {
+    const then = read.get(path), sha = then?.[0], now = sha ? shaOf(join(base, path)) : null;
+    if (!then) return { path, state: planned.get(path) ? 'not recorded' : 'not read yet', copy: null };
+    if (!sha) return { path, state: existsSync(join(base, path)) ? 'by name only' : 'gone', copy: null };
+    const state = then.length > 1 ? 'two texts' : now === sha ? 'same' : now ? 'changed' : 'gone';
+    return { path, state, copy: state === 'changed' || state === 'gone' ? keptAt(base, rec, path, sha) : null };
+  });
+  // A walker's or window's step that another build would do another way: its frame from a neighbour or from the one before it, its mdp from its own.
+  const other = steps.filter(s => (s.stage === 'walkers' || s.stage === 'us') && s.program !== 'copy').flatMap(s => { const r = done.get(work(s)); return r && (r.argv.length !== s.argv.length || r.argv.some((a, i) => !s.argv[i].includes('{') && short(a) !== short(s.argv[i]))) ? [r.label.split(', ')[0] + ': done another way then: ' + [r.program, ...r.argv.map(short)].join(' ')] : []; });
+  const taken = (m: string) => existsSync(join(base, folderOf(rec, m)));
+  return {
+    method: freeRepeat(repeatOf(was, new Set(readdirSync(join(base, BASE.solutions)))).base, taken), inputs, unlike: [...c.differs.filter(d => !inputs.some(x => x.path === d.what)).map(differText), ...other, ...edited(rec)], nothing: c.nothing,
+    made: [...new Set(rec.steps.flatMap(s => (s.program === 'gmx' && s.version ? [s.version] : [])))], gmx: b.o.gmxVersion?.() ?? null,
+  };
+}
+
+/** Builds a system again from its own record, as its next repeat; `copies`: an input that changed or is gone is read from the text the system kept. */
+export function buildAgain(b: Builder, { folder, copies = false }: { folder: string; copies?: boolean }): Started {
+  const rec = recordIn(folder), c = previewAgain(b, folder), of = (...states: InputThen['state'][]) => c.inputs.filter(x => states.includes(x.state)), off = of('changed', 'gone'), none = off.filter(x => !x.copy), beside = 'build it beside with the files as they are now';
+  const say = (list: InputThen[]) => list.map(x => x.path + (x.state === 'gone' ? ' is gone' : ' changed since')).join(', and ');
+  if (of('two texts').length) throw new Error(of('two texts').map(x => x.path).join(', ') + ' was read with two texts, which one build can\'t do · ' + beside);
+  if (none.length) throw new Error(say(none) + ', and no copy of it was kept: it can\'t be built again exactly · ' + beside);
+  if (off.length && !copies) throw new Error(say(off) + ': take them from the copies this system kept, or ' + beside);
+  const started = b.start(planThen(rec), one({ ...rec.system, method: c.method }), { base: baseOf(folder, rec), ifExists: 'skip', onFailure: 'next', copies: Object.fromEntries(off.map(x => [x.path, x.copy!])) });
+  started.run.systems[0].notes.push('built again exactly, from the record of ' + rec.system.dir, ...c.unlike.map(x => 'not as it was: ' + x));
+  return started;
 }

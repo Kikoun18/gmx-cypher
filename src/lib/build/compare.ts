@@ -108,9 +108,9 @@ export function comparePlans(rec: ComparedRecord, asked: BuildPlan, now: FilesNo
   /** Something that differs, said once, at the first step it touches: the planned step `i`. */
   const differ = (i: number, what: string, before: string, after: string, step = stepName(done.get(work(steps[i])) ?? steps[i])) => { touched.add(i); if (!differs.some(d => d.what === what)) differs.push({ what, was: before, now: after, step }) }
 
-  /** An input file a step read, `name` when the plan now has another: by its text, whatever its name. */
+  /** An input file a step read, or the system's own copy of it (8c R4), `name` when the plan now has another: by its text, whatever its name. */
   const file = (i: number, path: string, name: { key: string; ran: unknown } | null) => {
-    const r = done.get(work(steps[i]))!, had = name ? path.replace(/[^/]*$/, String(name.ran)) : path, ran = r.reads?.[had], is = now.sha(path), [what, before] = name ? [said(name.key), String(name.ran)] : [path, AS_READ], file = path.split('/').pop()!
+    const r = done.get(work(steps[i]))!, had = name ? path.replace(/[^/]*$/, String(name.ran)) : path, ran = r.reads?.[had] ?? r.reads?.[rec.system.dir + '/' + had], is = now.sha(path), [what, before] = name ? [said(name.key), String(name.ran)] : [path, AS_READ], file = path.split('/').pop()!
     if (!ran) { if (name) differ(i, what, before, file); else unknown.add(path); return }
     if (is == null) return differ(i, what, before, name ? file + ', ' + GONE : GONE)
     if (is === ran && !name) return

@@ -180,6 +180,17 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
     nothing moves until you tick that you looked. A job submitted in the second between that answer and the move can't
     be seen. If a move fails, or gmx-cypher is stopped between two, every file goes back; if a step of the new build
     fails, what was set aside stays there, and *resume* goes on at that step.
+  - **build it again exactly…** (the same panel) builds the system's next repeat (`…r`, `…r1`) by its own record: its
+    values and its own windows, the same commands on the same files. First it lists every input as *the same as then*,
+    *changed since* or *gone*, by SHA-256. A changed mdp file can be read from the copy the system kept, if you tick
+    that; an input that changed and has no copy stops it. The force field is known by its name only. It says
+    which windows started another way, whether a topology was edited by hand on the way, and the GROMACS version then
+    and now. Exactly means the commands and the files,
+    not the trajectory: the random seeds are new.
+  - **export how it was built** saves a readable text, `how_<method>_<saccharide>_<sequence>.txt`, from the system's
+    record alone: versions, each input's SHA-256, the values, what was worked out on the way (net charge, ions, each
+    walker's and window's frame), every command in order with its answers, and what was changed since. What isn't
+    recorded, it says so. It writes `BASE` for your base folder's path. It is not a script.
   - **windows** (under *stages*) opens the umbrella windows of a system built here, whichever build made it, with
     what can be done to one (*Changing one window*, below) and its *WHAM in set-up*.
   - **analyse** opens set-up's batch mode with the overview's root, its template followed by the walkers', AWH's or
@@ -602,7 +613,7 @@ words when it needs more than its walltime left.
 | Recipes, settings | `~/.gmx-cypher/recipes/<name>.json`, `~/.gmx-cypher/config.json` |
 | Build plans (SymBuilder) | `~/.gmx-cypher/builds/<name>.json` |
 | A built system | `<base>/solutions/<method>/<saccharide>/<sequence>/`, the notebook's names, with its record `build.json` (every step with the SHA-256 of the files it read, every file written or replaced with its size and SHA-256) |
-| The mdp files it was built with | `<system>/inputs/<name>`, each text once: one you edited since is `<name>_2` |
+| The mdp files it was built with | `<system>/inputs/<name>`, each text once: one you edited since is `<name>_2`. A system built again from a kept copy reads its mdp file here |
 | Its qq scripts | `<base>/scripts/<stage>/<method>_<stage>_<sequence>.sh` (an umbrella window's `<base>/scripts/us/<method>_us_<sequence>_<n>.sh`), kept if it exists, copied into the step's folder (a window's into `9.us/<n>/`); for another number of walkers than the one there names, `…_9walkers.sh` |
 | Its umbrella windows | `<system>/9.us/<n>/` (`start.gro`, `9.us.mdp`, `9.us.tpr`, `9.us_mdout.mdp`, its qq script), n the window's own number |
 | A stage a change replaced | its folder before (the solution builder's files) in `<system>/replaced/<stage>_<stamp>/`, and `build.json` as it was in `<system>/replaced/build_<stamp>.json`; yours to delete. An analysis's results stay where they were |

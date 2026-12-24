@@ -10,7 +10,7 @@ export interface StepName { stage: string; label: string; program: string; argv:
 export interface MadeStep extends StepName { i?: number; status?: string; reads?: Record<string, string | null>; under?: Record<string, unknown> }
 
 /** Every value a step can use, but the walkers' distances (`walkers.0` …), which each walker has its own of, and the umbrella windows, whose labels name theirs. */
-const VALUES = ['forcefield', 'answers', 'shift', 'box', 'ionCharge', 'salt', 'waterMolarity', 'positive', 'negative', 'restraints',
+export const VALUES = ['forcefield', 'answers', 'shift', 'box', 'ionCharge', 'salt', 'waterMolarity', 'positive', 'negative', 'restraints',
   'mdp.min', 'mdp.nvt', 'mdp.npt', 'mdp.awh', 'mdp.awhHmr', 'mdp.pull', 'mdp.walkers', 'mdp.us', 'maxwarn']
 
 /** The values a step uses. An awh run input names the mdp of its method's kind. */

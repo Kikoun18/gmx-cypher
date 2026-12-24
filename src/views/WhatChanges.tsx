@@ -14,6 +14,7 @@ import { Input } from '../ui/input'
 import { Field, Label } from '../ui/label'
 import { Section } from '../ui/separator'
 import { Status } from '../ui/status'
+import { BuildAgain } from './BuildAgain'
 import { useChange } from './useChange'
 import { Facts, panel } from './WindowCard'
 
@@ -102,6 +103,7 @@ export function WhatChanges({ name, folder, plan, onStarted }: { name: string; f
             </tr>))}</tbody></table>
         {results > 0 && <span className="text-muted-foreground">{results === 1 ? 'one result in these folders stays where it is, and would be out of date' : results + ' results in these folders stay where they are, and would be out of date'}</span>}
         {(from || c.differs.length > 0) && <ChangeIt key={(from ?? '') + c.beside} c={c} name={name} folder={folder} plan={plan} from={from} onStarted={onStarted} />}
+        <BuildAgain name={name} folder={folder} onStarted={onStarted} />
       </>}
     </section>
   )

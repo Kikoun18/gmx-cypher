@@ -79,8 +79,12 @@ The spec is [`batch-8c.md`](batch-8c.md), the plan, trials and questions are in 
 | Phase 0 | done; answered on 2026-12-23 | `28e0790`, `88f76f9` | 0 | 0 | the same as 8b's | T402–T411 |
 | R1 What each step was made from | done | `ccf706b` | +188 −23 | +2035 −6, of which 1,820 are a `build.json` kept as it was before R1 | Vitest 2027, 1 skipped | T412–T415 |
 | R2 What would change | done | `6219886` | +398 −32 | +233 −1 | Vitest 2065, 1 skipped; Playwright 35 | T416–T420 |
+| R3 Change it here, or build it beside | done | `896f472` | +491 −149 | +392 −12 | Vitest 2103, 1 skipped; Playwright 35 | T421–T428 |
+| R4 Build it again exactly, and how it was built | done | the commit "8c R4" | +200 −22 | +169 −0 | Vitest 2112, 1 skipped; Playwright 35 | T429–T432 |
 
 R1 in code: +188 −23 lines, of a budget of 190. R2: +398 −32, of 260, so 53 % over by the lines added, as 8b counted them (41 % net). That is 8 lines past the 50 % at which the spec says to ask first; it was counted net while working, and seen only here. The comparison itself is larger than planned: a record from before R1 has to be compared by its commands, and *also different* and the walkers and windows have their own rules. The panel stands in two places.
+
+R3: +491 −149 lines, of a budget of 320, so 53 % over by the lines added and 342 net. You were asked before the commit and chose to keep it. The largest parts are what may be moved and what must be refused first (qq, links, an input gone, more to set aside than shown). R4: +200 −22, of 200.
 
 **Checked:** each commit alone in a clone of the repository (lint, build, Vitest). The overview and progress were looked at in Chromium, light and dark, at 1280 and 1024 px, with nothing in the console. The overview's words for 2,000 copies of a system with eight walkers and eight windows took 4.9 s here, after its rows are shown.
 
@@ -90,4 +94,15 @@ R1 in code: +188 −23 lines, of a budget of 190. R2: +398 −32, of 260, so 53 
 
 - **The version stands in each step's record** (`version`), not once per build: one system can be continued with another gmx.
 - **A continued system's `build.json` has the stages of the last plan it was continued with.** What ran is in its steps, and the comparison reads those.
-- **The comparison looks at a build's inputs, not at its products.** A topology or `.itp` file in the system's own folder that was edited by hand is not noticed; the record has its SHA-256 as it was written, so R4's check could say it.
+- **The comparison looks at a build's inputs, not at its products.** A topology or `.itp` file in the system's own folder that was edited by hand is not noticed; the record has its SHA-256 as it was written, and *build it again exactly* and the exported text say it when a later step read the edited file (R4).
+- **The solution builder's tiles count as a difference** (T425), and *continue* takes awh and the walkers' own pull on by itself (T423). Both came up while R3 was written.
+- **An input read from a kept copy is first copied into the new system** (T430), so that system doesn't depend on the old one's folder. The plan had it read where it was kept.
+- **The exported text writes `BASE` for the base folder** (T432). The plan didn't say so; the commands hold the whole path, often with a name in it.
+
+**To know when using it:**
+
+- A job submitted in the second between qq's answer and the move can't be seen.
+- *rebuild* still moves the whole folder, its results included, to `failed/`.
+- After a change here from inside the solution builder, its count of grompp warnings is of both builds.
+- A qq script already in `scripts/` is kept and used, also when the profile changed since; the panel says which.
+- The summary may show a PMF that is older than the change until R5 marks it.

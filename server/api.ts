@@ -24,7 +24,7 @@ import { listPlans, readPlan, savePlan } from './builds';
 import { baseFolder, checkBuild, checkInputs as checkBuildInputs, checkLanding, readText } from './build-check';
 import { Builder, jobsExec, readRecord } from './build-run';
 import { reportOf, umbrellaRows } from './build-report';
-import { buildBeside, changeHere, previewChange, rebuild } from './change-system';
+import { buildAgain, buildBeside, changeHere, previewAgain, previewChange, rebuild } from './change-system';
 import { baseOf, planWord } from './compare-plan';
 import { listOverview } from './overview';
 import { add, leaveOut, previewAdd, previewRerun, putBack, rerun, takeOut, Unanswered, type At } from './window-actions';
@@ -35,6 +35,7 @@ import { cleanRange } from '../src/lib/correct';
 import { stateOf } from '../src/lib/cluster';
 import { mdrunHead } from '../src/lib/build/mdrun';
 import { DEFAULT_PROFILES, DEFAULT_QUEUE, profileOf, profileProblem, SCRIPTED_STAGES } from '../src/lib/build/qq';
+import { howBuilt } from '../src/lib/build/howBuilt';
 import { BASE, planProblems, STAGES, upgradePlan, type BuildPlan, type Systems } from '../src/lib/build/plan';
 import { recipeFileProblems, type Recipe } from '../src/lib/recipe';
 import { cpus } from 'node:os';
@@ -329,6 +330,15 @@ export function makeApi(ctx: Ctx): Api {
     if (is(req, 'POST', url, '/api/build/compare/system')) {
       const b = await readJson<ChangeBody>(req);
       return { body: previewChange(builder, changeOf(b), roots()) };
+    }
+    // The same system once more (8c R4): what became of its inputs, its next repeat from its own record, and the text that says how it was built.
+    if (is(req, 'POST', url, '/api/build/again/check') || is(req, 'POST', url, '/api/build/again') || is(req, 'POST', url, '/api/build/how')) {
+      const b = await readJson<{ folder?: string; copies?: boolean }>(req), folder = inside(String(b.folder ?? ''), roots()), rec = readRecord(folder);
+      if (!rec) throw new HttpError(404, 'no build.json of gmx-cypher\'s in ' + folder);
+      if (url.pathname.endsWith('/check')) return { body: previewAgain(builder, folder, roots()) };
+      if (url.pathname.endsWith('/how')) return { body: { name: ['how', rec.system.method, rec.system.saccharide, rec.system.sequence].join('_') + '.txt', text: howBuilt(rec, ctx.version, baseOf(folder, rec)) } };
+      if (!ctx.gmx.ok) throw new HttpError(409, 'no working gmx: set it in settings → gmx');
+      return started(async () => { baseFolder(baseOf(folder, rec), roots()); return buildAgain(builder, { folder, copies: b.copies === true }); });
     }
     // That system changed (8c R3): built beside it, or in its folder, from the first step the change touches on.
     if (is(req, 'POST', url, '/api/build/change')) {
