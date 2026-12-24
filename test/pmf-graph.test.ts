@@ -53,6 +53,12 @@ describe('AWH and umbrella on one graph (R5a)', () => {
     expect(of({ points: 'whole' })[1]).toEqual(banded.sels[0].err);
     expect([of({ minus: A.id }), of({ how: 'formula', formula: 'y*2' })]).toEqual([[undefined], [undefined, undefined]]);
     expect(graph({}, null, [A, { ...banded, pmf: { ...banded.pmf!, band: '± σ, 10 bootstraps' } }]).pmf!.said[1]).toContain(' · band: ± σ, 10 bootstraps');
+    // Where none is drawn, none is named; and the HTML page draws the band the graph draws, on its own points.
+    const said = { ...banded, pmf: { ...banded.pmf!, band: '± σ, 10 bootstraps' } };
+    for (const o of [{ how: 'formula', formula: 'y' }, { minus: A.id }] as Partial<PmfView>[]) expect(graph(o, null, [A, said]).pmf!.said.join()).not.toContain('band:');
+    const html = (o: Partial<PmfView>) => data(o, [A, banded]).compare!.drawn!.map(d => d.sel.err);
+    expect(html({})).toEqual([null, of({})[1]!.map(e => +e.toFixed(4))]);
+    expect(html({ how: 'formula', formula: 'y' })).toEqual([null, null]);
   });
 
   it('with the correction the tail is at 0, over the range they share, unless another zero is chosen: the values of the reference script', () => {
@@ -147,7 +153,7 @@ describe('marks, saved views and dropped files (R5a, T321, T323)', () => {
 /** Every word a figure has, as drawn. */
 const words = (f: Figure, layout: SceneOpts = {}) => (toSVG(figureScene(f, 'light', layout)).match(/>[^<]*<\/text>/g) ?? []).map(t => t.slice(1, -7)).join(' ');
 const TOKENS = themeTokens(readFileSync(RUNNER + 'src/tokens.json', 'utf8'), readFileSync(RUNNER + 'src/roles.json', 'utf8')) as ThemeTokens;
-const data = (view: Partial<PmfView>) => exportData({ analyses: [A, U], structs: {}, selected: first, tones: {}, compare: { ids: [A.id, U.id], focus: A.id, selected: first(A), colorBy: 'job', pmf: { ...PMF_VIEW, ...view }, set: PMF_RANGE }, theme: 'light', tokens: TOKENS, structures: false, by: 'x',
+const data = (view: Partial<PmfView>, analyses = [A, U]) => exportData({ analyses, structs: {}, selected: first, tones: {}, compare: { ids: [A.id, U.id], focus: A.id, selected: first(A), colorBy: 'job', pmf: { ...PMF_VIEW, ...view }, set: PMF_RANGE }, theme: 'light', tokens: TOKENS, structures: false, by: 'x',
   view: { rep: 'sticks', rest: 'grey', labels: true, hydrogens: true, arrange: 'side by side', pins: { one: { points: [{ key: U.id + '|series 1|PMF', i: 20 }], lines: [] } } } });
 describe('every export says the correction, the zero and the range (R5a)', () => {
   it('the HTML page: the same curves as the page\'s, with the sentences; no path of this machine', () => {

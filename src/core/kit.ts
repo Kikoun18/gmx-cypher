@@ -195,7 +195,7 @@ export interface ExportData {
   matrix?: { m: Matrix; rule: Rule; notes?: Partial<Record<Prints, string>>; show?: Prints; pair?: [number, number] }
   compare: { ids: string[]; focus: string; selected: string[]; colorBy: ColorBy; chart?: string; /** The results left out of it, each in words: one graph draws only like quantities. */ refused?: string[]
     /** PMFs (R5a): each of `ids` as the page's graph drew it, corrected and with its zero moved, and the sentences that say so. */
-    drawn?: { x: number[]; ylabel: string; sel: { name: string; label?: string; y: number[] }; place?: Place; plot?: Plot }[]; said?: string[] } | null
+    drawn?: { x: number[]; ylabel: string; sel: { name: string; label?: string; y: number[]; /** At these points; null: none is drawn, whatever its result has. */ err?: number[] | null }; place?: Place; plot?: Plot }[]; said?: string[] } | null
   /** RDFs shown as one card (they differ only in their reference): the first leads; `on` are those whose reference is plotted. */
   morphs?: { ids: string[]; on: string[]; title: string }[]
   view: { rep: Rep; rest: Rest; labels: boolean; hydrogens: boolean; arrange: Arrange; scale?: Scale; ownScale?: string[]; styles?: Record<string, LineStyle>
@@ -1595,7 +1595,7 @@ export function decypherKit(data: KitData, shared: typeof SHARED) {
     }
 
     function compareSection(c: NonNullable<ExportData['compare']>) {
-      const plotted = c.ids.flatMap((id, i) => { const a = analyses.find(x => x.id === id), d = c.drawn?.[i]; return a ? [d ? { ...a, x: d.x, ylabel: d.ylabel, sels: [{ ...a.sels[0], ...d.sel, peak: null, shell: null }], place: d.place, plot: d.plot } : a] : [] })
+      const plotted = c.ids.flatMap((id, i) => { const a = analyses.find(x => x.id === id), d = c.drawn?.[i]; return a ? [d ? { ...a, x: d.x, ylabel: d.ylabel, sels: [{ ...a.sels[0], ...d.sel, err: d.sel.err ?? undefined, peak: null, shell: null }], place: d.place, plot: d.plot } : a] : [] })
       const focus = plotted.find(a => a.id === c.focus) || plotted[0]
       if (!focus) return null
       let selected = c.selected.slice(), colorBy = c.colorBy

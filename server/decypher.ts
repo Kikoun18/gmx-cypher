@@ -110,10 +110,12 @@ export async function vaultPmf(v: VaultView, project: string, row: string, id: s
   await svc['loadPmf']();
   const text = await v.io.backend.readText(r!.files.find(f => f.id === rec.file)?.path ?? '').catch(() => null), q = storeFrom(state, svc.data).seqs[0].runs[0], st = settingsOf(read!.store), e = errorOf(q), range = q.range;
   if (text == null || !q.x.length) throw new HttpError(404, q.file + " can't be read in the vault");
+  // From the smallest x to the largest, as a graph reads them, whichever way the file goes.
+  const { x, y } = inUnits(pickXY(parseTable(text), rec.parse.xCol, rec.parse.yCol), q), up = x.map((_, i) => i).sort((i, k) => x[i] - x[k]), sorted = (v: number[]) => up.map(i => v[i]);
   return {
-    ...inUnits(pickXY(parseTable(text), rec.parse.xCol, rec.parse.yCol), q),
+    x: sorted(x), y: sorted(y),
     kind: kindOf(q), method: q.kind ? kindName(q.kind, st) : kindText(q, st), temp: q.temp, file: q.file, centres: (q.set?.members ?? []).flatMap(m => m.centre ?? []).sort((a, b) => a - b),
-    ...(e && 'sd' in e ? { sd: e.sd, band: errorWords(q.err!) } : { sd: null, band: null }),
+    ...(e && 'sd' in e ? { sd: sorted(e.sd), band: errorWords(q.err!) } : { sd: null, band: null }),
     notes: [...(e && 'error' in e ? ['its error is not drawn: ' + e.error] : []), ...(range ? ['the Matrix takes its numbers over ' + range.from + ' to ' + range.to + ' nm'] : [])],
   };
 }

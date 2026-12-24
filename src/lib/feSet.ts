@@ -100,11 +100,14 @@ export function namesSomeone(text: string, who: string[]): string | null {
   const word = who.filter(w => w.length > 1).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), names = word ? new RegExp('(^|[^\\w-])(' + word + ')(?![\\w-])', 'i') : null
   for (const [i, raw] of text.split('\n').entries()) {
     const line = raw.replace('-I/home/joe/doe -I/home/mary/roe', '')
-    if (/(^|[^\w./]|-I)(~|\/[^\s/;]+)\/[^\s/;]/.test(line)) return 'line ' + (i + 1) + ' names a folder'
+    if (/(^|[^\w./]|-I)(~([a-z_][^\s/;]*)?|\/[^\s/;]+|(?<!:)\/\/+[^\s/;]+)\/+[^\s/;]/i.test(line)) return 'line ' + (i + 1) + ' names a folder'
     if (names?.test(line)) return 'line ' + (i + 1) + ' names the user or a host'
   }
   return null
 }
+
+/** Differences of settings, as a set's notes say them: a value that names someone is left out, since a value can be a folder (T528). */
+export const withoutNames = (said: string[], who: string[]) => said.map(t => t.split(' ').map(w => { const why = namesSomeone(w, who); return why ? '(left out, it' + why.slice(6) + ')' : w }).join(' '))
 
 /** Whether a text is what grompp made of an mdp, by its header or its name. */
 export const isMdout = (name: string, text: string) => !!gromppHeader(text) || /mdout/i.test(name)

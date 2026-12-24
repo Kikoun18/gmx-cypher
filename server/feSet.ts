@@ -14,12 +14,13 @@ import { gromppHeader } from '../../matrix/src/lib/setup';
 import { nameKey, safeFileName, SET_FILE, uniqueName } from '../../matrix/src/lib/storage/path';
 import { BASE, NAMES } from '../src/lib/build/plan';
 import { placeOf } from '../src/lib/displayName';
-import { isMdout, membersOf, namesSomeone, otherThanRun, resultNotes, SET_KIND, type Member, type Offer, type SetFields, type SetJson, type SetView } from '../src/lib/feSet';
+import { isMdout, membersOf, namesSomeone, otherThanRun, resultNotes, SET_KIND, withoutNames, type Member, type Offer, type SetFields, type SetJson, type SetView } from '../src/lib/feSet';
 import { pmfOf, type Pmf } from '../src/lib/freeEnergy';
 import { parseDump, type Dump } from '../src/lib/gmxText';
 import type { FileInfo, RunRecord } from '../src/lib/record';
 import type { Stale } from '../src/lib/stale';
 import { ownNumbers, parseHistograms } from '../src/lib/wham';
+import { numbersOf } from './build-report';
 import { pullOf, type BuildRecord } from './build-run';
 import { dumpText } from './check';
 import { keptAt, shaOf } from './compare-plan';
@@ -67,11 +68,11 @@ interface Part extends Member { /** Its run input as it is now, and whether it i
 async function partsOf(gmx: GmxState, r: RunRecord, p: Pmf, sys: System | null, roots: string[]): Promise<Part[]> {
   let parts: Part[];
   if (p.kind === 'wham') {
-    const own = ownNumbers(r.windows), started = new Map((sys?.rec.windows ?? []).map(w => [w.window, w.start ?? w.pullx]));
-    parts = await mapLimit(r.windows ?? [], 4, async w => { const n = own(r.windows!.indexOf(w) + 1), tpr = await runInputNow(w.tpr, sys, roots), here = tpr === w.tpr.path; return { n, tpr, own: here, dump: null, coord: w.coord, ...(here ? { start: started.get(n) } : {}) }; });
+    const own = ownNumbers(r.windows), at = sys ? numbersOf({ r }, sys.rec.system.dir) : [], started = new Map((sys?.rec.windows ?? []).map(w => [w.window, w.start ?? w.pullx]));
+    parts = await mapLimit(r.windows ?? [], 4, async w => { const i = r.windows!.indexOf(w), n = own(i + 1), tpr = await runInputNow(w.tpr, sys, roots), here = tpr === w.tpr.path; return { n, tpr, own: here, dump: null, coord: w.coord, ...(here ? { start: started.get(at[i]) } : {}) }; });
   } else {
     const f = r.inputs.runInput!, tpr = await runInputNow(f, sys, roots), here = tpr === f.path, all = tpr && dirname(dirname(tpr)), file = basename(f.path);
-    const ns = p.kind === 'multiwalker awh' && all ? names(all).filter(n => /^[1-9]\d*$/.test(n) && existsSync(join(all, n, file))).map(Number).sort((a, b) => a - b) : [1];
+    const found = p.kind === 'multiwalker awh' && all ? names(all).filter(n => /^[1-9]\d*$/.test(n) && existsSync(join(all, n, file))).map(Number).sort((a, b) => a - b) : [], ns = found.length ? found : [1];
     // Each walker's start frame is the pull's at the time the build chose; its distance is that row's.
     const pull = sys && ns.length > 1 && here ? pullOf(join(sys.base, sys.rec.system.dir)) : '', at = (n: number) => (typeof pull === 'string' ? undefined : pull.dists[pull.times.indexOf(Number(sys!.rec.values?.['t' + n]))]);
     parts = ns.map(n => ({ n, tpr: ns.length > 1 ? join(all!, String(n), file) : tpr, own: here, dump: null, ...(p.kind === 'multiwalker awh' && sys && here ? { target: sys.rec.plan.science.walkers[n - 1], start: at(n) } : {}) }));
@@ -94,7 +95,7 @@ function windowMdps(read: Read, parts: Part[], who: string[]): { mdps: Mdp[]; no
   const mdps: Mdp[] = [], out: { n: number; why: string }[] = [];
   for (const { n, tpr } of parts) {
     const name = NAMES.us + '.mdp', has = tpr ? read(join(dirname(tpr), name)) : null, mdout = tpr && besideOf(read, tpr), off = has && mdout ? otherThanRun(String(has), mdout) : [];
-    const why = !tpr ? null : has == null ? 'it has no ' + name + ' now' : namesSomeone(String(has), who)?.replace(/ names/, ' of ' + name + ' names') ?? (off.length ? name + ' isn\'t the one that ran, ' + off.slice(0, 3).join(' · ') : null);
+    const why = !tpr ? null : has == null ? 'it has no ' + name + ' now' : namesSomeone(String(has), who)?.replace(/ names/, ' of ' + name + ' names') ?? (off.length ? name + ' isn\'t the one that ran, ' + withoutNames(off.slice(0, 3), who).join(' · ') : null);
     if (why) out.push({ n, why }); else if (has) mdps.push({ name: n + '.mdp', bytes: has, role: 'mdp', member: n });
   }
   return { mdps, notes: grouped('window', out, ' is without its mdp: ', ' are without their mdp files: ') };
@@ -103,14 +104,17 @@ function windowMdps(read: Read, parts: Part[], who: string[]): { mdps: Mdp[]; no
 /** The mdp of a system's walkers, or of its AWH run: the text the build recorded; else the plan's file, where it agrees with the run; else what grompp made of it. */
 function stageMdp(read: Read, { base, rec }: System, part: Part, who: string[]): { mdps: Mdp[]; notes: string[] } {
   if (!part.tpr) return { mdps: [], notes: [] };
-  const step = rec.steps.findLast(s => s.status === 'done' && s.argv[0] === 'grompp' && s.argv.includes(basename(part.tpr!)) && part.tpr!.startsWith(join(base, s.cwd) + '/')), asked = step?.argv[step.argv.indexOf('-f') + 1];
+  // A stage set aside since (8c R3) has its steps in the record as it was then, beside it, by the folders of then.
+  const aside = rec.moved?.findLast(m => m.stage && part.tpr!.startsWith(join(base, m.to) + '/')), kept = aside && read(join(base, dirname(aside.to), 'build' + basename(aside.to).slice(basename(aside.from).length) + '.json'));
+  const { steps } = kept ? JSON.parse(String(kept)) as BuildRecord : rec, then = aside ? join(base, aside.from) + part.tpr.slice(join(base, aside.to).length) : part.tpr;
+  const step = steps.findLast(s => s.status === 'done' && s.argv[0] === 'grompp' && s.argv.includes(basename(then)) && then.startsWith(join(base, s.cwd) + '/')), asked = step?.argv[step.argv.indexOf('-f') + 1];
   const [path, sha] = Object.entries(step?.reads ?? {}).find(([p]) => p.endsWith('.mdp')) ?? [], mdout = besideOf(read, part.tpr), out = stem(part.tpr) + '_mdout.mdp';
   const member = part.target == null && part.n === 1 && !/\/\d+$/.test(dirname(part.tpr)) ? { member: 1 } : {}, one = (at: string, role: Mdp['role'], has: Buffer, notes: string[]) => {
     const why = namesSomeone(String(has), who);
     return why ? { mdps: [], notes: ['no mdp: ' + why.replace(' names', ' of ' + basename(at) + ' names')] } : { mdps: [{ name: basename(at), bytes: has, role, ...member }], notes };
   };
   if (path && sha) {
-    const kept = shaOf(join(base, path)) === sha ? path : keptAt(base, rec, path, sha), has = kept ? read(join(base, kept)) : null;
+    const at = shaOf(join(base, path)) === sha ? path : keptAt(base, rec, path, sha), has = at ? read(join(base, at)) : null;
     if (has) return one(path, 'mdp', has, []);
   }
   const plans = asked && (asked.startsWith('/') ? join(BASE.inputs, basename(asked)) : relative(base, resolve(base, step!.cwd, asked))), now = plans ? read(join(base, plans)) : null;
@@ -150,11 +154,14 @@ function offered(read: Read, offers: Offer[], ask: string[] | undefined): Mdp[] 
 
 /** A result's set, as it would be sent now: nothing is written. `project`: where it goes, whose folder pattern and names of methods it takes. */
 export async function makeSet({ gmx, version }: { gmx: GmxState; version: string }, ask: SetAsk, project: Pick<Awaited<ReturnType<typeof openProject>>, 'naming' | 'settings'>, roots: string[], looks: Looks): Promise<MadeSet> {
-  const f = await readPmf(gmx, ask.record, roots), r = f.record, limits = limitsOf(ask.limits), p = pmfOf(f, limits), input = r.windows?.[0]?.tpr ?? r.inputs?.runInput;
+  const f = await readPmf(gmx, ask.record, roots), r = f.record, limits = limitsOf(ask.limits), input = r.windows?.[0]?.tpr ?? r.inputs?.runInput, sys = input ? await systemOf(input.path, roots, looks, true) : null;
+  // A system's windows have their folders' numbers, also in a record from before it said them (8b R5).
+  if (sys && !r.windows?.some(w => w.n)) numbersOf({ r }, sys.rec.system.dir).forEach((n, i) => { if (n) r.windows![i].n = n; });
+  const p = pmfOf(f, limits);
   if (f.xvg == null) throw new HttpError(409, f.problem!);
   if (p.temp == null) throw new HttpError(409, 'its temperature isn\'t known, and a set needs one: ' + p.tempFrom);
   if (!input) throw new HttpError(409, 'its record names no run input');
-  const sys = await systemOf(input.path, roots, looks, true), stale = await staleOf(r, roots, looks, true), parts = await partsOf(ask.quick ? { ...gmx, ok: false } : gmx, r, p, sys, roots), wham = p.kind === 'wham', word = wham ? 'window' : p.kind === 'awh' ? 'run' : 'walker';
+  const stale = await staleOf(r, roots, looks, true), parts = await partsOf(ask.quick ? { ...gmx, ok: false } : gmx, r, p, sys, roots), wham = p.kind === 'wham', word = wham ? 'window' : p.kind === 'awh' ? 'run' : 'walker';
   const read: Read = at => { try { return bytesIn(at, roots); } catch { return null; } };
   const who = [userInfo().username, hostname().split('.')[0], ...parts.flatMap(x => { const h = x.tpr ? gromppHeader(besideOf(read, x.tpr) ?? '') : ''; return [/By user:\s*(\S+)/, /On host:\s*([^\s.]+)/].flatMap(re => re.exec(h)?.[1] ?? []); })];
   const offers = sys ? null : offersOf(read, parts, who), setup = offers ? { mdps: offered(read, offers, ask.mdp), notes: [] } : wham ? windowMdps(read, parts, who) : stageMdp(read, sys!, parts[0], who);
@@ -172,10 +179,11 @@ export async function makeSet({ gmx, version }: { gmx: GmxState; version: string
 
   const planned = wham && sys ? sys.rec.plan.science.umbrella.windows.filter(w => !parts.some(x => x.n === w.n)).map(w => ({ n: w.n, why: sys.rec.whamWithout?.some(x => x.window === w.n) ? ': left out by you' : '' })) : [];
   const temps = wham ? [...new Set(parts.flatMap(x => x.dump?.refT?.[0] ?? []))].filter(t => t !== p.temp) : [];
-  notes.unshift(...(stale.word ? [stale.word + ' when it was sent: ' + stale.why.join(' · ').replace(/; to go without, .*/, '')] : []), ...resultNotes({ ...h, histoProblem: h.histoProblem && nameless(h.histoProblem, f.folder) }, p, limits), ...(temps.length ? ['gmx wham was given ' + p.temp + ' K, and its run inputs have ' + temps.join(' and ') + ' K'] : []));
+  notes.unshift(...(stale.word ? [stale.word + ' when it was sent: ' + withoutNames(stale.why, who).join(' · ').replace(/; to go without, .*/, '')] : []), ...resultNotes({ ...h, histoProblem: h.histoProblem && nameless(h.histoProblem, f.folder) }, p, limits), ...(temps.length ? ['gmx wham was given ' + p.temp + ' K, and its run inputs have ' + temps.join(' and ') + ' K'] : []));
+  if (p.kind === 'multiwalker awh' && parts[0].tpr && !/\/[1-9]\d*$/.test(dirname(parts[0].tpr))) notes.push('only the walker with this run input is in it: its folder is not a number, so the others are not found');
   notes.push(...grouped('window', planned, ' of the build plan isn\'t in it', ' of the build plan aren\'t in it'), ...setup.notes);
   // The set has one mdp for all walkers: those prepared with another are named.
-  const one = sys && !wham ? setup.mdps[0]?.bytes.toString() : null, odd = one ? parts.flatMap(x => { const by = x.tpr && besideOf(read, x.tpr), off = by ? otherThanRun(one, by) : []; return off.length ? [{ n: x.n, why: off.slice(0, 3).join(' · ') }] : []; }) : [];
+  const one = sys && !wham ? setup.mdps[0]?.bytes.toString() : null, odd = one ? parts.flatMap(x => { const by = x.tpr && besideOf(read, x.tpr), off = by ? otherThanRun(one, by) : []; return off.length ? [{ n: x.n, why: withoutNames(off.slice(0, 3), who).join(' · ') }] : []; }) : [];
   notes.push(...grouped(word, odd, ' was run with other settings than this mdp: ', ' were run with other settings than this mdp: '));
   // What could not be read, by member: a run input that is gone takes the window's mdp with it.
   const lost = (why: string, which: (x: Part) => boolean) => parts.filter(which).map(x => ({ n: x.n, why }));

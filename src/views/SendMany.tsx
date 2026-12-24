@@ -41,7 +41,7 @@ export function SendMany({ rows, onClose }: { rows: ToSend[] | null; onClose: ()
     return () => { alive = false }
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps -- the records are what key says; the limits are those the dialog was opened with
   const by = got.key === key ? got.by : {}, seen = (rows ?? []).map(r => { const a = r.record ? by[r.record] : undefined, view = a?.view, said = view && sendState(view); return { ...r, system: r.known.column + ' · ' + r.known.sequence, method: r.known.group, view, error: a?.error, said, on: !!said?.can && (ticks[r.record!] ?? said.on) } })
-  const going = seen.filter(r => r.on), lands = inTurn(seen.map(r => (r.on ? r.view! : null))), waiting = asks.filter(a => !by[a.record]).length, dir = vault?.projects.find(p => p.id === project)
+  const going = seen.filter(r => r.on), lands = inTurn(seen.map(r => (r.on && !out[r.record!]?.error ? r.view! : null))), waiting = asks.filter(a => !by[a.record]).length, dir = vault?.projects.find(p => p.id === project)
   const outs = Object.values(out), ok = outs.flatMap(o => o.sent ?? []), systems = new Set(seen.map(r => r.method + ' ' + r.system)).size
   const send = async () => {
     setState('sending')

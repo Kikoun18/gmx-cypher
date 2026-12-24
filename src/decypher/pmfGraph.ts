@@ -111,7 +111,7 @@ export function oneGraph(focus: Analysis, shown: Analysis[], selected: string[],
       brief: [correctionWords(how, at), ...(ok.length ? [ZERO[zero], ref ? 'minus ' + ref.name + ', on its points in ' + over : POINTS[v.points]] : [])].join(' · '),
       over: 'range: ' + ok.map(({ n, name }) => (one ? '' : name + ' ') + rangeText(n, unit)).join(', '),
       notes: [...warm, ...minus, ...left],
-      said: [...warm, ...ok.map(({ r, n, a, name }) => name + ': ' + [r.temp != null ? r.temp + ' K (' + r.tempFrom + ')' : 'temperature not known', rangeText(n, unit) + ', ' + n.points + ' points, ' + r.range, 'minimum ' + n.min.toFixed(2) + ' kJ/mol at ' + f(n.at) + ' ' + unit + ', area ' + f(n.area), ...r.notes, ...(a.sels[0].err ? ['band: ' + r.p.band] : []), ...(r.p.unmarked ? [r.p.unmarked] : [])].join(' · ')), ...minus, ...left, ...(between ? [between] : [])],
+      said: [...warm, ...ok.map(({ r, n, a, name }) => name + ': ' + [r.temp != null ? r.temp + ' K (' + r.tempFrom + ')' : 'temperature not known', rangeText(n, unit) + ', ' + n.points + ' points, ' + r.range, 'minimum ' + n.min.toFixed(2) + ' kJ/mol at ' + f(n.at) + ' ' + unit + ', area ' + f(n.area), ...r.notes, ...(a.sels[0].err && !ref && typeof how !== 'object' ? ['band: ' + r.p.band] : []), ...(r.p.unmarked ? [r.p.unmarked] : [])].join(' · ')), ...minus, ...left, ...(between ? [between] : [])],
     },
   }
 }

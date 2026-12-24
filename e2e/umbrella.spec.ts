@@ -159,7 +159,16 @@ test('from a built system\'s pull to its WHAM result: go on in the cluster tab, 
   await dialog.getByLabel('group').fill('hmr')
   await expect(dialog.getByRole('button', { name: 'send to vault' })).toBeDisabled()
   await expect(dialog.getByText(/_inbox\/hmr_o111_HHHHHHHH_us\/ · its record goes to gmx-cypher\/ there/)).toBeVisible()
+  // While it is being sent the dialog stays: closing it wouldn't stop the send.
+  let go = () => {}
+  const held = new Promise<void>(r => { go = r })
+  await page.route('**/api/set/send', async r => { await held; await r.continue() })
   await dialog.getByRole('button', { name: 'send to vault' }).click()
+  await expect(dialog.getByRole('button', { name: 'sending…' })).toBeDisabled()
+  await expect(dialog.getByRole('button', { name: 'cancel' })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(dialog.getByRole('button', { name: 'sending…' })).toBeVisible()
+  go()
   await expect(dialog.getByText(/^sent: .*\/_inbox\/hmr_o111_HHHHHHHH_us$/)).toBeVisible()
   expect(inbox().map(p => p.split('/_inbox/hmr_o111_HHHHHHHH_us/')[1])).toEqual([undefined, 'mdp', ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => 'mdp/' + n + '.mdp'), 'set.json', 'wham_9.us_histo.xvg', 'wham_9.us_profile.xvg'])
   await dialog.getByRole('button', { name: 'close' }).first().click()

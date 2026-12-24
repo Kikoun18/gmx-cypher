@@ -286,8 +286,9 @@ export function makeApi(ctx: Ctx): Api {
       const { id } = await readJson<{ id: string }>(req), s = shown.get(id);
       if (!s || !ctx.config.vault) throw new HttpError(409, 'what the dialog showed is no longer kept: open the dialog again');
       if (s.why) throw new HttpError(409, s.why);
-      const v = await openVault(s.vault), { project } = await openProject(v, s.project), sent = writeSet(v, project, s.made);
+      // One preview is one set, also when it is asked for twice at once; one that failed can be sent again.
       shown.delete(id);
+      const { v, project, sent } = await (async () => { const v = await openVault(s.vault), { project } = await openProject(v, s.project); return { v, project, sent: writeSet(v, project, s.made) }; })().catch(e => { shown.set(id, s); throw e; });
       return { body: { ...sent, ...inTheMatrix(project, 'attach set… beside ' + sent.name + ': the upload dialog shows where it lands', ctx.config.pmfUrl), ...keepRecord(v, s.record, s.made.set.files[0].path, roots(), 'gmx-cypher ' + ctx.version) } };
     }
     if (is(req, 'POST', url, '/api/batch/preview')) {

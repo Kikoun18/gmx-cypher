@@ -764,7 +764,8 @@ gmx-cypher can:
   files, and start `gmx dump -s` on the run input that record names, when the record lacks its temperature or its
   coordinate's directions (one from before batch 7c) and that file still has the SHA-256 the record gives;
 - *send to vault* of a PMF: start `gmx dump -s` on the run inputs of its windows or walkers, four at a time, when the
-  dialog opens; with *send PMFs* and *send all methods*, only when each set is sent;
+  dialog opens; with *send PMFs* and *send all methods*, only when each set is sent, but for a record that lacks its
+  temperature or directions, which the table needs as the *free energy* card does;
 - build: start the configured gmx (`pdb2gmx editconf trjconv solvate genion make_ndx grompp mdrun energy`) and the
   configured python with its two shipped scripts (`server/python/build_peptide.py`, PyMOL; `hmr.py`, gromologist),
   each argument from the build plan, never through a shell;

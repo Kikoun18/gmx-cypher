@@ -38,7 +38,7 @@ export function SendSet({ job, open, onOpenChange, returnFocus }: { job: Job; op
     setSending(true); setSendError('')
     try { setSent(await postJson<Sent>('/api/set/send', { id: v!.id })) } catch (e) { setSendError((e as Error).message) } finally { setSending(false) }
   }
-  const close = (o: boolean) => { if (!o) { setSent(null); setSendError(''); setP(null); setFields(null); setMdp(null) } onOpenChange(o) }
+  const close = (o: boolean) => { if (sending) return; if (!o) { setSent(null); setSendError(''); setP(null); setFields(null); setMdp(null) } onOpenChange(o) }
   return (
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="max-w-[720px]" onCloseAutoFocus={e => { if (returnFocus?.current) { e.preventDefault(); returnFocus.current.focus() } }}>
@@ -111,7 +111,7 @@ export function SendSet({ job, open, onOpenChange, returnFocus }: { job: Job; op
         )}
         <DialogFooter>
           {sent ? <Button variant="ghost" onClick={() => close(false)}>close</Button> : <>
-            <Button variant="ghost" onClick={() => close(false)}>cancel</Button>
+            <Button variant="ghost" disabled={sending} onClick={() => close(false)}>cancel</Button>
             <Button disabled={!ready || sending} onClick={send}>{sending ? 'sending…' : 'send to vault'}</Button>
           </>}
         </DialogFooter>

@@ -89,7 +89,7 @@ export function SendDialog({ job, open, onOpenChange, returnFocus }: { job: Job;
     setSending(true); setSendError('')
     try { setSent(await postJson<Sent>('/api/send', { job: job.id, project, name: fileName })) } catch (e) { setSendError((e as Error).message) } finally { setSending(false) }
   }
-  const close = (o: boolean) => { if (!o) { setSent(null); setSendError('') } onOpenChange(o) }
+  const close = (o: boolean) => { if (sending) return; if (!o) { setSent(null); setSendError('') } onOpenChange(o) }
 
   return (
     <Dialog open={open} onOpenChange={close}>
@@ -156,7 +156,7 @@ export function SendDialog({ job, open, onOpenChange, returnFocus }: { job: Job;
         )}
         <DialogFooter>
           {sent ? <Button variant="ghost" onClick={() => close(false)}>close</Button> : <>
-            <Button variant="ghost" onClick={() => close(false)}>cancel</Button>
+            <Button variant="ghost" disabled={sending} onClick={() => close(false)}>cancel</Button>
             <Button disabled={!ready || sending} onClick={send}>{sending ? 'sending…' : 'send to vault'}</Button>
           </>}
         </DialogFooter>

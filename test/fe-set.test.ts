@@ -9,18 +9,20 @@ import { describe, expect, it } from 'vitest';
 import { NodeBackend } from '../../matrix/scripts/node-backend';
 import { getKinds, METHODS } from '../../matrix/src/lib/methods';
 import { AREA, metricCell, MIN } from '../../matrix/src/lib/metrics';
+import { addColumn } from '../../matrix/src/lib/seq';
 import { openSet } from '../../matrix/src/lib/set';
 import { LIMITS } from '../../matrix/src/lib/overlap';
 import { PMF_RANGE, type PmfNumbers } from '../../matrix/src/lib/correct';
 import { samplingPanels } from '../../matrix/src/lib/sampling';
 import type { MetricDef, Settings } from '../../matrix/src/lib/types';
-import { reopen } from '../../matrix/test/helpers';
+import { newVault, reopen, withPmf } from '../../matrix/test/helpers';
 import { vaultPmf, vaultRdfs } from '../server/decypher';
 import { makeSet, writeSet, type SetAsk } from '../server/feSet';
 import { Jobs } from '../server/jobs';
 import { startRun, type RunRequest } from '../server/runs';
 import { Looks } from '../server/stale';
 import { openVault } from '../server/vault';
+import { changeHere } from '../server/change-system';
 import { rerun } from '../server/window-actions';
 import { fromRecord, type RecordLike } from '../src/decypher/parse';
 import { asPmf, oneGraph, ofVault, PMF_VIEW } from '../src/decypher/pmfGraph';
@@ -172,6 +174,32 @@ describe('what a set says and holds', () => {
     expect([mdps(await make(t, g.base, a.path)), words(await make(t, g.base, a.path))]).toEqual([[], expect.stringMatching(/^no mdp: /m)]);
   }, 60_000);
 
+  it('a stage done again since: the mdp that ran is the copy the system kept; the note of what changed names no folder', async () => {
+    const g = await system(), [a, mw] = await Promise.all([awhOf(g, '7.awh'), awhOf(g, '9.multiwalker/1')]), t = await setVault(), file = join(g.base, 'inputs/awh_hmr.mdp'), was = [a, mw].map(r => make(t, g.base, r.path)), then = (await Promise.all(was)).map(mdps);
+    writeFileSync(file, text(file) + 'include = -I/root/secret-ff\n');
+    const { b } = await known(g.base, PLAN, { jobsNow: now() }); await (await changeHere(b, { folder: g.at(), plan: PLAN })).done;
+    const moved = (r: { path: string }) => join(g.at('replaced'), readdirSync(g.at('replaced'), { recursive: true }).map(String).find(p => p.endsWith(r.path.split('/').slice(-3).join('/').replace(/^[^/]+/, '')))!), of = async (r: { path: string }) => make(t, g.base, existsSync(r.path) ? r.path : moved(r));
+    const now2 = await of(a);
+    expect([mdps(now2), mdps(await of(mw))]).toEqual(then);
+    expect(now2.files.get('mdp/awh_hmr.mdp')!.toString()).not.toContain('secret');
+    expect(words(now2)).toMatch(/^out of date when it was sent: .*include not set → \(left out, it names a folder\)/m);
+    expect(words(now2)).not.toContain('secret');
+  }, 60_000);
+
+  it('a value that names a folder is left out of a note', async () => {
+    const g = await system(), w = await whamOf(g), t = await setVault(), f = g.at('9.us/4/9.us.mdp');
+    writeFileSync(f, text(f) + 'include = -I../ff\n'); writeFileSync(g.at('9.us/4/9.us_mdout.mdp'), text(f).replace('-I../ff', '-I/home/realuser/ff'));
+    expect(words(await make(t, g.base, w.path))).toMatch(/^window 4 is without its mdp: 9\.us\.mdp isn't the one that ran, include -I\.\.\/ff, the run input has \(left out, it names a folder\)$/m);
+  }, 60_000);
+
+  it('a WHAM record from before windows had their numbers: each window\'s number, start and mdp are its folder\'s', async () => {
+    const g = await system(), w = await whamOf(g), t = await setVault(), r = JSON.parse(text(w.path)); r.windows.splice(2, 1);
+    writeFileSync(w.path, JSON.stringify(r)); const numbered = await make(t, g.base, w.path);
+    for (const x of r.windows) delete x.n; writeFileSync(w.path, JSON.stringify(r)); const older = await make(t, g.base, w.path);
+    expect(older.set.members.map(m => m.n)).toEqual([1, 2, 4, 5, 6, 7, 8, 9]);
+    expect([older.set.members, mdps(older), words(older)]).toEqual([numbered.set.members, mdps(numbered), words(numbered)]);
+  }, 60_000);
+
   it('an mdp that names a folder, the user or the host is left out, with its line', async () => {
     const g = await system(), w = await whamOf(g), t = await setVault(), f = g.at('9.us/4/9.us.mdp');
     writeFileSync(f, text(f) + 'include = -I/home/someone/ff\n');
@@ -237,6 +265,15 @@ describe('a system gmx-cypher didn\'t build (T502)', () => {
     await expect(make(t, base, a.path, { mdp: [at('mine.mdp')] })).rejects.toThrow('mine.mdp is not one of the files');
     writeFileSync(at('2/mdout.mdp'), HEAD + mdp.replace('300', '310'));
     expect((await look()).offers![0]).toMatchObject({ ticked: false, why: 'ref_t 300, the run input has 310' });
+  }, 60_000);
+
+  it('a walker whose folder is not a number: the set has that one, and says so', async () => {
+    const base = tmp('walkers'), at = (...p: string[]) => join(base, 'm/o111/cc/9.multiwalker', ...p), t = await setVault();
+    for (const d of ['w1', 'w2', '.']) { mkdirSync(at(d), { recursive: true }); copyFileSync(FIX + 'awh/topol.tpr', at(d, 'mw.tpr')); copyFileSync(FIX + 'awh/awh.edr', at(d, 'mw.edr')); }
+    for (const d of ['w1', '.']) {
+      const a = await result({ base }, { tool: 'awh', inputs: { edr: at(d, 'mw.edr'), runInput: at(d, 'mw.tpr') } }), m = await make(t, base, a.path);
+      expect(m.set).toMatchObject({ kind: 'multiwalker', members: [{ n: 1, ns: 0.02 }], notes: expect.arrayContaining(['only the walker with this run input is in it: its folder is not a number, so the others are not found']) });
+    }
   }, 60_000);
 
   it('without a project pattern that reads its folder: no fields, named by its files', async () => {
@@ -340,6 +377,9 @@ describe('the dialog\'s preview, and the send (8a R3b)', () => {
     expect((await attached(t.dir, (await d.send(own.id)).json.name)).plan[0]).toMatchObject({ row: 'WRWYCR', group: 'hmr', col: 'XG', run: 1 });
     // A row of that sequence in another group: the Matrix makes a second one, which is said.
     expect((await d.look(a.path, { fields: { group: 'fast', column: 'o111', sequence: 'HHHHHHHH' } })).json.lands).toMatchObject({ rowNew: true, twin: { group: 'hmr+fast+6' } });
+    // Asked twice at once, one preview is one set.
+    const once = (await d.look(a.path, { fields: { group: 'hmr', column: 'XG', sequence: 'MMMMMMMM' } })).json, both = await Promise.all([d.send(once.id), d.send(once.id)]);
+    expect(both.map(r => r.status).sort()).toEqual([200, 409]);
     const none = (await d.look(a.path, { fields: { group: '', column: 'o111', sequence: '' } })).json;
     expect(none.lands).toMatchObject({ ok: false, problems: [expect.stringContaining('no row')] });
     expect((await d.send(none.id))).toMatchObject({ status: 409, json: { error: expect.stringContaining('no row') } });
@@ -409,6 +449,14 @@ describe('several at once (8a R4)', () => {
 });
 
 describe('a PMF of the vault in compare (question 3)', () => {
+  it('a file written from the largest x to the smallest is drawn as the same file the other way round', async () => {
+    const rows = wham('profile.xvg').split('\n').filter(l => /^\s*[-\d]/.test(l)), dir = tmp('vault'), { svc, vault } = await newVault(new NodeBackend(dir)), c = addColumn(svc.store, 'o111', 'O111 core');
+    const add = (store: typeof c.store, name: string, lines: string[]) => withPmf(store, { name, col: c.col.k, file: name + '.xvg', bytes: Buffer.from(lines.join('\n') + '\n'), group: 'g' });
+    const one = add(c.store, 'AAAA', rows), two = add(one.store, 'CCCC', [...rows].reverse()); svc.commit(two.store, new Map([...one.uploads, ...two.uploads])); await svc.flush(); await vault.close();
+    const v = await openVault(dir), p = (await vaultRdfs(v, new Jobs(join(tmp('home'), 'jobs')))).projects[0], [up, down] = await Promise.all(['AAAA', 'CCCC'].map(n => { const r = p.rows.find(x => x.name === n)!; return vaultPmf(v, p.id, r.id, r.rdfs[0].id); }));
+    expect([down.x, down.y]).toEqual([up.x, up.y]);
+    expect(up.x[0]).toBeLessThan(up.x[9]);
+  }, 60_000);
   it('the same curve, numbers, temperature and marks\' ranges as its result here, and the band the Matrix draws; nothing is written', async () => {
     const g = await system(), w = await whamOf(g), t = await setVault(), out = await send(t, await make(t, g.base, w.path));
     await attached(t.dir, out.name);
@@ -449,7 +497,8 @@ describe('the rules, one by one', () => {
   });
   it('a line that names someone: a folder, the user or a host as a word; not GROMACS\'s own example, a unit or a path below here', () => {
     const who = ['ann', 'pc12'];
-    expect(['define = -DPOSRES', 'k = 1000 ; kJ/mol/nm^2', '; e.g.: -I/home/joe/doe -I/home/mary/roe', '; annealing = no', 'include = -I../ff', '; 1/2/3'].map(l => namesSomeone(l, who))).toEqual(Array(6).fill(null));
+    expect(['define = -DPOSRES', 'k = 1000 ; kJ/mol/nm^2', '; e.g.: -I/home/joe/doe -I/home/mary/roe', '; annealing = no', 'include = -I../ff', '; 1/2/3', '; https://manual.gromacs.org/current/x', '; ~2/3 of it'].map(l => namesSomeone(l, who))).toEqual(Array(8).fill(null));
+    expect(['include = -I~bob/ff', 'include = -I//scratch/bob/ff', '; ~bob//ff'].map(l => namesSomeone(l, who))).toEqual(Array(3).fill('line 1 names a folder'));
     expect(['x = 1\ninclude = -I/home/bob/ff', 'define = ; ~/ff/x', '; by Ann', '; on pc12.example.org'].map(l => namesSomeone(l, who))).toEqual(['line 2 names a folder', 'line 1 names a folder', 'line 1 names the user or a host', 'line 1 names the user or a host']);
     expect(namesSomeone('; by ' + userInfo().username + 'x', [userInfo().username])).toBeNull();
   });
