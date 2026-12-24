@@ -433,7 +433,7 @@ From [`batch-8a.md`](batch-8a.md) (session 7 of 11, run after 8b to 8d): everyth
 - [x] R2 Figures (T508–T511) — **stop**
 
 ### Phase 2: A result as a set (R3)
-- [ ] R3a The set's files
+- [x] R3a The set's files (T512–T516)
 - [ ] R3b The dialog and the landing — **stop**
 
 ### Phase 3: Many at once, and finish (R4)

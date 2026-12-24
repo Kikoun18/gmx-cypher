@@ -1,0 +1,289 @@
+// A free-energy result as the Matrix's set (8a R3a; matrix/docs/set-format.md): made from the results of a system built
+// here with the fake tools (its run inputs and energy files are the fixtures' real ones), written into a test vault's
+// inbox, read back and attached by the Matrix's own code. The start frames, targets and mdp files are the build's.
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { hostname, userInfo } from 'node:os';
+import { basename, dirname, join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { getKinds, METHODS } from '../../matrix/src/lib/methods';
+import { openSet } from '../../matrix/src/lib/set';
+import { makeSet, writeSet, type SetAsk } from '../server/feSet';
+import { startRun, type RunRequest } from '../server/runs';
+import { Looks } from '../server/stale';
+import { rerun } from '../server/window-actions';
+import { membersOf, namesSomeone, otherThanRun } from '../src/lib/feSet';
+import type { Window } from '../src/lib/build/plan';
+import type { RunRecord } from '../src/lib/record';
+import { apiServer, RUNNER, tmp } from './helpers';
+import { attached, setVault } from './set-vault';
+import { known, now, plan, prepared, put, record, RUN, S } from './umbrella-system';
+
+const FIX = RUNNER + 'test/fixtures/', NINE: Window[] = Array.from({ length: 9 }, (_, i) => ({ n: i + 1, at: +(0.3 + i * 0.05).toFixed(2), k: 2000 })), PLAN = plan(NINE, ['walkers', 'us'], [0.4, 1.2, 2.0]);
+const sha = (b: Buffer | string) => createHash('sha256').update(b).digest('hex'), text = (p: string) => readFileSync(p, 'utf8'), wham = (n: string) => text(FIX + 'wham/out/' + n);
+/** What grompp writes above an mdout, as GROMACS 2025.4 does (the names are invented). */
+const HEAD = ['', "\tFile '9.us_mdout.mdp' was generated", '\tBy user: someone (1000)', '\tOn host: node7.example.org', '\tAt date: Thu Dec 10 17:05:15 2026', '', '\tCreated by:', '\t    :-) GROMACS - gmx grompp, 2025.4 (-:', '', '\tExecutable:   /opt/gromacs/bin/gmx', '\tWorking dir:  /home/someone/sims/x', '\tCommand line:', '\t  gmx grompp -f a.mdp'].map(l => ';' + l + '\n').join('') + '\n';
+
+/** The built system, its windows, walkers and AWH run as the cluster leaves them: the fixtures' run inputs, energies and pull forces. */
+async function system() {
+  const base = await prepared(PLAN), at = (...p: string[]) => join(base, S, ...p);
+  for (const w of NINE) { put(base, '9.us/' + w.n, RUN); for (const f of ['.tpr', '_pullf.xvg']) copyFileSync(FIX + 'wham/win0' + (w.n - 1) + '/umbrella' + f, at('9.us', String(w.n), '9.us' + f)); }
+  for (const d of ['7.awh', '9.multiwalker/1', '9.multiwalker/2', '9.multiwalker/3']) { copyFileSync(FIX + 'awh/topol.tpr', at(d, d.split('/')[0] + '.tpr')); copyFileSync(FIX + 'awh/awh.edr', at(d, d.split('/')[0] + '.edr')); }
+  return { base, at };
+}
+type Sys = Awaited<ReturnType<typeof system>>;
+const windowsAt = (g: Pick<Sys, 'at'>) => NINE.map(w => ({ tpr: g.at('9.us', String(w.n), '9.us.tpr'), pull: g.at('9.us', String(w.n), '9.us_pullf.xvg') }));
+/** A finished job's record of set-up's, by its request. */
+async function result(g: { base: string }, req: Partial<RunRequest>) {
+  const s = await apiServer(), made = await startRun(s.ctx, { inputs: {}, groups: [], options: {}, ...req } as RunRequest, [g.base]), r = await made.record;
+  expect(r.status).toBe('done');
+  await s.close();
+  const path = String(made.job.meta!.record);
+  return { path, r: JSON.parse(text(path)) as RunRecord, folder: dirname(path) };
+}
+const whamOf = (g: Sys, options: RunRequest['options'] = {}) => result(g, { tool: 'wham', windows: windowsAt(g), pull: 'pullf', options: { nBootstrap: '10', ...options } });
+const awhOf = (g: Sys, dir: string) => result(g, { tool: 'awh', inputs: { edr: g.at(dir, dir.split('/')[0] + '.edr'), runInput: g.at(dir, dir.split('/')[0] + '.tpr') } });
+type Vault = Awaited<ReturnType<typeof setVault>>;
+const make = async (t: Vault, base: string, record: string, ask: Partial<SetAsk> = {}) => { const s = await apiServer(); try { return await makeSet(s.ctx, { record, ...ask }, await t.project(), [base], new Looks(1e6)); } finally { await s.close(); } };
+const send = async (t: Vault, m: Awaited<ReturnType<typeof make>>) => writeSet(t.v, (await t.project()).project, m);
+const words = (m: { set: { notes: string[] } }) => m.set.notes.join('\n');
+const mdps = (m: { set: { files: { path: string; role: string; member?: number }[] } }) => m.set.files.filter(f => !/\.xvg$/.test(f.path)).map(f => [f.path, f.role, f.member]);
+
+describe('a set, read back and attached by the Matrix\'s own code (8a R3a)', () => {
+  it('an umbrella result: profile, error, histograms, each window with its own mdp', async () => {
+    const g = await system(), w = await whamOf(g), t = await setVault(), m = await make(t, g.base, w.path);
+    expect(m.set).toMatchObject({ format: 'matrix free-energy set', version: 1, by: 'gmx-cypher 0', kind: 'umbrella', temperature: 300, fields: { group: 'hmr+fast+6', column: 'o111', sequence: 'hhhhhhhh' } });
+    expect(m.set.files.map(f => [f.path, f.role, f.errCol ?? f.member])).toEqual([['wham_9.us_profile.xvg', 'pmf', undefined], ['wham_9.us_bsres.xvg', 'error', 3], ['wham_9.us_histo.xvg', 'histograms', undefined], ...NINE.map(w => ['mdp/' + w.n + '.mdp', 'mdp', w.n])]);
+    expect(m.set.members).toEqual(NINE.map(w => ({ n: w.n, centre: w.at, k: 2000, start: record(g.base).windows!.find(x => x.window === w.n)!.start, ns: 0.02 })));
+    expect(words(m)).toContain('lowest overlap: windows 1 and 2, 0.360');
+    const out = await send(t, m);
+    expect(out).toMatchObject({ name: 'hmr+fast+6_o111_hhhhhhhh_us', renamed: false, path: expect.stringMatching(/_inbox\/hmr\+fast\+6_o111_hhhhhhhh_us$/) });
+    const got = await attached(t.dir, out.name);
+    expect(got.sets).toEqual([out.name]);
+    // Run 1 is there without a method; the set takes the next free one, of its own method, in the row and column named so.
+    expect(got.plan).toEqual([expect.objectContaining({ ok: true, row: 'HHHHHHHH', group: 'hmr+fast+6', col: 'O111', colNew: false, run: 2, type: 'pmf' }), expect.objectContaining({ ok: true, run: 2, type: 'hist' })]);
+    expect(got.run).toMatchObject({ kind: 'umbrella', temp: 300, set: { by: 'gmx-cypher 0', members: m.set.members, notes: m.set.notes } });
+    expect(got.sampling).toEqual([true]);
+    // Every file as it was, by its SHA-256.
+    for (const f of ['profile', 'bsres', 'histo']) expect(got.files.get('wham_9.us_' + f + '.xvg')).toBe(sha(wham(f + '.xvg')));
+    for (const x of NINE) expect(got.files.get(x.n + '.mdp')).toBe(sha(readFileSync(g.at('9.us', String(x.n), '9.us.mdp'))));
+    expect(readdirSync(join(t.dir, dirname(out.path)))).toEqual([]);
+  }, 60_000);
+
+  it('an AWH result, with the mdp the build recorded; edited since, with the copy the system kept', async () => {
+    const g = await system(), a = await awhOf(g, '7.awh'), t = await setVault(), m = await make(t, g.base, a.path), file = join(g.base, 'inputs/awh_hmr.mdp'), was = readFileSync(file);
+    expect(m.name).toBe('hmr+fast+6_o111_hhhhhhhh_awh');
+    expect(m.set).toMatchObject({ kind: 'awh', temperature: 300, fields: { time: '0.02 ns' }, members: [{ n: 1, ns: 0.02 }] });
+    expect(m.set.files.map(f => [f.path, f.role, f.member])).toEqual([['awh_7.awh_t20.xvg', 'pmf', undefined], ['mdp/awh_hmr.mdp', 'mdp', 1]]);
+    writeFileSync(file, was + '; edited since\n');
+    const kept = await make(t, g.base, a.path);
+    expect(kept.files.get('mdp/awh_hmr.mdp')).toEqual(was);
+    const got = await attached(t.dir, (await send(t, kept)).name);
+    expect(got.run).toMatchObject({ kind: 'awh', temp: 300, run: 'b', set: { members: [{ n: 1, ns: 0.02 }] } });
+    expect(got.files.get('awh_hmr.mdp')).toBe(sha(was));
+    expect(got.files.get('awh_7.awh_t20.xvg')).toBe(a.r.outputs.find(o => o.path.endsWith('_t20.xvg'))!.sha256);
+  }, 60_000);
+
+  it('a multiwalker result: every walker with its target and start, one mdp for all', async () => {
+    const g = await system(), a = await awhOf(g, '9.multiwalker/1'), t = await setVault(), m = await make(t, g.base, a.path);
+    // The pull's frame each was cut from is the nearest to its target; its distance is that row's of pullx.xvg.
+    const pull = text(g.at('8.pull/pullx.xvg')).trim().split('\n').map(l => l.split('\t').map(Number)), start = (n: number) => pull.find(([at]) => at === Number(record(g.base).values!['t' + n]))![1];
+    expect(m.set.members).toEqual([0.4, 1.2, 2].map((target, i) => ({ n: i + 1, target, start: start(i + 1), ns: 0.02 })));
+    expect(m.set.members[1].start).toBeCloseTo(1.2, 3);
+    expect(mdps(m)).toEqual([['mdp/hmr_multi.mdp', 'mdp', undefined]]);
+    const got = await attached(t.dir, (await send(t, m)).name);
+    expect(got.run).toMatchObject({ kind: 'multiwalker', temp: 300, set: { members: m.set.members } });
+    expect(m.name).toBe('hmr+fast+6_o111_hhhhhhhh_mw');
+    // Two walkers prepared with another time step: the one mdp isn't theirs, and the set says so.
+    for (const n of [2, 3]) writeFileSync(g.at('9.multiwalker', String(n), '9.multiwalker_mdout.mdp'), 'dt = 0.002\n');
+    writeFileSync(g.at('9.multiwalker/1/9.multiwalker_mdout.mdp'), 'dt = 0.004\n'); writeFileSync(join(g.base, 'inputs/hmr_multi.mdp'), 'dt = 0.004\n');
+    const at = g.at('build.json'), rec = JSON.parse(text(at)); for (const s of rec.steps) delete s.reads; writeFileSync(at, JSON.stringify(rec)); rmSync(g.at('inputs'), { recursive: true, force: true });
+    expect(words(await make(t, g.base, a.path))).toMatch(/^walkers 2 and 3 were run with other settings than this mdp: dt 0\.004, the run input has 0\.002$/m);
+  }, 60_000);
+
+  it('a WHAM without histograms or with changed ones: sent without, and said', async () => {
+    const g = await system(), w = await whamOf(g), t = await setVault();
+    writeFileSync(join(w.folder, 'wham_9.us_histo.xvg'), wham('histo.xvg') + '# changed by hand\n');
+    const m = await make(t, g.base, w.path), got = await attached(t.dir, (await send(t, m)).name);
+    expect(words(m)).toContain('without the histograms: wham_9.us_histo.xvg changed since its job wrote it');
+    expect([got.run.kind, got.run.set!.members.length, got.sampling]).toEqual(['umbrella', 9, []]);
+    // The profile itself changed: there is no set.
+    writeFileSync(join(w.folder, 'wham_9.us_profile.xvg'), 'x');
+    await expect(make(t, g.base, w.path)).rejects.toThrow('wham_9.us_profile.xvg changed since its job wrote it');
+  }, 60_000);
+});
+
+describe('what a set says and holds', () => {
+  it('no file but the xvg headers names the user, the host or a folder; set.json neither', async () => {
+    const g = await system(), t = await setVault(), names = [g.base, t.dir, RUNNER, hostname(), 'someone', 'node7'];
+    for (const n of [1, 2, 3]) { const f = g.at('9.multiwalker', String(n), '9.multiwalker_mdout.mdp'); writeFileSync(f, HEAD + text(f)); }
+    for (const r of [await whamOf(g), await awhOf(g, '7.awh'), await awhOf(g, '9.multiwalker/1')]) {
+      const m = await make(t, g.base, r.path), out = await send(t, m), dir = join(t.dir, out.path);
+      const all = readdirSync(dir, { recursive: true, withFileTypes: true }).filter(e => e.isFile()).map(e => join(e.parentPath, e.name));
+      expect(all).toHaveLength(m.set.files.length + 1);
+      for (const f of all.filter(f => !f.endsWith('.xvg'))) for (const n of names) expect(text(f), basename(f) + ' names ' + n).not.toContain(n);
+    }
+  }, 60_000);
+
+  it('a window rerun since: the mdp of the run the PMF is of, and that it is out of date', async () => {
+    const g = await system(), w = await whamOf(g), t = await setVault(), was = readFileSync(g.at('9.us/3/9.us.mdp')), { b, run } = await known(g.base, PLAN, { jobsNow: now() });
+    await rerun(b, { run, dir: S, window: 3 }, { why: 'values', at: 0.41, k: 1500 });
+    const m = await make(t, g.base, w.path);
+    expect(m.files.get('mdp/3.mdp')).toEqual(was);
+    expect(m.set.members[2]).toEqual({ n: 3, centre: 0.4, k: 2000, ns: 0.02 });
+    expect(words(m)).toMatch(/^out of date when it was sent: window 3 rerun \d{4}-\d\d-\d\d \d\d:\d\d, centre 0\.4 → 0\.41 nm, k 2000 → 1500 · not finished yet: window 3$/m);
+    // Its folder deleted: the window without its mdp and length, and said.
+    rmSync(g.at('9.us/replaced'), { recursive: true });
+    const less = await make(t, g.base, w.path);
+    expect(less.set.members[2]).toEqual({ n: 3, centre: 0.4, k: 2000 });
+    expect(words(less)).toMatch(/^window 3 has no mdp here, and its length isn't known: the run input the PMF was made from is gone$/m);
+  }, 60_000);
+
+  it('a system from before the build recorded what it read: the plan\'s file where it agrees with the run, else what grompp wrote', async () => {
+    const g = await system(), a = await awhOf(g, '9.multiwalker/1'), t = await setVault(), at = g.at('build.json'), file = join(g.base, 'inputs/hmr_multi.mdp'), mdout = g.at('9.multiwalker/1/9.multiwalker_mdout.mdp');
+    const older = JSON.parse(text(at)); for (const s of older.steps) delete s.reads;
+    writeFileSync(at, JSON.stringify(older)); rmSync(g.at('inputs'), { recursive: true, force: true });
+    writeFileSync(file, text(file) + 'dt = 0.002 ; ps\n'); writeFileSync(mdout, HEAD + '; RUN CONTROL PARAMETERS\ninclude                  =\ndt                       = 0.002\n');
+    const same = await make(t, g.base, a.path);
+    expect([mdps(same), words(same)]).toEqual([[['mdp/hmr_multi.mdp', 'mdp', undefined]], expect.stringMatching(/^the mdp is inputs\/hmr_multi\.mdp: each of its settings is as in the run input$/m)]);
+    writeFileSync(file, text(file).replace(/^dt .*$/m, 'dt = 0.003'));
+    const made = await make(t, g.base, a.path);
+    expect(mdps(made)).toEqual([['mdp/9.multiwalker_mdout.mdp', 'mdout', undefined]]);
+    expect(made.files.get('mdp/9.multiwalker_mdout.mdp')!.toString()).toBe('\n; RUN CONTROL PARAMETERS\ninclude                  =\ndt                       = 0.002\n');
+    expect(words(made)).toMatch(/^the mdp is what grompp made of it, 9\.multiwalker_mdout\.mdp, without the lines with the user, host, date, folders and command$/m);
+    // The Matrix attaches it in one step: there is no header left to ask about.
+    expect((await attached(t.dir, (await send(t, made)).name)).run.setup!.filter(f => f.role === 'mdout')).toHaveLength(1);
+    rmSync(mdout);
+    expect([mdps(await make(t, g.base, a.path)), words(await make(t, g.base, a.path))]).toEqual([[], expect.stringMatching(/^no mdp: /m)]);
+  }, 60_000);
+
+  it('an mdp that names a folder, the user or the host is left out, with its line', async () => {
+    const g = await system(), w = await whamOf(g), t = await setVault(), f = g.at('9.us/4/9.us.mdp');
+    writeFileSync(f, text(f) + 'include = -I/home/someone/ff\n');
+    const m = await make(t, g.base, w.path), line = text(f).split('\n').length - 1;
+    expect(mdps(m).map(x => x[2])).toEqual([1, 2, 3, 5, 6, 7, 8, 9]);
+    expect(words(m)).toMatch(new RegExp('^window 4 is without its mdp: line ' + line + ' of 9\\.us\\.mdp names a folder$', 'm'));
+    expect(m.set.members[3]).toMatchObject({ centre: 0.45, k: 2000, ns: 0.02 });
+  }, 60_000);
+
+  it('the range you gave gmx wham, and a window you left out, are said', async () => {
+    const g = await system(), w = await whamOf(g, { min: '0.3', max: '0.7', b: '2' }), t = await setVault(), at = g.at('build.json');
+    const rec = JSON.parse(text(at)); rec.plan.science.umbrella.windows.push({ n: 10, at: 0.75, k: 2000 }, { n: 11, at: 0.8, k: 2000 }); rec.plan.science.umbrella.last = 11; rec.whamWithout = [{ window: 10, when: '2026-01-01T00:00:00.000Z' }]; writeFileSync(at, JSON.stringify(rec));
+    const n = words(await make(t, g.base, w.path));
+    expect(n).toMatch(/^gmx wham was given -b 2, -min 0\.3, -max 0\.7$/m);
+    expect(n).toMatch(/^window 10 of the build plan isn't in it: left out by you$/m);
+    expect(n).toMatch(/^window 11 of the build plan isn't in it$/m);
+  }, 60_000);
+});
+
+describe('a system gmx-cypher didn\'t build (T502)', () => {
+  /** The nine windows in a folder of their own, with an mdp and, but for window 9, grompp's mdout beside each. */
+  async function found() {
+    const base = tmp('found'), at = (...p: string[]) => join(base, 'm/o111/cc/9.us', ...p);
+    for (const w of NINE) {
+      mkdirSync(at(String(w.n)), { recursive: true });
+      for (const f of ['.tpr', '_pullf.xvg']) copyFileSync(FIX + 'wham/win0' + (w.n - 1) + '/umbrella' + f, at(String(w.n), 'umbrella' + f));
+      const mdp = 'dt = 0.002\nnsteps = 10000\nref-t = 300\npull-coord1-k = 2000\npull-coord1-init = ' + w.at + '\n';
+      writeFileSync(at(String(w.n), 'md.mdp'), mdp); if (w.n < 9) writeFileSync(at(String(w.n), 'mdout.mdp'), HEAD + mdp);
+    }
+    // Another file beside window 2, and window 5's edited since.
+    writeFileSync(at('2/nvt.mdp'), 'dt = 0.001\nnsteps = 500\n'); writeFileSync(at('5/md.mdp'), text(at('5/md.mdp')).replace('2000', '3000'));
+    const g = { base, at: (...p: string[]) => at(...p.slice(1)) };
+    return { ...g, w: await result(g, { tool: 'wham', windows: NINE.map(w => ({ tpr: at(String(w.n), 'umbrella.tpr'), pull: at(String(w.n), 'umbrella_pullf.xvg') })), pull: 'pullf', options: {} }) };
+  }
+  it('the .mdp beside each run input whose every setting has the value the run had starts ticked; any other doesn\'t, with why', async () => {
+    const g = await found(), t = await setVault(), m = await make(t, g.base, g.w.path);
+    expect(m.offers!.map(o => [o.name, o.member, o.ticked, o.why])).toEqual([
+      ['1/md.mdp', 1, true, 'each of its settings is as in the run input'], ['2/md.mdp', 2, true, expect.any(String)], ['2/nvt.mdp', 2, false, 'dt 0.001, the run input has 0.002 · nsteps 500, the run input has 10000'],
+      ['3/md.mdp', 3, true, expect.any(String)], ['4/md.mdp', 4, true, expect.any(String)], ['5/md.mdp', 5, false, 'pull_coord1_k 3000, the run input has 2000'],
+      ...[6, 7, 8].map(n => [n + '/md.mdp', n, true, expect.any(String)]), ['9/md.mdp', 9, false, "no mdout.mdp beside it says what the run input was made from"],
+    ]);
+    expect(mdps(m)).toEqual([1, 2, 3, 4, 6, 7, 8].map(n => ['mdp/' + n + '.mdp', 'mdp', n]));
+    // Its fields by the project's folder pattern; the members by their places, with centre and k from the run inputs.
+    expect(m.set.fields).toEqual({ group: 'm', column: 'o111', sequence: 'cc' });
+    expect(m.set.members[8]).toEqual({ n: 9, centre: 0.7, k: 2000, ns: 0.02 });
+    // Ticked and unticked by you: the second of one window goes along as another file.
+    const own = await make(t, g.base, g.w.path, { mdp: [g.at('9.us', '2/md.mdp'), g.at('9.us', '2/nvt.mdp'), g.at('9.us', '9/md.mdp')] });
+    expect(mdps(own)).toEqual([['mdp/2.mdp', 'mdp', 2], ['mdp/2_nvt.mdp', 'other', undefined], ['mdp/9.mdp', 'mdp', 9]]);
+    expect((await attached(t.dir, (await send(t, own)).name)).plan[0]).toMatchObject({ row: 'cc', group: 'm', col: 'O111', run: 1 });
+    await expect(make(t, g.base, g.w.path, { mdp: [join(g.base, '../x.mdp')] })).rejects.toThrow('x.mdp is not one of the files beside its run inputs');
+  }, 60_000);
+
+  it('walkers with one mdp in the folder above theirs: ticked once for all, only when it fits every one', async () => {
+    const base = tmp('walkers'), at = (...p: string[]) => join(base, 'm/o111/cc/9.multiwalker', ...p), mdp = 'dt = 0.002\nref-t = 300\n';
+    for (const n of ['1', '2']) { mkdirSync(at(n), { recursive: true }); copyFileSync(FIX + 'awh/topol.tpr', at(n, 'mw.tpr')); copyFileSync(FIX + 'awh/awh.edr', at(n, 'mw.edr')); writeFileSync(at(n, 'mdout.mdp'), HEAD + mdp); }
+    writeFileSync(at('hmr_multi.mdp'), mdp); writeFileSync(at('old.mdp'), 'dt = 0.004\n'); writeFileSync(at('mine.mdp'), mdp + 'include = -I/home/someone/ff\n');
+    const a = await result({ base }, { tool: 'awh', inputs: { edr: at('1/mw.edr'), runInput: at('1/mw.tpr') } }), t = await setVault(), look = async () => (await make(t, base, a.path));
+    expect((await look()).offers!.map(o => [o.name, o.member, o.ticked, o.why, o.out])).toEqual([
+      ['hmr_multi.mdp', undefined, true, 'each of its settings is as in the run input', undefined], ['mine.mdp', undefined, false, 'line 3 names a folder', true], ['old.mdp', undefined, false, 'dt 0.004, the run input has 0.002', undefined],
+    ]);
+    expect(mdps(await look())).toEqual([['mdp/hmr_multi.mdp', 'mdp', undefined]]);
+    expect((await look()).set).toMatchObject({ kind: 'multiwalker', members: [{ n: 1, ns: 0.02 }, { n: 2, ns: 0.02 }] });
+    await expect(make(t, base, a.path, { mdp: [at('mine.mdp')] })).rejects.toThrow('mine.mdp is not one of the files');
+    writeFileSync(at('2/mdout.mdp'), HEAD + mdp.replace('300', '310'));
+    expect((await look()).offers![0]).toMatchObject({ ticked: false, why: 'ref_t 300, the run input has 310' });
+  }, 60_000);
+
+  it('without a project pattern that reads its folder: no fields, named by its files', async () => {
+    const g = await found(), t = await setVault({ pathPattern: '' }), m = await make(t, g.base, g.w.path);
+    expect([m.set.fields, m.name]).toEqual([{}, 'wham_9.us_us']);
+    expect((await openSet('x', async p => new Blob([p === 'x/set.json' ? JSON.stringify(m.set) : new Uint8Array(m.files.get(p.slice(2))!)]), getKinds({}))).set.kind).toBe('umbrella');
+  }, 60_000);
+});
+
+describe('writing it', () => {
+  it('a name taken by a folder, by one not finished or by a file is left alone; sent twice, there are two', async () => {
+    const g = await system(), w = await whamOf(g), t = await setVault(), m = await make(t, g.base, w.path), { project } = await t.project(), inbox = join(t.dir, project.dir, '_inbox'), N = 'hmr+fast+6_o111_hhhhhhhh_us';
+    const names = [(await send(t, m)).name, (await send(t, m)).name];
+    mkdirSync(join(inbox, N.toUpperCase() + ' (3).part')); writeFileSync(join(inbox, N + ' (4)'), 'a file');
+    names.push((await send(t, m)).name);
+    expect(names).toEqual([N, N + ' (2)', N + ' (5)']);
+    expect(readdirSync(join(inbox, N.toUpperCase() + ' (3).part'))).toEqual([]);
+    expect(readdirSync(inbox).filter(n => n.endsWith('.part'))).toHaveLength(1);
+    // Attached, the second one of the two is known to be there.
+    await attached(t.dir, N);
+    expect((await attached(t.dir, N + ' (2)')).plan[0]).toMatchObject({ ok: false, sameAs: 'Identical to run 2 of HHHHHHHH × O111 (wham_9.us_profile.xvg)' });
+  }, 60_000);
+
+  it('a vault that can\'t be written, and a send that stops half-way: .part stays, is said, and the Matrix shows it as not finished', async () => {
+    const g = await system(), w = await whamOf(g), t = await setVault(), m = await make(t, g.base, w.path), { project } = await t.project(), root = join(t.dir, project.dir), N = m.name + '.part';
+    writeFileSync(join(root, '_inbox'), 'a file, not a folder');
+    await expect(send(t, m)).rejects.toThrow('_inbox of ' + project.name + ' can\'t be written');
+    rmSync(join(root, '_inbox'));
+    // As a folder that can't be written says it, before a file of the set is there (a test run as root can write anywhere).
+    expect(() => writeSet(t.v, project, { ...m, name: 'x'.repeat(300) })).toThrow('_inbox of ' + project.name + ' can\'t be written');
+    expect(readdirSync(join(root, '_inbox'))).toEqual([]);
+    // The ninth mdp finds a file where its folder should be.
+    const files = new Map([...m.files].map(([p, b]) => [p === 'mdp/9.mdp' ? 'mdp/8.mdp/9.mdp' : p, b]));
+    expect(() => writeSet(t.v, project, { ...m, files })).toThrow('the set was not finished: ' + project.dir + '/_inbox/' + N + ' stays as it is, and the Matrix shows it as not finished');
+    expect(existsSync(join(root, '_inbox', N, 'set.json'))).toBe(false);
+    expect(existsSync(join(root, '_inbox', N, 'mdp/8.mdp'))).toBe(true);
+    expect((await attached(t.dir, (await send(t, m)).name)).sets).toEqual([m.name + ' (2)', m.name + '.part']);
+  }, 60_000);
+});
+
+describe('the rules, one by one', () => {
+  it('members: no centre for a coordinate that isn\'t in nm or that moves, no length without an end; nothing unknown is written', () => {
+    const coord = { type: 'umbrella', geometry: 'distance', start: false, init: 0.3, rate: 0, k: 2000 }, dump = { dt: 0.002, nsteps: 10000, tinit: 500 };
+    expect(membersOf([{ n: 1, dump, coord }], 'nm')).toEqual([{ n: 1, centre: 0.3, k: 2000, ns: 0.02 }]);
+    expect(membersOf([{ n: 1, dump, coord }], 'deg')).toEqual([{ n: 1, ns: 0.02 }]);
+    expect(membersOf([{ n: 1, dump: { ...dump, nsteps: -1 }, coord: { ...coord, rate: 0.01 } }, { n: 2, dump: null, coord: null, target: NaN }], 'nm')).toEqual([{ n: 1 }, { n: 2 }]);
+  });
+  it('a line that names someone: a folder, the user or a host as a word; not GROMACS\'s own example, a unit or a path below here', () => {
+    const who = ['ann', 'pc12'];
+    expect(['define = -DPOSRES', 'k = 1000 ; kJ/mol/nm^2', '; e.g.: -I/home/joe/doe -I/home/mary/roe', '; annealing = no', 'include = -I../ff', '; 1/2/3'].map(l => namesSomeone(l, who))).toEqual(Array(6).fill(null));
+    expect(['x = 1\ninclude = -I/home/bob/ff', 'define = ; ~/ff/x', '; by Ann', '; on pc12.example.org'].map(l => namesSomeone(l, who))).toEqual(['line 2 names a folder', 'line 1 names a folder', 'line 1 names the user or a host', 'line 1 names the user or a host']);
+    expect(namesSomeone('; by ' + userInfo().username + 'x', [userInfo().username])).toBeNull();
+  });
+  it('an mdp against its run: as grompp wrote it, a number as a number; a key grompp didn\'t print was not read', () => {
+    expect(otherThanRun('ref_t = 300 300\ngen-vel = yes\nnstxtcout = 5', 'ref-t = 300  300\ngen_vel = yes')).toEqual([]);
+    expect(otherThanRun('dt = 0.0040 ; ps', 'dt = 0.004')).toEqual([]);
+    expect(otherThanRun('dt = 0.002\nnsteps = 5', 'dt = 0.004\nnsteps = 5', { dt: 0.004, nsteps: 6, refT: [300] })).toEqual(['dt 0.002, the run input has 0.004', 'nsteps 5, the run input has 6']);
+    // A window that starts where its frame is: grompp added that distance to its centre.
+    expect(otherThanRun('pull-coord1-init = 0', 'pull-coord1-init = 0', { pull: { type: 'umbrella', geometry: 'distance', start: true, init: 0.41, rate: 0, k: 1000 } })).toEqual([]);
+  });
+  it('the folder is named with the project\'s own short name', async () => {
+    const g = await system(), a = await awhOf(g, '7.awh'), t = await setVault({ kinds: METHODS.map(k => (k.k === 'awh' ? { ...k, short: 'My/AWH--2' } : k)) });
+    expect((await make(t, g.base, a.path)).name).toBe('hmr+fast+6_o111_hhhhhhhh_my_awh-2');
+  }, 60_000);
+});

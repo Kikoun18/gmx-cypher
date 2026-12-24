@@ -15,13 +15,18 @@ import type { VaultView } from './vault';
 /** No `--` (the Matrix finds `slug--id` folders by ID) and none of its own `_sequences`, `_imports`, `_restored`. */
 export const INBOX = '_inbox';
 
+export const cannotWrite = (project: { name: string }, e: unknown) => new HttpError(409, INBOX + ' of ' + project.name + ' can\'t be written: ' + (e as Error).message);
+/** The project's inbox, made when it isn't there. */
+export function inboxOf(v: VaultView, project: { name: string; dir: string }): string {
+  const projectDir = join(v.path, project.dir), inbox = join(projectDir, INBOX);
+  if (!existsSync(projectDir)) throw new HttpError(409, 'the folder of ' + project.name + ' is missing: ' + projectDir);
+  try { mkdirSync(inbox, { recursive: true }); } catch (e) { throw cannotWrite(project, e); }
+  return inbox;
+}
+
 export function sendToInbox(v: VaultView, project: { id: string; name: string; dir: string }, xvg: string, name: string, pmfUrl: string | null) {
   if (!name || safeFileName(name) !== name) throw new HttpError(400, name + ' is not a plain file name (as the Matrix would save it: ' + safeFileName(name) + ')');
-  const projectDir = join(v.path, project.dir);
-  if (!existsSync(projectDir)) throw new HttpError(409, 'the folder of ' + project.name + ' is missing: ' + projectDir);
-  const inbox = join(projectDir, INBOX);
-  if (!existsSync(inbox)) mkdirSync(inbox);
-  const final = uniqueName(name, readdirSync(inbox));
+  const inbox = inboxOf(v, project), final = uniqueName(name, readdirSync(inbox));
   copyFileSync(xvg, join(inbox, final), constants.COPYFILE_EXCL);
   return {
     path: project.dir + '/' + INBOX + '/' + final, name: final, renamed: final !== name,

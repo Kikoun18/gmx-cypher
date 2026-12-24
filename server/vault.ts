@@ -14,6 +14,7 @@ import { join, recordPaths, vaultPaths } from '../../matrix/src/lib/storage/path
 import type { ColumnRecord, PageRecord, ProjectRecord, RowRecord } from '../../matrix/src/lib/storage/records';
 import { readSettings } from '../../matrix/src/lib/storage/settings';
 import type { AnalysisType, Store } from '../../matrix/src/lib/types';
+import { HttpError } from './http';
 import { landing, mismatch, nameFromPattern, type Fields } from '../src/lib/landing';
 
 /** Reads go to the Matrix's NodeBackend; every write throws. */
@@ -119,6 +120,13 @@ export function projectSummary({ state, store }: { state: ProjectState; store: S
     }),
     settings: { pattern: s.pattern ?? DEFAULT_SETTINGS.pattern, pathPattern: s.pathPattern ?? DEFAULT_SETTINGS.pathPattern, analyses: s.analyses ?? DEFAULT_ANALYSES },
   };
+}
+
+/** A project of the vault with its records, its settings, and its folder pattern and columns, which name a system (R3c); refused when it isn't there. */
+export async function openProject(v: VaultView, pid: string) {
+  if (!(await listProjects(v)).some(p => p.id === pid)) throw new HttpError(404, 'no project ' + pid + ' in the vault');
+  const read = await readProject(v, pid), { id, name, dir, columns, settings } = projectSummary(read);
+  return { ...read, settings: read.state.settings, project: { id, name, dir }, naming: { project: id, name, pathPattern: settings.pathPattern, columns } };
 }
 
 /**

@@ -53,7 +53,7 @@ export class Looks {
 }
 
 /** The built system a path is in, by the build.json above it in the allowed folders. */
-async function systemOf(path: string, roots: string[], looks: Looks, fresh: boolean): Promise<{ base: string; rec: BuildRecord } | null> {
+export async function systemOf(path: string, roots: string[], looks: Looks, fresh: boolean): Promise<{ base: string; rec: BuildRecord } | null> {
   for (let d = dirname(path), i = 0; i < 4; d = dirname(d), i++) {
     if (typeof await looks.file(join(d, 'build.json'), roots, fresh) === 'string') continue;
     const rec = readRecord(d);
