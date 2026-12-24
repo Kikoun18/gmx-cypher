@@ -92,7 +92,9 @@ export async function readProject(v: VaultView, pid: string): Promise<{ state: P
     project: { ...project, imports: project.imports || [] }, columns: await read<ColumnRecord>(recordPaths.columns(pid)), pages: await read<PageRecord>(recordPaths.pages(pid)),
     rows, settings: st.settings, ignored: st.ignored, notes: new Map(), unreadable: new Set(),
   };
-  return { state, store: storeFrom(state, { pmf: new Map(), curves: new Map(), missing: new Set() }) };
+  // `sd`, a PMF's errors, is read by the Matrix from its feature batch 4c on; the one before it doesn't know the name.
+  const none = { pmf: new Map(), curves: new Map(), sd: new Map(), missing: new Set<string>() };
+  return { state, store: storeFrom(state, none) };
 }
 
 export interface ProjectSummary {
