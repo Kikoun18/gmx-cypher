@@ -16,7 +16,8 @@ const SACCHARIDE: BuildPlan = {
   ...DEFAULT_PLAN,
   stages: DEFAULT_PLAN.stages.map(s => (s.id === 'sb' ? { ...s, tiles: s.tiles.map(t => ({ ...t, on: t.type === 'saccharide' || t.mol === 'saccharide' })) } : { ...s, on: false })),
 };
-const SYSTEMS = { methods: ['hmr+fast+6'], saccharides: ['o111'], sequences: ['aaaaaaaa', 'cccccccc'], repeats: 0 };
+/** Without hydrogen masses, which that plan has no tile for (8d R1). */
+const SYSTEMS = { methods: ['hmr+fast+6'], saccharides: ['o111'], sequences: ['aaaaaaaa', 'cccccccc'], repeats: 0, variants: { 'hmr+fast+6': { hmr: false, fast: true } } };
 
 /** Every file under a folder with its SHA-256: the before/after listing. */
 function listing(dir: string): Record<string, string> {

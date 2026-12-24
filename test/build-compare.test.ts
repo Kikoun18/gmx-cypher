@@ -250,7 +250,10 @@ describe('what the review found shown as the plan', () => {
     expect(planWord(join(b, S), only(W, 'awh'))).toMatchObject({ word: 'differs', text: 'eq_nvt.mdp' });
   });
   it('a tile turned on since, at the end of the solution builder', async () => {
-    const tile = (on: boolean): BuildPlan => ({ ...W, stages: W.stages.map(s => ({ ...s, tiles: s.tiles.map(t => (t.type === 'hmr' ? { ...t, on } : t)) })) }), b = await prepared(tile(false)), c = cmp(b, tile(true));
+    const tile = (on: boolean): BuildPlan => ({ ...W, stages: W.stages.map(s => ({ ...s, tiles: s.tiles.map(t => (t.type === 'hmr' ? { ...t, on } : t)) })) }), b = await own(), file = join(b, S, 'build.json'), rec = record(b);
+    // As one built before 8d with the tile off: such a build is refused since.
+    writeFileSync(file, JSON.stringify({ ...rec, plan: tile(false), steps: rec.steps.filter(s => !/^hydrogen masses|^the topology on Protein/.test(s.label)) }));
+    const c = cmp(b, tile(true));
     expect([c.word, c.differs, fates(c).sb]).toEqual(['differs', [{ what: 'the solution builder\'s tiles', was: 'no such step', now: 'hydrogen masses (gromologist)', step: 'solution builder: hydrogen masses (gromologist)' }], 'from 13']);
   }, 60_000);
   it('a stage that failed part of the way is still to do', async () => {

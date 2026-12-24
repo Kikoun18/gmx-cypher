@@ -570,3 +570,22 @@ From [`batch-8c-phase0.md`](batch-8c-phase0.md), section 8: seven of the eight q
 | T449 | **A result is rerun in a batch once**: one whose rerun waits in a batch counts too, and is refused (T438). The second press starts the results of the first one, not those found since. | The list grows while the results are looked at: 50 were armed, and 150 started. |
 | T450 | **A system's WHAM is rerun with the windows the system has now, and one you had ticked yourself is named** (narrows T436). When its run inputs have another temperature than its record, or several, it is refused and set-up is named. | The record doesn't say whether the temperature was typed or read from the run inputs; the old 300 K was passed for windows run at 310 K. |
 | T451 | **In the exported text BASE also stands for the system's folder on the cluster's storage** (T432). | A note about a job names it, with your name in it. |
+
+## Batch 8d — Phase 0 answered 2026-12-24
+
+From [`batch-8d-phase0.md`](batch-8d-phase0.md), section 9: all as recommended, but for the names of question 1 and for question 9.
+
+| | Decision | Why |
+|---|---|---|
+| T452 | **The four variants are called `original+6`, `fast+6`, `hmr+6` and `hmr+fast+6`** (question 1), where the 6 is a value you type once for all four. `hmr+fast+6` stays as it is. What the 6 stands for isn't known here, so the page only calls it the end of the name. | Your answer: `original+x`, with x typed, 6 for now. |
+| T453 | **In a file made for 2 fs the settings in steps that are a choice stay as they are, and are listed** (question 2 a): `nstcalcenergy`, `nstlist`, `nsttcouple`, `nstpcouple`, `nstcomm`. | Each then happens twice as often in ps: as careful as before or more. |
+| T454 | **A 2 fs file of your own is used instead of a made one, stage by stage** (question 3 a), **and nvt and npt have one file for all four** (question 4 a). | Your answer. |
+| T455 | **"Original" means plain water and unchanged hydrogen masses only** (question 5 a). The force field stays prosECCo75, with your scaled ions. | Your answer. |
+| T456 | **A name that says hmr or fast while its variant has none stops the build; a name that doesn't say what its variant has is a note** (question 6 a). It replaces the last sentence of T408. | `build.json` has the variant now, but your notebook would read such a name as the original. |
+| T457 | **One build plan holds all four variants' mdp files, saved with the variants you ticked** (question 7 a). | Box, salt, distances and windows are shared, so the four can't drift apart. |
+| T458 | **The build plan goes to version 4** (question 8 a). | Works whether or not you used `cypher-batch-8`. |
+| T459 | **A system built before without hydrogen masses, whose run input is at 4 fs, is said in progress and the overview; its submit line stays** (question 9 b). | Your answer. |
+| T460 | **The variant is kept with the method in the systems (`variants`, where one was chosen) and in each system's `build.json`** (R1; no plan holds a method). Without one it is what the name says, by the same letters as before. A repeat has its method's variant. A system built beside another, again, continued or changed keeps the one of its record. | Section 4 of the spec, confirmed in Phase 0. |
+| T461 | **A system's variant doesn't change under it**: the same name built in another variant is left as it is, and the message says so. | *Continue* would have gone on with the other water's or masses' files. |
+| T462 | **With the hydrogen masses tile off, a system that has them isn't built, and a change that would do its solution builder again is refused before anything moves** (extends T440). The page says it at the button, the server before it writes. A system that is past its solution builder goes on. | Until now it was built without the masses under a name that says hmr, and nothing was said. |
+| T463 | **Capitals in a name are still not read** (`HMR+fast` is fast water without the masses), but a note says so. | As your notebook reads them. *From the project* takes your group names as they are. |

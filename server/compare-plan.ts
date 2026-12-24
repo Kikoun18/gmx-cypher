@@ -8,7 +8,7 @@ import { basename, join } from 'node:path';
 import { comparePlans, everyStep, planLine, setAside, stageName, type FilesNow, type StageRow, type SystemComparison } from '../src/lib/build/compare';
 import { keptMdp } from '../src/lib/build/made';
 import { mdpSummary } from '../src/lib/build/mdp';
-import { systemsOf, type BuildPlan, type StageId } from '../src/lib/build/plan';
+import { alone, systemsOf, type BuildPlan, type StageId } from '../src/lib/build/plan';
 import { PROFILES, qqScript, STEP_FOLDER, walkersScript, type Profile } from '../src/lib/build/qq';
 import { LOG_TAIL, logEnd } from '../src/lib/build/syscheck';
 import { tail } from './build-check';
@@ -61,7 +61,7 @@ function ranFor(root: string, stage: StageId): string | null {
 export function comparePlan(root: string, plan: BuildPlan, profiles: Profiles = {}, allowed?: string[], from?: StageId): Omit<SystemComparison, 'beside' | 'job' | 'submits' | 'seen'> {
   const rec = readRecord(root);
   if (!rec) throw new HttpError(404, 'no build.json of gmx-cypher\'s in ' + root);
-  const c = comparePlans(rec, plan, filesOf(root, rec, new Map(), allowed), from), { method, saccharide, sequence } = rec.system, [sys] = systemsOf({ methods: [method], saccharides: [saccharide], sequences: [sequence], repeats: 0 });
+  const c = comparePlans(rec, plan, filesOf(root, rec, new Map(), allowed), from), [sys] = systemsOf(alone(rec.system));
   // The qq script of a stage against the one its profile would give now: only how it is run differs. One prepared again takes the script in scripts/, which is kept when it is there.
   for (const s of c.stages.filter(x => x.stage !== 'us' && !['aside', 'todo'].includes(x.fate))) {
     const n = (setAside(s) ? plan : rec.plan).science.walkers.length, now = qqScript(s.stage, sys, profiles[s.stage] ?? PROFILES[0], n), kept = (f: string) => text(join(baseOf(root, rec), f));

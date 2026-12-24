@@ -84,7 +84,11 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   differ), and the files it reads and writes. The umbrella tile edits the windows (see *Umbrella windows* below) and
   shows window 1's steps, which every window runs in its own folder. A build plan is saved by name (`~/.gmx-cypher/builds/<name>.json`, never overwritten unless
   you say *replace*), opened, exported and imported as JSON.
-- **systems**: the methods, saccharides and sequences (each name checked: it becomes a folder and an argument), repeats
+- **systems**: the methods, saccharides and sequences (each name checked: it becomes a folder and an argument). A
+  method has a **variant** beside its name: its hydrogen masses (as they are, or repartitioned by gromologist: `hmr`)
+  and its water (TIP3P or TIP3PF: `fast`), so *original*, *fast water*, *hmr* or *hmr + fast water*. A new name starts
+  with what it says, and you can change it; `build.json` keeps it. A name that says `hmr` or `fast` without having it
+  stops the build until you change one of them; a name that doesn't say what its variant has is only noted. Then repeats
   (`hmr+fast+6r`, `r1`, …), what to do with a folder that exists, **the grid**, and the preview: every system, its check (files
   missing, a stage order that can't work), and, with a connected project, **where its PMF would land** in it. *From
   the project* takes the project's row groups, column labels and sequences; *build what the project lacks* only the
@@ -104,7 +108,8 @@ qq script and `qq submit` line (nothing is submitted for you unless you turn on 
   your force field's own menus, built as pdb2gmx builds them from its `.tdb` files: for each sequence, what the answers
   pick for its first and last residue. Where the plan's `1 8 0 0` would pick another terminus (MET's menus start with
   the ethers' `MET1` and `MET2`), the build is stopped until that sequence has the answers that pick NH3+ and COO-
-  (`1 8 1 1`, one press). GLY's and PRO's own termini (`GLY-NH3+`, `PRO-NH2+`) count as NH3+. A method without hmr
+  (`1 8 1 1`, one press). GLY's and PRO's own termini (`GLY-NH3+`, `PRO-NH2+`) count as NH3+. A method without
+  hydrogen masses
   whose stage uses an mdp with a time step over 2 fs (your `pull.mdp` and `awh_multi.mdp` set 4 fs) is flagged,
   but not stopped. **What each mdp sets** lists every mdp the build grompps, the umbrella template among them, with
   the stages that use it, `dt`, `nsteps` as ns, and `pull-nstxout` (gmx's 50 when a pulling mdp sets none). A `#`
@@ -315,7 +320,9 @@ either or both may be on.
   of the range. Change either end in *settings → charts* (as `gmx wham`'s `-min` and `-max`, without running it again);
   a coordinate that isn't in nm counts between its first and last window's centre. AWH's numbers are the same as before.
 
-Methods switch on what their name says: `hmr` hydrogen masses (gromologist), `fast` TIP3PF water. awh, the pull, the
+A method's variant decides its hydrogen masses and its water; one chosen nowhere, as in every plan, draft and system
+from before, is what the name says (`hmr`, `fast`, in small letters). With the *hydrogen masses* tile off, a method that
+has them can't be built, and a system's variant never changes under it. awh, the pull, the
 walkers and each umbrella window get a qq script and its `qq submit` line. *Settings → SymBuilder · qq scripts* chooses each stage's profile
 (the notebook's three: MetaCentrum's GROMACS 2025.4 cuda and 2022.3 plumed, LUMI multidir; the walkers run together
 with `-multidir`, so theirs needs an MPI gmx), the queue, and *submit them for me*, off by default: off, you submit

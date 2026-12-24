@@ -4,7 +4,7 @@
 // nothing is written in ff/ (pdb2gmx reads the system's .gro where it is; the peptide's moleculetype and the HMR
 // split stay in the system folder), the charge check's files go to a temporary folder, and the scripts' names.
 
-import { BASE, NAMES, switches, type BuildPlan, type StageId, type System, type Tile, type TileType } from './plan'
+import { BASE, NAMES, type BuildPlan, type StageId, type System, type Tile, type TileType } from './plan'
 import { PROFILES, qqScript, walkersScript, type Profile } from './qq'
 import { windowsInOrder } from './windows'
 
@@ -38,7 +38,7 @@ export const readFrom = (steps: Step[], base: string, from: Record<string, strin
 
 /** Every step of one system under a plan, in order; a stage or tile that is off has none. `script`: the text of one in scripts/ now, or null (walkersScript). */
 export function planSystem(plan: BuildPlan, sys: System, o: { base: string; profile?: Profile; profiles?: Partial<Record<StageId, Profile>>; script?: (file: string) => string | null } = { base: '' }): Step[] {
-  const sc = plan.science, { hmr, fast } = switches(sys.method), d = sys.dir, q = sys.sequence, c = sys.saccharide
+  const sc = plan.science, { hmr, fast } = sys.variant, d = sys.dir, q = sys.sequence, c = sys.saccharide
   const mdpFile = (f: string) => join(BASE.inputs, f), inputs = (f: string) => (o.base ? o.base + '/' : '') + mdpFile(f), steps: Step[] = []
   const profile = o.profile ?? PROFILES[0]
   const add = (s: Omit<Step, 'reads' | 'writes' | 'replaces' | 'where'> & Partial<Pick<Step, 'reads' | 'writes' | 'replaces' | 'where'>>) =>

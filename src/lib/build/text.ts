@@ -2,7 +2,7 @@
 // the golden tests compare them with the notebook's own output.
 
 import { mdpValue } from './mdp'
-import { switches, type Science, type System, type Window } from './plan'
+import type { Science, System, Window } from './plan'
 import { windowsInOrder } from './windows'
 
 /**
@@ -95,7 +95,7 @@ export function carbGroup(n: number): string {
  * where the notebook includes a shared `ff/{sequence}.itp`.
  */
 export function topologyText(sys: System, sc: Pick<Science, 'forcefield'>): string {
-  const water = switches(sys.method).fast ? 'TIP3PF/TIP3PF_orig.itp' : sc.forcefield + '.ff/tip3p.itp'
+  const water = sys.variant.fast ? 'TIP3PF/TIP3PF_orig.itp' : sc.forcefield + '.ff/tip3p.itp'
   return [
     '; Include topology for ions',
     '#include "../../../../ff/' + sc.forcefield + '.ff/forcefield.itp"',
@@ -124,7 +124,7 @@ export function topologyText(sys: System, sc: Pick<Science, 'forcefield'>): stri
  */
 export function hmrTopology(top: string, sys: System): string {
   let t = top.replace('#include "' + sys.sequence + '.itp"', '#include "Protein.itp"').replace('#include "../../../../ff/' + sys.saccharide + '-ADD.itp"', '#include "CARB.itp"')
-  if (switches(sys.method).fast) t = t.replace('#include "../../../../ff/TIP3PF/TIP3PF_orig.itp"', '#include "../../../../ff/TIP3PF/TIP3PF_HMR.itp"')
+  if (sys.variant.fast) t = t.replace('#include "../../../../ff/TIP3PF/TIP3PF_orig.itp"', '#include "../../../../ff/TIP3PF/TIP3PF_HMR.itp"')
   return t
 }
 

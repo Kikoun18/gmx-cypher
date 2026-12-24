@@ -7,11 +7,13 @@ import { Checkbox } from '../ui/checkbox'
  * cells are ticked, and a press ticks all of them unless all were. A cell `exists` leaves out has no box: the overview
  * found no system there.
  */
-export function CellGrid({ methods, saccharides, sequences, ticked, onTick, verb, exists }: {
+export function CellGrid({ methods, saccharides, sequences, ticked, onTick, verb, exists, words }: {
   methods: string[]; saccharides: string[]; sequences: string[]; ticked: Set<string>; onTick: (cells: string[], on: boolean) => void
   /** The cell box's label: "build m/c/q" in systems, "show m/c/q" in the overview. */
   verb: string
   exists?: (cell: string) => boolean
+  /** What stands under a method's name: its variant. */
+  words?: (method: string) => string
 }) {
   const box = (label: string, all: string[]) => {
     const cells = exists ? all.filter(exists) : all
@@ -31,7 +33,7 @@ export function CellGrid({ methods, saccharides, sequences, ticked, onTick, verb
             </tr></thead>
             <tbody>{methods.map(m => (
               <tr key={m} className="border-t border-border">
-                <td className="py-1 pr-3"><span className="block max-w-[120px] truncate" title={m}>{m}</span></td>
+                <td className="py-1 pr-3"><span className="block max-w-[120px] truncate" title={m}>{m}</span>{words && <span className="block text-muted-foreground">{words(m)}</span>}</td>
                 {sequences.map(q => <td key={q} className="px-1.5 text-center">{box(verb + ' ' + cellKey(m, c, q), [cellKey(m, c, q)])}</td>)}
                 <td className="pl-2 text-center">{box('every sequence of ' + m + ' in ' + c, sequences.map(q => cellKey(m, c, q)))}</td>
               </tr>

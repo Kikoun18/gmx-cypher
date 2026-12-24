@@ -2,7 +2,7 @@
 // the one its steps ran with (T407), and a value that changed is said in words. The steps' labels are the planner's
 // (steps.ts); a test changes every value and holds this table against what the planner and the texts make of it.
 
-import { NAMES, plannedWindows, STAGES, switches, type BuildPlan, type Science } from './plan'
+import { NAMES, plannedWindows, STAGES, variantOf, type BuildPlan, type Named, type Science } from './plan'
 
 /** What names a step, planned or recorded. */
 export interface StepName { stage: string; label: string; program: string; argv: string[] }
@@ -55,6 +55,8 @@ export const changed = (key: string, was: unknown, now: unknown) => said(key) + 
 
 /** What a step does, whatever values its label names: "window 3: 9.us.mdp, centre 0.6 nm, k 1000", "merge into a 7.0 nm box". */
 export const work = (s: StepName) => s.stage + ' ' + s.label.split(/,| into /)[0]
+/** Whether a system's hydrogen masses were repartitioned: its step is done, whatever its variant or its name say. */
+export const repartitioned = (steps: MadeStep[]) => steps.some(s => s.label.startsWith('hydrogen masses') && s.status === 'done')
 /** The newest finished record of each step. */
 export const newest = <S extends MadeStep>(steps: S[]) => new Map(steps.filter(s => s.status === 'done').map(s => [work(s), s]))
 
@@ -63,8 +65,8 @@ export const newest = <S extends MadeStep>(steps: S[]) => new Map(steps.filter(s
  * `not` says so; one the steps still to do (`left`) use is the asked plan's, and a finished step that ran with another
  * has it in its `under`. A step recorded before 8c is left as it is.
  */
-export function continuedPlan<S extends MadeStep>(prev: { plan: BuildPlan; steps: S[]; system: { method: string; sequence: string } }, asked: BuildPlan, left: StepName[]): { plan: BuildPlan; steps: S[]; not: string[] } {
-  const { hmr } = switches(prev.system.method), q = prev.system.sequence, was = prev.plan.science, want = asked.science, use = (s: StepName) => uses(s, hmr)
+export function continuedPlan<S extends MadeStep>(prev: { plan: BuildPlan; steps: S[]; system: Pick<Named, 'method' | 'sequence' | 'variant'> }, asked: BuildPlan, left: StepName[]): { plan: BuildPlan; steps: S[]; not: string[] } {
+  const { hmr } = variantOf(prev.system), q = prev.system.sequence, was = prev.plan.science, want = asked.science, use = (s: StepName) => uses(s, hmr)
   const redone = new Set(left.map(work)), done = prev.steps.filter(s => s.status === 'done')
   // The newest record of each step that isn't done again.
   const kept = [...newest(prev.steps).values()].filter(s => !redone.has(work(s)))

@@ -4,7 +4,7 @@
 import { ArrowLeftRight, Box, Columns3, Droplet, Equal, File, Frame, Layers, Link, List, Merge, Plus, Scale, ShieldCheck, SlidersHorizontal, Tag, TrendingDown, Umbrella, Zap, type LucideIcon } from 'lucide-react'
 import type { BuildDraft } from '../../buildDraft'
 import type { Tone } from '../tones'
-import { systemsOf, type BuildPlan, type Science, type StageId, type System, type Tile, type TileType } from './plan'
+import { methodVariant, systemsOf, type BuildPlan, type Science, type StageId, type System, type Tile, type TileType } from './plan'
 import { planSystem, type Step } from './steps'
 import { centreText } from './windows'
 
@@ -63,7 +63,7 @@ export const where = (stage: StageId) => (stage === 'awh' || stage === 'pull' ||
 
 /** The first system of the build, or the tokens where none is set yet. */
 export function firstSystem(d: BuildDraft): System {
-  return systemsOf(d.systems)[0] ?? { method: d.systems.methods[0] ?? '{method}', saccharide: d.systems.saccharides[0] ?? '{saccharide}', sequence: d.systems.sequences[0] ?? '{sequence}', SEQUENCE: (d.systems.sequences[0] ?? '{SEQUENCE}').toUpperCase(), repeat: 0, dir: 'solutions/' + [d.systems.methods[0] ?? '{method}', d.systems.saccharides[0] ?? '{saccharide}', d.systems.sequences[0] ?? '{sequence}'].join('/') }
+  return systemsOf(d.systems)[0] ?? { method: d.systems.methods[0] ?? '{method}', variant: methodVariant(d.systems, d.systems.methods[0] ?? '{method}'), saccharide: d.systems.saccharides[0] ?? '{saccharide}', sequence: d.systems.sequences[0] ?? '{sequence}', SEQUENCE: (d.systems.sequences[0] ?? '{SEQUENCE}').toUpperCase(), repeat: 0, dir: 'solutions/' + [d.systems.methods[0] ?? '{method}', d.systems.saccharides[0] ?? '{saccharide}', d.systems.sequences[0] ?? '{sequence}'].join('/') }
 }
 /** One tile's steps, alone. */
 export const tileSteps = (plan: BuildPlan, si: number, ti: number, sys: System) =>

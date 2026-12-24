@@ -3,8 +3,8 @@
 
 import { shellQuote } from '../command'
 import type { ComparedRecord } from './compare'
-import { at, newest, said, text, uses, VALUES, type MadeStep } from './made'
-import { NAMES, switches } from './plan'
+import { at, newest, repartitioned, said, text, uses, VALUES, type MadeStep } from './made'
+import { NAMES, variantName, variantOf } from './plan'
 
 type Ran = MadeStep & { cwd: string; stdin?: string; started: string; ended?: string; error?: string; version?: string }
 /** What of a build.json the text says. */
@@ -46,12 +46,12 @@ const DOES: Record<string, (a: string[]) => string> = {
 
 /** The text. `runner`: the gmx-cypher that writes it; `base`: the base folder now, which the record may have under another path. */
 export function howBuilt(rec: BuiltRecord, runner: string, base = '', now = new Date()): string {
-  const { dir, method, saccharide, sequence } = rec.system, { hmr, fast } = switches(method), v = rec.values ?? {}, sc = rec.plan.science, done = rec.steps.filter(s => s.status === 'done'), used = new Set(done.flatMap(s => uses(s, hmr)))
+  const { dir, method, saccharide, sequence } = rec.system, is = variantOf(rec.system), v = rec.values ?? {}, sc = rec.plan.science, done = rec.steps.filter(s => s.status === 'done'), used = new Set(done.flatMap(s => uses(s, is.hmr)))
   const donors = walkerDonors(rec), old = done.filter(s => !s.reads).length, inputs = inputsRead(rec), ran = rec.steps.filter(s => s.program === 'gmx' || s.program === 'python'), versions = new Map<string, number>()
   for (const s of ran) { const name = s.version ? (s.program === 'gmx' ? 'GROMACS ' : '') + s.version : s.program + ': not recorded'; versions.set(name, (versions.get(name) ?? 0) + 1) }
   const nm = (x: number) => Number(x.toFixed(3)) + ' nm', out: string[] = [], part = (title: string, lines: string[]) => out.push('', title.toUpperCase(), ...(lines.length ? lines : ['nothing']).map(l => '  ' + l))
   out.push('How ' + [method, saccharide, sequence].join(' / ') + ' was built', '', 'Written by gmx-cypher ' + runner + ' on ' + time(now.toISOString()) + ' from the system\'s record, build.json, and nothing else. Times are UTC.', 'BASE is the base folder; every other path is below it.')
-  part('the system', ['folder: ' + dir, 'build plan: ' + rec.plan.name, 'its method\'s name switches on: ' + ([hmr && 'hmr, hydrogen masses by gromologist', fast && 'fast, TIP3PF water'].filter(Boolean).join(' · ') || 'nothing'), 'steps: ' + done.length + ' done' + (rec.steps.length > done.length ? ', ' + (rec.steps.length - done.length) + ' not' : '') + ', from ' + time(rec.steps[0]?.started) + ' to ' + time(rec.steps.at(-1)?.ended ?? rec.steps.at(-1)?.started), 'state: ' + (rec.status === 'cluster' ? 'waits for the cluster' : rec.status)])
+  part('the system', ['folder: ' + dir, 'build plan: ' + rec.plan.name, 'variant: ' + variantName(is) + ' · ' + (is.fast ? 'TIP3PF' : 'TIP3P') + ' water, hydrogen masses ' + (repartitioned(done) ? 'repartitioned by gromologist' : is.hmr ? 'not repartitioned: that step isn\'t done' : 'as the force field has them'), 'steps: ' + done.length + ' done' + (rec.steps.length > done.length ? ', ' + (rec.steps.length - done.length) + ' not' : '') + ', from ' + time(rec.steps[0]?.started) + ' to ' + time(rec.steps.at(-1)?.ended ?? rec.steps.at(-1)?.started), 'state: ' + (rec.status === 'cluster' ? 'waits for the cluster' : rec.status)])
   part('versions', [...[...versions].map(([name, n]) => name + ' · ' + n + ' step' + (n > 1 ? 's' : '')), 'gmx-cypher ' + rec.runner + ', the last to build it; build_peptide.py and hmr.py are its own'])
   part('inputs, by the SHA-256 each had when its steps read it', [...[...inputs].sort().flatMap(([p, sums]) => [p, ...sums.map(h => '  ' + (h ? 'SHA-256 ' + h : 'known by its name only: a file edited in it doesn\'t show here'))]), 'other files that the topology includes, such as ff/' + saccharide + '-ADD.itp, are not listed', ...(old ? ['what these steps read was not recorded: ' + old + ', from a gmx-cypher before it did'] : [])])
   part('values of the build plan', [...(old ? ['the values below are what its build.json has, and may not be what ran'] : []), ...VALUES.filter(k => used.has(k)).map(k => said(k) + ': ' + text(at(sc, k, sequence), k)), ...(done.some(s => s.stage === 'walkers') ? ['walkers: ' + sc.walkers.join(', ') + ' nm'] : []),

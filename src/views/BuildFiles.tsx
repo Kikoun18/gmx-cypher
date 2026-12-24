@@ -4,7 +4,7 @@ import type { BuildCheck } from '../buildCheck'
 import type { BuildDraft } from '../buildDraft'
 import { stageMdp } from '../lib/build/mdp'
 import type { AnswersCheck } from '../lib/build/pdb2gmx'
-import { STAGES, type BuildPlan } from '../lib/build/plan'
+import { methodVariant, STAGES, type BuildPlan } from '../lib/build/plan'
 import { toneSoft } from '../lib/tones'
 import { cn } from '../lib/utils'
 import { Button } from '../ui/button'
@@ -93,7 +93,7 @@ export function BuildFilesView({ draft, setDraft, check, error, base }: { draft:
   const open = (path: string) => getJson<{ text: string }>('/api/build/text?path=' + encodeURIComponent(path)).then(r => setText({ path, text: r.text }), e => setText({ path, text: (e as Error).message }))
   const ff = check?.files.filter(f => f.kind === 'force field') ?? []
   // The umbrella stage's template too (R6): the same mdp the build check and the steps use.
-  const mdpFor = (stage: (typeof STAGES)[number]['id'], method: string) => (stage === 'min' ? draft.plan.science.mdp.min : stageMdp(draft.plan, stage, method))
+  const mdpFor = (stage: (typeof STAGES)[number]['id'], method: string) => (stage === 'min' ? draft.plan.science.mdp.min : stageMdp(draft.plan, stage, methodVariant(draft.systems, method)))
   const missing = Object.entries(check?.missing ?? {})
   return (
     <div className="flex flex-col gap-5">

@@ -37,7 +37,7 @@ import { stateOf } from '../src/lib/cluster';
 import { mdrunHead } from '../src/lib/build/mdrun';
 import { DEFAULT_PROFILES, DEFAULT_QUEUE, profileOf, profileProblem, SCRIPTED_STAGES } from '../src/lib/build/qq';
 import { howBuilt } from '../src/lib/build/howBuilt';
-import { BASE, planProblems, STAGES, upgradePlan, type BuildPlan, type Systems } from '../src/lib/build/plan';
+import { BASE, planProblems, STAGES, upgradePlan, variantProblems, type BuildPlan, type Systems } from '../src/lib/build/plan';
 import { recipeFileProblems, type Recipe } from '../src/lib/recipe';
 import type { Stale } from '../src/lib/stale';
 import { cpus } from 'node:os';
@@ -299,7 +299,8 @@ export function makeApi(ctx: Ctx): Api {
     if (is(req, 'POST', url, '/api/build/start')) {
       const b = await readJson<{ plan: unknown; systems: Systems; ifExists?: string; onFailure?: string }>(req);
       const base = baseFolder(ctx.config.base, ctx.config.allow);
-      const plan = checkBuild(b.plan, b.systems);
+      const plan = checkBuild(b.plan, b.systems), cant = variantProblems(plan, b.systems);
+      if (cant.length) throw new HttpError(409, cant.join('\n'));
       if (!ctx.gmx.ok) throw new HttpError(409, 'no working gmx: set it in settings → gmx');
       const ifExists = (['continue', 'skip', 'repeat'] as const).find(x => x === b.ifExists) ?? 'continue', onFailure = b.onFailure === 'stop' ? 'stop' : 'next';
       try { const st = builder.start(plan, b.systems, { base, ifExists, onFailure }); st.done.catch(() => {}); return { body: st.run }; } catch (e) { throw new HttpError(409, (e as Error).message); }

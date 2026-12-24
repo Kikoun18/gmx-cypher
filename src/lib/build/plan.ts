@@ -100,8 +100,32 @@ export function afterPullWords(after: readonly string[]): string | null {
   return w.length ? w.join(' and ') : null
 }
 
-/** What a method's name switches on (as the notebook reads it): gromologist's hydrogen masses, TIP3PF water. */
-export const switches = (method: string) => ({ hmr: method.includes('hmr'), fast: method.includes('fast') })
+/** What a system is built with (8d R1): gromologist's hydrogen masses or the force field's, TIP3PF water or TIP3P. */
+export interface Variant { hmr: boolean; fast: boolean }
+/** What a method's name says, as the notebook reads it: the variant of a method, or a record from before 8d, without its own. */
+export const switches = (method: string): Variant => ({ hmr: method.includes('hmr'), fast: method.includes('fast') })
+export const variantName = (v: Variant) => [v.hmr && 'hmr', v.fast && 'fast water'].filter(Boolean).join(' + ') || 'original'
+/** A system as its record names it. */
+export interface Named { method: string; saccharide: string; sequence: string; variant?: Variant }
+export const variantOf = (s: Pick<Named, 'method' | 'variant'>) => s.variant ?? switches(s.method)
+export const isVariant = (v: unknown): v is Variant => isObject(v) && typeof v.hmr === 'boolean' && typeof v.fast === 'boolean'
+
+/** A name against its variant (T456): one that says hmr or fast without having it stops the build, one that doesn't say what it has is a note. */
+export function nameAgainst(method: string, v: Variant): { stop: string[]; note: string[] } {
+  const says = switches(method), loud = switches(method.toLowerCase()), has = { hmr: 'its hydrogen masses stay as they are', fast: 'its water is TIP3P' }, keys = ['hmr', 'fast'] as const
+  const unsaid = keys.filter(k => v[k] && !says[k]), stop = keys.filter(k => says[k] && !v[k])
+  return {
+    stop: stop.map(k => 'its name says ' + k + ', and ' + has[k] + ': change one of them'),
+    note: [...(unsaid.length ? ['its name doesn\'t say ' + unsaid.join(' or ') + ': only build.json does'] : []), ...keys.filter(k => !v[k] && loud[k] && !says[k]).map(k => 'capitals in a name are not read as ' + k + ': ' + has[k])],
+  }
+}
+/** Why systems can't be built in their variants, in words: a name says otherwise, or the plan has no tile to repartition their hydrogen masses. */
+export function variantProblems(plan: Pick<BuildPlan, 'stages'>, s: Systems): string[] {
+  const methods = new Map(systemsOf(s).map(x => [x.method, x.variant])), sb = plan.stages.find(x => x.id === 'sb' && x.on)
+  const heavy = sb && !sb.tiles.some(t => t.type === 'hmr' && t.on) ? [...methods].filter(([, v]) => v.hmr).map(([m]) => m) : []
+  return [...[...methods].flatMap(([m, v]) => nameAgainst(m, v).stop.map(w => m + ': ' + w)), ...(heavy.length ? [heavy.join(', ') + ': ' + NO_HMR_TILE] : [])]
+}
+export const NO_HMR_TILE = 'the build plan\'s hydrogen masses tile is off, so nothing would repartition them: turn it on in build, or choose the masses as they are'
 
 /** The method of a repeat (R3a): `r` after the name, then `r1`, `r2` … (hmr+fast+6 → hmr+fast+6r → hmr+fast+6r1). */
 export const repeatName = (method: string, n: number) => (n <= 0 ? method : method + 'r' + (n === 1 ? '' : n - 1))
@@ -118,10 +142,16 @@ export interface Systems {
   methods: string[]; saccharides: string[]; sequences: string[]; repeats: number
   /** Only these cells (`cellKey`, by the method as listed: a cell's repeats are built with it), when set: the cells ticked in the grid (T270), or a project lacks (R8a). */
   only?: string[]
+  /** Each method's variant where it was chosen (8d R1); without one, what its name says. */
+  variants?: Record<string, Variant>
 }
+/** One system alone, as a build takes it, in its own variant; as another method too. */
+export const alone = (s: Named, method = s.method): Systems => ({ methods: [method], saccharides: [s.saccharide], sequences: [s.sequence], repeats: 0, variants: { [method]: variantOf(s) } })
+/** The variant of a method in the lists. */
+export const methodVariant = (s: Pick<Systems, 'variants'>, method: string) => variantOf({ method, variant: s.variants && Object.hasOwn(s.variants, method) ? s.variants[method] : undefined })
 /** One cell of a build, as `Systems.only` lists it. */
 export const cellKey = (method: string, saccharide: string, sequence: string) => method + '/' + saccharide + '/' + sequence
-export interface System { method: string; saccharide: string; sequence: string; /** for PyMOL */ SEQUENCE: string; repeat: number; /** relative to the base folder */ dir: string }
+export interface System { method: string; variant: Variant; saccharide: string; sequence: string; /** for PyMOL */ SEQUENCE: string; repeat: number; /** relative to the base folder */ dir: string }
 
 const NAME = { method: /^[A-Za-z0-9][A-Za-z0-9+._-]{0,63}$/, saccharide: /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/, sequence: /^[A-Za-z]{1,64}$/ }
 /** Why a name can't be a folder or an argument, or null: names come from the page and land in paths and argv. */
@@ -133,7 +163,8 @@ export function nameProblem(kind: keyof typeof NAME, name: string): string | nul
 
 /**
  * Every system of a build, each repeat its own (methods × saccharides × sequences × (1 + repeats)), in that order;
- * with `only`, those cells. A folder comes once: a repeat named like another method listed is that method's system.
+ * with `only`, those cells. A folder comes once: a repeat named like another method listed is that method's system,
+ * in its variant; any other repeat has its method's.
  */
 export function systemsOf(s: Systems): System[] {
   const out: System[] = [], only = Array.isArray(s.only) ? new Set(s.only) : null, seen = new Set<string>()
@@ -142,7 +173,7 @@ export function systemsOf(s: Systems): System[] {
     if (only && !only.has(cellKey(m, c, q))) continue
     if (seen.has(cellKey(method, c, q))) continue
     seen.add(cellKey(method, c, q))
-    out.push({ method, saccharide: c, sequence: q, SEQUENCE: q.toUpperCase(), repeat: r, dir: [BASE.solutions, method, c, q].join('/') })
+    out.push({ method, variant: methodVariant(s, s.methods.includes(method) ? method : m), saccharide: c, sequence: q, SEQUENCE: q.toUpperCase(), repeat: r, dir: [BASE.solutions, method, c, q].join('/') })
   }
   return out
 }
@@ -289,5 +320,6 @@ export function systemsProblems(s: unknown): string[] {
   }
   if (!Number.isInteger(s.repeats) || (s.repeats as number) < 0 || (s.repeats as number) > 9) out.push('repeats is a whole number from 0 to 9')
   if (s.only !== undefined && (!Array.isArray(s.only) || s.only.some(c => typeof c !== 'string'))) out.push('only is a list of cells')
+  if (s.variants !== undefined && (!isObject(s.variants) || !Object.values(s.variants).every(isVariant))) out.push('variants has hmr and fast, on or off, for each method')
   return out
 }

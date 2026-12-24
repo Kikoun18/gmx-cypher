@@ -127,7 +127,7 @@ export function checkInputs(base: string, plan: unknown, systems: Systems): { ba
   // Each mdp's time step, for the methods without hmr (T231), from the read above: its value before a # too (R6), so a
   // dt with a # comment is still checked. A file not there or unread is no dt.
   const dt = (path: string) => mdps.find(r => r.path === path)?.summary?.dt ?? null;
-  return { base, files: [...files.values()], missing, pdb2gmx: menus && checkAnswers(menus, sc.forcefield, sc.answers, sc.answersBySequence, systems.sequences), timestep: timestepProblems(p, systems.methods, dt), umbrella: umbrellaCheck(base, p, all), mdps };
+  return { base, files: [...files.values()], missing, pdb2gmx: menus && checkAnswers(menus, sc.forcefield, sc.answers, sc.answersBySequence, systems.sequences), timestep: timestepProblems(p, all.filter(s => !s.repeat), dt), umbrella: umbrellaCheck(base, p, all), mdps };
 }
 
 /**

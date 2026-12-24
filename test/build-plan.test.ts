@@ -119,7 +119,7 @@ describe('methods, repeats and systems', () => {
   it('every method × repeat × saccharide × sequence, in the notebook\'s folders, the sequence upper-cased for PyMOL', () => {
     const s = systemsOf({ methods: ['hmr+fast+6'], saccharides: ['o111', 'pg'], sequences: ['aaaaaaaa', 'kwrgargl'], repeats: 1 });
     expect(s).toHaveLength(8);
-    expect(s[0]).toEqual({ method: 'hmr+fast+6', saccharide: 'o111', sequence: 'aaaaaaaa', SEQUENCE: 'AAAAAAAA', repeat: 0, dir: 'solutions/hmr+fast+6/o111/aaaaaaaa' });
+    expect(s[0]).toEqual({ method: 'hmr+fast+6', variant: { hmr: true, fast: true }, saccharide: 'o111', sequence: 'aaaaaaaa', SEQUENCE: 'AAAAAAAA', repeat: 0, dir: 'solutions/hmr+fast+6/o111/aaaaaaaa' });
     expect(s[7].dir).toBe('solutions/hmr+fast+6r/pg/kwrgargl');
   });
   it('a repeat named like another method is one system, built once, and said (review finding 3)', () => {

@@ -120,6 +120,29 @@ test('the systems grid: m1/ha/aa and m2/ha/pp ticked, two systems in the preview
   expect(errors).toEqual([])
 })
 
+test('a method\'s variant: chosen beside its name, a name that says otherwise stops the build, a silent one is noted (8d R1)', async ({ page }) => {
+  const errors: string[] = []
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
+  await page.goto(url + '#symbuilder/systems')
+  for (const [list, name] of [['method', 'batch7'], ['saccharide', 'o111'], ['sequence', 'aaaaaaaa']]) { await page.getByLabel('add a ' + list).fill(name); await page.keyboard.press('Enter') }
+  const masses = (m: string) => page.getByRole('radiogroup', { name: 'hydrogen masses of ' + m }), preview = page.getByRole('region', { name: 'preview' })
+  await expect(masses('hmr+fast+6').getByRole('radio', { name: 'hmr' })).toBeChecked()
+  await expect(masses('batch7').getByRole('radio', { name: 'as they are' })).toBeChecked()
+  await masses('batch7').getByRole('radio', { name: 'hmr' }).click()
+  await expect(page.getByText('its name doesn\'t say hmr: only build.json does')).toBeVisible()
+  await masses('hmr+fast+6').getByRole('radio', { name: 'as they are' }).click()
+  const why = page.locator('#build-why')
+  await expect(why).toHaveText('hmr+fast+6: its name says hmr, and its hydrogen masses stay as they are: change one of them')
+  await expect(preview.getByRole('button', { name: /^build/ })).toBeDisabled()
+  await page.reload()
+  await expect(masses('batch7').getByRole('radio', { name: 'hmr' })).toBeChecked()
+  await masses('hmr+fast+6').getByRole('radio', { name: 'hmr' }).click()
+  await expect(why).not.toContainText('its name says')
+  const axe = await new AxeBuilder({ page }).analyze()
+  expect(axe.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => v.id + ' ' + v.nodes[0].target.join(' '))).toEqual([])
+  expect(errors).toEqual([])
+})
+
 test('files: each found or missing in the base folder, an mdp read in place, the system that misses one named (R4); pdb2gmx\'s answers for MET (T230)', async ({ page }) => {
   const errors: string[] = []
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })

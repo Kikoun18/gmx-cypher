@@ -10,7 +10,7 @@ import { jobSystem } from '../src/lib/build/jobs';
 import { edited, inputsRead, walkerDonors, type AgainCheck, type InputThen } from '../src/lib/build/howBuilt';
 import { changed, newest, work } from '../src/lib/build/made';
 import { repeatOf } from '../src/lib/build/overview';
-import { BASE, nameProblem, switches, systemsOf, type BuildPlan, type StageId } from '../src/lib/build/plan';
+import { alone, BASE, nameProblem, systemsOf, variantProblems, type BuildPlan, type StageId } from '../src/lib/build/plan';
 import { STEP_FOLDER } from '../src/lib/build/qq';
 import { freeRepeat, stamp } from '../src/lib/build/retry';
 import { planSystem } from '../src/lib/build/steps';
@@ -23,7 +23,6 @@ import { ofStage, renameAll } from './set-aside';
 import { jobIn, linked, noJob, noLinkOut, wasIn, type Untouched } from './window-actions';
 
 type Started = { run: BuildRun; done: Promise<BuildRun> };
-const one = (sys: { method: string; saccharide: string; sequence: string }) => ({ methods: [sys.method], saccharides: [sys.saccharide], sequences: [sys.sequence], repeats: 0 });
 const recordIn = (folder: string) => { const rec = readRecord(folder); if (!rec) throw new HttpError(404, 'no build.json of gmx-cypher\'s in ' + folder); return rec; };
 const folderOf = (rec: BuildRecord, method: string) => [BASE.solutions, method, rec.system.saccharide, rec.system.sequence].join('/');
 /** The plan a change follows: the one asked, or for a stage again the system's own, with that stage on. */
@@ -48,14 +47,13 @@ export function previewChange(b: Builder, ask: ChangeAsk, allowed?: string[]): S
 
 /** Builds a system beside one, with the plan's values and its own windows if they were changed on the page (T366), as `method`. */
 export function buildBeside(b: Builder, { folder, plan, method = '' }: ChangeAsk): Started {
-  const rec = recordIn(folder), base = baseOf(folder, rec), was = rec.system.method, [now, then] = [was, method].map(switches), problem = nameProblem('method', method);
+  const rec = recordIn(folder), base = baseOf(folder, rec), was = rec.system.method, problem = nameProblem('method', method) ?? variantProblems(plan, alone(rec.system, method))[0];
   if (problem) throw new Error(problem);
-  for (const k of ['hmr', 'fast'] as const) if (now[k] !== then[k]) throw new Error('the name ' + method + ' turns ' + k + (then[k] ? ' on' : ' off') + ': gmx-cypher reads the hydrogen masses and the water from it, so keep ' + (then[k] ? 'it without ' : '') + k);
   if (repeatOf(method, new Set([was])).repeat) throw new Error(method + ' is the name of an exact repeat of ' + was + ': choose one that says what changed');
   const off = offNeeded(plan);
   if (off) throw new Error(off);
   if (existsSync(join(base, folderOf(rec, method)))) throw new Error(folderOf(rec, method) + ' exists already: choose another name');
-  return b.start(rec.windowsChanged ? { ...plan, science: { ...plan.science, umbrella: rec.plan.science.umbrella } } : plan, one({ ...rec.system, method }), { base, ifExists: 'skip', onFailure: 'next' });
+  return b.start(rec.windowsChanged ? { ...plan, science: { ...plan.science, umbrella: rec.plan.science.umbrella } } : plan, alone(rec.system, method), { base, ifExists: 'skip', onFailure: 'next' });
 }
 
 /** What a change here sets aside, the plan the build goes on with, and why; what can't be done is refused in words, with nothing moved. */
@@ -117,7 +115,7 @@ export async function changeHere(b: Builder, ask: ChangeAsk, notRunning = false)
     replace(w, now.stages, now.why, new Date());
     return { plan: now.plan, base: w.base, looked: now.stages.map(x => x.stage) };
   }, true);
-  return b.taken(old, s, s.status === 'failed' || s.status === 'cancelled' ? 'retried' : 'wentOn', b.start(plan, one(system), { base, ifExists: 'continue', onFailure: 'next', looked }));
+  return b.taken(old, s, s.status === 'failed' || s.status === 'cancelled' ? 'retried' : 'wentOn', b.start(plan, alone(system), { base, ifExists: 'continue', onFailure: 'next', looked }));
 }
 
 /** A failed or cancelled system built anew: its folder moves to failed/ whole, so not while a job of it waits or runs. */
@@ -130,7 +128,7 @@ export async function rebuild(b: Builder, run: string, dir: string, notRunning =
 /** The check before a system is built again exactly (8c R4): what became of each input its steps read, and what one build can't do as it was done. */
 export function previewAgain(b: Builder, folder: string, allowed?: string[]): AgainCheck {
   const rec = recordIn(folder), base = baseOf(folder, rec, allowed), plan = planThen(rec), was = rec.system.method, done = newest(rec.steps), read = inputsRead(rec);
-  const c = comparePlan(folder, plan, b.o.profiles?.() ?? {}, allowed), steps = planSystem(plan, systemsOf(one(rec.system))[0]), short = (a: string) => a.replace(/^.*\/inputs\//, 'inputs/').replace(rec.system.dir + '/', '');
+  const c = comparePlan(folder, plan, b.o.profiles?.() ?? {}, allowed), steps = planSystem(plan, systemsOf(alone(rec.system))[0]), short = (a: string) => a.replace(/^.*\/inputs\//, 'inputs/').replace(rec.system.dir + '/', '');
   const planned = new Map(steps.flatMap(s => s.reads.filter(p => !/^(solutions|scripts)\//.test(p)).map(p => [p, done.has(work(s))])));
   const inputs = [...new Set([...planned.keys(), ...read.keys()])].sort().map((path): InputThen => {
     const then = read.get(path), sha = then?.[0], now = sha ? shaOf(join(base, path)) : null;
@@ -156,7 +154,9 @@ export function buildAgain(b: Builder, { folder, copies = false }: { folder: str
   if (of('two texts').length) throw new Error(of('two texts').map(x => x.path).join(', ') + ' was read with two texts, which one build can\'t do · ' + beside);
   if (none.length) throw new Error(say(none) + ', and no copy of it was kept: it can\'t be built again exactly · ' + beside);
   if (off.length && !copies) throw new Error(say(off) + ': take them from the copies this system kept, or ' + beside);
-  const started = b.start(planThen(rec), one({ ...rec.system, method: c.method }), { base: baseOf(folder, rec), ifExists: 'skip', onFailure: 'next', copies: Object.fromEntries(off.map(x => [x.path, x.copy!])) });
+  const cant = variantProblems(planThen(rec), alone(rec.system, c.method))[0];
+  if (cant) throw new Error(cant);
+  const started = b.start(planThen(rec), alone(rec.system, c.method), { base: baseOf(folder, rec), ifExists: 'skip', onFailure: 'next', copies: Object.fromEntries(off.map(x => [x.path, x.copy!])) });
   const old = of('not recorded').map(x => x.path);
   started.run.systems[0].notes.push('built again' + (old.length ? '' : ' exactly') + ', from the record of ' + rec.system.dir, ...(old.length ? ['taken as they are now, since what they were then was not recorded: ' + old.join(', ')] : []), ...c.unlike.map(x => 'not as it was: ' + x));
   return started;

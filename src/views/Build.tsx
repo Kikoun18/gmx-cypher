@@ -201,7 +201,7 @@ function Inspector({ plan, setPlan, si, ti, sys, gmx, umbrella }: { plan: BuildP
         <pre className="m-0 whitespace-pre-wrap break-all rounded-xl border border-border bg-background px-3 py-2.5 text-caption leading-5">
           {steps.map((s, i) => <React.Fragment key={i}>{stepLine(s, gmx)}{s.stdin ? '\n# stdin  ' + s.stdin.trim().split('\n').join(' · ') : ''}{'\n'}</React.Fragment>)}
         </pre>
-      ) : <span className="text-caption text-muted-foreground">{tile.type === 'hmr' ? 'nothing for ' + sys.method + ': its name has no hmr' : tile.type === 'glucose' ? 'planned once insert-molecules\' output is known' : 'off'}</span>}
+      ) : <span className="text-caption text-muted-foreground">{tile.type === 'hmr' ? 'nothing for ' + sys.method + ': its hydrogen masses stay as they are' : tile.type === 'glucose' ? 'planned once insert-molecules\' output is known' : 'off'}</span>}
       <span className="-mt-2 text-caption text-muted-foreground">in {steps[0]?.cwd ?? sys.dir} · {sys.method} / {sys.saccharide} / {sys.sequence}{steps.some(s => s.resolves?.length) ? ' · the {values} are worked out while it builds' : ''}{steps.length < all.length ? ' · window ' + steps[0].cwd.split('/').pop() + ', one of ' + windows + ': each runs the same in its own folder, from its own frame and its own centre and k' : ''}</span>
       {OPTIONS[key] && <>
         <div className="flex items-center gap-2"><span className="text-label uppercase text-muted-foreground">options · the whole build plan</span><span className="h-px flex-1 bg-border" /></div>

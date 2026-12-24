@@ -50,7 +50,7 @@ describe('beside', () => {
     expect(previewChange(b, { folder, plan: asked }).beside).toBe('hmr+fast+6_salt0.3_2');
   }, 60_000);
   it.each([
-    ['hmr+6_salt0.3', /turns fast off/], ['fast+6', /turns hmr off/], ['hmr+fast+6r', /is the name of an exact repeat of hmr\+fast\+6/], ['hmr+fast+6r2', /exact repeat/], ['hmr+fast+6', /exists already: choose another name/], ['../hmr+fast', /a method is letters/], ['', /a method is letters/],
+    ['hmr+fast+6r', /is the name of an exact repeat of hmr\+fast\+6/], ['hmr+fast+6r2', /exact repeat/], ['hmr+fast+6', /exists already: choose another name/], ['../hmr+fast', /a method is letters/], ['', /a method is letters/],
   ])('the name %j is refused', async (method, words) => {
     const { base, b, folder, was } = await finished();
     expect(() => buildBeside(b, { folder, plan: sci({ salt: 0.3 }), method })).toThrow(words);

@@ -496,10 +496,10 @@ From [`batch-8d.md`](batch-8d.md) (session 10 of 11): the four variants (origina
 
 ### Phase 0: Plan and design
 - [x] Baseline; section 3 confirmed by running it; the format; the 2 fs rule tried on a real GROMACS; mock-ups (the variant in systems, the templates, the table in files, the overview by system)
-- [ ] Questions answered — **stop**
+- [x] Questions answered (T452–T459) — **stop**
 
 ### Phase 1: The variant (R1, R2a)
-- [ ] R1 The variant is a choice
+- [x] R1 The variant is a choice (T460–T463)
 - [ ] R2a mdp files per variant, and the build's check — **stop**
 
 ### Phase 2: Complete to the PMF (R3, R2b)

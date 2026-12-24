@@ -4,13 +4,13 @@
 
 import { at, changed, newest, ranWith, said, same, text, uses, work, type MadeStep } from './made'
 import { mdpDifferences } from './mdp'
-import { STAGES, switches, systemsOf, type BuildPlan, type StageId, type System } from './plan'
+import { alone, NO_HMR_TILE, STAGES, systemsOf, type BuildPlan, type Named, type StageId, type System } from './plan'
 import { STEP_FOLDER } from './qq'
 import { planSystem, type Step } from './steps'
 import { ionCounts, waters } from './text'
 import { windowsInOrder } from './windows'
 
-export interface ComparedRecord { plan: BuildPlan; system: { dir: string; method: string; saccharide: string; sequence: string }; steps: (MadeStep & { stdin?: string })[]; values?: Record<string, string>; windowsChanged?: string }
+export interface ComparedRecord { plan: BuildPlan; system: Named & { dir: string }; steps: (MadeStep & { stdin?: string })[]; values?: Record<string, string>; windowsChanged?: string }
 /** What the files say now: an input's SHA-256 (null: not there) and text, the text kept of one a step read (T402), and the system's topology. */
 export interface FilesNow { sha: (path: string) => string | null; text: (path: string) => string | null; kept: (path: string, sha: string) => string | null; top: string | null }
 
@@ -115,7 +115,7 @@ const list = (x: number[]) => x.length + ': ' + x.join(', ') + ' nm'
 
 /** `onward`: that stage again, with what depends on it, whatever differs. */
 export function comparePlans(rec: ComparedRecord, asked: BuildPlan, now: FilesNow, onward?: StageId): PlanComparison {
-  const q = rec.system.sequence, { hmr } = switches(rec.system.method), [sys] = systemsOf({ methods: [rec.system.method], saccharides: [rec.system.saccharide], sequences: [q], repeats: 0 }) as [System]
+  const q = rec.system.sequence, [sys] = systemsOf(alone(rec.system)) as [System], { hmr } = sys.variant
   // Windows changed on the page are the system's own (T366).
   const plan = rec.windowsChanged ? { ...asked, science: { ...asked.science, umbrella: rec.plan.science.umbrella } } : asked, want = plan.science, was = rec.plan.science
   const done = newest(rec.steps), has = (id: StageId) => [...done.values()].some(s => s.stage === id), on = (id: string) => plan.stages.some(s => s.id === id && s.on)
@@ -209,7 +209,7 @@ export function comparePlans(rec: ComparedRecord, asked: BuildPlan, now: FilesNo
   })
   // What the steps done again read has to be there: an input, and what a stage that is set aside and off made.
   const moves = rows.filter(setAside), doing = steps.filter((s, i) => on(s.stage) && moves.some(r => r.stage === s.stage) && (s.stage !== 'sb' || i >= from))
-  const stuck = doing.flatMap(s => s.reads.flatMap(f => {
+  const stuck = hmr && doing.some(s => s.stage === 'sb') && !steps.some(s => s.tile === 'hmr') ? NO_HMR_TILE : doing.flatMap(s => s.reads.flatMap(f => {
     const off = moves.find(r => r.fate === 'aside' && f.startsWith(rec.system.dir + '/' + STEP_FOLDER[r.stage] + '/')), needs = ', and ' + stepName(s) + ' needs it: '
     return off ? [f.slice(rec.system.dir.length + 1) + ' would be set aside with ' + stageName(off.stage) + ', which the plan has off' + needs + 'turn ' + stageName(off.stage) + ' on']
       : /^(inputs|molecules)\//.test(f) && now.sha(f) == null ? [f + ' is ' + GONE + needs + 'put it back first'] : []

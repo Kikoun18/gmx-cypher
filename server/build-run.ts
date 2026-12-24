@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fatalText } from '../src/lib/build/fatal';
 import { local, writeSummary } from './build-report';
-import { afterPull, BASE, NAMES, nameProblem, plannedWindows, planProblems, systemsOf, upgradePlan, type BuildPlan, type Systems, type System, type Umbrella } from '../src/lib/build/plan';
+import { afterPull, alone, BASE, isVariant, nameAgainst, NAMES, nameProblem, NO_HMR_TILE, plannedWindows, planProblems, systemsOf, upgradePlan, variantName, variantOf, type BuildPlan, type Named, type Systems, type System, type Umbrella } from '../src/lib/build/plan';
 import { jobSystem } from '../src/lib/build/jobs';
 import { stageName } from '../src/lib/build/compare';
 import { continuedPlan, keptMdp, work } from '../src/lib/build/made';
@@ -85,7 +85,8 @@ export interface StepRecord {
 /** A system's build record, <system>/build.json (T208). */
 export interface BuildRecord {
   format: typeof BUILD_FORMAT; version: number; runner: string; build: string;
-  system: { dir: string; method: string; saccharide: string; sequence: string };
+  /** `variant`: absent in one from before 8d, whose name says it. */
+  system: Named & { dir: string };
   /** The plan its steps ran with (T407), but for the values a step has in `under`. */
   plan: BuildPlan; started: string; ended?: string; status: SystemStatus;
   steps: StepRecord[];
@@ -396,8 +397,7 @@ export class Builder extends EventEmitter {
       copies = rec.from && Object.fromEntries(Object.keys(rec.from).map(p => [p, relative(old.base, join(to, p))]));
       writeFileSync(join(to, 'FAILED.txt'), (s.error ?? s.status) + '\n\nbuild ' + runId + ', ' + (s.ended ?? '') + '; moved here by gmx-cypher to build ' + dir + ' anew\n', { flag: 'wx' });
     }
-    const systems: Systems = { methods: [rec.system.method], saccharides: [rec.system.saccharide], sequences: [rec.system.sequence], repeats: 0 };
-    const started = this.start(rec.plan, systems, { base: old.base, ifExists: 'continue', onFailure: 'next', copies });
+    const started = this.start(rec.plan, alone(rec.system), { base: old.base, ifExists: 'continue', onFailure: 'next', copies });
     started.run.systems[0].attempt = (s.attempt ?? 1) + 1;
     if (how === 'rebuild') started.run.systems[0].notes.push('the failed folder was moved to ' + relative(old.base, join(dirname(root), 'failed')) + '/');
     return this.taken(old, s, 'retried', started);
@@ -418,7 +418,7 @@ export class Builder extends EventEmitter {
     if (!rec) throw new Error(dir + ' has no build.json of gmx-cypher\'s');
     if (rec.build !== runId) throw new Error(dir + ' was taken on already by build ' + rec.build + ': go on from that one');
     if (!afterPull(rec.plan).length) throw new Error(dir + ': its build plan has neither the walkers nor the umbrella windows on, so there is no stage after the pull to prepare');
-    const started = this.start(rec.plan, { methods: [rec.system.method], saccharides: [rec.system.saccharide], sequences: [rec.system.sequence], repeats: 0 }, { base: old.base, ifExists: 'continue', onFailure: 'next' });
+    const started = this.start(rec.plan, alone(rec.system), { base: old.base, ifExists: 'continue', onFailure: 'next' });
     return this.taken(old, s, 'wentOn', started);
   }
 
@@ -451,7 +451,7 @@ export class Builder extends EventEmitter {
       this.alone();
       throw new Error('a change of ' + dir + ' (' + rec.replacing.why + ') was not finished, and could not be put back: continue the system, which tries again');
     }
-    const [sys] = systemsOf({ methods: [rec.system.method], saccharides: [rec.system.saccharide], sequences: [rec.system.sequence], repeats: 0 });
+    const [sys] = systemsOf(alone(rec.system));
     return { run, s, base: run.base, root, sys, rec };
   }
 
@@ -544,6 +544,8 @@ export class Builder extends EventEmitter {
       } else {
         prev = settled(base, readRecord(root));
         if (!prev) return leave(sys.dir + ' exists, and no gmx-cypher build made it (no build.json of its own): it is left as it is · choose repeat to build beside it');
+        // What it was built with doesn't change under it (8d R1).
+        if (variantName(variantOf(prev.system)) !== variantName(sys.variant)) return leave(sys.dir + ' was built as ' + variantName(variantOf(prev.system)) + ', and ' + variantName(sys.variant) + ' is asked: it is left as it is · build that one under another name');
       }
     }
     // Its windows changed on the page: it keeps its own, whatever the plan says of them (T366).
@@ -559,17 +561,18 @@ export class Builder extends EventEmitter {
     if (kept) plan = kept.plan;
     const goes = prev && continuedPlan(prev, plan, left.map(i => steps[i]));
     if (goes) { plan = goes.plan; ({ steps, left } = toDo(plan)); }
-    const held = prev && this.inTheWay(base, sys, steps, left, plan, prev);
+    const held = (sys.variant.hmr && left.some(i => steps[i].stage === 'sb') && !steps.some(x => x.tile === 'hmr') ? NO_HMR_TILE : null) ?? (prev && this.inTheWay(base, sys, steps, left, plan, prev));
     if (held) { s.status = 'failed'; s.error = held; s.ended = now(); this.save(run); return; }
     // A continued system keeps what its earlier builds noted and the submit lines they printed (the review's finding 9).
     if (prev) { s.notes.unshift(...prev.notes.filter(n => !/^(continued at|waits for|its own|not applied to) /.test(n))); s.submit = offered(prev.submit, sys, plan); }
+    if (!prev) s.notes.push(...nameAgainst(sys.method, sys.variant).note);
     if (own) s.notes.push('its own ' + own + ': the build plan\'s are not used');
     const not = [...(kept?.not ?? []), ...(goes?.not ?? [])];
     if (not.length) s.notes.push('not applied to what was done before: ' + not.join(' · '));
     const record: BuildRecord = prev
       ? { ...prev, runner: this.o.version, build: run.id, plan, started: s.started!, ended: undefined, status: 'building', notes: s.notes, submit: [...prev.submit] }
       : {
-        format: BUILD_FORMAT, version: BUILD_VERSION, runner: this.o.version, build: run.id, system: { dir: sys.dir, method: sys.method, saccharide: sys.saccharide, sequence: sys.sequence },
+        format: BUILD_FORMAT, version: BUILD_VERSION, runner: this.o.version, build: run.id, system: { dir: sys.dir, method: sys.method, variant: sys.variant, saccharide: sys.saccharide, sequence: sys.sequence },
         plan, started: s.started!, status: 'building', steps: [], files: {}, backups: [], folders: [], notes: s.notes, submit: [],
       };
     const recordFile = join(root, 'build.json');
@@ -1086,7 +1089,8 @@ export function recordOf(text: string, root: string): BuildRecord | null {
     // A build.json written before format 2 holds a version 1 plan: read as version 2 (R2a); the file is left as it is.
     r.plan = upgradePlan(r.plan) as BuildPlan;
     if (planProblems(r.plan).length || !r.system) return null;
-    const { method, saccharide, sequence, dir } = r.system;
+    const { method, saccharide, sequence, dir, variant } = r.system;
+    if (variant !== undefined && !isVariant(variant)) return null;
     if (nameProblem('method', method) || nameProblem('saccharide', saccharide) || nameProblem('sequence', sequence)) return null;
     if (dir !== [BASE.solutions, method, saccharide, sequence].join('/') || !root.replace(/\/+$/, '').endsWith('/' + dir)) return null;
     // One left out of WHAM by its number alone, before each had its time.
