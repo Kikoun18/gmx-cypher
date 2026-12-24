@@ -547,3 +547,9 @@ From [`batch-8d.md`](batch-8d.md) (session 10 of 11): the four variants (origina
 - *All four variants of these systems* gives a method of one of the four names its own variant back, also when you had changed it in *systems* (the review's 11; the method's pills show it).
 - In the grids of *systems* and *overview* a cell's box stands left in its cell, and its column's box in the middle (since batch 7).
 - That the stages of a plan are in an order that can work is checked on the page only, not by the server (read by the reviewer, not tried).
+
+---
+
+## Graphs, second round (batch 5 of the Matrix)
+
+The spec, the Phase 0 report and the plan for both apps are in the Matrix's folder: `matrix/docs/feature-batch-5.md`, `matrix/docs/feature-batch-5-phase0.md` and `matrix/docs/roadmap.md`. gmx-cypher's part comes after the Matrix's, on the branch `graphs-2`; decisions continue from T533.
