@@ -1,6 +1,6 @@
 # Batch 8 — report
 
-Started in session 8 (batch 8b): session 7 (batch 8a) isn't on the remote yet. The spec of 8b is [`batch-8b.md`](batch-8b.md), its plan, trials and questions are in [`batch-8b-phase0.md`](batch-8b-phase0.md), and its decisions start at T356 in [`decisions.md`](decisions.md).
+Started in session 8 (batch 8b); batch 8a (session 7) is done after it. The spec of 8b is [`batch-8b.md`](batch-8b.md), its plan, trials and questions are in [`batch-8b-phase0.md`](batch-8b-phase0.md), and its decisions start at T356 in [`decisions.md`](decisions.md).
 
 ## 1. Summary (8b)
 
@@ -241,7 +241,7 @@ One finding stays as it is and is in the backlog: *all four variants of these sy
 
 | Part | Session | State |
 |---|---|---|
-| 8a | 7 | not on GitHub when 8b to 8d were written, so nothing here depends on it or knows of it |
+| 8a | 7 | run after the other three, on `cypher-batch-8a`: planned in [`batch-8a-phase0.md`](batch-8a-phase0.md), not built yet |
 | 8b Windows, one by one | 8 | done, but for **R3 (run longer)**: it waits for your sample 3, what `qq submit` prints in a finished window's folder |
 | 8c Change and reproduce | 9 | done |
 | 8d The four variants | 10 | done |
@@ -259,7 +259,7 @@ One finding stays as it is and is in the backlog: *all four variants of these sy
 
 ## 9. Steps to merge
 
-Looked at on 2026-12-24. Nothing of this is done; it waits for you.
+**Done since:** gmx-cypher's main branch has batch 8b to 8d at `3e232d0`, and the-matrix pins it there (`b36882d`). What follows is as it was written before that, on 2026-12-24.
 
 **How it stands.**
 
